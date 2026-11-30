@@ -2,7 +2,7 @@
 // Devices connect directly over WebRTC using PeerJS (free public matchmaking server, loaded only when needed).
 // The host sends the guest a picture of the battlefield ten times a second; the guest's orders travel back
 // and are carried out on the host. On the guest's screen the teams are swapped, so they always play as "team 0".
-import { resources, takeRes, animals } from './world.js';
+import { resources, takeRes, animals, SIZE } from './world.js';
 
 const PEERJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -84,14 +84,15 @@ const ref = x => {
   if (x.isVector3) return { x: x.x, y: x.y, z: x.z };
   const o = {}; for (const k in x) o[k] = ref(x[k]); return o;
 };
-function deref(g, x) {
+const ENTS = new WeakSet(); // real game objects that came out of deref (anything else in an order is plain data)
+function deref(g, x, depth = 0) {
   if (x == null || typeof x !== 'object') return x;
-  if (Array.isArray(x)) return x.map(v => deref(g, v));
-  if ('$u' in x) return g.units.find(u => u.id === x.$u) || null;
-  if ('$b' in x) return g.blds.find(b => b.id === x.$b) || null;
-  if ('$c' in x) return g.blds.find(b => b.alive && b.cx === x.$c[0] && b.cz === x.$c[1]) || null;
-  if ('$r' in x) return resources.find(r => r.id === x.$r) || null;
-  const o = {}; for (const k in x) o[k] = deref(g, x[k]); return o;
+  if (depth > 4) return null; // no deeply nested junk
+  if (Array.isArray(x)) return x.slice(0, 250).map(v => deref(g, v, depth + 1));
+  const e = '$u' in x ? g.units.find(u => u.id === x.$u) : '$b' in x ? g.blds.find(b => b.id === x.$b) : '$c' in x ? g.blds.find(b => b.alive && Array.isArray(x.$c) && b.cx === x.$c[0] && b.cz === x.$c[1])
+    : '$r' in x ? resources.find(r => r.id === x.$r) : undefined;
+  if (e !== undefined) { if (e) ENTS.add(e); return e || null; }
+  const o = {}; for (const k of Object.keys(x)) if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') o[k] = deref(g, x[k], depth + 1); return o;
 }
 // methods the guest's buttons and orders call; they run on the host instead (team-number arguments get swapped)
 const RPC = ['cheat', 'cheatAge', 'cheatSpawn', 'trade', 'setTask', 'gather', 'damage', 'shoot', 'useAbility', 'setMount', 'sendPeasants', 'startBuilding', 'unloadAt', 'train', 'research', 'ringBell',
@@ -99,6 +100,20 @@ const RPC = ['cheat', 'cheatAge', 'cheatSpawn', 'trade', 'setTask', 'gather', 'd
 const TEAM_ARG = { sendPeasants: 0, startBuilding: 0, ringBell: 0, trade: 0, cheat: 0, cheatAge: 0, cheatSpawn: 0 };
 // which argument is "the thing doing it" (must belong to the guest)
 const SUBJ = { damage: 2, shoot: 0 };
+
+/** A task the guest may give its own unit (pov.js, hud.js, main.js), rebuilt from scratch so no odd fields slip through. */
+function safeTask(t, mine) {
+  if (!t || typeof t !== 'object') return null; const P = p => p && Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : null;
+  switch (t.type) {
+    case 'idle': return { type: 'idle' };
+    case 'move': case 'unload': return P(t) && { type: t.type, x: t.x, z: t.z };
+    case 'patrol': return P(t.a) && P(t.b) && { type: 'patrol', a: P(t.a), b: P(t.b), leg: !!t.leg };
+    case 'repair': return mine(t.b) && t.b.kind === 'bld' && { type: 'repair', b: t.b };
+    case 'follow': return mine(t.leader) && t.leader.kind === 'unit' && t.off && Number.isFinite(t.off.a) && Number.isFinite(t.off.d) && { type: 'follow', leader: t.leader, off: { a: t.off.a, d: Math.min(60, Math.abs(t.off.d)) } };
+    case 'return': return { type: 'return' };
+  }
+  return null;
+}
 
 // ---------- host ----------
 export class HostSync {
@@ -110,16 +125,54 @@ export class HostSync {
     const shoot = g.shoot.bind(g); g.shoot = (src, t, dmg, from) => { shoot(src, t, dmg, from); if (src && t) this.fx.push(['s', src.id, t.kind === 'unit' ? t.id : -t.id]); };
     link.on('rpc', m => this.rpc(m)).on('pov', m => this.pov(m));
   }
-  rpc({ fn, args }) {
-    const g = this.a.game; if (!RPC.includes(fn) || g.over) return;
-    args = deref(g, args); if (fn in TEAM_ARG) args[TEAM_ARG[fn]] = 1;
-    const s = args[SUBJ[fn] ?? 0], own = v => !v || (Array.isArray(v) ? v.every(own) : v.team === 1 || v.kind === 'res');
+  /** An order from the guest. Never trust it: the guest's page could be modified to send anything, so every argument is checked
+   *  (real game objects only, sane numbers and names, the guest's own troops) and damage, range and attack speed are limited. */
+  rpc(m) {
+    const g = this.a.game, fn = m?.fn; if (!RPC.includes(fn) || g.over || !Array.isArray(m.args) || m.args.length > 6) return;
+    let args = deref(g, m.args); if (fn in TEAM_ARG) args[TEAM_ARG[fn]] = 1;
+    const ent = v => ENTS.has(v), mine = v => ent(v) && v.team === 1, foe = v => ent(v) && v.kind !== 'res' && v.team !== 1 && v.alive;
+    const s = args[SUBJ[fn] ?? 0], own = v => !v || (Array.isArray(v) ? v.every(own) : mine(v) || (ent(v) && v.kind === 'res'));
     if (!(fn in TEAM_ARG) && !own(s)) return; // only the guest's own troops and buildings
-    if (fn === 'command' || fn === 'formation') args[0] = (args[0] || []).filter(Boolean);
+    if (fn === 'setTask') { args[1] = safeTask(args[1], mine); if (!args[1]) return; }
+    const okArg = v => v == null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5) ||
+      (typeof v === 'string' && /^[a-z0-9_]{1,24}$/i.test(v)) || ent(v) || (Array.isArray(v) && v.every(okArg)) || (fn === 'setTask' && v === args[1]) || (v?.x !== undefined && Object.values(v).every(n => typeof n === 'number' && Number.isFinite(n)));
+    if (!args.every(okArg)) return;
+    const inMap = (x, z) => x > -2 && z > -2 && x < SIZE + 2 && z < SIZE + 2;
+    switch (fn) {
+      case 'damage': { // a 1st/3rd-person strike: the guest's possessed unit, in reach, at its real strength, no faster than it can swing
+        const [t, , src] = args; if (!src.alive || !src.possessed || !foe(t)) return;
+        const reach = (src.d.rng || 1.5) + 2.5 + (t.d?.rad || 0); if ((t.kind === 'bld' ? g.edgeDist(src, t) : Math.hypot(t.x - src.x, t.z - src.z)) > reach) return;
+        if (!this.swing(src, 3)) return; args[1] = Math.min(+args[1] || 0, src.d.dmg * 1.25 * (1 + .1 * (src.vet || 0))); break;
+      }
+      case 'shoot': { const [src, t] = args; if (!src.alive || !src.possessed || !src.d.ranged || !foe(t) || Math.hypot(t.x - src.x, t.z - src.z) > src.d.rng + 5 || !this.swing(src, 1)) return;
+        args = [src, t, Math.min(+args[2] || 0, src.d.dmg * 1.2 * (1 + .1 * (src.vet || 0)))]; break; } // the shot starts at the unit, never where the guest says
+      case 'trade': if (!['f', 'w', 's'].includes(args[1])) return; args[2] = !!args[2]; break;
+      case 'cheatSpawn': args[4] = Math.max(1, Math.min(20, args[4] | 0)); if (!inMap(args[2], args[3])) return; break;
+      case 'sendPeasants': if (!ent(args[1]) || args[1].kind !== 'res') return; args[2] = Math.max(1, Math.min(50, args[2] | 0)); break;
+      case 'startBuilding': args[4] = (args[4] || []).filter(u => mine(u) && u.kind === 'unit' && u.type === 'peasant'); break; // only the guest's own villagers build
+      case 'gather': if (!ent(args[1]) || args[1].kind !== 'res') return; break;
+      case 'farm': case 'build': if (!mine(args[1]) || args[1].kind !== 'bld') return; break;
+      case 'moveTo': case 'amove': case 'unloadAt': if (!inMap(args[1], args[2])) return; break;
+      case 'command': case 'formation': args[0] = (args[0] || []).filter(Boolean); if (args[1] && !ent(args[1])) args[1] = null; if (!inMap(args[2] ?? 1, args[3] ?? 1)) return; break;
+      case 'attack': if (!ent(args[1])) return; break;
+    }
     try { g[fn](...args); } catch (e) { console.warn('rpc', fn, e); }
   }
+  /** Attack-speed limit for the guest's own strikes: up to `per` hits (the Commander's sweep) per swing of the weapon. */
+  swing(u, per) {
+    const T = this.a.game.time; if (T - (u.netSwing ?? -9) >= u.d.cd * .7) { u.netSwing = T; u.netHits = 0; }
+    return ++u.netHits <= per;
+  }
   pov({ id, on, x, z, yaw }) {
-    const u = this.a.game.units.find(u => u.id === id && u.team === 1); if (!u) return;
+    const g = this.a.game, u = g.units.find(u => u.id === id && u.team === 1 && u.alive); if (!u) return;
+    if (on && ![x, z, yaw].every(Number.isFinite)) return;
+    if (on && u.possessed) { // no teleporting: at most a little faster than the unit can run since the last update, and only where it could stand
+      const T = g.time, max = u.d.spd * 1.6 * Math.max(.1, Math.min(1, T - (u.povT ?? T))) + .6, d = Math.hypot(x - u.x, z - u.z);
+      if (d > max) { x = u.x + (x - u.x) / d * max; z = u.z + (z - u.z) / d * max; }
+      const ok = g.walkFor(u)(x | 0, z | 0) || g.blds.some(b => b.alive && b.team === 1 && g.edgeDist({ x, z }, b) < .6) || g.units.some(s => s.alive && s.team === 1 && s.d.ship && Math.hypot(s.x - x, s.z - z) < 7); // inside own buildings, on own ships' decks
+      if (!ok) { x = u.x; z = u.z; }
+      u.povT = T;
+    } else if (on) u.povT = g.time;
     u.possessed = !!on; if (on) { u.x = x; u.z = z; u.yaw = yaw; u.speedNow = Math.min(u.d.spd, Math.hypot(x - (u.lx ?? x), z - (u.lz ?? z)) * 10); u.lx = x; u.lz = z; this.a.game.setTask(u, { type: 'idle' }); }
   }
   update(dt) {

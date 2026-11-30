@@ -702,7 +702,7 @@ onBtn('bHost', async () => {
   link.on('trying', () => onlineMsg(`Your code: <b>${code}</b><br>Your friend found the game. Connecting…`));
   link.on('failed', msg => { onlineMsg(`${msg}<br><br>${waiting}`); link.conn = null; });
   link.on('hello', m => {
-    if (m.ver !== window.BF_VERSION) { link.send({ k: 'bad', msg: `Versions differ (host ${window.BF_VERSION}, you ${m.ver}). Both reload the game page.` }); return; }
+    if (m.ver !== window.BF_VERSION) { link.send({ k: 'bad', msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
     link.guestCiv = CIVS[m.civ] ? m.civ : 'romans'; link.guestGod = !!m.god; link.send({ k: 'map', map: MAP.id, seed: MAP.seed });
   });
   link.on('ready', () => {
@@ -715,12 +715,12 @@ async function joinGame(code) {
   code = (code || '').trim().toUpperCase(); if (code.length < 5) { onlineMsg('Type the 5-letter code your friend sees.'); return; }
   const link = new Link(); onlineMsg('Looking for the game…');
   try { await link.join(code); } catch (e) { onlineMsg(e.message); return; }
-  link.on('bad', m => onlineMsg(m.msg));
+  link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); }); // plain text: never run what the other side sends
   link.on('map', m => {
     if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { try { localStorage.setItem('bf.map', m.map); localStorage.setItem('bf.mapSeed', String(m.seed)); } catch { /* ignore */ } link.close(); reloadTo('join=' + code); return; }
     link.send({ k: 'ready' }); onlineMsg('Starting…');
   });
-  link.on('start', m => { if (isTouch) goFullscreen(); startOnline('guest', link, m.civs, !!m.god); if (m.asked && !m.god) app.toast('God mode is off: both players have to tick it.', 4); });
+  link.on('start', m => { const civs = (Array.isArray(m.civs) ? m.civs : []).map(c => CIVS[c] ? c : 'romans'); while (civs.length < 2) civs.push('romans'); if (isTouch) goFullscreen(); startOnline('guest', link, civs, !!m.god); if (m.asked && !m.god) app.toast('God mode is off: both players have to tick it.', 4); });
   link.send({ k: 'hello', ver: window.BF_VERSION, civ: app.cfg.civ, god: !!app.cfg.god });
 }
 onBtn('bJoin', () => joinGame($('joinCode').value));
