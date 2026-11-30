@@ -5,3 +5,6 @@ tools/test-output/
 assets/incoming/
 exports/
 KayKit_*
+
+# licensed (paid) art: lives in the private repo billiardglassesbycurran/bannerfall-paid, never in this public one
+assets/paid/
