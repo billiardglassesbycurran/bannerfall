@@ -193,6 +193,13 @@ function bake(gltf, all, names, M = {}) {
     if (seatOf(n)) { const a = mixer.clipAction(seatOf(n)); a.play(); mixer.setTime(0); seat = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]); a.stop(); mixer.uncacheClip(seatOf(n)); toRest(); }
     const c = clipOf(n), t = table[n], act = mixer.clipAction(c); act.play();
     const loop = M.mixamo && LOOP.test(n);
+    // loop clips are played on the spot: take out only the steady travel (straight line from the first to the last frame),
+    // keeping the hips' natural sway and bob; pinning the hips on every frame made the feet slide sideways (a waddle)
+    const tEnd = Math.max(1e-3, Math.min((t.n - 1) / FPS, c.duration - 1e-4)), D = new THREE.Vector3();
+    if (loop && hips) {
+      const hipAt = (time, out) => { mixer.setTime(time); bones.forEach((b, i) => { if (b !== hips) { b.position.copy(rest[i][0]); b.scale.copy(rest[i][2]); } }); if (hipsK !== 1) hips.position.multiplyScalar(hipsK); root.position.set(0, 0, 0); root.updateMatrixWorld(true); return hips.getWorldPosition(out); };
+      hipAt(0, h0); hipAt(tEnd, hw); D.set(hw.x - h0.x, 0, hw.z - h0.z); drift[n] = D.length();
+    }
     for (let f = 0; f < t.n; f++) {
       mixer.setTime(Math.min(f / FPS, Math.max(0, c.duration - 1e-4)));
       // the mixer only rewrites values that change, so put the animated pose back exactly after re-proportioning
@@ -202,7 +209,7 @@ function bake(gltf, all, names, M = {}) {
         bones.forEach((b, i) => { if (b !== hips) { b.position.copy(rest[i][0]); b.scale.copy(rest[i][2]); } }); // keep this body's own bone lengths; only rotations come from the clip
         if (hips && hipsK !== 1) hips.position.multiplyScalar(hipsK);
         root.position.set(0, 0, 0); root.updateMatrixWorld(true);
-        if (loop && hips) { hips.getWorldPosition(hw); if (f === 0) h0.copy(hw); root.position.set(h0.x - hw.x, 0, h0.z - hw.z); if (f === t.n - 1) drift[n] = Math.hypot(hw.x - h0.x, hw.z - h0.z); }
+        if (loop && hips) root.position.copy(D).multiplyScalar(-Math.min(f / FPS, tEnd) / tEnd);
         root.updateMatrixWorld(true);
       } else {
         root.updateMatrixWorld(true); const y0 = lowest();

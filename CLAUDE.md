@@ -116,7 +116,7 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   (finger bones dropped, ~3.5k tris, one texture + normal map; props named Sword/Shield/Bow/Helmet/Extra) and `mx_clips.glb`
   (30 clips: ss_* sword&shield, gs_* great sword, bow_*, xb_* rifle-held crossbow, f_* farming, sit). Standing still (v0.43) uses composite
   clips `idle+ss_idle` etc. (legs/hips from the relaxed 'idle' = Unarmed Idle, arms + weapon from the weapon's idle; same mechanism as riders). In anim.js `MODELS.*.mixamo`:
-  no re-proportioning, clips keep only rotations + hip motion (scaled to each body), loop clips are taken in place and their
+  no re-proportioning, clips keep only rotations + hip motion (scaled to each body), loop clips are taken in place (only the straight-line travel is removed, v0.45.1: pinning the hips every frame made feet slide sideways = waddle) and their
   speed measured (`table[n].pace`), `parts` picks the pieces, `MX_SLOT` maps gear onto Mixamo hands (`gripr` for crossbows),
   `bright` lifts dark textures, looks: gold (Commander), bronze (legion), lacquer (repeater), raider (berserker/light cav).
   Models: paladin (sword/spear/legion/hero/knight riders), mxarcher (archers, crossbows, repeaters, horse archers), brute
