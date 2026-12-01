@@ -45,6 +45,8 @@ Bought with the owner's licence and published only inside the game (the raw file
 licences require). Town Hall, House, Storehouse, Barracks, Lumber Camp, Mining Camp, Watchtower and the Castle (assembled
 from kit pieces) come from "Medieval Fantasy City Kit"; Temple and Market from "Fantasy Kingdom Capital Kit". Both by
 LAYA DESIGN, via Fab (Standard License). Exported with tools/unreal/export_fab.py, slimmed with tools/models.py --paid.
+Stable, Archery Range, Siege Workshop, Blacksmith, Outpost and Dock come from Hivemind's "Modular Wooden Buildings"
+(Unity Asset Store, Single Entity licence), exported with tools/unity_prefabs.py.
 
 ## Custom 3D models (assets/models)
 

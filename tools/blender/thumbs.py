@@ -1,4 +1,4 @@
-"""Render a small picture of every .glb in a folder (to choose models from big packs).
+"""Render a small picture of every .glb / .obj in a folder (to choose models from big packs).
 
   ~/Applications/Blender.app/Contents/MacOS/Blender -b -P tools/blender/thumbs.py -- <folder> <out folder> [size]
 
@@ -24,7 +24,7 @@ sc.world = sc.world or bpy.data.worlds.new('w')
 sc.display.shading.background_type = 'VIEWPORT'
 
 for f in sorted(os.listdir(SRC)):
-    if not f.endswith('.glb'):
+    if not f.endswith(('.glb', '.obj')):
         continue
     dst = os.path.join(OUT, f[:-4] + '.png')
     if os.path.exists(dst):
@@ -36,7 +36,8 @@ for f in sorted(os.listdir(SRC)):
             if not b.users:
                 coll.remove(b)
     try:
-        bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, f))
+        if f.endswith('.obj'): bpy.ops.wm.obj_import(filepath=os.path.join(SRC, f), forward_axis='NEGATIVE_Z', up_axis='Y')
+        else: bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, f))
     except Exception as e:
         print('skip', f, e); continue
     pts = [o.matrix_world @ Vector(c) for o in sc.objects if o.type == 'MESH' for c in o.bound_box]

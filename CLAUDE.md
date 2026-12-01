@@ -213,7 +213,11 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   `tools/blender/thumbs.py` + `tools/thumbs_sheet.py` make contact sheets; `tools/blender/compose.py` assembles kit pieces
   (the castle = keep + 4 towers + walls from Medieval Town kit); `models.py prepare … --paid [--bright 1.4]`. Commit + push the
   private repo too. The Castle kit's brick walls bake without texture (world-aligned material). Hivemind Unity packs (in
-  `~/Library/Unity/Asset Store-5.x/Hivemind/`) are modular kits whose finished houses are prefabs: not used yet. Remaining
+  `~/Library/Unity/Asset Store-5.x/Hivemind/`): finished houses are prefabs. `tools/unity_prefabs.py import <pkg>` (Unity batch
+  mode into ~/BannerfallUnity; close the editor first) then `export list.txt <out>` (tools/unity/BFPrefabExport.cs: world-space
+  .obj + .mtl, LOD0, base-colour texture read from the material's saved properties). v0.45 uses Modular Wooden Buildings
+  PF_House_03/08/13/11/12/07 for stable/range/workshop/smith/outpost/dock. Imported: Wooden Buildings, House Forge (stone
+  houses' stone texture comes out white), Sherwood (PF_House_A-C, SM_Tower), Viking Village (SM_HouseBuilding_*). Remaining
   LayaDesign keys (Old Windmills, Cave Camp, Martial Art School, Asian Rice Terrace) weren't redeemed yet.
 - **Unity bridge** (`tools/unity.py`): `export` writes every unit/building as FBX+GLB to `exports/unity/` (git-ignored; built
   from `figureGroup`/`buildingMesh` in models.js); `unpack <x.unitypackage>` safely copies models/textures to `assets/incoming/unity/`.
