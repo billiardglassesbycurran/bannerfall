@@ -52,8 +52,8 @@ const KINDS = {
 };
 // Realistic Mixamo soldiers (replace the KayKit ones above). parts = which pieces of the character show.
 // standing still: legs and hips from a relaxed stance (feet side by side, 'idle' = Mixamo "Unarmed Idle"), arms and weapon from the weapon's own idle
-const SS = { idle: 'idle+ss_idle', walk: 'ss_walk', run: 'ss_run', death: 'ss_death' }, GS = { idle: 'idle+gs_idle', walk: 'gs_walk', run: 'gs_run', death: 'gs_death' };
-const BOW = { idle: 'idle+bow_idle', walk: 'bow_walk', run: 'bow_run', death: 'ss_death' }, XB = { idle: 'idle+xb_idle', walk: 'xb_walk', run: 'bow_run', death: 'ss_death', attack: 'ss_atk4', aim: 'xb_fire', shoot: 'xb_fire' };
+const SS = { idle: 'idle+ss_idle', walk: 'ss_walk', run: 'ss_run', death: 'ss_death' }, GS = { idle: 'idle+gs_idle', walk: 'gs_walk', run: 'ss_run*gs_run', death: 'gs_death' }; // gs_run's own strides are short: at marching speed its legs scurried
+const BOW = { idle: 'idle+bow_idle', walk: 'bow_walk', run: 'ss_run*bow_run', death: 'ss_death' }, XB = { idle: 'idle+xb_idle', walk: 'xb_walk', run: 'ss_run*bow_run', death: 'ss_death', attack: 'ss_atk4', aim: 'xb_fire', shoot: 'xb_fire' };
 Object.assign(KINDS, {
   sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], show: [], gear: ['spear'], clips: { ...SS, attack: 'ss_atk4' }, atk: { from: .3, rate: 1.4, len: .6 } },
@@ -65,7 +65,7 @@ Object.assign(KINDS, {
   archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], show: [], ranged: 'bow', clips: { ...BOW, attack: 'ss_atk4', aim: 'bow_draw', shoot: 'bow_draw' } },
   crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], show: [], gear: ['xbow'], ranged: 'xbow', clips: XB },
   repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], show: [], gear: ['xbow'], ranged: 'xbow', clips: XB },
-  peasant: { model: 'brute', hide: ['Weapon'], show: [], gear: ['axe'], clips: { idle: 'idle+xb_idle', walk: 'xb_walk', run: 'bow_run', death: 'ss_death', attack: 'gs_attack', work: 'gs_attack' }, atk: { from: .3, rate: 1.3, len: .6 } },
+  peasant: { model: 'brute', hide: ['Weapon'], show: [], gear: ['axe'], clips: { idle: 'idle+xb_idle', walk: 'xb_walk', run: 'ss_run*bow_run', death: 'ss_death', attack: 'gs_attack', work: 'gs_attack' }, atk: { from: .3, rate: 1.3, len: .6 } },
 });
 // God mode monsters
 Object.assign(KINDS, {
@@ -148,6 +148,7 @@ const PROP = { head: .52, leg: [1.2, 1.9, 1.2], hand: .8, arm: [1, 1.16, 1], che
 
 const UPPER = /^(spine|chest|head|upperarm|lowerarm|wrist|hand)/; // bones a rider's fighting clip drives; the rest stay seated
 const MX_UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand|Sword|Shield|arch|arrow/;
+const MX_ARMS = /Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // 'a*b' mixes: only the arms come from b (its back is often hunched over the weapon)
 const LOOP = /idle|walk|run|carry|^sit$/i; // clips played on the spot: their forward drift is taken out (and measured as the clip's pace)
 
 function bake(gltf, all, names, M = {}) {
@@ -165,8 +166,11 @@ function bake(gltf, all, names, M = {}) {
     const m = bind[bi].clone().multiply(restWorld[bi].clone().invert()).multiply(o.matrixWorld); // into bind space, riding that bone
     attach.push({ name: o.name, bone: bi, geo: o.geometry.clone().applyMatrix4(m) });
   });
-  const clipOf = n => all[n.includes('+') ? n.split('+')[1] : n], seatOf = n => (n.includes('+') ? all[n.split('+')[0]] : null);
-  names = names.filter(n => clipOf(n) && (!n.includes('+') || seatOf(n)));
+  // 'a+b' = still pose a (legs/hips, frame 0) under clip b's upper body; 'a*b' = clip a's moving legs under clip b's arms
+  // (b is stretched to a's cycle), e.g. the sword-and-shield run's long strides with the great-sword arms
+  const clipOf = n => all[n.includes('+') ? n.split('+')[1] : n.split('*')[0]], seatOf = n => (n.includes('+') ? all[n.split('+')[0]] : null);
+  const armsOf = n => (n.includes('*') ? all[n.split('*')[1]] : null);
+  names = names.filter(n => clipOf(n) && (!n.includes('+') || seatOf(n)) && (!n.includes('*') || armsOf(n)));
   const table = {}; let rows = 0;
   for (const n of names) { const c = clipOf(n), k = Math.max(2, Math.round(c.duration * FPS) + 1); table[n] = { name: n, start: rows, n: k, dur: (k - 1) / FPS }; rows += k; }
   // re-proportioning, applied on top of every animation frame
@@ -192,6 +196,8 @@ function bake(gltf, all, names, M = {}) {
     let seat = null; // riders: the seated pose, kept on every bone the fighting clip doesn't drive
     if (seatOf(n)) { const a = mixer.clipAction(seatOf(n)); a.play(); mixer.setTime(0); seat = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]); a.stop(); mixer.uncacheClip(seatOf(n)); toRest(); }
     const c = clipOf(n), t = table[n], act = mixer.clipAction(c); act.play();
+    const arms = armsOf(n), armT = arms ? arms.tracks.map(k => { const [bn, prop] = k.name.split('.'), b = bones[boneIdx[bn]]; return b && prop === 'quaternion' && MX_ARMS.test(bn) ? [b, k.createInterpolant()] : null; }).filter(Boolean) : null;
+    const putArms = time => { if (armT) for (const [b, ip] of armT) b.quaternion.fromArray(ip.evaluate(((time / c.duration) * arms.duration) % arms.duration)); };
     const loop = M.mixamo && LOOP.test(n);
     // loop clips are played on the spot: take out only the steady travel (straight line from the first to the last frame),
     // keeping the hips' natural sway and bob; pinning the hips on every frame made the feet slide sideways (a waddle)
@@ -201,7 +207,7 @@ function bake(gltf, all, names, M = {}) {
       hipAt(0, h0); hipAt(tEnd, hw); D.set(hw.x - h0.x, 0, hw.z - h0.z); drift[n] = D.length();
     }
     for (let f = 0; f < t.n; f++) {
-      mixer.setTime(Math.min(f / FPS, Math.max(0, c.duration - 1e-4)));
+      mixer.setTime(Math.min(f / FPS, Math.max(0, c.duration - 1e-4))); putArms(Math.min(f / FPS, Math.max(0, c.duration - 1e-4)));
       // the mixer only rewrites values that change, so put the animated pose back exactly after re-proportioning
       const keep = bones.map(b => [b.position.clone(), b.scale.clone(), b.quaternion.clone()]);
       if (seat) bones.forEach((b, i) => { if (!upper.test(b.name)) { b.position.copy(seat[i][0]); b.quaternion.copy(seat[i][1]); b.scale.copy(seat[i][2]); } });

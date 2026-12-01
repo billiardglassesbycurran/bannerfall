@@ -4,7 +4,7 @@
 <script type="module">
 // Shows every animation of an animated unit type, front and side on.  ?kind=sword&t=0.4 (freeze at a time)&cam=front|high
 import * as THREE from 'three';
-import { ANIM, AnimBatch, MountBatch, loadAnim } from '../src/anim.js?anim=1';
+import { ANIM, AnimBatch, MountBatch, loadAnim, loadLazy } from '../src/anim.js?anim=1';
 const q = new URLSearchParams(location.search), kind = q.get('kind') || 'sword', freeze = q.has('t') ? +q.get('t') : null;
 const R = new THREE.WebGLRenderer({ antialias: true }); R.setSize(innerWidth, innerHeight); R.shadowMap.enabled = true; document.body.appendChild(R.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8fa3b0); scene.fog = new THREE.Fog(0x8fa3b0, 60, 200);
@@ -12,7 +12,7 @@ scene.add(new THREE.HemisphereLight(0xdfeaff, 0x6a5a40, 1.3)); const sun = new T
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6f8a4a })); ground.receiveShadow = true; scene.add(ground);
 const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .1, 200);
 if (q.get('cam') === 'high') { cam.position.set(0, 9, 11); cam.lookAt(0, .9, 0); } else { cam.position.set(0, 1.9, 11.5); cam.lookAt(0, 1.0, 0); }
-await loadAnim(true); window.ANIM = ANIM;
+await loadAnim(true); await loadLazy(); window.ANIM = ANIM; // God-mode creatures too
 const Cls = ANIM.mounts[kind] ? MountBatch : AnimBatch;
 const batches = [new Cls(scene, 0, kind, 40, true, 0x2c50a8), new Cls(scene, 1, kind, 40, true, 0xa62419)];
 const cols = ['idle', 'walk', 'attack', 'work', 'aim', 'death'], inst = [];

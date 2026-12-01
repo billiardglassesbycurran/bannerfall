@@ -114,7 +114,7 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
 - **Realistic soldiers (v0.31+): Mixamo** (Adobe, free inside games, *not* CC0 — don't publish the raw FBX). Raw downloads in
   `assets/incoming/mixamo/` (git-ignored); `tools/blender/mixamo.py char|clips` makes `assets/anim/mx_paladin|mx_archer|mx_peasant.glb`
   (finger bones dropped, ~3.5k tris, one texture + normal map; props named Sword/Shield/Bow/Helmet/Extra) and `mx_clips.glb`
-  (30 clips: ss_* sword&shield, gs_* great sword, bow_*, xb_* rifle-held crossbow, f_* farming, sit). Standing still (v0.43) uses composite
+  (30 clips: ss_* sword&shield, gs_* great sword, bow_*, xb_* rifle-held crossbow, f_* farming, sit). Running (v0.45.2) uses moving mixes `ss_run*gs_run` / `ss_run*bow_run` (`a*b` = clip a's legs, back and timing + only the arms of b, `MX_ARMS`; gs_run and the longbow run were hunched and too short-strided, so they scurried or squatted). Standing still (v0.43) uses composite
   clips `idle+ss_idle` etc. (legs/hips from the relaxed 'idle' = Unarmed Idle, arms + weapon from the weapon's idle; same mechanism as riders). In anim.js `MODELS.*.mixamo`:
   no re-proportioning, clips keep only rotations + hip motion (scaled to each body), loop clips are taken in place (only the straight-line travel is removed, v0.45.1: pinning the hips every frame made feet slide sideways = waddle) and their
   speed measured (`table[n].pace`), `parts` picks the pieces, `MX_SLOT` maps gear onto Mixamo hands (`gripr` for crossbows),
