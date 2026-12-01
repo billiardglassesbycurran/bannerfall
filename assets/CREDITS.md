@@ -40,6 +40,12 @@ Photo-scanned **CC0** models from [Poly Haven](https://polyhaven.com), reduced t
 | stump.glb | [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) |
 | log.glb (fallen log) | [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk) |
 
+## Licensed building models (assets/paid, private)
+Bought with the owner's licence and published only inside the game (the raw files live in a private repository, as the
+licences require). Town Hall, House, Storehouse, Barracks, Lumber Camp, Mining Camp, Watchtower and the Castle (assembled
+from kit pieces) come from "Medieval Fantasy City Kit"; Temple and Market from "Fantasy Kingdom Capital Kit". Both by
+LAYA DESIGN, via Fab (Standard License). Exported with tools/unreal/export_fab.py, slimmed with tools/models.py --paid.
+
 ## Custom 3D models (assets/models)
 
 | File | Source | Licence |

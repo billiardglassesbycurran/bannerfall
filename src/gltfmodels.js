@@ -8,7 +8,7 @@ const V = window.BF_VERSION || 'dev';
 /** slot -> { info (manifest entry), parts: [{ geo, mat }], box: Box3 } */
 export const GM = {};
 
-function flatten(root, pbr) {
+function flatten(root, pbr, bright = 1) {
   root.updateMatrixWorld(true);
   const byMat = new Map();
   root.traverse(o => {
@@ -28,19 +28,28 @@ function flatten(root, pbr) {
     let m = mat;
     if (!pbr) m = new THREE.MeshLambertMaterial({ map: mat.map || null, color: mat.color || 0xffffff, transparent: mat.transparent, alphaTest: mat.alphaTest || 0, side: mat.side });
     if (m.map) m.map.anisotropy = 4;
+    if (bright !== 1 && m.color) m.color.multiplyScalar(bright); // some packs bake their textures darker than the game's light
     parts.push({ geo: mergeGeometries(geos), mat: m });
   }
   return parts;
 }
 
 export async function loadModels(pbr) {
-  let manifest = {};
-  try { const r = await fetch(`assets/models/manifest.json?v=${V}`); if (r.ok) manifest = await r.json(); } catch { /* no custom models */ }
+  // assets/models = free (CC) models in this repo; assets/paid = licensed models from the private bannerfall-paid repo,
+  // copied in only when the website is built (absent elsewhere, so the free ones are used). Paid ones win.
+  const manifest = {};
+  for (const dir of ['assets/models', 'assets/paid']) {
+    try {
+      const r = await fetch(`${dir}/manifest.json?v=${V}`); if (!r.ok) continue;
+      for (const [slot, info] of Object.entries(await r.json()))
+        if (info && typeof info.file === 'string' && /^[\w-]+\.glb$/.test(info.file)) manifest[slot] = { ...info, dir };
+    } catch { /* no models there */ }
+  }
   const loader = new GLTFLoader();
   await Promise.all(Object.entries(manifest).map(async ([slot, info]) => {
     try {
-      const gltf = await loader.loadAsync(`assets/models/${info.file}?v=${V}`);
-      const parts = flatten(gltf.scene, pbr), box = new THREE.Box3();
+      const gltf = await loader.loadAsync(`${info.dir}/${info.file}?v=${V}`);
+      const parts = flatten(gltf.scene, pbr, Math.min(2, Math.max(.5, +info.bright || 1))), box = new THREE.Box3();
       for (const p of parts) { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox); }
       GM[slot] = { info, parts, box };
     } catch (e) { console.warn('Could not load custom model', slot, e); }

@@ -110,7 +110,8 @@ def main():
             check(r['err'] is None, f'{mode}: 150 s of simulated play without errors {r}')
             if mode == 'skirmish':
                 r = page.evaluate("""async () => { const G = (await import(new URL('src/gltfmodels.js', location.href).href)).GM, m = await (await fetch('assets/models/manifest.json')).json();
-                  return { want: Object.keys(m).sort(), got: Object.keys(G).sort() }; }""")
+                  const p = await fetch('assets/paid/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));  // private licensed models, if present
+                  return { want: [...new Set([...Object.keys(m), ...Object.keys(p)])].sort(), got: Object.keys(G).sort() }; }""")
                 check(r['want'] == r['got'], f"every custom model loaded {r['got']} (manifest: {r['want']})")
             time.sleep(.5); page.screenshot(path=str(OUT / f'{mode}.png'))
             check(not err_box(page) and not errors, f'{mode}: no errors ' + (err_box(page) + ' '.join(errors))[:300])

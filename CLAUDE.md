@@ -205,6 +205,16 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   GEAR `greatsword` + `crest`, great-sword clips; red tabard dyed team) and **Halberdier** (`halberd`: Castle Guard 02 `cguard2`, look 'black', GEAR `halberd` + `crest`; gear colour 'team' = team colour,
   `head` slot); Siege Workshop builds the **Bombard** (`bombard`, Castle Age, `cannon` shot from the muzzle, `bombardParts`).
   Galleon = "Empty Ship" by Liaval (yaw 180, sink .55).
+- **Paid buildings (v0.44):** `assets/paid/` = clone of the PRIVATE repo `billiardglassesbycurran/bannerfall-paid` (git-ignored here;
+  pages.yml copies it into the website). gltfmodels.js reads `assets/models/manifest.json` then `assets/paid/manifest.json` (paid
+  wins; `bright` lifts dark textures). LayaDesign Fab packs live in the Unreal project `~/Documents/Unreal Projects/BannerfallExport`
+  (made by hand; packs added with the Epic launcher, which only reacts to clicks when in front). `tools/unreal/export_fab.py`
+  (UnrealEditor-Cmd, env BF_OUT/BF_ROOTS) exports building-sized meshes to `assets/incoming/fab/<pack>/` with baked textures;
+  `tools/blender/thumbs.py` + `tools/thumbs_sheet.py` make contact sheets; `tools/blender/compose.py` assembles kit pieces
+  (the castle = keep + 4 towers + walls from Medieval Town kit); `models.py prepare … --paid [--bright 1.4]`. Commit + push the
+  private repo too. The Castle kit's brick walls bake without texture (world-aligned material). Hivemind Unity packs (in
+  `~/Library/Unity/Asset Store-5.x/Hivemind/`) are modular kits whose finished houses are prefabs: not used yet. Remaining
+  LayaDesign keys (Old Windmills, Cave Camp, Martial Art School, Asian Rice Terrace) weren't redeemed yet.
 - **Unity bridge** (`tools/unity.py`): `export` writes every unit/building as FBX+GLB to `exports/unity/` (git-ignored; built
   from `figureGroup`/`buildingMesh` in models.js); `unpack <x.unitypackage>` safely copies models/textures to `assets/incoming/unity/`.
   The game itself stays Three.js on the web. Asset Store models: check the licence allows non-Unity use before publishing.

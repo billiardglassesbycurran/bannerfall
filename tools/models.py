@@ -35,6 +35,12 @@ SLOTS = {
     'smith': dict(kind='building', height=3.5, size=3, faces=6000, hint='a medieval blacksmith forge'),
     'tower': dict(kind='building', height=6.5, size=2, faces=5000, hint='a medieval stone watchtower'),
     'dock': dict(kind='building', height=2.5, size=3, faces=5000, hint='a small wooden medieval dock'),
+    'mill': dict(kind='building', height=4.0, size=2, faces=5000, hint='a small medieval windmill'),
+    'lumber': dict(kind='building', height=2.6, size=2, faces=3000, hint='an open wooden lumber shed'),
+    'mining': dict(kind='building', height=2.6, size=2, faces=3000, hint='a mining camp shed'),
+    'market': dict(kind='building', height=4.0, size=4, faces=8000, hint='a medieval market hall'),
+    'outpost': dict(kind='building', height=5.0, size=1, faces=3000, hint='a tall wooden lookout'),
+    'castle': dict(kind='building', height=9.0, size=6, faces=12000, hint='a stone castle keep with towers'),
     'temple': dict(kind='building', height=6.0, size=4, faces=8000, hint='a medieval stone chapel with a bell tower'),
     'fishboat': dict(kind='ship', length=3.2, faces=4000, hint='a small medieval fishing boat with one sail'),
     'transport': dict(kind='ship', length=5.4, faces=6000, hint='a medieval cog transport ship with a square sail'),
@@ -46,6 +52,14 @@ SLOTS = {
     'tree_oak': dict(kind='tree', height=4.5, faces=700, hint='an oak tree'),
     'bush': dict(kind='tree', height=.8, faces=300, hint='a berry bush'),
 }
+
+
+def use_paid():
+    """Licensed (paid) models go to assets/paid/, the private bannerfall-paid repo (git-ignored here; the website
+    build copies it in). Their licences forbid publishing the files openly, so never add them to this repo."""
+    global MODELS, MANIFEST
+    MODELS = ROOT / 'assets' / 'paid'; MANIFEST = MODELS / 'manifest.json'
+    if not (MODELS / '.git').exists(): sys.exit('assets/paid is missing: gh repo clone billiardglassesbycurran/bannerfall-paid assets/paid')
 
 
 def load_manifest():
@@ -104,10 +118,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('cmd'); p.add_argument('args', nargs='*')
     p.add_argument('--faces', type=int); p.add_argument('--yaw', type=float, default=0); p.add_argument('--height', type=float); p.add_argument('--length', type=float); p.add_argument('--tex', type=int); p.add_argument('--source', help='credit line saved in the manifest')
+    p.add_argument('--bright', type=float, help='lighten the textures in the game (e.g. 1.4 for packs baked dark)')
+    p.add_argument('--paid', action='store_true', help='licensed model: save it in the private assets/paid/ folder')
     a = p.parse_args()
+    if a.paid: use_paid()
     if a.cmd == 'slots':
         for k, v in SLOTS.items(): print(f'  {k:10s} {v["kind"]:8s} e.g. "{v["hint"]}"')
-    elif a.cmd == 'prepare' and len(a.args) == 2: prepare(pathlib.Path(a.args[0]).expanduser(), a.args[1], a.faces, a.yaw, a.height, a.length, a.tex, {'source': a.source} if a.source else None)
+    elif a.cmd == 'prepare' and len(a.args) == 2: prepare(pathlib.Path(a.args[0]).expanduser(), a.args[1], a.faces, a.yaw, a.height, a.length, a.tex, {k: v for k, v in (('source', a.source), ('bright', a.bright)) if v})
     elif a.cmd == 'tripo-setup':
         k = getpass.getpass('Paste your Tripo API key (it will not be shown) and press Enter: ').strip()
         if not k: sys.exit('Nothing entered.')
