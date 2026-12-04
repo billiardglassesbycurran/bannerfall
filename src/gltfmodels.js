@@ -42,7 +42,7 @@ export async function loadModels(pbr) {
     try {
       const r = await fetch(`${dir}/manifest.json?v=${V}`); if (!r.ok) continue;
       for (const [slot, info] of Object.entries(await r.json()))
-        if (info && typeof info.file === 'string' && /^[\w-]+\.glb$/.test(info.file)) manifest[slot] = { ...info, dir };
+        if (info && typeof info.file === 'string' && /^[\w@-]+\.glb$/.test(info.file)) manifest[slot] = { ...info, dir };
     } catch { /* no models there */ }
   }
   const loader = new GLTFLoader();
@@ -57,9 +57,9 @@ export async function loadModels(pbr) {
   return GM;
 }
 
-/** Parts for a building, scaled so the model sits inside its footprint. */
-export function buildingParts(kind, size) {
-  const m = GM[kind]; if (!m) return null;
+/** Parts for a building, scaled so the model sits inside its footprint. A people's own look ('barracks@chinese') wins over the shared one. */
+export function buildingParts(kind, size, civ) {
+  const m = (civ && GM[kind + '@' + civ]) || GM[kind]; if (!m) return null;
   // fit the footprint; small buildings (houses) may spill over it a little so they aren't dwarfed by the soldiers
   const w = Math.max(m.box.max.x - m.box.min.x, m.box.max.z - m.box.min.z), k = Math.min(1, (size * (size <= 2 ? 1.45 : 1.02)) / Math.max(w, .01));
   return m.parts.map(p => ({ geo: k === 1 ? p.geo : p.geo.clone().scale(k, k, k), mat: p.mat }));

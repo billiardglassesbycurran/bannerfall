@@ -4,7 +4,7 @@ import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES } from './data.js';
 import { ABIL, RANKS } from './game.js';
 import { portrait, iconHtml, techSymbol, actionSymbol, symbolHtml } from './icons.js';
 import { TEAM_CSS } from './models.js';
-import { N, SIZE, resources, minimapColors, heightAt, WL } from './world.js';
+import { N, SIZE, resources, minimapColors, heightAt, WL, BEASTS } from './world.js';
 
 const $ = id => document.getElementById(id);
 const HK = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'];
@@ -74,6 +74,8 @@ export class HUD {
     this.head(sel[0], sel.length);
     if (!sel.length) { name.textContent = this.a.game.mode === 'battle' ? 'Select your soldiers' : 'Nothing selected'; desc.innerHTML = this.a.hint(); return; }
     const e = sel[0];
+    if (e.kind === 'res' && e.bear && e.sp && e.sp !== 'bear') { const W = BEASTS[e.sp]; name.textContent = e.hp > 0 ? W.name : W.name + ' (hunted)'; desc.textContent = e.hp > 0 ? (e.sp === 'wolf' ? `Wolves hunt in packs and attack anyone who strays close. Bring several soldiers (${Math.ceil(e.hp)}/${e.maxHp} health).` : `Leaves you alone, but charges whoever hurts it. Hunt it with a few peasants or soldiers (${Math.ceil(e.hp)}/${e.maxHp} health).`) : `${Math.ceil(e.amt)} meat left. Send peasants to gather it.`; return; }
+    if (e.kind === 'res' && e.sp === 'fox') { name.textContent = e.hp > 0 ? 'Fox' : 'Fox (hunted)'; desc.textContent = e.hp > 0 ? `Quick and shy: a small meal if you can catch it (${Math.ceil(e.hp)}/${e.maxHp} health).` : `${Math.ceil(e.amt)} meat left. Send peasants to gather it.`; return; }
     if (e.kind === 'res' && e.bear) { name.textContent = e.hp > 0 ? 'Bear' : 'Bear (hunted)'; desc.textContent = e.hp > 0 ? `Dangerous! It charges anyone who comes close and mauls one hunter at a time. Send a group of peasants, or soldiers, to bring it down (${Math.ceil(e.hp)}/${e.maxHp} health) for lots of meat.` : `${Math.ceil(e.amt)} meat left. Peasants gather it fast.`; return; }
     if (e.kind === 'res' && e.farm) { const n = e.farm === 'cow' ? 'Cow' : 'Sheep'; name.textContent = e.hp > 0 ? n : n + ' (butchered)'; desc.textContent = e.hp > 0 ? `Tame, so it's an easy meal: send a peasant to slaughter it for meat (${Math.ceil(e.hp)}/${e.maxHp} health)${e.farm === 'cow' ? '. Cows can kick!' : '.'}` : `${Math.ceil(e.amt)} meat left. Peasants gather it fast.`; return; }
     if (e.kind === 'res' && e.animal) { name.textContent = e.hp > 0 ? 'Elk' : 'Elk (hunted)'; desc.textContent = e.hp > 0 ? `Send peasants or soldiers to hunt it for meat (${Math.ceil(e.hp)}/${e.maxHp || 8} health). It kicks anyone who strikes it up close, then runs.` : `${Math.ceil(e.amt)} meat left. Peasants gather it fast.`; return; }

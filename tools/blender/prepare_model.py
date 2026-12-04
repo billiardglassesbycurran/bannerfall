@@ -41,6 +41,8 @@ for o in meshes:
     mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
 for o in list(bpy.context.scene.objects):
     if o.type != 'MESH': bpy.data.objects.remove(o, do_unlink=True)
+for o in meshes:  # parts that share one mesh (instanced crates, planks...) need their own copy before transforms are applied
+    if o.data.users > 1: o.data = o.data.copy()
 bpy.ops.object.select_all(action='SELECT'); bpy.context.view_layer.objects.active = meshes[0]
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 

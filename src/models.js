@@ -1028,12 +1028,12 @@ export function buildingGeo(kind, team, look = { age: 1 }) {
 const BD_SIZE = { wall: 1, gate: 1, walltower: 1, mill: 2, lumber: 2, mining: 2, market: 4, temple: 3, castle: 6, hall: 5, house: 2, farm: 3, store: 3, barracks: 4, range: 4, stable: 4, workshop: 4, smith: 3, tower: 2, dock: 3 };
 /** See-through placement preview (green/red) for a building. */
 export function ghostObject(kind, look, mat) {
-  const custom = buildingParts(kind, BD_SIZE[kind] || 3);
+  const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ);
   if (!custom) return new THREE.Mesh(buildingGeo(kind, 0, look), mat);
   const g = new THREE.Group(); for (const p of custom) g.add(new THREE.Mesh(p.geo, mat)); g.userData.ghost = true; return g;
 }
 export function buildingMesh(kind, team, shadows, look) {
-  const custom = buildingParts(kind, BD_SIZE[kind] || 3);
+  const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ);
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }

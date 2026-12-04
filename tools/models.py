@@ -12,7 +12,7 @@ Run with:  ~/.local/bannerfall-tools/bin/python tools/models.py <command> ...
 
 Options for prepare/tripo:  --faces N (triangle budget)  --yaw DEG (turn it)  --height M / --length M (size)
 """
-import argparse, getpass, json, os, pathlib, stat, subprocess, sys, time, urllib.request
+import argparse, getpass, json, os, pathlib, re, stat, subprocess, sys, time, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODELS = ROOT / 'assets' / 'models'
@@ -41,6 +41,9 @@ SLOTS = {
     'market': dict(kind='building', height=4.0, size=4, faces=8000, hint='a medieval market hall'),
     'outpost': dict(kind='building', height=5.0, size=1, faces=3000, hint='a tall wooden lookout'),
     'castle': dict(kind='building', height=9.0, size=6, faces=12000, hint='a stone castle keep with towers'),
+    'rune0': dict(kind='deco', height=2.2, faces=1500, hint='a carved runestone (scenery)'),
+    'rune1': dict(kind='deco', height=2.4, faces=1500, hint='a carved runestone (scenery)'),
+    'rune2': dict(kind='deco', height=2.6, faces=1500, hint='a carved runestone (scenery)'),
     'temple': dict(kind='building', height=6.0, size=4, faces=8000, hint='a medieval stone chapel with a bell tower'),
     'fishboat': dict(kind='ship', length=3.2, faces=4000, hint='a small medieval fishing boat with one sail'),
     'transport': dict(kind='ship', length=5.4, faces=6000, hint='a medieval cog transport ship with a square sail'),
@@ -71,9 +74,10 @@ def save_manifest(m):
 
 
 def prepare(src, slot, faces=None, yaw=0, height=None, length=None, tex=None, extra=None):
-    if slot not in SLOTS: sys.exit(f'Unknown slot "{slot}". Run: models.py slots')
+    base = slot.split('@')[0]  # 'barracks@chinese' = the Chinese look of the barracks (any people key from data.js CIVS)
+    if base not in SLOTS or not re.fullmatch(r'[a-z][a-z0-9_]*(@[a-z]+)?', slot): sys.exit(f'Unknown slot "{slot}". Run: models.py slots')
     if not pathlib.Path(BLENDER).exists(): sys.exit(f'Blender not found at {BLENDER}')
-    s = SLOTS[slot]; out = MODELS / f'{slot}.glb'
+    s = SLOTS[base]; out = MODELS / f'{slot}.glb'
     size = ['--length', str(length or s['length'])] if s['kind'] == 'ship' else ['--height', str(height or s['height'])]
     cmd = [BLENDER, '-b', '--factory-startup', '-P', str(ROOT / 'tools/blender/prepare_model.py'), '--', str(src), str(out),
            *size, '--faces', str(faces or s['faces']), '--tex', str(tex or (512 if s['kind'] != 'ship' else 1024)), '--yaw', str(yaw)]  # 512 px keeps phones' downloads small

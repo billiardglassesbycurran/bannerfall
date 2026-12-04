@@ -205,10 +205,28 @@ function addFarm(x, z, kind, n) {
     resources.push(res); animals.push(res); i++;
   }
 }
-/** A bear: lots of meat, but it charges anyone who comes too close (and fights back when hunted). */
-function addBear(x, z) {
+/** Wild beasts that fight back (a.bear = true, a.sp = which one). sense: how close you can get before it charges
+ *  (0 = only when hurt); calm: how far from home it gives up a chase; bite: damage to [peasants, soldiers]; run/walk: speeds; roam: wander radius. */
+export const BEASTS = {
+  bear: { name: 'Bear', hp: 110, amt: 400, r: .8, sense: 4.5, calm: 22, bite: [9, 14], gap: 1.6, run: 4.4, walk: .7, roam: 7, h: 1.4 },
+  wolf: { name: 'Wolf', hp: 26, amt: 110, r: .55, sense: 7, calm: 30, bite: [6, 8], gap: 1.1, run: 6, walk: 1.1, roam: 9, h: .9 },
+  boar: { name: 'Wild boar', hp: 45, amt: 220, r: .6, sense: 0, calm: 14, bite: [7, 10], gap: 1.3, run: 5, walk: .6, roam: 4, h: .9 },
+};
+/** A bear, wolf or boar: lots of meat, but it charges (bears and wolves: anyone who comes close; boars: whoever hurts it). */
+function addBear(x, z, sp = 'bear') {
   if (!cellFree0(x | 0, z | 0)) return;
-  const res = { id: nextResId++, kind: 'res', rt: 'f', animal: true, bear: true, x, z, hx: x, hz: z, amt: 400, max: 400, r: .8, cells: [], alive: true, hp: 110, maxHp: 110, yaw: rr(0, TAU), wT: rr(0, 4), tx: x, tz: z, fleeT: 0, biteAt: -9 };
+  const W = BEASTS[sp], res = { id: nextResId++, kind: 'res', rt: 'f', animal: true, bear: true, sp, x, z, hx: x, hz: z, amt: W.amt, max: W.amt, r: W.r, cells: [], alive: true, hp: W.hp, maxHp: W.hp, yaw: rr(0, TAU), wT: rr(0, 4), tx: x, tz: z, fleeT: 0, biteAt: -9 };
+  resources.push(res); animals.push(res);
+}
+/** Wolves hunt together: when one goes for someone, the rest of its pack nearby joins in. */
+export function packJoin(a, target) {
+  if (a.sp !== 'wolf') return;
+  for (const o of animals) if (o !== a && o.sp === 'wolf' && o.hp > 0 && !o.angry && Math.hypot(o.x - a.x, o.z - a.z) < 12) o.angry = target;
+}
+/** A fox: quick and shy, a small meal (it runs like an elk when hunted). */
+function addFox(x, z) {
+  if (!cellFree0(x | 0, z | 0)) return;
+  const res = { id: nextResId++, kind: 'res', rt: 'f', animal: true, sp: 'fox', x, z, hx: x, hz: z, amt: 60, max: 60, r: .4, cells: [], alive: true, hp: 5, maxHp: 5, yaw: rr(0, TAU), wT: rr(0, 5), tx: x, tz: z, fleeT: 0 };
   resources.push(res); animals.push(res);
 }
 function addMine(x, z, amt) {
@@ -264,6 +282,27 @@ for (let k = 0, t = 0; k < 4 && t < 900; t++) {
   if (Math.hypot(x - (SIZE - x), z - (SIZE - z)) < 30 || animals.some(a => a.bear && Math.hypot(a.x - x, a.z - z) < 40)) continue;
   mirror(addBear, x, z); k++;
 }
+// wolf packs, wild boars and foxes out in the wilds (mirrored so it's fair); wolves keep well away from the towns
+const wildSpot = (far, apart, kind) => {
+  for (let t = 0; t < 900; t++) {
+    const x = rr(20, SIZE - 20), z = rr(20, SIZE - 20);
+    if (nearBase(x, z, far) || nearBase(SIZE - x, SIZE - z, far) || distToRoad(x, z) < 5 || heightAt(x, z) > 9 || !cellFree0(x | 0, z | 0) || !cellFree0(SIZE - x | 0, SIZE - z | 0)) continue;
+    if (Math.hypot(x - (SIZE - x), z - (SIZE - z)) < 24 || animals.some(a => a.sp === kind && Math.hypot(a.x - x, a.z - z) < apart)) continue;
+    return [x, z];
+  }
+  return null;
+};
+for (let k = 0; k < 2; k++) { const p = wildSpot(50, 45, 'wolf'); if (p) for (let i = 0; i < 3; i++) mirror(addBear, p[0] + (i - 1) * 1.6, p[1] + (i % 2) * 1.4, 'wolf'); }
+for (let k = 0; k < 3; k++) { const p = wildSpot(32, 30, 'boar'); if (p) mirror(addBear, p[0], p[1], 'boar'); }
+for (let k = 0; k < 4; k++) { const p = wildSpot(22, 25, 'fox'); if (p) mirror(addFox, p[0], p[1]); }
+/** Old runestones standing out in the wilds (scenery only: main.js draws them if the models are there). [x, z, yaw, variant] */
+export const RUNESTONES = [];
+for (let k = 0, t = 0; k < 7 && t < 700; t++) {
+  const x = rr(18, SIZE - 18), z = rr(18, SIZE - 18), yaw = rr(0, TAU), v = k % 3;
+  if (nearBase(x, z, 26) || nearBase(SIZE - x, SIZE - z, 26) || distToRoad(x, z) < 4 || heightAt(x, z) < WL + .8 || heightAt(x, z) > 9) continue;
+  if (!cellFree0(x | 0, z | 0) || !cellFree0(SIZE - x | 0, SIZE - z | 0) || RUNESTONES.some(([a, b]) => Math.hypot(a - x, b - z) < 22)) continue;
+  RUNESTONES.push([x, z, yaw, v], [SIZE - x, SIZE - z, yaw + Math.PI, v]); k++;
+}
 if (MAP.sea) for (let k = 0, t = 0; k < 16 && t < 800; t++) { // fish all over the sea
   const x = rr(20, SIZE - 20), z = rr(20, SIZE - 20); if (heightAt(x, z) > WL - 1.4 || heightAt(SIZE - x, SIZE - z) > WL - 1.4) continue;
   if (resources.some(r => r.fish && Math.hypot(r.x - x, r.z - z) < 14)) continue; k++;
@@ -277,14 +316,15 @@ export function updateAnimals(dt, t) {
     if (!a.alive || a.hp <= 0) continue;
     if (a.bear && a.angry) {
       const e = a.angry;
-      if (!e.alive || e.boarded || Math.hypot(a.x - a.hx, a.z - a.hz) > 22) { a.angry = null; a.tx = a.hx; a.tz = a.hz; a.wT = 6; a.calmT = t + 6; }
+      if (!e.alive || e.boarded || Math.hypot(a.x - a.hx, a.z - a.hz) > BEASTS[a.sp || 'bear'].calm) { a.angry = null; a.tx = a.hx; a.tz = a.hz; a.wT = 6; a.calmT = t + 6; }
       else { a.tx = e.x; a.tz = e.z; }
     }
     // wander: rest a while, pick a spot nearby, walk there (turning smoothly), rest again; flee, charge or head home when needed
     const fleeing = a.fleeT > t, charging = a.bear && a.angry, homing = a.bear && a.calmT > t;
-    const sp = charging ? 4.4 : homing ? 2.2 : fleeing ? (a.farm ? 2.4 : 8) : a.bear ? .7 : a.farm ? .6 : 1.3;
+    const W = a.bear && BEASTS[a.sp || 'bear'], fox = a.sp === 'fox';
+    const sp = charging ? W.run : homing ? 2.2 : fleeing ? (a.farm ? 2.4 : fox ? 9 : 8) : W ? W.walk : a.farm ? .6 : fox ? 1.4 : 1.3;
     if (!fleeing && !charging && !homing && !a.going && (a.wT -= dt) <= 0) {
-      const ang = Math.random() * TAU, d = 1.5 + Math.random() * (a.bear ? 7 : a.farm ? 2.5 : 4);
+      const ang = Math.random() * TAU, d = 1.5 + Math.random() * (W ? W.roam : a.farm ? 2.5 : fox ? 6 : 4);
       a.tx = a.hx + Math.cos(ang) * d; a.tz = a.hz + Math.sin(ang) * d; a.going = true; a.goT = 12;
     }
     const dx = a.tx - a.x, dz = a.tz - a.z, l = Math.hypot(dx, dz), stop = charging ? 1.5 : .3, active = fleeing || charging || homing || a.going;
@@ -310,8 +350,8 @@ export function updateAnimals(dt, t) {
 export function hurtAnimal(a, dmg, from, t) {
   if (a.hp <= 0) return false; a.hp -= dmg; a.hurtAt = t; // main.js plays its cry
   if (a.hp <= 0) { a.hp = 0; a.moving = false; a.deadAt = t; return true; }
-  if (a.bear) { if (from?.kind === 'unit' && from.alive && !from.d?.ship) a.angry = from; return false; } // bears turn on the hunter
-  if (a.farm !== 'sheep' && from?.kind === 'unit' && from.alive && Math.hypot(a.x - from.x, a.z - from.z) < 2.6) a.kick = from; // an elk or cow lashes out at whoever hits it up close (Game.bears), then runs
+  if (a.bear) { if (from?.kind === 'unit' && from.alive && !from.d?.ship) { a.angry = from; packJoin(a, from); } return false; } // bears, wolves and boars turn on the hunter
+  if (a.farm !== 'sheep' && a.sp !== 'fox' && from?.kind === 'unit' && from.alive && Math.hypot(a.x - from.x, a.z - from.z) < 2.6) a.kick = from; // an elk or cow lashes out at whoever hits it up close (Game.bears), then runs
   const run = a.farm ? 3 : 10, dx = a.x - from.x, dz = a.z - from.z, l = Math.hypot(dx, dz) || 1; a.tx = a.x + dx / l * run; a.tz = a.z + dz / l * run; a.fleeT = t + (a.farm ? 1.3 : 2.2); return false;
 }
 

@@ -1,7 +1,7 @@
 // Bannerfall — entry point: renderer, lighting, menus, game modes, input routing and the main loop.
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
-import { MAP, MAP_LIST, SIZE, BASES, FIELD, WL, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
+import { MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
@@ -21,7 +21,7 @@ import { HUD } from './hud.js';
 import { initMaterials, U } from './geo.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
-import { loadModels } from './gltfmodels.js';
+import { loadModels, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch } from './anim.js';
 import { loadNature } from './nature.js';
 import { cloudTexture } from './textures.js';
@@ -82,6 +82,17 @@ const terrain = buildTerrain(Q, A.ok ? { grass: A.grass, dirt: A.dirt, rock: A.r
 const water = buildWater(Q);
 scene.add(buildSky(), terrain, water);
 buildResources(scene, Q);
+{ // runestones (licensed models from assets/paid: rune0..rune2; nothing is drawn when they aren't there)
+  for (let v = 0; v < 3; v++) {
+    const m = GM['rune' + v], spots = RUNESTONES.filter(s => s[3] === v); if (!m || !spots.length) continue;
+    const h = m.box.max.y - m.box.min.y || 1, k = (2.2 + v * .25) / h, mt = new THREE.Matrix4(), q = new THREE.Quaternion();
+    for (const p of m.parts) {
+      const im = new THREE.InstancedMesh(p.geo, p.mat, spots.length); im.castShadow = Q.shadow > 0; im.receiveShadow = true;
+      spots.forEach(([x, z, yaw], i) => im.setMatrixAt(i, mt.compose(new THREE.Vector3(x, heightAt(x, z) - .1, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(k, k, k))));
+      scene.add(im);
+    }
+  }
+}
 if (MAP.bridge) buildBridge(scene, Q.shadow > 0);
 buildDistant(scene);
 buildFish(scene);
@@ -89,7 +100,7 @@ const figures = new Figures(scene, Q.shadow > 0);
 // deer: animated when the animated models are on
 // bears get their own animated batch (WildMesh bear, CC BY)
 // cows and sheep (farm animals by each town) too: one batch per kind of animal
-const SPECIES = ['deer', 'bear', 'cow', 'sheep'].map(k => ({ k, list: animals.filter(a => (a.bear ? 'bear' : a.farm || 'deer') === k) })).filter(s => s.list.length);
+const SPECIES = ['deer', 'bear', 'cow', 'sheep', 'wolf', 'boar', 'fox'].map(k => ({ k, list: animals.filter(a => (a.sp || a.farm || 'deer') === k) })).filter(s => s.list.length);
 const animalsAnimated = ANIM.on && SPECIES.every(s => ANIM.rigs[s.k]);
 for (const s of SPECIES) s.batch = animalsAnimated ? new AnimBatch(scene, 0, s.k, s.list.length, Q.shadow > 0, 0) : null;
 // eagles: a few circling high over the land (scenery only: not part of the game)
@@ -178,9 +189,9 @@ function animalCalls(dt) {
   const now = g.time, last = app.callLast || (app.callLast = {}), R = app.mode === 'pov' ? 55 : 45 + rts.dist, ok = sp => now - (last[sp] ?? -99) > CALL_GAP[sp];
   for (const a of animals) {
     if (!a.alive || a.fowHidden) continue;
-    const sp = a.bear ? 'bear' : a.farm || 'elk';
+    const sp = a.sp || a.farm || 'elk';
     if (a.hurtAt > (a.heard ?? -1)) { a.heard = a.hurtAt; if (app.settings.gore) { const y = (a.y ?? 0) + (a.farm === 'sheep' ? .5 : .9); fx.blood(a.x, y, a.z, 0, 0, 7); if (a.hp <= 0) fx.pools.add(a.x, a.y ?? 0, a.z, a.bear || a.farm === 'cow' ? 1.1 : .8); } if (now - (last[sp + 'h'] ?? -99) > .8) { last[sp + 'h'] = now; app.call(sp, a.x, a.z, 1.2); } continue; } // a cry of pain (or its last one)
-    if (a.hp <= 0 || earDist(a.x, a.z) > R || !ok(sp)) continue;
+    if (a.hp <= 0 || !CALL_EVERY[sp] || earDist(a.x, a.z) > R || !ok(sp)) continue; // no recordings for wolves, boars, foxes yet
     const every = a.bear && a.angry ? 2.5 : CALL_EVERY[sp];
     if (Math.random() < .25 / every) { last[sp] = now; app.call(sp, a.x, a.z, a.bear && a.angry ? 1.2 : 1); }
   }
@@ -382,7 +393,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god) {
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
     if (pov.unit === u) { app.toast('You have fallen!', 3); setTimeout(() => { if (pov.unit === u) exitPOV(); }, 1500); }
   };
-  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); app.toast('A bear is charging your people! Send soldiers or run.', 3); sound.voice('troll', 'attack'); } };
+  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); app.toast(a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 3); sound.voice('troll', 'attack'); } };
   g.onAlert = (x, z) => { hud.ping(x, z); if (performance.now() - (app.lastHorn || 0) > 15000) { app.lastHorn = performance.now(); app.sfx('horn'); } };
   g.onHit = (t, src, amt) => {
     if (t.kind === 'unit' && src?.kind === 'unit' && (t.team === 0 || src.team === 0)) app.lastFight = g.time;

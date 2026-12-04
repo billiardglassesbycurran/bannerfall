@@ -217,8 +217,15 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   mode into ~/BannerfallUnity; close the editor first) then `export list.txt <out>` (tools/unity/BFPrefabExport.cs: world-space
   .obj + .mtl, LOD0, base-colour texture read from the material's saved properties). v0.45 uses Modular Wooden Buildings
   PF_House_03/08/13/11/12/07 for stable/range/workshop/smith/outpost/dock. Imported: Wooden Buildings, House Forge (stone
-  houses' stone texture comes out white), Sherwood (PF_House_A-C, SM_Tower), Viking Village (SM_HouseBuilding_*). Remaining
-  LayaDesign keys (Old Windmills, Cave Camp, Martial Art School, Asian Rice Terrace) weren't redeemed yet.
+  houses' stone texture comes out white), Sherwood (PF_House_A-C, SM_Tower), Viking Village (SM_HouseBuilding_*). v0.46: Mill = Old Windmills' Packed Level
+  Actor Blueprint (`tools/unreal/export_bp.py` places a Blueprint and exports it; UnrealEditor-Cmd does NOT load a level's actors,
+  so `export_level.py` only works in the full editor) + 4 sails added in Blender; Mining = Cave Camp SM_tent_group; runestones
+  rune0-2 (`RUNESTONES` in world.js, drawn in main.js from GM). Wild animals (`BEASTS` in world.js: bear, wolf, boar; `a.sp` =
+  species, `a.bear` = fights back; fox = shy like elk): Animal Variety Pack, `tools/unreal/export_anims.py` (one glb per clip) +
+  `tools/blender/merge_clips.py` + `animal.py --atlas` → assets/paid/animal_*.glb; anim.js MODELS `optional: 1` (skipped if the
+  private file is missing). Wolf packs: `packJoin`. Martial Art School has no roofs (interior kit); the Asian Rice Terrace house
+  is only a level layout (needs the full editor), so the Chinese look (`slot@civ`, e.g. barracks@chinese) has no models yet.
+  Ultimate Animal Bundle didn't download.
 - **Unity bridge** (`tools/unity.py`): `export` writes every unit/building as FBX+GLB to `exports/unity/` (git-ignored; built
   from `figureGroup`/`buildingMesh` in models.js); `unpack <x.unitypackage>` safely copies models/textures to `assets/incoming/unity/`.
   The game itself stays Three.js on the web. Asset Store models: check the licence allows non-Unity use before publishing.

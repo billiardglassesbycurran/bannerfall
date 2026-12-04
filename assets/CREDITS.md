@@ -47,6 +47,8 @@ from kit pieces) come from "Medieval Fantasy City Kit"; Temple and Market from "
 LAYA DESIGN, via Fab (Standard License). Exported with tools/unreal/export_fab.py, slimmed with tools/models.py --paid.
 Stable, Archery Range, Siege Workshop, Blacksmith, Outpost and Dock come from Hivemind's "Modular Wooden Buildings"
 (Unity Asset Store, Single Entity licence), exported with tools/unity_prefabs.py.
+v0.46: Mill = "Old Windmills Modular", Mining Camp = "Medieval Fantasy Cave Camp" tent camp, runestones = "Runestone Forest"
+(all LAYA DESIGN, Fab Standard License); wolves, wild boars and foxes = "Animal Variety Pack" (Epic Games, Fab).
 
 ## Custom 3D models (assets/models)
 

@@ -35,6 +35,10 @@ const MODELS = {
   eagle: { file: 'animal_eagle.glb', animal: true, height: .9 }, // "White Eagle Animation Fast Fly" by GremorySaiyan (Sketchfab, CC BY)
   cow: { file: 'animal_cow.glb', animal: true, height: 1.5, rot: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] },   // "Animated-cow" by emptypen2477 (Sketchfab, CC BY)
   sheep: { file: 'animal_sheep.glb', animal: true, height: .95 }, // "Sheep anim" by blam (Sketchfab, CC BY)
+  // licensed wild animals (Animal Variety Pack, Fab): in the private assets/paid folder, so `optional` (skipped if missing)
+  wolf: { file: '../paid/animal_wolf.glb', animal: true, height: .9, optional: 1 },
+  boar: { file: '../paid/animal_boar.glb', animal: true, height: .85, optional: 1 },
+  fox: { file: '../paid/animal_fox.glb', animal: true, height: .55, optional: 1 },
   bear: { file: 'animal_bear.glb', animal: true, height: 1.5, bright: .82 }, // realistic brown bear (WildMesh 3D, Sketchfab, CC BY)
 };
 const CLIP_FILES = ['char_knight.glb', 'rig_tools.glb', 'rig_ranged.glb']; // where the KayKit characters' clips come from
@@ -83,6 +87,9 @@ Object.assign(KINDS, {
   cow: { model: 'cow', show: [], clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, noAttack: 1, pace: { walk: 1.2, run: 4.5, runAt: 1.8 } },
   sheep: { model: 'sheep', show: [], clips: { idle: 'Eat', walk: 'Walk', run: 'Run', death: 'Death' }, noAttack: 1, pace: { walk: .9, run: 3.5, runAt: 1.6 } }, // grazes when standing
   eagle: { model: 'eagle', show: [], clips: { idle: 'Fly', walk: 'Fly', run: 'Fly', death: 'Fly' }, noAttack: 1, pace: { walk: 1, run: 99, runAt: 99 } },
+  wolf: { model: 'wolf', show: [], clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Attack', death: 'Death' }, atk: { from: .15, rate: 1.4, len: .6 }, pace: { walk: 1.3, run: 6, runAt: 2.6 }, minRate: .6 },
+  boar: { model: 'boar', show: [], clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Attack', death: 'Death' }, atk: { from: .15, rate: 1.3, len: .8 }, pace: { walk: .9, run: 5, runAt: 2 }, minRate: .6 },
+  fox: { model: 'fox', show: [], clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, noAttack: 1, pace: { walk: 1, run: 6.5, runAt: 2.4 }, minRate: .6 },
   h_bay: { ...HORSE },
   h_light: { ...HORSE, coat: { Main: 0x7a4a26, Main_Dark: 0x4a2a14, Main_Light: 0xa8743e, Hair: 0x2a1a10 } },
   h_dark: { ...HORSE, coat: { Main: 0x2a1c14, Main_Dark: 0x17100c, Main_Light: 0x3c2a1e, Hair: 0x0c0a08 } },
@@ -128,12 +135,13 @@ export async function loadAnim(pbr) {
     const loader = new GLTFLoader(), v = window.BF_VERSION || '', base = new URL('../assets/anim/', import.meta.url).href.split('?')[0];
     const cache = {}, get = f => cache[f] || (cache[f] = fetch(`${base}${f}?v=${v}`).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); }).then(b => loader.parseAsync(b, base)));
     const need = [...new Set(Object.values(KINDS).map(k => k.model))].filter(id => !MODELS[id].lazy), kk = need.some(id => !MODELS[id].mixamo && !MODELS[id].animal), mx = need.some(id => MODELS[id].mixamo);
-    const [clipFiles, mxClips, models] = await Promise.all([kk ? Promise.all(CLIP_FILES.map(get)) : [], mx ? get(MX_CLIPS) : null, Promise.all(need.map(id => get(MODELS[id].file)))]);
+    const [clipFiles, mxClips, models] = await Promise.all([kk ? Promise.all(CLIP_FILES.map(get)) : [], mx ? get(MX_CLIPS) : null, Promise.all(need.map(id => get(MODELS[id].file).catch(e => { if (!MODELS[id].optional) throw e; console.info('Optional model not here:', id); return null; })))]);
     const all = {}; for (const f of clipFiles) for (const c of f.animations) if (!all[c.name]) all[c.name] = c;
     const mxAll = {}; if (mxClips) for (const c of mxClips.animations) mxAll[c.name] = c;
     const mxHips = mxClips?.scene.getObjectByName('mixamorigHips')?.position.length() || 1; // hip height of the body the clips were made on
     Object.assign(LAZY, { get, mxAll, mxHips });
     need.forEach((id, i) => {
+      if (!models[i]) return; // an optional model that isn't on this server
       const names = [...new Set(Object.values(KINDS).filter(k => k.model === id).flatMap(k => Object.values(k.clips)))], M = MODELS[id];
       const own = {}; if (M.animal) for (const c of models[i].animations) own[c.name] = c;
       ANIM.rigs[id] = bake(models[i], M.animal ? own : M.mixamo ? mxAll : all, names, { ...M, clipHips: mxHips }); ANIM.rigs[id].id = id;

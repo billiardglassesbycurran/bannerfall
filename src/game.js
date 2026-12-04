@@ -1,7 +1,7 @@
 // Core simulation: units, buildings, economy, combat, projectiles, win/lose.
 import * as THREE from 'three';
 import { UD, BD, DIFF, CIVS, TECH, AGES } from './data.js';
-import { N, SIZE, WL, heightAt, groundY, blocked, resCell, cellWalk, navCell, navBlock, water, resources, takeRes, BASES, updateAnimals, hurtAnimal, animals } from './world.js';
+import { N, SIZE, WL, heightAt, groundY, blocked, resCell, cellWalk, navCell, navBlock, water, resources, takeRes, BASES, updateAnimals, hurtAnimal, animals, BEASTS, packJoin } from './world.js';
 import { findPath, nearestWalkable } from './path.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
 import { M } from './geo.js';
@@ -135,7 +135,7 @@ export class Game {
     if (t.toAge || e.hallUp || e.towerUp || e.towerUp2 || e.wallUp || e.wallUp2) this.refreshLooks(team);
     this.onTech?.(team, key);
   }
-  look(team) { const T = this.T[team]; return { age: T.age, fort: T.techs.has('fortify'), guard: T.techs.has('guardtower'), keep: T.techs.has('keeps'), stone: T.techs.has('stonewalls'), castle: T.techs.has('fortresswalls') }; }
+  look(team) { const T = this.T[team]; return { civ: this.civKeys?.[team], age: T.age, fort: T.techs.has('fortify'), guard: T.techs.has('guardtower'), keep: T.techs.has('keeps'), stone: T.techs.has('stonewalls'), castle: T.techs.has('fortresswalls') }; }
   /** Buildings change style with each age / upgrade. */
   refreshLooks(team) { for (const b of this.blds) if (b.alive && b.team === team && b.built && b.mesh.isMesh) { b.mesh.geometry = buildingGeo(b.type, team, { ...this.look(team), conn: this.wallConn(b) }); } }
   /** Which sides (1 E, 2 S, 4 W, 8 N) of a wall/gate join another wall or gate of the same team. */
@@ -256,14 +256,15 @@ export class Game {
   edgeDist(p, b) { const h = b.size / 2, dx = Math.max(Math.abs(p.x - b.x) - h, 0), dz = Math.max(Math.abs(p.z - b.z) - h, 0); return Math.hypot(dx, dz); }
   reachDist(u, t) { return t.kind === 'bld' ? this.edgeDist(u, t) : dist(u, t) - (t.d?.rad ?? t.r ?? .5) - u.d.rad * .5; }
   nearestDrop(u) { let best = null, bd = 1e9; for (const b of this.blds) if (b.alive && b.built && b.team === u.team && b.d.drop && (typeof b.d.drop !== 'string' || !u.carry || b.d.drop.includes(u.carry.rt)) && (!u.d.ship || b.d.dock)) { const d = this.edgeDist(u, b); if (d < bd) { bd = d; best = b; } } return best; }
-  /** Bears: notice anyone who wanders close, and maul whoever they are chasing. */
+  /** Bears, wolves and boars: notice anyone who wanders close (boars only when hurt), and maul whoever they are chasing. */
   bears(dt) {
-    if ((this.bearT = (this.bearT || 0) + dt) > .5) { this.bearT = 0; for (const a of animals) if (a.bear && a.alive && a.hp > 0 && !a.angry && !(a.calmT > this.time)) { let best = null, bd = 4.5; this.unitsNear(a.x, a.z, bd, u => { if (u.alive && !u.d.ship && !u.d.fly && !u.boarded) { const d = Math.hypot(u.x - a.x, u.z - a.z); if (d < bd) { bd = d; best = u; } } }); if (best) { a.angry = best; this.onBear?.(a, best); } } }
+    if ((this.bearT = (this.bearT || 0) + dt) > .5) { this.bearT = 0; for (const a of animals) if (a.bear && a.alive && a.hp > 0 && !a.angry && !(a.calmT > this.time) && BEASTS[a.sp || 'bear'].sense) { let best = null, bd = BEASTS[a.sp || 'bear'].sense; this.unitsNear(a.x, a.z, bd, u => { if (u.alive && !u.d.ship && !u.d.fly && !u.boarded) { const d = Math.hypot(u.x - a.x, u.z - a.z); if (d < bd) { bd = d; best = u; } } }); if (best) { a.angry = best; packJoin(a, best); this.onBear?.(a, best); } } }
     for (const a of animals) {
       if (a.kick) { const k = a.kick; a.kick = null; if (a.hp > 0 && k.alive && Math.hypot(k.x - a.x, k.z - a.z) < 2.8) this.damage(k, 4, null); } // an elk's kick
       const e = a.bear && a.hp > 0 && a.angry; if (!e || !e.alive) continue;
-      if (Math.hypot(e.x - a.x, e.z - a.z) < 2 && this.time - a.biteAt > 1.6) {
-        a.biteAt = this.time; this.damage(e, e.type === 'peasant' ? 9 : 14, null);
+      const W = BEASTS[a.sp || 'bear'];
+      if (Math.hypot(e.x - a.x, e.z - a.z) < 2 && this.time - a.biteAt > W.gap) {
+        a.biteAt = this.time; this.damage(e, W.bite[e.type === 'peasant' ? 0 : 1], null);
         if (e.alive && e.type !== 'peasant' && e.d.dmg > 0 && !e.possessed && (e.task.type === 'idle' || e.task.type === 'move' && !e.task.forced)) this.attack(e, a); // soldiers fight back
       }
     }
