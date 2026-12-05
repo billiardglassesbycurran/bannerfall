@@ -262,3 +262,31 @@ body.bigui #bottom, body.bigui #povact, body.bigui #povbar { zoom:1.12; }
 @media (max-height:460px) { #battlebar { font-size:10.5px; top:calc(34px + var(--st)); } }
 body.battle #toasts { top:calc(72px + var(--st)); }
 @media (max-height:460px) { body.battle #toasts { top:calc(60px + var(--st)); } }
+
+/* ---- bottom panel look (v0.47): carved dark wood, gold trim, ribboned section titles, bevelled buttons (CSS only: free on phones) ---- */
+#bottom { border-top:2px solid var(--gold);
+  background: linear-gradient(180deg, rgba(255,222,150,.12) 0, rgba(255,222,150,0) 4px),
+    repeating-linear-gradient(90deg, rgba(0,0,0,.10) 0 2px, rgba(0,0,0,0) 2px 11px),
+    linear-gradient(180deg, #3d2a17 0%, #25180c 55%, #160d05 100%);
+  box-shadow: 0 -1px 0 #000, 0 -8px 20px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,230,170,.28); }
+#bottom::before { content:''; position:absolute; left:0; right:0; top:4px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg, transparent, rgba(216,180,90,.6) 12%, rgba(216,180,90,.6) 88%, transparent); }
+#bottom::after { content:''; position:absolute; left:50%; top:-8px; width:14px; height:14px; margin-left:-7px; transform:rotate(45deg); pointer-events:none;
+  background:linear-gradient(135deg, var(--gold2), #8a6420); border:1px solid #2a1a08; box-shadow:0 0 8px rgba(243,215,138,.5); }
+#selpic { border:2px solid var(--gold); border-radius:10px; box-shadow:0 0 0 2px #120b04, inset 0 0 12px rgba(216,180,90,.35), 0 2px 6px rgba(0,0,0,.6); }
+#selname { font-size:15px; letter-spacing:.04em; font-variant:small-caps; text-shadow:0 1px 0 #000, 0 0 10px rgba(243,215,138,.25); }
+#seldesc { color:#e9dcbc; text-shadow:0 1px 0 #000; }
+#card .cap { color:#ffe6a6; opacity:1; text-align:center; padding:0 8px; border-radius:2px; text-shadow:0 1px 0 #000;
+  background:linear-gradient(90deg, rgba(216,180,90,0), rgba(216,180,90,.26) 18%, rgba(216,180,90,.26) 82%, rgba(216,180,90,0)); }
+#card .grp + .grp { border-left:1px solid rgba(216,180,90,.38); box-shadow:-1px 0 0 rgba(0,0,0,.6); }
+#card .btn, #quick .btn, #bClose { border:1px solid #c9a24e; border-radius:7px; text-shadow:0 1px 0 #000;
+  background:linear-gradient(180deg, #6e5030 0%, #42301a 47%, #2b1d0f 53%, #3b2916 100%);
+  box-shadow: inset 0 1px 0 rgba(255,236,180,.38), inset 0 -2px 0 rgba(0,0,0,.45), 0 2px 3px rgba(0,0,0,.55); }
+#card .btn:hover, #quick .btn:hover, #bClose:hover { filter:none; border-color:var(--gold2);
+  box-shadow: inset 0 1px 0 rgba(255,236,180,.45), inset 0 -2px 0 rgba(0,0,0,.45), 0 0 9px rgba(243,215,138,.5); }
+#card .btn:active, #quick .btn:active, #bClose:active { transform:translateY(1px);
+  background:linear-gradient(180deg, #8f6a32, #523c22); box-shadow: inset 0 2px 5px rgba(0,0,0,.65); }
+#card .btn.tech { border-color:#9cc4e6; background:linear-gradient(180deg, #4a6680 0%, #2a4058 47%, #1b2b3c 53%, #26394d 100%); }
+#card .btn.dis { box-shadow:none; }
+#bClose { flex:none; width:44px; height:44px; min-width:44px; min-height:44px; padding:0; font-size:16px; line-height:1; align-self:flex-start; }
+#bClose small { font-size:8.5px; }

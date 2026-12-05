@@ -252,6 +252,8 @@ app.setPending = p => {
   app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
   $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' && (p.btype === 'gate' || p.btype === 'walltower') ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : p.type === 'place' ? (isTouch ? 'Tap the map to position, then ✓' : 'Click to place (Shift: place several)') : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : 'a ' + UD[p.unit].name} · ✕ when done` : 'Tap the rally point';
 };
+/** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
+app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
 app.cancelPending = () => { clearLineGhosts(); app.pending = null; if (ghost) { ghost.removeFromParent(); ghost = null; } $('place').classList.add('hide'); hud.sig = ''; hud.updateCard(); };
 
 let ghost = null;
@@ -524,6 +526,7 @@ function selectIdle() {
   const u = idle[idleIx++ % idle.length]; app.select([u]); rts.lookAt(u.x, u.z);
 }
 onBtn('bIdle', selectIdle);
+onBtn('bClose', () => { app.back(); hud.updateSel(); });
 onBtn('bRotL', () => rts.rotateBy(Math.PI / 4));
 onBtn('bRotR', () => rts.rotateBy(-Math.PI / 4));
 onBtn('bNorth', () => rts.resetView());
@@ -752,7 +755,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab') { e.preventDefault(); app.mode === 'pov' ? exitPOV() : enterPOV(rideTarget()); return; }
   if (e.code === 'KeyP') { setPause(!app.paused); return; }
   if (app.mode === 'rts') {
-    if (e.code === 'Escape') { if (app.pending) app.cancelPending(); else app.select([]); return; }
+    if (e.code === 'Escape') { app.back(); return; }
     if ((e.code === 'KeyA' && (e.ctrlKey || e.metaKey)) || e.code === 'F2') { e.preventDefault(); $('bAll').click(); return; }
     if (e.code === 'KeyH') { $('bLead').click(); return; }
     if (e.code === 'KeyI') { selectIdle(); return; }

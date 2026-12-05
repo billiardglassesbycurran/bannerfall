@@ -21,7 +21,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.46.0';
+  window.BF_VERSION = '0.47.0';
   // Every game file is loaded as file.js?v=VERSION so phones never mix old and new files from the browser cache.
   // (On localhost a timestamp is used instead, so edits show up immediately while developing.)
   (function () {
@@ -64,7 +64,7 @@
   <div id="miniw"><canvas id="mini" width="256" height="256"></canvas>
     <div id="minib"><button class="cbtn" id="bRotL" title="Rotate left (Q)">&#10226;</button><button class="cbtn" id="bNorth" title="Reset view (Home)">N</button><button class="cbtn" id="bRotR" title="Rotate right (E)">&#10227;</button></div></div>
   <div id="bottom">
-    <div id="selp"><img id="selpic" alt="" class="hide"><div id="seltxt"><div id="selname">Nothing selected</div><div id="selhp" class="hide"><i></i></div><div id="seldesc"></div><div id="selq"></div></div></div>
+    <div id="selp"><button class="btn" id="bClose" title="Back / close (Esc)">&#10005;<small>close</small></button><img id="selpic" alt="" class="hide"><div id="seltxt"><div id="selname">Nothing selected</div><div id="selhp" class="hide"><i></i></div><div id="seldesc"></div><div id="selq"></div></div></div>
     <div id="quick">
         <button class="btn" id="bAll">Army<small>select</small></button>
         <button class="btn" id="bIdle">Idle<small>peasant</small></button>

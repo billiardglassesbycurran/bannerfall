@@ -70,6 +70,8 @@ export class HUD {
   updateSel() {
     const bb = document.getElementById('battlebar'), F = this.a.game?.field, CT = this.a.game?.castleText?.(), show = (!!F || !!CT) && this.a.mode === 'rts'; bb.classList.toggle('hide', !show); document.body.classList.toggle('battle', show); if (F) bb.innerHTML = F.hudText(); else if (CT) bb.innerHTML = CT;
     const sel = this.a.sel, name = $('selname'), desc = $('seldesc'), q = $('selq');
+    { const c = $('bClose'), open = !!(this.a.pending || this.page || sel.length); c.classList.toggle('hide', !open); // the ✕ / back button: only when there is something to back out of
+      const lab = this.a.pending ? 'cancel' : this.page ? 'back' : 'close'; if (c.dataset.l !== lab) { c.dataset.l = lab; c.innerHTML = (lab === 'back' ? '&#9664;' : '&#10005;') + `<small>${lab}</small>`; } }
     q.innerHTML = '';
     this.head(sel[0], sel.length);
     if (!sel.length) { name.textContent = this.a.game.mode === 'battle' ? 'Select your soldiers' : 'Nothing selected'; desc.innerHTML = this.a.hint(); return; }
@@ -125,7 +127,7 @@ export class HUD {
     const mine = sel.filter(e => e.alive !== false && e.team === 0);
     const short = n => SHORT[n] || n;
     const ageName = n => AGES[n].replace(' Age', '');
-    const back = () => btns.push({ grp: btns[0]?.grp, label: '&#9664;', sub: 'back', on: () => { this.page = null; } });
+    const back = () => btns.unshift({ grp: 'Back', label: '&#9664;', sub: 'back', on: () => { this.page = null; } }); // first, so it is never cut off
     // what kind of thing is selected decides the panel; pages keep it to 10 buttons
     if (a.pending) btns.push({ grp: 'Placing', label: '&#10005;', sub: 'cancel', on: () => a.cancelPending() });
     else if (!mine.length && sel[0]?.kind === 'res' && !sel[0].fish && g.mode !== 'battle') {
@@ -187,7 +189,7 @@ export class HUD {
       }
       if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? 'tap again' : '', on: () => { if (this.confirmDel === b.id) { g.kill(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; this.sig = ''; }, 3000); } } });
     }
-    if (btns.length > 10) btns.length = 10;
+    if (btns.length > (this.page ? 12 : 10)) btns.length = this.page ? 12 : 10; // build pages: all ten economy buildings + Back
     // grouped into labelled sections (Gather / Build / Orders, Train / Research / Actions...), in the order they first appear
     const order = []; for (const b of btns) if (!order.includes(b.grp || '')) order.push(b.grp || '');
     btns.sort((x, y) => order.indexOf(x.grp || '') - order.indexOf(y.grp || ''));
