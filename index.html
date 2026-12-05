@@ -21,7 +21,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.49.1';
+  window.BF_VERSION = '0.50.0';
   // Every game file is loaded as file.js?v=VERSION so phones never mix old and new files from the browser cache.
   // (On localhost a timestamp is used instead, so edits show up immediately while developing.)
   (function () {
@@ -150,21 +150,27 @@
   <div class="homefoot"><span id="homever"></span> · a medieval strategy game</div>
 </div>
 <div id="title" class="scr hide">
-  <h3 id="setupT">Skirmish</h3>
-  <div class="panel">
-    <div class="row" id="modes"></div>
+  <div class="setup">
+    <div class="shead">
+      <button class="btn sback" id="bBack" aria-label="Back">&#8592;<small>Back</small></button>
+      <h3 id="setupT">New game</h3>
+      <div class="seg" id="modes"></div>
+    </div>
     <p id="modeDesc"></p>
-    <div class="row hide" id="online"><button class="btn" id="bHost">Host a game</button><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="bJoin">Join</button></div>
-    <p id="onlineMsg" class="hide"></p>
-    <div class="row hide" id="missions"><span class="lbl">Mission</span></div>
-    <div class="row" id="maps"><span class="lbl">Map</span></div>
-    <p id="mapDesc"></p>
-    <div class="row" id="civs"><span class="lbl">Your people</span></div>
-    <div id="civInfo"></div>
-    <div class="row"><span class="lbl">Enemy</span><button class="btn sb" data-d="0">Squire<small>easy</small></button><button class="btn sb" data-d="1">Knight<small>normal</small></button><button class="btn sb" data-d="2">Warlord<small>hard</small></button></div>
-    <div class="row" id="heroes"><span class="lbl">Your hero</span><button class="btn sb" data-hero="hero">Commander<small>sword &amp; armour</small></button><button class="btn sb" data-hero="wizard">Wizard<small>spells &middot; frail</small></button></div>
-    <label class="set godset" id="godRow"><span>&#9889; <b>God mode</b><small>Cheats: endless resources, instant building, dragons, trolls, war machines… Online: only if every player ticks it.</small></span><input type="checkbox" id="godOn"></label>
-    <div class="row setupgo"><button class="btn" id="bBack">&#8592; Back</button><button class="btn go" id="bStart">&#9876; Begin</button></div>
+    <div class="sgrid">
+      <div class="scol">
+        <div class="sec hide" id="online"><h4>Play a friend</h4><div class="srow"><button class="btn" id="bHost">Host a game</button><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="bJoin">Join</button></div><p id="onlineMsg" class="hide"></p></div>
+        <div class="sec hide" id="misSec"><h4>Mission</h4><div class="chips" id="missions"></div></div>
+        <div class="sec" id="mapSec"><h4>Battlefield</h4><div class="chips" id="maps"></div><p id="mapDesc" class="sdesc"></p></div>
+        <div class="sec" id="diffSec"><h4>Enemy strength</h4><div class="seg"><button class="btn sb" data-d="0">Squire<small>easy</small></button><button class="btn sb" data-d="1">Knight<small>normal</small></button><button class="btn sb" data-d="2">Warlord<small>hard</small></button></div></div>
+      </div>
+      <div class="scol">
+        <div class="sec"><h4>Your people</h4><div class="chips" id="civs"></div><div id="civInfo" class="sdesc"></div></div>
+        <div class="sec" id="heroes"><h4>Your hero</h4><div class="heroes"><button class="btn hcard" data-hero="hero"><img alt=""><span><b>Commander</b><small>great sword &amp; armour</small></span></button><button class="btn hcard" data-hero="wizard"><img alt=""><span><b>Wizard</b><small>spells &middot; frail</small></span></button></div></div>
+        <label class="set godset" id="godRow"><span><b>&#9889; God mode</b><small>Endless resources, instant building, dragons, trolls, war machines. Online: only if both players tick it.</small></span><input type="checkbox" id="godOn"></label>
+      </div>
+    </div>
+    <div class="sfoot"><span id="setupSum"></span><button class="btn go" id="bStart"><span class="mi" data-sym="swords"></span>Begin</button></div>
   </div>
 </div>
 <div id="help" class="scr hide">

@@ -160,7 +160,7 @@ const app = {
 };
 app.scene = scene; app.renderer = renderer;
 initIcons(renderer); // button pictures are rendered from the real models
-for (const el of document.querySelectorAll('#home [data-sym]')) el.innerHTML = symbolHtml(el.dataset.sym); // menu button pictures
+for (const el of document.querySelectorAll('#home [data-sym], #title [data-sym]')) el.innerHTML = symbolHtml(el.dataset.sym); // menu button pictures
 { const v = document.getElementById('homever'); if (v) v.textContent = 'v' + (window.BF_VERSION || ''); }
 { const e = document.querySelector('#home .embers'); if (e) for (let i = 0; i < 26; i++) { const s = document.createElement('i'); s.style.left = (Math.random() * 100).toFixed(1) + '%'; s.style.animationDelay = (-Math.random() * 14).toFixed(1) + 's'; s.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + 's'; s.style.setProperty('--dx', ((Math.random() - .5) * 120).toFixed(0) + 'px'); s.style.setProperty('--sz', (2 + Math.random() * 3).toFixed(1) + 'px'); e.appendChild(s); } } // rising embers
 for (const [id, k] of [['bAll', 'helmet'], ['bIdle', 'zzz'], ['bBox', 'box'], ['bLead', 'crown']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k) + el.innerHTML.replace(/^(&#\d+;|[\u2500-\u2bff\u{1F300}-\u{1FAFF}])\s*/u, ''); }
@@ -605,7 +605,7 @@ function refreshMenu() {
   if (!CIVS[app.cfg.civ]) app.cfg.civ = 'franks';
   for (const b of document.querySelectorAll('[data-civ]')) b.classList.toggle('on', b.dataset.civ === app.cfg.civ);
   const c = CIVS[app.cfg.civ];
-  $('civInfo').innerHTML = `<b>${c.name}</b> — ${c.motto} Unique unit: <b>${UD[c.unique.type].name}</b><br>` + c.pros.map(p => `<span class="pro">+ ${p}</span>`).join(' · ') + ' · ' + c.cons.map(p => `<span class="con">− ${p}</span>`).join(' · ');
+  $('civInfo').innerHTML = `${c.motto} Unique: <b>${UD[c.unique.type].name}</b><br>` + c.pros.map(p => `<span class="pro">+ ${p}</span>`).join(' · ') + ' · ' + c.cons.map(p => `<span class="con">− ${p}</span>`).join(' · ');
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === app.cfg.mode);
   $('godRow').classList.toggle('hide', app.cfg.mode === 'campaign' || app.cfg.mode === 'tutorial'); $('godOn').checked = !!app.cfg.god;
   for (const b of document.querySelectorAll('[data-d]')) b.classList.toggle('on', +b.dataset.d === app.cfg.diff);
@@ -615,9 +615,11 @@ function refreshMenu() {
   $('modeDesc').textContent = MODES[app.cfg.mode].desc;
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('on', b.dataset.map === (app.cfg.map || 'riverlands'));
   $('mapDesc').textContent = MAP_LIST[app.cfg.map || 'riverlands'].desc;
-  const onl = app.cfg.mode === 'online'; $('online').classList.toggle('hide', !onl); $('onlineMsg').classList.toggle('hide', !onl); $('bStart').classList.toggle('hide', onl);
-  const camp = app.cfg.mode === 'campaign'; $('missions').classList.toggle('hide', !camp); $('maps').classList.toggle('hide', camp); $('mapDesc').classList.toggle('hide', camp);
+  const onl = app.cfg.mode === 'online'; $('online').classList.toggle('hide', !onl); $('bStart').classList.toggle('hide', onl); $('diffSec').classList.toggle('hide', onl);
+  const camp = app.cfg.mode === 'campaign'; $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
   if (camp) { const pr = progress(); app.cfg.mission = Math.min(app.cfg.mission ?? pr, pr, MISSIONS.length - 1); for (const b of document.querySelectorAll('[data-mis]')) { b.classList.toggle('on', +b.dataset.mis === app.cfg.mission); b.classList.toggle('locked', +b.dataset.mis > pr); } const m = MISSIONS[app.cfg.mission]; $('modeDesc').textContent = m.brief + ' Goals: ' + m.goals.map(x => x.t).join(' · ') + '.'; }
+  const hero = app.cfg.mode === 'tutorial' ? null : UD[app.cfg.hero === 'wizard' ? 'wizard' : 'hero'].name; // one line under the choices: what you're about to play
+  $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, CIVS[app.cfg.civ].name, hero, onl ? null : ['Squire', 'Knight', 'Warlord'][app.cfg.diff] + ' enemy'].filter(Boolean).join(' · ');
 }
 try { const s = JSON.parse(localStorage.getItem('bf.cfg') || 'null'); if (s && MODES[s.mode]) app.cfg = s; } catch { /* ignore */ }
 MISSIONS.forEach((m, i) => { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mis = i; b.textContent = m.name.split('. ')[0]; b.title = m.name; $('missions').appendChild(b); b.addEventListener('click', () => { if (i > progress()) { app.toast?.('Finish the previous mission first.', 2); return; } app.cfg.mission = i; refreshMenu(); }); });
@@ -639,6 +641,7 @@ function showSetup(mode) {
   $('setupT').textContent = { campaign: 'Campaign', online: 'Online' }[app.cfg.mode] || 'New game';
   $('modes').classList.toggle('hide', ['campaign', 'online', 'tutorial'].includes(app.cfg.mode));
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('hide', !['skirmish', 'battle', 'survival', 'castle'].includes(b.dataset.mode));
+  for (const b of document.querySelectorAll('[data-hero]')) { const img = b.querySelector('img'), url = img && !img.src && portrait('u:' + b.dataset.hero, 0, app.cfg.civ || 'franks'); if (url) img.src = url; } // the two heroes' pictures
   refreshMenu(); $('home').classList.add('hide'); $('title').classList.remove('hide');
 }
 onBtn('hPlay', () => showSetup(['skirmish', 'battle', 'survival', 'castle'].includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'));

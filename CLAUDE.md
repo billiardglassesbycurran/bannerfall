@@ -160,6 +160,9 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   HostSync sends `['a', id, k, pts]` so the guest sees specials; `['s', …, 1]` = fireball. Model: Mixamo Ganfaul (`MODELS.ganfaul`,
   `mx_wizard.glb`) with GEAR `staff` on slot `stafl`; clips m_* in `mx_magic.glb` (2nd entry of `MX_CLIPS`; hip motion rescaled to
   the first file's body). Sounds zap/whoosh/boom/freeze/crack in audio.js.
+- **Game setup page** (v0.50, `#title` → `.setup`): header (Back · title · mode tabs `.seg`), two columns of `.sec` cards (`#online`, `#misSec`,
+  `#mapSec`, `#diffSec` | peoples `#civs` on one row with a colour strip, hero cards `.hcard` with `portrait()` pictures, God mode), footer
+  `#setupSum` (one-line summary, set at the end of `refreshMenu`) + gold Begin. Must fit a 740×360 phone without scrolling.
 - **Bottom menu** (v0.47): `#bClose` (close/back/cancel) calls `app.back()` (cancel placing → leave build page → deselect; also Esc);
   build pages put Back first and hold up to 12 buttons (10 otherwise).
 - `src/battle.js` — Battle mode field: 3 capturable banners, reserves + reinforcement waves, army breaks if all banners held.
