@@ -31,6 +31,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 // The version lives in index.html (window.BF_VERSION) — bump it there on every change you publish.
 export const VERSION = window.BF_VERSION || 'dev';
@@ -69,7 +70,7 @@ if (qLevel !== 'low') {
   const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(); envScene.add(buildSky());
   scene.environment = pmrem.fromScene(envScene, .04, .1, 1000).texture; scene.environmentIntensity = .75; pmrem.dispose();
 }
-const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x5a4a30, qLevel === 'low' ? 1.2 : .45); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6a5838, qLevel === 'low' ? 1.2 : .58); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffecd0, qLevel === 'low' ? 2.8 : 3.3);
 const SUN_DIR = new THREE.Vector3(-.5, .62, .35).normalize();
 sun.castShadow = Q.shadow > 0;
@@ -78,7 +79,7 @@ scene.add(sun, sun.target);
 
 const painted = groundTextures(qLevel === 'low' ? 256 : 512, renderer.capabilities.getMaxAnisotropy());
 U.detail.value = painted.rock;
-const terrain = buildTerrain(Q, A.ok ? { grass: A.grass, dirt: A.dirt, rock: A.rock, sand: A.sand, photo: true } : painted);
+const terrain = buildTerrain(Q, A.ok ? { grass: A.grass, dirt: A.dirt, rock: A.rock, sand: A.sand, grassN: A.grassN, dirtN: A.dirtN, rockN: A.rockN, sandN: A.sandN, photo: true } : painted);
 const water = buildWater(Q);
 scene.add(buildSky(), terrain, water);
 buildResources(scene, Q);
@@ -119,17 +120,23 @@ if (animalsAnimated) { useAnimatedDeer(); for (const s of SPECIES) s.list.forEac
 
 // ---------------- film look: bloom, ambient-occlusion (PC), colour grading ----------------
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: .32 }, uSat: { value: 1.08 }, uTime: U.time },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: .26 }, uSat: { value: 1.08 }, uTime: U.time, uTexel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) }, uSharp: { value: .35 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uSat, uTime; varying vec2 vUv;
-    void main(){ vec4 c = texture2D(tDiffuse, vUv); float l = dot(c.rgb, vec3(.2126,.7152,.0722));
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uSat, uTime, uSharp; uniform vec2 uTexel; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv);
+      // sharpening (like AMD's CAS): crisper textures, limited to the neighbours' range so edges don't ring
+      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb, s = texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
+      vec3 e = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb, w = texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb;
+      vec3 lo = min(c.rgb, min(min(n, s), min(e, w))), hi = max(c.rgb, max(max(n, s), max(e, w)));
+      c.rgb = clamp(c.rgb + uSharp * (4.0 * c.rgb - n - s - e - w), lo, hi);
+      float l = dot(c.rgb, vec3(.2126,.7152,.0722));
       c.rgb = mix(vec3(l), c.rgb, uSat);                                   // a touch more colour
       c.rgb *= mix(vec3(.96,.98,1.04), vec3(1.05,1.0,.94), smoothstep(.05,.8,l)); // cool shadows, warm highlights
       vec2 d = vUv - .5; c.rgb *= 1.0 - uVig * dot(d, d) * 1.6;             // soft vignette
       float gr = fract(sin(dot(vUv * 913.0 + uTime, vec2(12.9898,78.233))) * 43758.5453); c.rgb += (gr - .5) * .012; // fine film grain
       gl_FragColor = c; }`,
 };
-let composer = null, bloomPass = null, aoPass = null;
+let composer = null, bloomPass = null, aoPass = null, fxaaPass = null;
 /** Contact shadows (screen-space ambient occlusion): soft darkening where things meet. High quality only; a Settings switch. */
 function setAO(on) {
   if (!composer || qLevel !== 'high') return;
@@ -141,8 +148,9 @@ if (qLevel !== 'low') {
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), .18, .5, .92); composer.addPass(bloomPass);
-  composer.addPass(new ShaderPass(GRADE));
+  const gradePass = new ShaderPass(GRADE); GRADE.uniforms = gradePass.uniforms; GRADE.uniforms.uTime = U.time; composer.addPass(gradePass); // ShaderPass copies the uniforms: keep its own so Settings changes reach it
   composer.addPass(new OutputPass());
+  if (!Q.aa) { fxaaPass = new ShaderPass(FXAAShader); composer.addPass(fxaaPass); } // Medium: smooth jagged edges cheaply (High uses 4x multisampling)
 }
 
 // ---------------- app state ----------------
@@ -169,7 +177,7 @@ function applySettings() {
   // Look panel: brightness / colour / haze / bloom / valley mist, Film look (cinematic ACES tone curve), contact shadows
   const S = app.settings; atmo.look = S;
   renderer.toneMapping = S.film ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
-  GRADE.uniforms.uSat.value = 1.08 * (S.sat ?? 1) * (S.film ? 1.04 : 1); GRADE.uniforms.uVig.value = S.film ? .5 : .32;
+  GRADE.uniforms.uSat.value = 1.08 * (S.sat ?? 1) * (S.film ? 1.04 : 1); GRADE.uniforms.uVig.value = S.film ? .5 : .26;
   if (bloomPass) bloomPass.strength = .18 * (S.bloom ?? 1) * (S.film ? 1.3 : 1);
   setAO(S.ao); RINGS.on = S.rings !== false; if (!S.gore) fx.pools.clear();
   try { localStorage.setItem('bf.settings', JSON.stringify(app.settings)); } catch { /* ignore */ }
@@ -803,7 +811,7 @@ const groups = {}, lastGroup = { n: 0, t: 0 };
 document.addEventListener('mouseleave', () => { rts.mouse.in = false; });
 addEventListener('blur', () => { rts.mouse.in = false; });
 
-function resize() { renderer.setSize(innerWidth, innerHeight, false); fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360))); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); } camera.aspect = innerWidth / innerHeight; viewOff = -1; updateViewOffset(); hud.resize(); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360))); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); } { const tx = 1 / (innerWidth * renderer.getPixelRatio()), ty = 1 / (innerHeight * renderer.getPixelRatio()); GRADE.uniforms.uTexel.value.set(tx, ty); if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(tx, ty); } camera.aspect = innerWidth / innerHeight; viewOff = -1; updateViewOffset(); hud.resize(); }
 // In command view, centre the picture in the space between the top bar and the bottom panel.
 let viewOff = -1;
 function updateViewOffset() {

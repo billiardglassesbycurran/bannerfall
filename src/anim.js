@@ -29,6 +29,7 @@ const MODELS = {
   heraklios: { file: 'mx_heraklios.glb', mixamo: 1, bright: 1.3, team: [] },                         // fur-and-iron steppe warrior
   cguard1: { file: 'mx_guard01.glb', mixamo: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
   cguard2: { file: 'mx_guard02.glb', mixamo: 1, bright: 1.15, team: [] },
+  uriel: { file: 'mx_uriel.glb', mixamo: 1, bright: 1.35, team: [[.95, 1.04, .4, .6, 1]] },  // the Commander (Mixamo "Uriel A Plotexia"): ornate bronze-and-gold armour; red gloves and tassels dyed
   ganfaul: { file: 'mx_wizard.glb', mixamo: 1, bright: 1.5, team: [[.55, .7, .12, .6, .85], [.96, 1.04, .35, .8, 1]] },  // the Wizard (Mixamo "Ganfaul"): long blue-grey coat and red cords dyed                             // Castle Guard 02: kettle helm, leather and mail
   // animals (CC0, Quaternius): their own skeleton and clips, flat colours instead of a texture
   horse: { file: 'animal_horse.glb', animal: true, height: 2.3 },
@@ -63,7 +64,7 @@ Object.assign(KINDS, {
   sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], show: [], gear: ['spear'], clips: { ...SS, attack: 'ss_atk4' }, atk: { from: .3, rate: 1.4, len: .6 } },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk3' }, atk: { from: .45, rate: 1.4, len: .7 } },
-  hero: { model: 'paladin', look: 'gold', parts: ['Body', 'Helmet', 'Sword'], show: [], clips: { ...GS, attack: 'gs_slash', spin: 'gs_spin', slam: 'gs_slash2' }, atk: { from: .3, rate: 1.25, len: .7 }, size: 1.04 },
+  hero: { model: 'uriel', look: 'regal', show: [], gear: ['greatsword'], clips: { ...GS, attack: 'gs_slash', spin: 'gs_spin', slam: 'gs_slash2' }, atk: { from: .3, rate: 1.25, len: .7 } },
   wizard: { model: 'ganfaul', show: [], gear: ['staff'], clips: { idle: 'm_idle', walk: 'm_walk', run: 'm_run', death: 'm_death', attack: 'm_bolt', fireball: 'm_fire', frost: 'm_nova', chain: 'm_chain' }, atk: { from: .45, rate: 1.5, len: .9 }, size: 1.02 },
   guard: { model: 'cguard1', look: 'steel', show: [], gear: ['greatsword', 'crest'], clips: { ...GS, attack: 'gs_slash' }, atk: { from: .3, rate: 1.25, len: .7 }, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', show: [], gear: ['halberd', 'crest'], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.3, len: .7 } },
@@ -101,7 +102,7 @@ Object.assign(KINDS, {
 const SIT = 'sit', RIDE = { idle: SIT, walk: SIT, run: SIT, death: 'ss_death' };
 Object.assign(KINDS, {
   r_knight: { model: 'paladin', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...RIDE, attack: SIT + '+ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
-  r_hero: { model: 'paladin', look: 'gold', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...RIDE, attack: SIT + '+ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
+  r_hero: { model: 'uriel', look: 'regal', show: [], gear: ['greatsword'], clips: { ...RIDE, attack: SIT + '+ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
   r_light: { model: 'heraklios', show: [], gear: ['spear'], clips: { ...RIDE, attack: SIT + '+ss_atk4' }, atk: { from: .3, rate: 1.4, len: .6 } },
   r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], show: [], ranged: 'bow', clips: { ...RIDE, attack: SIT + '+ss_atk4', aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' } },
 });
@@ -427,7 +428,7 @@ export class AnimBatch {
     const def = KINDS[kind], rig = ANIM.rigs[def.model]; this.def = def; this.cap = cap; this.used = 0; this.free = []; this.metal = []; this.parts = []; this.anim = true; this.atk = def.atk || ATK;
     const geo = unitGeo(rig, def, teamColor);
     this.rows = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); this.rows.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aRow', this.rows);
-    const map = teamMap(rig, teamColor, def.look), look = def.look === 'gold' ? { roughness: .42, metalness: .45 } : { roughness: .62, metalness: .08 };
+    const map = teamMap(rig, teamColor, def.look), look = def.look === 'gold' || def.look === 'regal' ? { roughness: .42, metalness: .45 } : { roughness: .62, metalness: .08 };
     if (def.look === 'bronze') Object.assign(look, { roughness: .5, metalness: .35 });
     if (def.look === 'steel') Object.assign(look, { roughness: .32, metalness: .6 }); if (def.look === 'black') Object.assign(look, { roughness: .45, metalness: .45 });
     const mat = patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, ...look, ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig);

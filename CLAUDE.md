@@ -63,6 +63,11 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
 - `src/models.js` — unit figures (GPU-instanced per team+type: keeps big armies fast), knight + horse, building models, arrows.
 - `src/geo.js` — helpers to bake colours into geometry and merge parts (cloth vs metal buckets); shared materials `M`
   (PBR on Medium/High, Lambert on Low), wind sway, weathered-stone triplanar shader; `U` holds shared shader uniforms.
+- Terrain look (v0.49, world.js `buildTerrain`): height blending (stones/tufts poke through where grounds meet), ground normal maps
+  `assets/tex/*_nor.jpg` on Medium/High (`bump`, loaded optionally by assets.js), a finer grass layer near the camera. FXAA on Medium
+  (High keeps MSAA). Day light is a bit brighter (sky.js `exp`/`env`, hemi .58, vignette .26). Ideas from Tidewater (dgreenheck, MIT,
+  WebGPU, desktop-only, so ideas only): big meadow colour patches (cloud noise, lush ↔ dry), sharpening in the GRADE pass (`uSharp`, CAS-like),
+  warmer ground-bounce hemi colour. `GRADE.uniforms` is the ShaderPass's own copy (ShaderPass clones uniforms).
 - `src/textures.js` — procedurally painted tiling ground textures; used as the fallback if photo textures fail to load.
 - `src/assets.js` + `assets/tex/` — CC0 photo textures (Poly Haven, ambientCG; see `assets/CREDITS.md`), loaded before the
   world is built; leaf photos are composed into branch "cards" for trees at startup. Keep each texture ≤1K and the folder
@@ -119,7 +124,7 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   no re-proportioning, clips keep only rotations + hip motion (scaled to each body), loop clips are taken in place (only the straight-line travel is removed, v0.45.1: pinning the hips every frame made feet slide sideways = waddle) and their
   speed measured (`table[n].pace`), `parts` picks the pieces, `MX_SLOT` maps gear onto Mixamo hands (`gripr` for crossbows),
   `bright` lifts dark textures, looks: gold (Commander), bronze (legion), lacquer (repeater), raider (berserker/light cav).
-  Models: paladin (sword/spear/legion/hero/knight riders), mxarcher (archers, crossbows, repeaters, horse archers), brute
+  Models: uriel (the Commander since v0.49, look 'regal' = own colours, great sword; the gold paladin looked like a yellow trooper), paladin (sword/spear/legion/knight riders), mxarcher (archers, crossbows, repeaters, horse archers), brute
   (berserkers with his own battle axe; villagers with `hide: ['Weapon']` + gear axe), heraklios (light cavalry riders); mxpeasant unused.
   Several-material characters are baked into one atlas (source textures read 'map1' via UV Map nodes, bake into 'atlas').
   Team rings: `TeamRings` in models.js (instanced ring per team under every land unit, `RINGS.on` = Settings `rings`).

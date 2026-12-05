@@ -5,7 +5,7 @@ Files were resized/recompressed for phones.
 
 | File | Source |
 |---|---|
-| aerial_grass_rock, stony_dirt_path, aerial_rocks_02, coast_sand_01, bark_brown_02, castle_wall_slates, clay_plaster, clay_roof_tiles, reed_roof_04 | [Poly Haven](https://polyhaven.com) (diffuse maps, 1K) |
+| aerial_grass_rock, stony_dirt_path, aerial_rocks_02, coast_sand_01, bark_brown_02, castle_wall_slates, clay_plaster, clay_roof_tiles, reed_roof_04 | [Poly Haven](https://polyhaven.com) (diffuse maps, 1K; the four ground textures also use their normal maps `*_nor.jpg`, 512 px, since v0.49) |
 | LeafSet016 (oak leaves), LeafSet019 (fir sprigs) | [ambientCG](https://ambientcg.com) (colour + opacity, 1K) |
 | fern_color, fern_alpha (fern fronds, from the Fern 02 model) | [Poly Haven](https://polyhaven.com/a/fern_02) (colour + opacity, 512px) |
 
@@ -80,6 +80,7 @@ Models made with Tripo (tripo.com) go here too, with the account/plan they were 
   Erika Archer With Bow/Arrow, Peasant Man, Brute (berserkers, villagers), Heraklios (light cavalry riders) and Castle Guard 01/02 (Royal Guard, Halberdier), and motion-captured clips (sword & shield, great sword, longbow, rifle, farming,
   sitting). Converted with `tools/blender/mixamo.py` into `assets/anim/mx_*.glb`. **Not CC0**: Mixamo's terms let them be used
   royalty-free inside a game, but not redistributed as standalone assets — please don't reuse these files outside Bannerfall.
+- **Commander** (v0.49): Mixamo character Uriel A Plotexia — same Mixamo terms as above (`assets/anim/mx_uriel.glb`).
 - **Wizard hero** (v0.48): Mixamo character Ganfaul M Aure and the "Pro Magic Pack" clips — same Mixamo terms as above
   (`assets/anim/mx_wizard.glb`, `assets/anim/mx_magic.glb`).
 - **God mode creatures:** Mixamo characters Warrok W Kurniawan (Troll), Demon T Wiezzorek (Demon) and Skeletonzombie

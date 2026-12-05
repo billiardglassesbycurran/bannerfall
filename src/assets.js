@@ -75,5 +75,9 @@ export async function loadAssets(aniso) {
     for (const [k, cv] of [['oakCard', oakCard(oakAtlas)], ['firCard', firCard(firAtlas)], ['fernCard', withAlpha(im.fern_color, im.fern_alpha)]]) { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(4, aniso); A[k] = t; }
     A.ok = true;
   } catch (e) { console.warn('Photo textures unavailable, using painted ones.', e); }
+  if (A.ok) try { // bump detail for the ground (Poly Haven normal maps, 512 px): optional, the ground just looks flatter without them
+    const nor = await Promise.all(['aerial_grass_rock', 'stony_dirt_path', 'aerial_rocks_02', 'coast_sand_01'].map(n => loadImage(n + '_nor')));
+    [A.grassN, A.dirtN, A.rockN, A.sandN] = nor.map(img => { const t = tex(img, aniso); t.colorSpace = THREE.NoColorSpace; return t; });
+  } catch (e) { console.info('Ground bump maps not loaded', e); }
   return A;
 }

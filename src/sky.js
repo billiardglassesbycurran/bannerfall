@@ -7,9 +7,9 @@ import { U } from './geo.js';
 
 export const DAY = 600; // seconds for a full day (dawn → day → dusk → night)
 const K = (h, o) => ({ top: new THREE.Color(h[0]), mid: new THREE.Color(h[1]), bot: new THREE.Color(h[2]), fog: new THREE.Color(h[3]), sun: new THREE.Color(h[4]), glow: new THREE.Color(h[5]), ...o });
-const DAWN = K(['#5a6e9c', '#e8b08a', '#dcc0a8', '#cdbfb2', '#ffbe80', '#ffb070'], { sunK: .5, hemiK: .75, env: .5, exp: .95 });
-const NOON = K(['#3d78c4', '#9cc3e6', '#dfe6e3', '#d5e0e2', '#ffecd0', '#fff0d8'], { sunK: 1, hemiK: 1, env: .75, exp: .95 });
-const DUSK = K(['#3a4676', '#e88f62', '#cc9e86', '#bca596', '#ffa060', '#ff9a50'], { sunK: .5, hemiK: .7, env: .45, exp: .95 });
+const DAWN = K(['#5a6e9c', '#e8b08a', '#dcc0a8', '#cdbfb2', '#ffbe80', '#ffb070'], { sunK: .5, hemiK: .75, env: .55, exp: 1.0 });
+const NOON = K(['#3d78c4', '#9cc3e6', '#dfe6e3', '#d5e0e2', '#ffecd0', '#fff0d8'], { sunK: 1, hemiK: 1, env: .9, exp: 1.04 });
+const DUSK = K(['#3a4676', '#e88f62', '#cc9e86', '#bca596', '#ffa060', '#ff9a50'], { sunK: .5, hemiK: .7, env: .5, exp: 1.0 });
 const NIGHT = K(['#081129', '#1a2846', '#222d46', '#1b2438', '#9ab0e0', '#b8ccff'], { sunK: .32, hemiK: .55, env: .18, exp: 1.12 });
 // time of day 0..1 → [key, key, mix]
 const TRACK = [[0, DAWN], [.07, NOON], [.6, NOON], [.68, DUSK], [.75, NIGHT], [.95, NIGHT], [1, DAWN]];

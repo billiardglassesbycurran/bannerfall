@@ -408,17 +408,32 @@ export function buildTerrain(Q, tex) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const mat = M.pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+  const bump = !!(tex.photo && tex.grassN && M.pbr); // ground normal maps (Medium/High): pebbles, cracks and tufts catch the sun
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tR: { value: tex.rock }, tS: { value: tex.sand }, tCloud: CLOUDS, uTime: U.time });
+    if (bump) Object.assign(sh.uniforms, { tGN: { value: tex.grassN }, tDN: { value: tex.dirtN }, tRN: { value: tex.rockN }, tSN: { value: tex.sandN } });
     sh.vertexShader = 'attribute vec4 splat; varying vec4 vSplat; varying vec2 vXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSplat = splat; vXZ = position.xz;');
-    sh.fragmentShader = 'uniform sampler2D tG, tD, tR, tS, tCloud; uniform float uTime; varying vec4 vSplat; varying vec2 vXZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+    sh.fragmentShader = (bump ? '#define BF_BUMP\nuniform sampler2D tGN, tDN, tRN, tSN;\n' : '') + 'uniform sampler2D tG, tD, tR, tS, tCloud; uniform float uTime; varying vec4 vSplat; varying vec2 vXZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
       ${tex.photo ? `
       vec2 r2 = vec2(vXZ.y, -vXZ.x);
-      vec3 cg = mix(texture2D(tG, vXZ * 0.13).rgb, texture2D(tG, r2 * 0.047 + 0.37).rgb, 0.45) * vec3(0.78, 1.12, 0.48);
-      vec3 cd = mix(texture2D(tD, vXZ * 0.32).rgb, texture2D(tD, r2 * 0.11 + 0.2).rgb, 0.35);
-      vec3 cr = mix(texture2D(tR, vXZ * 0.085).rgb, texture2D(tR, r2 * 0.031 + 0.5).rgb, 0.4) * vec3(0.78, 0.78, 0.84);
-      vec3 cs = mix(texture2D(tS, vXZ * 0.25).rgb, texture2D(tS, r2 * 0.09).rgb, 0.3);
-      vec3 ground = cg * vSplat.x + cd * vSplat.y + cr * vSplat.z + cs * vSplat.w;
+      vec3 gN = texture2D(tG, vXZ * 0.13).rgb, dN = texture2D(tD, vXZ * 0.32).rgb, rN = texture2D(tR, vXZ * 0.085).rgb, sN = texture2D(tS, vXZ * 0.25).rgb;
+      vec3 cg = mix(gN, texture2D(tG, r2 * 0.047 + 0.37).rgb, 0.45) * vec3(0.78, 1.12, 0.48);
+      vec3 cd = mix(dN, texture2D(tD, r2 * 0.11 + 0.2).rgb, 0.35);
+      vec3 cr = mix(rN, texture2D(tR, r2 * 0.031 + 0.5).rgb, 0.4) * vec3(0.78, 0.78, 0.84);
+      vec3 cs = mix(sN, texture2D(tS, r2 * 0.09).rgb, 0.3);
+      // height blending: where two grounds meet, the higher detail (stones, tufts) shows through instead of a blurry fade
+      const vec3 LUM = vec3(0.3, 0.55, 0.15);
+      vec4 sw = vSplat + vec4(dot(gN, LUM), dot(dN, LUM), dot(rN, LUM), dot(sN, LUM)) * 0.55;
+      float swm = max(max(sw.x, sw.y), max(sw.z, sw.w));
+      vec4 bw = max(sw - swm + 0.22, 0.0) * step(0.002, vSplat); bw /= max(dot(bw, vec4(1.0)), 1e-4);
+      // big meadow patches (tens of metres): lush dark green in places, sun-dried olive/straw in others, so the grass never looks tiled
+      float meadow = smoothstep(0.25, 0.75, texture2D(tCloud, r2 * 0.0042 + 0.31).r);
+      cg *= mix(vec3(0.86, 1.0, 0.82), vec3(1.14, 1.06, 0.74), meadow);
+      // close to the camera, a finer copy of the grass adds crisp blades and clover instead of a soft smear
+      float nearK = 1.0 - smoothstep(6.0, 28.0, length(vViewPosition));
+      if (nearK > 0.0) { float mL = dot(textureLod(tG, vec2(0.5), 12.0).rgb, LUM); float fL = dot(texture2D(tG, r2 * 0.57 + 0.13).rgb, LUM);
+        cg *= mix(1.0, clamp(fL / max(mL, 0.03), 0.55, 1.5), 0.45 * nearK); }
+      vec3 ground = cg * bw.x + cd * bw.y + cr * bw.z + cs * bw.w;
       diffuseColor.rgb *= ground * 1.4;
       float cloudSh = texture2D(tCloud, vXZ * 0.0075 + vec2(uTime * 0.0035, uTime * 0.0018) * 0.9).r; diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.5, 0.75, cloudSh); // cloud shadows` : `
       vec2 u1 = vXZ * 0.3, u2 = vec2(vXZ.y, -vXZ.x) * 0.083 + 0.37;
@@ -429,8 +444,17 @@ export function buildTerrain(Q, tex) {
       float macro = 0.6 + 0.4 * texture2D(tG, vXZ * 0.013).g / 0.13;
       vec3 ground = cg * vSplat.x + cd * vSplat.y + cr * vSplat.z + cs * vSplat.w;
       diffuseColor.rgb *= ground * clamp(macro, 0.75, 1.25) * 1.9;`}`);
+    if (bump) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { // ground bumps: the normal maps use the same tiling as the near colour layers; tangents run along world x and z
+        vec3 nG = texture2D(tGN, vXZ * 0.13).xyz * 2.0 - 1.0, nD = texture2D(tDN, vXZ * 0.32).xyz * 2.0 - 1.0;
+        vec3 nR = texture2D(tRN, vXZ * 0.085).xyz * 2.0 - 1.0, nS = texture2D(tSN, vXZ * 0.25).xyz * 2.0 - 1.0;
+        vec3 tn = nG * bw.x + nD * bw.y + nR * bw.z + nS * bw.w; tn.xy *= 1.35; tn = normalize(tn);
+        vec3 tX = (viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz, tZ = (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
+        tX = normalize(tX - normal * dot(normal, tX)); tZ = normalize(tZ - normal * dot(normal, tZ) - tX * dot(tX, tZ));
+        normal = normalize(tX * tn.x + tZ * tn.y + normal * tn.z);
+      }`);
   };
-  mat.customProgramCacheKey = () => 'terrain' + !!tex.photo;
+  mat.customProgramCacheKey = () => 'terrain' + !!tex.photo + bump;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true; mesh.name = 'terrain';
   return mesh;
