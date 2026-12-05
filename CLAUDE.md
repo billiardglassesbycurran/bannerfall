@@ -145,6 +145,17 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   Whirlwind (`spin`: all foes within 3 m, x2.2, knock-back; clip `gs_spin`), Earthshaker (`slam`: x4 in front, x1.5 splash,
   2 s stun = `u.stunT` skips `updateUnit`; clip `gs_slash2`), Spear Throw (`spear`: x3 shot at a foe within 16 m). Special clips play via
   pose `spec` (AnimBatch). War Cry, Rally and Charge were removed at the owner's request. `unitsNear` now covers the whole 256 map (was 128).
+- **Wizard hero** (v0.48): setup row `#heroes` (`app.cfg.hero` = 'hero' | 'wizard'; `?wizard` in the URL) picks the player's hero; the AI
+  picks at random (tutorial/campaign enemy = Commander). `g.heroKind[team]`, `g.heroType(team)` everywhere a hero is spawned (start,
+  respawn, survival waves); saved in save.js. Online: hello `hero`, start `heroes` (validated against `HERO_KINDS`). `UD.wizard`: 340 hp,
+  arm 1, `ranged` + `magic` (shot kind 'magic', glowing orb + `fx.trail`), no horse (`setMount` refuses `d.magic`). Spells in `ABIL`
+  with `who: 'wizard'` (`abilsOf(u)` = a hero's three, in button order): Fireball (shot kind 'fireball', 3 m splash, `fx.blast`),
+  Frost Nova (5 m, `stunT` + `frozenT` = held still, `fx.frost`), Chain Lightning (5 targets, `u.boltPts` → `fx.lightning`).
+  HostSync sends `['a', id, k, pts]` so the guest sees specials; `['s', …, 1]` = fireball. Model: Mixamo Ganfaul (`MODELS.ganfaul`,
+  `mx_wizard.glb`) with GEAR `staff` on slot `stafl`; clips m_* in `mx_magic.glb` (2nd entry of `MX_CLIPS`; hip motion rescaled to
+  the first file's body). Sounds zap/whoosh/boom/freeze/crack in audio.js.
+- **Bottom menu** (v0.47): `#bClose` (close/back/cancel) calls `app.back()` (cancel placing → leave build page → deselect; also Esc);
+  build pages put Back first and hold up to 12 buttons (10 otherwise).
 - `src/battle.js` — Battle mode field: 3 capturable banners, reserves + reinforcement waves, army breaks if all banners held.
 - Ships (v0.37): fishboat, transport (10), warship (archer galley), fireship (`d.fire`, `vsShip`), cog (big transport, 20),
   galleon (`d.cannon`: broadside from the side facing the target, `fx.muzzle`, 'cannon' sound, splash hits ships). Models in

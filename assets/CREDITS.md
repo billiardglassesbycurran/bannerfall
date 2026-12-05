@@ -80,6 +80,8 @@ Models made with Tripo (tripo.com) go here too, with the account/plan they were 
   Erika Archer With Bow/Arrow, Peasant Man, Brute (berserkers, villagers), Heraklios (light cavalry riders) and Castle Guard 01/02 (Royal Guard, Halberdier), and motion-captured clips (sword & shield, great sword, longbow, rifle, farming,
   sitting). Converted with `tools/blender/mixamo.py` into `assets/anim/mx_*.glb`. **Not CC0**: Mixamo's terms let them be used
   royalty-free inside a game, but not redistributed as standalone assets — please don't reuse these files outside Bannerfall.
+- **Wizard hero** (v0.48): Mixamo character Ganfaul M Aure and the "Pro Magic Pack" clips — same Mixamo terms as above
+  (`assets/anim/mx_wizard.glb`, `assets/anim/mx_magic.glb`).
 - **God mode creatures:** Mixamo characters Warrok W Kurniawan (Troll), Demon T Wiezzorek (Demon) and Skeletonzombie
   T Avelange (Skeleton) — same Mixamo terms as above (`assets/anim/mx_warrok|mx_demon|mx_skeleton.glb`).
 - **Dragon:** "Animated Dragon Three Motion Loops" by **LasquetiSpice** (https://sketchfab.com/LasquetiSpice), from

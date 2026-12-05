@@ -44,7 +44,7 @@ SWEEP = r"""async () => {
   g.recount();
   const report = { buildings: {}, units: {} };
   for (const [t, b] of Object.entries({ hall: h, ...placed })) if (b) report.buildings[t] = await pressAll(t, () => [b]);
-  const types = ['peasant', 'healer', 'sword', 'spear', 'archer', 'crossbow', 'knight', 'lightcav', 'horsearcher', 'catapult', g.civ[0].unique.type, 'fishboat', 'transport', 'warship'];
+  const types = ['peasant', 'healer', 'sword', 'spear', 'archer', 'crossbow', 'knight', 'lightcav', 'horsearcher', 'catapult', g.civ[0].unique.type, 'fishboat', 'transport', 'warship', 'wizard'];
   const made = {};
   for (const t of types) await step('spawn ' + t, () => { made[t] = g.spawnUnit(0, t, h.x + 6, h.z - 6); if (!made[t]) throw new Error('spawn failed'); });
   for (const t of types) if (made[t]) report.units[t] = await pressAll(t, () => [made[t]]);
@@ -56,6 +56,7 @@ SWEEP = r"""async () => {
     const u = t === 'hero' ? g.hero : made[t]; if (!u || !u.alive) continue;
     await step(`play as ${t}`, () => { a.select([u]); document.getElementById('bRide').click(); if (a.mode !== 'pov') throw new Error('did not enter 3rd person'); });
     await step(`${t}: strike`, () => document.getElementById('bStrike').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    if (u.d.hero) for (const id of ['bSpin', 'bSlam', 'bSpear']) await step(`${t}: special ${id}`, () => document.getElementById(id).click()); // Commander attacks / Wizard spells
     await step(`${t}: walk`, () => { a.keys.KeyW = true; }); await step(`${t}: stop`, () => { a.keys.KeyW = false; });
     await step(`${t}: act`, () => a.pov.act()); await step(`${t}: act again`, () => a.pov.act());
     await step(`${t}: mount`, () => a.pov.toggleMount()); await step(`${t}: 1st person`, () => document.getElementById('bView').click());

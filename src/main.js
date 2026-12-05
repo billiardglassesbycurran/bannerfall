@@ -13,7 +13,7 @@ import { MISSIONS, progress, saveProgress } from './campaign.js';
 import { saveGame, loadSave, applySave, saveInfo, clearSave } from './save.js';
 import { Sound } from './audio.js';
 import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN } from './models.js';
-import { Game, ABIL } from './game.js';
+import { Game, ABIL, abilsOf, HERO_KINDS } from './game.js';
 import { AI } from './ai.js';
 import { RTSView } from './rts.js';
 import { POVView } from './pov.js';
@@ -372,7 +372,7 @@ app.hint = () => {
 };
 
 // ---------------- modes ----------------
-function setupGame(mode, diff, civ = 'franks', enemyCiv, god) {
+function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   const tut = mode === 'tutorial'; if (tut) { mode = 'skirmish'; diff = 0; }
   const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) { mode = 'skirmish'; diff = mis.diff; }
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
@@ -388,6 +388,9 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god) {
   const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] });
   app.game = g; g.toast = (m, s) => hud.toast(m, s);
   g.god.on = !!god; godReset();
+  { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
+    const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
+    g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
   if (god) loadLazy(); // dragon, troll, demon and skeleton models (only God-mode games download them)
   g.onEnd = res => setTimeout(() => showEnd(res), 1600);
   g.onUnitDeath = u => {
@@ -408,9 +411,11 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god) {
     if (kind === 'fire' && f && t) { fx.breath(f.x, f.y, f.z, t.x, (t.y ?? f.y - 6) + 1, t.z); app.sfx('collapse', src.x, src.z, .35); if (src.type === 'dragon' && src.team === 0 && Math.random() < .5) sound.voice('dragon', 'attack'); return; } // dragon / fire-ship fire (and a roar)
     if (kind === 'cannon' && f && !src.d.ship) { fx.muzzle(f.x, f.y, f.z, Math.sin(src.yaw), Math.cos(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // bombard: flash and smoke from the muzzle
     if (kind === 'cannon' && f) { fx.muzzle(f.x, f.y, f.z, Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * Math.cos(src.yaw), Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * -Math.sin(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // BOOM: flash and smoke from the gun port
+    if (kind === 'magic') { app.sfx('zap', src.x, src.z, .7); if (f) fx.trail(f.x, f.y, f.z); return; }
     if (kind === 'stone') app.sfx('thud', src.x, src.z, .6); else if (Math.random() < .5) app.sfx('arrow', src.x, src.z, .5);
   };
-  g.onSplash = (x, z, kind) => { const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
+  g.onTrail = (kind, p) => fx.trail(p.x, p.y, p.z, kind === 'fireball');
+  g.onSplash = (x, z, kind) => { if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
   g.onDestroyed = b => { fx.dust(b.x, b.y, b.z, 30, b.size * .9, [.42, .38, .34]); for (let i = 0; i < 8; i++) fx.smoke(b.x, b.y + 1, b.z, .25, 1.5); app.sfx('collapse', b.x, b.z); };
   g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) app.sfx('chime'); };
   g.onWork = (u, kind) => { if (kind) app.sfx(kind, u.x, u.z, .45); };
@@ -424,7 +429,10 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god) {
     if (k === 'spin') { fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
     if (k === 'slam') { const p = u.slamAt || u; fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
     if (k === 'spear') app.sfx('arrow', u.x, u.z, 1);
-    if (u.team === 0 && k !== 'spear') app.toast({ spin: 'Whirlwind!', slam: 'Earthshaker! Enemies around the blow are stunned.' }[k], 1.6);
+    if (k === 'fireball') app.sfx('whoosh', u.x, u.z, 1);
+    if (k === 'frost') { fx.frost(u.x, u.y, u.z, 5); app.sfx('freeze', u.x, u.z, 1); for (const o of g.units) if (o.frozenT > g.time && Math.hypot(o.x - u.x, o.z - u.z) < 6.5) fx.ice(o.x, o.y, o.z); }
+    if (k === 'chain' && u.boltPts) { fx.lightning(u.boltPts); app.sfx('crack', u.x, u.z, 1); }
+    if (u.team === 0) { const say = { spin: 'Whirlwind!', slam: 'Earthshaker! Enemies around the blow are stunned.', frost: 'Frost Nova! Enemies nearby are frozen.', chain: 'Chain Lightning!' }[k]; if (say) app.toast(say, 1.6); }
   };
   g.onPromote = u => { if (u.team === 0) app.sfx('chime', u.x, u.z, .7); };
   g.onCharge = (u, e) => { fx.dust(e.x, e.y, e.z, 8, .8); app.sfx('thud', e.x, e.z, 1); };
@@ -443,7 +451,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god) {
     };
     const cx = FIELD.x - 64, cz = FIELD.z - 64; // the battlefield (the middle of the map, or by a corner on the sea map)
     army(0, cx + 46, cz + 82, 1); army(1, cx + 82, cz + 46, [.75, 1, 1.3][diff]);
-    g.hero = g.spawnUnit(0, 'hero', cx + 40, cz + 88); g.spawnUnit(1, 'hero', cx + 88, cz + 40);
+    g.hero = g.spawnUnit(0, g.heroType(0), cx + 40, cz + 88); g.spawnUnit(1, g.heroType(1), cx + 88, cz + 40);
     for (const u of g.units) u.yaw = u.team === 0 ? Math.PI * .75 : -Math.PI * .25;
     g.field = new Field(g, scene, [30, [20, 28, 36][diff]]);
     rts.lookAt(cx + 52, cz + 78); rts.dist = rts.distT = 34;
@@ -451,11 +459,11 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god) {
     const hall = g.placeBuilding(0, 'hall', B0.x - 2, B0.z - 2, true);
     // every game starts with one villager standing by the Town Hall: what to do first (and how many more to train) is up to the player
     g.spawnUnit(0, 'peasant', hall.x + 4, hall.z - 3.5);
-    g.hero = g.spawnUnit(0, 'hero', hall.x + 4.5, hall.z - 1);
+    g.hero = g.spawnUnit(0, g.heroType(0), hall.x + 4.5, hall.z - 1);
     if (mode === 'skirmish' || mode === 'castle') {
       const eh = g.placeBuilding(1, 'hall', SIZE - B0.x - 3, SIZE - B0.z - 3, true);
       g.spawnUnit(1, 'peasant', eh.x - 4, eh.z + 3.5); // the enemy starts the same way
-      g.spawnUnit(1, 'hero', eh.x - 4.5, eh.z + 1);
+      g.spawnUnit(1, g.heroType(1), eh.x - 4.5, eh.z + 1);
       if (mode === 'castle') { // a head start: Bronze Age and more resources, so the race to the Castle is on
         for (const t of [0, 1]) { g.applyTech(t, 'feudal'); Object.assign(g.T[t], { f: 700, w: 700, g: 450, s: 450 }); }
       }
@@ -504,7 +512,7 @@ function enterPOV(unit) {
   app.mode = 'pov'; pov.enter(unit);
   $('hud').classList.add('hide'); $('pov').classList.remove('hide'); $('joyIdle').classList.toggle('hide', !isTouch);
   $('pvn').textContent = (unit.d.hero ? '⚑ ' : '') + unit.d.name;
-  app.toast(`You are now playing as ${unit.d.hero ? 'your Commander' : 'a ' + unit.d.name}.`, 2.5);
+  app.toast(`You are now playing as ${unit.d.hero ? 'your ' + unit.d.name : 'a ' + unit.d.name}.`, 2.5);
   $('povhelp').textContent = isTouch ? 'Left thumb: move · Right thumb: look' : 'Drag mouse to look around · W/S/↑/↓ move · A/D sidestep · ←/→ or Q/E turn · Click or Space strike · Shift sprint · R Whirlwind · T Earthshaker · Y Spear · F follow · V 1st/3rd · Tab back · Double-click: mouse-look';
   $('povhelp').classList.remove('hide'); clearTimeout(enterPOV.t); enterPOV.t = setTimeout(() => $('povhelp').classList.add('hide'), 6000);
 }
@@ -535,18 +543,22 @@ canvas.addEventListener('dblclick', () => { if (app.mode === 'pov') pov.lockMous
 onBtn('bBox', () => { rts.setBoxMode(!rts.boxMode); app.toast(rts.boxMode ? 'Drag a box around your troops. After that, dragging moves the map again. (Tip: hold a finger still for a moment, then drag, to box without this button.)' : 'Drag to move the map.', 3.5); });
 if (!isTouch) $('bBox').classList.add('hide');
 onBtn('bRide', () => { const u = rideTarget(); if (u) enterPOV(u); else app.toast('Select one of your units first.', 2); });
-onBtn('bLead', () => { if (app.game.hero?.alive) enterPOV(app.game.hero); else app.toast('Your Commander will return soon.', 2); });
+onBtn('bLead', () => { if (app.game.hero?.alive) enterPOV(app.game.hero); else app.toast(`Your ${UD[app.game.heroType(0)].name} will return soon.`, 2); });
 onBtn('bExit', exitPOV);
 onBtn('bView', () => pov.setFirst(!pov.first));
 $('bStrike').addEventListener('pointerdown', e => { e.stopPropagation(); pov.holding = true; pov.strike(); });
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('bStrike').addEventListener(ev, () => { pov.holding = false; });
 onBtn('bFollow', () => pov.toggleFollow());
-const ABTN = [['bSpin', 'spin'], ['bSlam', 'slam'], ['bSpear', 'spear']]; // the Commander's special attacks (ABIL in game.js)
-for (const [id, k] of ABTN) onBtn(id, () => { const u = pov.unit; if (!u) return; if (pov.yaw !== undefined) u.yaw = pov.yaw; // aim where you're looking
-  if (!app.game.useAbility(u, k)) app.toast(app.game.abilityLeft(u, k) > 0 ? `Recharging: ${Math.ceil(app.game.abilityLeft(u, k))}s` : 'No enemy within 16 m to throw at.', 1.2); });
-setInterval(() => { // ability buttons in 3rd person: only for the Commander, greyed out while recharging
+const ABTN = ['bSpin', 'bSlam', 'bSpear']; // the hero's three special attacks, in order (ABIL in game.js: the Commander's or the Wizard's)
+/** Use a hero's special attack, saying why when it can't. */
+app.useAbility = (u, k) => {
+  if (app.game.useAbility(u, k)) return true;
+  app.toast(app.game.abilityLeft(u, k) > 0 ? `Recharging: ${Math.ceil(app.game.abilityLeft(u, k))}s` : u.stunT > app.game.time ? 'Stunned!' : `No enemy close enough for ${ABIL[k].name}.`, 1.2); return false;
+};
+ABTN.forEach((id, i) => onBtn(id, () => { const u = pov.unit; if (!u) return; const k = abilsOf(u)[i]; if (!k) return; if (pov.yaw !== undefined) u.yaw = pov.yaw; app.useAbility(u, k); })); // aim where you're looking
+setInterval(() => { // ability buttons in 3rd person: only for the hero, greyed out while recharging
   const u = app.mode === 'pov' && pov.unit?.d.hero ? pov.unit : null; $('povabil').classList.toggle('hide', !u); if (!u) return;
-  for (const [id, k] of ABTN) { const key = ABIL[k].key, left = Math.ceil(app.game.abilityLeft(u, k)), b = $(id); b.classList.toggle('cool', left > 0); b.querySelector('small').textContent = left ? left + 's' : (isTouch ? 'ready' : key); }
+  abilsOf(u).forEach((k, i) => { const left = Math.ceil(app.game.abilityLeft(u, k)), b = $(ABTN[i]); b.classList.toggle('cool', left > 0); b.firstChild.textContent = ABIL[k].name.replace(/ (Throw|Nova|Lightning)$/, ''); b.querySelector('small').textContent = left ? left + 's' : (isTouch ? 'ready' : ABIL[k].key); });
 }, 250);
 onBtn('bAct', () => pov.act());
 onBtn('bMount', () => pov.toggleMount());
@@ -589,6 +601,8 @@ function refreshMenu() {
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === app.cfg.mode);
   $('godRow').classList.toggle('hide', app.cfg.mode === 'campaign' || app.cfg.mode === 'tutorial'); $('godOn').checked = !!app.cfg.god;
   for (const b of document.querySelectorAll('[data-d]')) b.classList.toggle('on', +b.dataset.d === app.cfg.diff);
+  for (const b of document.querySelectorAll('[data-hero]')) b.classList.toggle('on', b.dataset.hero === (app.cfg.hero || 'hero'));
+  $('heroes').classList.toggle('hide', app.cfg.mode === 'tutorial');
   for (const b of document.querySelectorAll('[data-q]')) b.classList.toggle('on', b.dataset.q === qLevel);
   $('modeDesc').textContent = MODES[app.cfg.mode].desc;
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('on', b.dataset.map === (app.cfg.map || 'riverlands'));
@@ -602,6 +616,7 @@ MISSIONS.forEach((m, i) => { const b = document.createElement('button'); b.class
 for (const [k, m] of Object.entries(MAP_LIST)) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.map = k; b.textContent = m.name; $('maps').appendChild(b); b.addEventListener('click', () => { app.cfg.map = k; refreshMenu(); }); }
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { app.cfg.mode = b.dataset.mode; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click', () => { app.cfg.diff = +b.dataset.d; refreshMenu(); });
+for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } app.toast?.(b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 3.5); });
 for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click', () => {
   if (b.dataset.q === qLevel) return;
   try { localStorage.setItem('bf.quality', b.dataset.q); localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
@@ -693,9 +708,9 @@ $('godOn').addEventListener('change', e => { app.cfg.god = e.target.checked; try
 
 // ---------------- online play (see net.js) ----------------
 const onlineMsg = html => { $('onlineMsg').innerHTML = html; $('onlineMsg').classList.remove('hide'); };
-function startOnline(role, link, civs, god = false) {
+function startOnline(role, link, civs, god = false, heroes) {
   app.multi = { role, link };
-  setupGame('skirmish', 1, civs[0], civs[1], god);
+  setupGame('skirmish', 1, civs[0], civs[1], god, heroes);
   app.multi.sync = role === 'host' ? new HostSync(app, link) : new GuestSync(app, link);
   app.toast(role === 'host' ? 'Your friend has joined. Destroy their Town Hall!' : 'Connected! Destroy your friend\'s Town Hall!', 4);
   link.on('close', () => {
@@ -717,11 +732,12 @@ onBtn('bHost', async () => {
   link.on('failed', msg => { onlineMsg(`${msg}<br><br>${waiting}`); link.conn = null; });
   link.on('hello', m => {
     if (m.ver !== window.BF_VERSION) { link.send({ k: 'bad', msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
-    link.guestCiv = CIVS[m.civ] ? m.civ : 'romans'; link.guestGod = !!m.god; link.send({ k: 'map', map: MAP.id, seed: MAP.seed });
+    link.guestCiv = CIVS[m.civ] ? m.civ : 'romans'; link.guestGod = !!m.god; link.guestHero = HERO_KINDS.includes(m.hero) ? m.hero : 'hero'; link.send({ k: 'map', map: MAP.id, seed: MAP.seed });
   });
   link.on('ready', () => {
     const god = !!app.cfg.god && link.guestGod, asked = !!app.cfg.god || link.guestGod; // God mode only if both players ticked it
-    link.send({ k: 'start', civs: [link.guestCiv, app.cfg.civ], god, asked }); if (isTouch) goFullscreen(); startOnline('host', link, [app.cfg.civ, link.guestCiv], god);
+    const mine = HERO_KINDS.includes(app.cfg.hero) ? app.cfg.hero : 'hero';
+    link.send({ k: 'start', civs: [link.guestCiv, app.cfg.civ], god, asked, heroes: [link.guestHero, mine] }); if (isTouch) goFullscreen(); startOnline('host', link, [app.cfg.civ, link.guestCiv], god, [mine, link.guestHero]);
     if (asked && !god) app.toast('God mode is off: both players have to tick it.', 4);
   });
 });
@@ -734,8 +750,8 @@ async function joinGame(code) {
     if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { try { localStorage.setItem('bf.map', m.map); localStorage.setItem('bf.mapSeed', String(m.seed)); } catch { /* ignore */ } link.close(); reloadTo('join=' + code); return; }
     link.send({ k: 'ready' }); onlineMsg('Starting…');
   });
-  link.on('start', m => { const civs = (Array.isArray(m.civs) ? m.civs : []).map(c => CIVS[c] ? c : 'romans'); while (civs.length < 2) civs.push('romans'); if (isTouch) goFullscreen(); startOnline('guest', link, civs, !!m.god); if (m.asked && !m.god) app.toast('God mode is off: both players have to tick it.', 4); });
-  link.send({ k: 'hello', ver: window.BF_VERSION, civ: app.cfg.civ, god: !!app.cfg.god });
+  link.on('start', m => { const civs = (Array.isArray(m.civs) ? m.civs : []).map(c => CIVS[c] ? c : 'romans'); while (civs.length < 2) civs.push('romans'); if (isTouch) goFullscreen(); const heroes = [0, 1].map(i => (Array.isArray(m.heroes) && HERO_KINDS.includes(m.heroes[i]) ? m.heroes[i] : 'hero')); startOnline('guest', link, civs, !!m.god, heroes); if (m.asked && !m.god) app.toast('God mode is off: both players have to tick it.', 4); });
+  link.send({ k: 'hello', ver: window.BF_VERSION, civ: app.cfg.civ, god: !!app.cfg.god, hero: HERO_KINDS.includes(app.cfg.hero) ? app.cfg.hero : 'hero' });
 }
 onBtn('bJoin', () => joinGame($('joinCode').value));
 $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(e.target.value); });
@@ -778,7 +794,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyF') pov.toggleFollow();
     if (e.code === 'KeyG') pov.act();
     if (e.code === 'KeyM') pov.toggleMount();
-    if (pov.unit?.d.hero) { const b = ABTN.find(([, k]) => 'Key' + ABIL[k].key === e.code); if (b) $(b[0]).click(); }
+    if (pov.unit?.d.hero) { const i = abilsOf(pov.unit).findIndex(k => 'Key' + ABIL[k].key === e.code); if (i >= 0) $(ABTN[i]).click(); }
     if (e.code === 'Space') { e.preventDefault(); pov.holding = true; pov.strike(); }
   }
 });
@@ -870,6 +886,6 @@ const mh = /mission=(\d)(?:,(\w+))?/.exec(location.hash);
 if (mh && MISSIONS[+mh[1]]) { app.cfg = { ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ || 'franks' }; history.replaceState(null, '', location.pathname + location.search); startMission(+mh[1], app.cfg.civ); }
 const m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(location.hash);
 if (location.hash === '#resume' && loadSave()) { const d = loadSave(); app.cfg = { mode: d.mode, diff: d.diff, civ: d.civs[0], map: MAP.id }; setupGame(d.mode, d.diff, d.civs[0], d.civs[1]); applySave(app, d); app.toast('Welcome back! Your game has been restored.', 3); history.replaceState(null, '', location.pathname + location.search); }
-else if (m && MODES[m[1]]) { app.cfg = { mode: m[1], diff: +m[2], civ: m[3] || 'franks', god: app.cfg.god || /[?&#]god/.test(location.href), map: app.cfg.map }; setupGame(m[1], +m[2], m[3], m[4]); }
+else if (m && MODES[m[1]]) { app.cfg = { mode: m[1], diff: +m[2], civ: m[3] || 'franks', god: app.cfg.god || /[?&#]god/.test(location.href), map: app.cfg.map, hero: /[?&#]wizard/.test(location.href) ? 'wizard' : app.cfg.hero }; setupGame(m[1], +m[2], m[3], m[4]); }
 else if (!app.bootSetup) showHome();
 app.eagles = EAGLES; window.bannerfall = app; // handy for debugging in the browser console

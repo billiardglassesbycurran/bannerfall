@@ -21,7 +21,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.47.0';
+  window.BF_VERSION = '0.48.0';
   // Every game file is loaded as file.js?v=VERSION so phones never mix old and new files from the browser cache.
   // (On localhost a timestamp is used instead, so edits show up immediately while developing.)
   (function () {
@@ -162,6 +162,7 @@
     <div class="row" id="civs"><span class="lbl">Your people</span></div>
     <div id="civInfo"></div>
     <div class="row"><span class="lbl">Enemy</span><button class="btn sb" data-d="0">Squire<small>easy</small></button><button class="btn sb" data-d="1">Knight<small>normal</small></button><button class="btn sb" data-d="2">Warlord<small>hard</small></button></div>
+    <div class="row" id="heroes"><span class="lbl">Your hero</span><button class="btn sb" data-hero="hero">Commander<small>sword &amp; armour</small></button><button class="btn sb" data-hero="wizard">Wizard<small>spells &middot; frail</small></button></div>
     <label class="set godset" id="godRow"><span>&#9889; <b>God mode</b><small>Cheats: endless resources, instant building, dragons, trolls, war machines… Online: only if every player ticks it.</small></span><input type="checkbox" id="godOn"></label>
     <div class="row setupgo"><button class="btn" id="bBack">&#8592; Back</button><button class="btn go" id="bStart">&#9876; Begin</button></div>
   </div>

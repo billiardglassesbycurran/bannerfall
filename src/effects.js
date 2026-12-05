@@ -83,7 +83,7 @@ export class BloodPools {
 }
 
 export class FX {
-  constructor(scene) { const t = spriteTex(); this.soft = new Cloud(scene, false, t); this.glow = new Cloud(scene, true, t); this.wind = [.25, .1]; }
+  constructor(scene) { const t = spriteTex(); this.scene = scene; this.soft = new Cloud(scene, false, t); this.glow = new Cloud(scene, true, t); this.wind = [.25, .1]; }
   setScale(px) { this.soft.mat.uniforms.uScale.value = px; this.glow.mat.uniforms.uScale.value = px; }
   smoke(x, y, z, dark = .3, big = 1) { const v = dark + R(-.05, .05); this.soft.add(x + R(-.2, .2), y, z + R(-.2, .2), R(-.1, .1), R(.6, 1.0), R(-.1, .1), R(2.5, 4), .5 * big, 2.6 * big, v, v, v * 1.02, .55, 0, .3); }
   chimney(x, y, z) { this.soft.add(x, y, z, R(-.05, .05), R(.4, .6), R(-.05, .05), R(2.5, 3.5), .25, 1.4, .75, .74, .72, .35, 0, .2); }
@@ -106,5 +106,28 @@ export class FX {
   splash(x, y, z, n = 10) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), s = R(.3, 1.4); this.soft.add(x, y + .05, z, Math.cos(a) * s, R(1.5, 3.2), Math.sin(a) * s, R(.5, .9), .25, .6, .85, .92, .95, .8, 7, .5); } }
   /** Blood & gore setting: a spray of blood from a hit, thrown away from the attacker (dx, dz). */
   blood(x, y, z, dx = 0, dz = 0, n = 6) { for (let i = 0; i < n; i++) { const s = R(.6, 1.8); this.soft.add(x + R(-.1, .1), y + R(-.15, .15), z + R(-.1, .1), dx * s + R(-.7, .7), R(.4, 2.2), dz * s + R(-.7, .7), R(.35, .7), R(.07, .14), R(.03, .08), R(.32, .45), .02, .02, .95, 9, 1.2); } }
-  update(dt) { this.soft.update(dt, this.wind); this.glow.update(dt, this.wind); this.pools?.update(dt); }
+  /** Magic: a glowing trail behind the Wizard's bolts (blue) and fireballs (orange). */
+  trail(x, y, z, fire) { if (fire) { this.glow.add(x, y, z, R(-.3, .3), R(.2, .8), R(-.3, .3), R(.25, .45), .7, .15, 1, R(.45, .6), .1, .95, 0, 2); this.soft.add(x, y, z, 0, R(.3, .6), 0, R(.6, 1), .2, .7, .25, .24, .23, .35, 0, 1); } else this.glow.add(x, y, z, R(-.2, .2), R(-.2, .2), R(-.2, .2), R(.15, .3), .35, .05, .55, .8, 1, .9, 0, 3); }
+  /** A fireball bursts: a fiery flash, flames and smoke. */
+  blast(x, y, z) { for (let i = 0; i < 26; i++) { const a = R(0, 6.28), s = R(1, 4); this.glow.add(x, y + .4, z, Math.cos(a) * s, R(.5, 3), Math.sin(a) * s, R(.35, .7), 1.1, .3, 1, R(.35, .65), .08, 1, 1.5, 2.5); } for (let i = 0; i < 6; i++) this.smoke(x, y + .3, z, .18, 1.3); for (let i = 0; i < 8; i++) this.fire(x + R(-1.5, 1.5), y, z + R(-1.5, 1.5), 1.2); }
+  /** Frost Nova: a ring of ice crystals racing outward, frosty mist. */
+  frost(x, y, z, r = 5) { for (let i = 0; i < 48; i++) { const a = i / 48 * 6.283 + R(-.05, .05), s = r * R(1.6, 2.2); this.glow.add(x, y + .3, z, Math.cos(a) * s, R(0, .5), Math.sin(a) * s, R(.4, .55), .45, .2, .6, .85, 1, 1, 0, 3); this.soft.add(x + Math.cos(a) * r * .5, y + .2, z + Math.sin(a) * r * .5, Math.cos(a) * 2, R(.1, .4), Math.sin(a) * 2, R(1.2, 2), .5, 2.2, .82, .92, 1, .45, 0, 1.5); } }
+  /** Ice on a frozen soldier. */
+  ice(x, y, z) { for (let i = 0; i < 4; i++) this.glow.add(x + R(-.35, .35), y + R(.1, 1.7), z + R(-.35, .35), 0, R(-.1, .2), 0, R(.4, .8), .22, .08, .6, .85, 1, .9, 0, 1); }
+  /** Chain Lightning: a jagged white-blue arc through the points [[x,y,z],...], fading in a fraction of a second. */
+  lightning(pts) {
+    if (!this.zaps) { this.zaps = []; this.zapMat = new THREE.LineBasicMaterial({ color: 0xbfe4ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); }
+    for (let k = 0; k < 2; k++) { // two strands, each a different jagged path
+      const v = [];
+      for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], n = 7; for (let j = 0; j <= n; j++) { const f = j / n, w = j === 0 || j === n ? 0 : .45; v.push(a[0] + (b[0] - a[0]) * f + R(-w, w), a[1] + (b[1] - a[1]) * f + R(-w, w), a[2] + (b[2] - a[2]) * f + R(-w, w)); } }
+      if (!k) for (let i = 0; i < v.length; i += 3) this.glow.add(v[i], v[i + 1], v[i + 2], 0, 0, 0, R(.2, .3), .5, .2, .7, .85, 1, .9, 0, 0); // a glowing core along the bolt (lines are only a pixel wide)
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      const line = new THREE.Line(geo, this.zapMat.clone()); line.frustumCulled = false; this.scene.add(line); this.zaps.push({ line, t: 0, life: .35 + k * .1 });
+    }
+    for (const p of pts.slice(1)) for (let i = 0; i < 5; i++) this.glow.add(p[0], p[1], p[2], R(-2, 2), R(0, 2), R(-2, 2), R(.15, .3), .4, .05, .75, .9, 1, 1, 0, 2);
+  }
+  update(dt) {
+    this.soft.update(dt, this.wind); this.glow.update(dt, this.wind); this.pools?.update(dt);
+    if (this.zaps) for (let i = this.zaps.length - 1; i >= 0; i--) { const z = this.zaps[i]; z.t += dt; z.line.material.opacity = Math.max(0, 1 - z.t / z.life) * (.6 + Math.random() * .4); if (z.t >= z.life) { z.line.removeFromParent(); z.line.geometry.dispose(); z.line.material.dispose(); this.zaps.splice(i, 1); } }
+  }
 }

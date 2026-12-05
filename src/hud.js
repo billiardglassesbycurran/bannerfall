@@ -1,7 +1,7 @@
 // HUD: resource bar, selection panel, command card, minimap, health bars, toasts.
 import * as THREE from 'three';
 import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES } from './data.js';
-import { ABIL, RANKS } from './game.js';
+import { ABIL, RANKS, abilsOf } from './game.js';
 import { portrait, iconHtml, techSymbol, actionSymbol, symbolHtml } from './icons.js';
 import { TEAM_CSS } from './models.js';
 import { N, SIZE, resources, minimapColors, heightAt, WL, BEASTS } from './world.js';
@@ -15,7 +15,7 @@ export const missing = (T, c) => ['f', 'w', 'g', 's'].filter(k => (c?.[k] || 0) 
 const TASK = { patrol: 'Patrolling', garrison: 'Running to the Town Hall', repair: 'Repairing', board: 'Boarding ship', unload: 'Sailing to land troops', idle: 'Idle', move: 'Moving', amove: 'Attacking', attack: 'Fighting', follow: 'Following', build: 'Building', farm: 'Farming', return: 'Carrying to storage' };
 const RN = { f: 'food', w: 'wood', g: 'gold', s: 'stone' };
 // button names short enough to fit (the full name is in the tooltip and the selection panel)
-const SHORT = { Crossbowman: 'Crossbow', 'Royal Guard': 'Guard', Halberdier: 'Halberd', 'Light Cavalry': 'Light Cav', 'Horse Archer': 'H. Archer', 'Fishing Boat': 'Fisher', 'Transport Ship': 'Transport', 'Cannon Galleon': 'Galleon', 'Lumber Camp': 'Lumber', 'Mining Camp': 'Mining', Storehouse: 'Store',
+const SHORT = { 'Chain Lightning': 'Lightning', Crossbowman: 'Crossbow', 'Royal Guard': 'Guard', Halberdier: 'Halberd', 'Light Cavalry': 'Light Cav', 'Horse Archer': 'H. Archer', 'Fishing Boat': 'Fisher', 'Transport Ship': 'Transport', 'Cannon Galleon': 'Galleon', 'Lumber Camp': 'Lumber', 'Mining Camp': 'Mining', Storehouse: 'Store',
   'Archery Range': 'Range', 'Siege Workshop': 'Siege', Blacksmith: 'Smith', 'Wall Tower': 'W. Tower', Watchtower: 'Tower', 'Bronze Age': 'Bronze', 'Castle Age': 'Castle', 'Town Watch': 'Watch', Wheelbarrow: 'Barrow',
   'Stone Walls': 'St. Walls', 'Castle Walls': 'C. Walls', 'Fortified Hall': 'Fortify', 'Double-Bit Axe': 'Axe', 'Gold Mining': 'Gold Mine', 'Heavy Plough': 'Plough', 'Iron Casting': 'Casting', 'Bodkin Arrows': 'Bodkin',
   'Chain Mail': 'Chainmail', 'Plate Armour': 'Plate', 'Veteran Infantry': 'Veterans', 'Elite Guard': 'Elite', 'Royal Bowmen': 'R. Bowmen', 'Blast Furnace': 'Furnace', 'Guard Towers': 'Guard Tw.', "Khan's Guard": 'Khan Guard' };
@@ -121,7 +121,8 @@ export class HUD {
 
   // ---------------- command card ----------------
   updateCard() {
-    { const f = this.a.sel.find(e => e.kind === 'unit' && e.team === 0 && e.alive), el = document.getElementById('bRide'); if (el) { const n = f ? (f.d.hero ? 'Commander' : f.d.name) : 'selected'; if (el.dataset.n !== n) { el.dataset.n = n; el.innerHTML = `${symbolHtml('eye')}Play as<small>${n}</small>`; el.classList.toggle('dis', !f); } } }
+    { const l = document.getElementById('bLead'), hn = UD[this.a.game?.heroType?.(0) || 'hero']?.name || 'Commander', sm = l?.querySelector('small'); if (sm && sm.textContent !== hn) sm.textContent = hn; } // "Play as Commander" or "Play as Wizard"
+    { const f = this.a.sel.find(e => e.kind === 'unit' && e.team === 0 && e.alive), el = document.getElementById('bRide'); if (el) { const n = f ? f.d.name : 'selected'; if (el.dataset.n !== n) { el.dataset.n = n; el.innerHTML = `${symbolHtml('eye')}Play as<small>${n}</small>`; el.classList.toggle('dis', !f); } } }
     const a = this.a, g = a.game, sel = a.sel, card = $('card'), btns = [];
     const T = g.T[0], touch = a.isTouch;
     const mine = sel.filter(e => e.alive !== false && e.team === 0);
@@ -154,8 +155,9 @@ export class HUD {
           btns.push({ grp: 'Orders', label: 'Patrol', sub: 'pick point', on: () => a.setPending({ type: 'patrol' }) });
           const st = (mil[0] || ships[0]).stance || 'aggressive', next = { aggressive: 'defensive', defensive: 'hold', hold: 'aggressive' }[st];
           btns.push({ grp: 'Orders', label: { aggressive: 'Aggressive', defensive: 'Defensive', hold: 'Hold' }[st], sub: 'stance &#8635;', on: () => { for (const u of [...mil, ...ships]) u.stance = next; a.toast(`Stance: ${next === 'hold' ? 'hold ground (no chasing)' : next === 'defensive' ? 'defensive (chase a little, then return)' : 'aggressive (chase enemies)'}.`, 2); } });
-          const hero = mil.find(u => u.d.hero); if (hero) btns.push({ grp: 'Commander', label: hero.d.horse ? 'Dismount' : 'Mount', sub: 'horse', on: () => g.setMount(hero, !hero.d.horse) });
-          if (hero) for (const [k, ab] of Object.entries(ABIL)) { const left = Math.ceil(g.abilityLeft(hero, k)); btns.push({ grp: 'Commander', label: ab.name, sub: left ? left + 's' : 'ready', dis: left > 0, why: `${ab.name} is recharging (${left}s).`, tip: ab.desc, on: () => g.useAbility(hero, k) }); }
+          const hero = mil.find(u => u.d.hero), hg = hero?.d.magic ? 'Wizard' : 'Commander';
+          if (hero && !hero.d.magic) btns.push({ grp: hg, label: hero.d.horse ? 'Dismount' : 'Mount', sub: 'horse', on: () => g.setMount(hero, !hero.d.horse) });
+          if (hero) for (const k of abilsOf(hero)) { const ab = ABIL[k], left = Math.ceil(g.abilityLeft(hero, k)); btns.push({ grp: hg, label: ab.name, sub: left ? left + 's' : 'ready', dis: left > 0, why: `${ab.name} is recharging (${left}s).`, tip: ab.desc, on: () => (a.useAbility ? a.useAbility(hero, k) : g.useAbility(hero, k)) }); }
           if (g.hero?.alive && mil.length && !mil.includes(g.hero)) btns.push({ grp: 'Orders', label: 'Follow', sub: 'commander', on: () => { mil.forEach((u, i) => { const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5; g.setTask(u, { type: 'follow', leader: g.hero, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } }); }); } });
         }
         const tr = ships.find(u => u.d.carry);

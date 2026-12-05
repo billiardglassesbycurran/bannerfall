@@ -200,6 +200,7 @@ const KIND = {
   khanguard:   { torso: 'lamellar', skirt: 'lamellar', legs: 'pants', helm: 'mongol', L: 'bow', quiver: 1, pauld: 1 },
   crusader:    { torso: 'mail', skirt: 'mail', legs: 'mail', helm: 'great', tabard: 1, pauld: 1, R: 'lance', L: 'kite', cape: 1, capeWhite: 1 },
   hero:        { torso: 'plate', skirt: 'mail', legs: 'mail', helm: 'crown', tabard: 1, pauld: 1, R: 'sword', L: 'kite', cape: 1, scab: 1, beard: 1 },
+  wizard:      { torso: 'tunic', skirt: 'tunic', legs: 'pants', helm: 'hood', R: 'staff', cape: 1, beard: 1 },
 };
 // How each civilization dresses its common soldiers (anything not listed uses KIND above).
 const STYLE = {

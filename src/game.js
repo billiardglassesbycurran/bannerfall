@@ -16,16 +16,25 @@ const wakeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 let nextId = 1;
 /** Commander abilities: name, cooldown (s), what it does. */
 export const ABIL = {
-  spin: { name: 'Whirlwind', key: 'R', cd: 16, desc: 'A spinning great-sword sweep: hits every enemy within 3 m hard and throws them back' },
-  slam: { name: 'Earthshaker', key: 'T', cd: 20, desc: 'A crushing overhead blow: four times the damage to the enemy in front; everyone close by is hurt and stunned for 2 s' },
-  spear: { name: 'Spear Throw', key: 'Y', cd: 9, desc: 'Hurl a spear at an enemy up to 16 m away for heavy damage' },
+  spin: { who: 'hero', name: 'Whirlwind', key: 'R', cd: 16, desc: 'A spinning great-sword sweep: hits every enemy within 3 m hard and throws them back' },
+  slam: { who: 'hero', name: 'Earthshaker', key: 'T', cd: 20, desc: 'A crushing overhead blow: four times the damage to the enemy in front; everyone close by is hurt and stunned for 2 s' },
+  spear: { who: 'hero', name: 'Spear Throw', key: 'Y', cd: 9, desc: 'Hurl a spear at an enemy up to 16 m away for heavy damage' },
+  // the Wizard's spells
+  fireball: { who: 'wizard', name: 'Fireball', key: 'R', cd: 12, desc: 'Hurl a ball of fire at an enemy up to 18 m away: it bursts and burns everyone within 3 m' },
+  frost: { who: 'wizard', name: 'Frost Nova', key: 'T', cd: 18, desc: 'A blast of ice around the Wizard: enemies within 5 m are hurt and frozen solid for 3 s' },
+  chain: { who: 'wizard', name: 'Chain Lightning', key: 'Y', cd: 14, desc: 'Lightning strikes an enemy up to 16 m away and leaps to up to 4 more close by' },
 };
+/** The special attacks a hero has: the Commander's (Whirlwind, Earthshaker, Spear Throw) or the Wizard's spells. */
+export const abilsOf = u => Object.keys(ABIL).filter(k => ABIL[k].who === (u?.d?.magic ? 'wizard' : 'hero'));
+/** Which hero a side plays with: 'hero' (the Commander) or 'wizard'. */
+export const HERO_KINDS = ['hero', 'wizard'];
 export const RANKS = ['', 'Veteran', 'Elite', 'Champion'];
 const MAX_POP = 200;
 const CASTLE_HOLD = 300; // seconds a Castle must stand to win Castle mode
 const PACE = .5, TAU = Math.PI * 2;
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
+const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }) }; // the Wizard's bolts and fireballs glow
 function counterMul(a, t) {
   let m = 1;
   if (a.horse && !a.ranged && t.cls === 'arch') m *= a.vsArch || 1.6;              // cavalry run down archers
@@ -45,7 +54,7 @@ export class Game {
     this.units = []; this.blds = []; this.shots = [];
     this.T = [0, 1].map(() => ({ f: 200, w: 200, g: 100, s: 100, pop: 0, cap: 0, hallLost: false, age: mode === 'battle' ? 2 : 0, techs: new Set(), carry: 10, gm: { f: 1, w: 1, g: 1, s: 1 }, fish: 1, farm: 1, bldHp: 1 }));
     for (const t of [0, 1]) this.figures?.setAge?.(t, this.T[t].age);
-    this.time = 0; this.over = null; this.hero = null; this.heroRespawn = 0;
+    this.time = 0; this.over = null; this.hero = null; this.heroRespawn = 0; this.heroKind = ['hero', 'hero']; // per side: the Commander or the Wizard (setup screen)
     this.god = { on: false, T: [{}, {}] }; // God mode: cheats (only when chosen on the setup screen; online, only if every player agreed)
     this.toast = () => {}; this.onEnd = () => {};
     this.hash = new Map();
@@ -144,7 +153,7 @@ export class Game {
   joinWalls(b) { for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) { const o = bldAt[(b.cz + dz) * N + b.cx + dx]; if (o && o.alive && o.d.wall && o.mesh.isMesh) o.mesh.geometry = buildingGeo(o.type, o.team, { ...this.look(o.team), conn: this.wallConn(o) }); } }
   /** The Commander calls his horse (or gets down). Swaps the model, keeps his health share. */
   setMount(u, on) {
-    const nt = on ? 'herohorse' : 'hero'; if (!u.alive || !u.d.hero || u.type === nt) return false;
+    const nt = on ? 'herohorse' : 'hero'; if (!u.alive || !u.d.hero || u.d.magic || u.type === nt) return false; // the Wizard walks
     const f = u.hp / u.maxHp; u.batch.release(u.slot);
     u.type = nt; u.d = this.stat(u.team, nt); u.batch = this.figures.get(u.team, nt); u.slot = u.batch.alloc();
     u.maxHp = u.d.hp; u.hp = f * u.maxHp; u.scale = u.d.scale || 1; this.onMount?.(u, on); return true;
@@ -474,14 +483,18 @@ export class Game {
     const k = (1 + .1 * r) / (1 + .1 * v); u.maxHp *= k; u.hp = Math.min(u.maxHp, u.hp * k + u.maxHp * .1); u.vet = r; this.onPromote?.(u);
     if (u.team === 0 && this.time - (this.lastPromo || -9) > 4) { this.lastPromo = this.time; this.toast(`${u.d.hero ? 'Your Commander' : 'A ' + u.d.name} is now ${r === 1 ? 'a Veteran' : r === 2 ? 'Elite' : 'a Champion'} ${'★'.repeat(r)}`, 2.5); }
   }
+  /** The hero type a side plays with ('hero' or 'wizard'). */
+  heroType(team) { return HERO_KINDS.includes(this.heroKind?.[team]) ? this.heroKind[team] : 'hero'; }
   abilityLeft(u, k) { return Math.max(0, (u.abil?.[k] || 0) - this.time); }
   /** The Commander's special attacks (ABIL). Returns false when recharging, or (Spear Throw) when no enemy is in range. */
   useAbility(u, k) {
-    if (!u?.alive || !u.d.hero || !ABIL[k] || this.abilityLeft(u, k) > 0) return false;
+    if (!u?.alive || !u.d.hero || !ABIL[k] || !abilsOf(u).includes(k) || this.abilityLeft(u, k) > 0 || u.stunT > this.time) return false;
     const T = this.time, fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), dmg = u.d.dmg * (1 + .1 * (u.vet || 0)), foe = o => o.alive && o.team !== u.team && !o.d.ship && !o.boarded && !o.d.fly;
     let spear = null;
-    if (k === 'spear') { // the enemy most nearly in front, within 16 m
-      let bs = -1e9; this.unitsNear(u.x, u.z, 16, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); if (d > 16) return; const s = (dx * fx + dz * fz) / (d || 1) * 10 - d; if (s > bs) { bs = s; spear = o; } });
+    const RANGE = { spear: 16, fireball: 18, chain: 16 };
+    if (RANGE[k]) { // the enemy most nearly in front (or the one being fought), within range
+      const R = RANGE[k], cur = u.task?.type === 'attack' && u.task.t?.kind === 'unit' && foe(u.task.t) && dist(u, u.task.t) <= R ? u.task.t : null;
+      let bs = -1e9; if (cur) spear = cur; else this.unitsNear(u.x, u.z, R, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); if (d > R) return; const s = (dx * fx + dz * fz) / (d || 1) * 10 - d; if (s > bs) { bs = s; spear = o; } });
       if (!spear) return false;
     }
     (u.abil || (u.abil = {}))[k] = T + ABIL[k].cd;
@@ -497,6 +510,25 @@ export class Game {
       if (!hit) { const b = this.blds.find(b => b.alive && b.team !== u.team && this.edgeDist({ x: cx, z: cz }, b) < 1.5); if (b) this.damage(b, dmg * 2, u); }
       u.slamAt = { x: cx, z: cz };
     }
+    if (k === 'fireball') { // a slow ball of fire that bursts where it lands
+      u.swingT = 0; u.spec = 'fireball'; u.specAt = T; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1);
+      this.shoot(u, spear, dmg * 3.2, null, 'fireball');
+    }
+    if (k === 'frost') { // Frost Nova: everyone within 5 m is hurt and frozen
+      u.swingT = 0; u.spec = 'frost'; u.specAt = T;
+      this.unitsNear(u.x, u.z, 6.5, o => { if (!foe(o)) return; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d - (o.d.rad || .4) > 5) return; this.damage(o, dmg * 1.6, u); if (o.alive) { o.stunT = T + 3; o.frozenT = T + 3; o.path = null; } });
+    }
+    if (k === 'chain') { // Chain Lightning: strikes the target, then leaps to the nearest enemy not yet hit (up to 5 in all)
+      u.swingT = 0; u.spec = 'chain'; u.specAt = T; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1);
+      const hit = [spear], pts = [[u.x, u.y + 1.7 * (u.scale || 1), u.z]]; let cur = spear, d = dmg * 2.6;
+      while (cur) {
+        pts.push([cur.x, cur.y + 1, cur.z]); this.damage(cur, d, u); d *= .8;
+        if (hit.length >= 5) break;
+        let next = null, nd = 6; this.unitsNear(cur.x, cur.z, 6, o => { if (!foe(o) || hit.includes(o)) return; const dd = Math.hypot(o.x - cur.x, o.z - cur.z); if (dd < nd) { nd = dd; next = o; } });
+        if (next) hit.push(next); cur = next;
+      }
+      u.boltPts = pts;
+    }
     if (k === 'spear') { u.swingT = 0; u.spec = null; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1); this.shoot(u, spear, dmg * 3); const s = this.shots[this.shots.length - 1]; if (s) { s.mesh.scale.set(1.4, 1.4, 2.6); s.spear = true; } }
     this.onAbility?.(u, k); return true;
   }
@@ -508,7 +540,7 @@ export class Game {
       if (t.d.acq) this.unitsNear(t.x, t.z, 9, o => { if (o.alive && o !== t && o.morale !== undefined) { if (o.team === t.team) this.shake(o, t.d.hero ? 30 : 7); else o.morale = Math.min(100, o.morale + 3); } });
       if (t.d.hero) for (const o of this.units) if (o.alive && o.team === t.team && o !== t) this.shake(o, 14);
       t.dead = true; t.deathT = 0; t.selected = false; if (t.ring) { t.ring.removeFromParent(); t.ring = null; }
-      if (t === this.hero) { this.heroRespawn = this.mode === 'battle' ? 0 : 30; this.toast(this.heroRespawn ? 'Your Commander has fallen! Back in 30s.' : 'Your Commander has fallen!'); }
+      if (t === this.hero) { this.heroRespawn = this.mode === 'battle' ? 0 : 30; const n = t.d.name === 'Wizard' ? 'Wizard' : 'Commander'; this.toast(this.heroRespawn ? `Your ${n} has fallen! Back in 30s.` : `Your ${n} has fallen!`); }
       this.onUnitDeath?.(t); this.onDeath2?.(t);
     } else {
       if (t.cargo?.length) this.ungarrison(t);
@@ -548,24 +580,25 @@ export class Game {
   }
 
   // ---------------- projectiles ----------------
-  shoot(src, t, dmg, from) {
-    const kind = src?.d?.fire ? 'fire' : src?.d?.cannon ? 'cannon' : src?.d?.stone ? 'stone' : src?.d?.bolt ? 'bolt' : 'arrow';
+  shoot(src, t, dmg, from, as) {
+    const kind = as === 'fireball' ? 'fireball' : src?.d?.fire ? 'fire' : src?.d?.cannon ? 'cannon' : src?.d?.stone ? 'stone' : src?.d?.bolt ? 'bolt' : src?.d?.magic ? 'magic' : 'arrow';
     const f = from || new THREE.Vector3(src.x, src.y + (src.d?.fly ? 5.6 : src.d?.horse ? 2.4 : src.d?.cannon ? .9 : src.d?.ship ? 1.8 : 1.5) * (src.scale || 1), src.z);
     if (kind === 'fire') f.addScaledVector(new THREE.Vector3(Math.sin(src.yaw), 0, Math.cos(src.yaw)), src.d.ship ? 3 : 2.2); // from the dragon's jaws / the fire ship's bow
     if (kind === 'cannon' && !src.d.ship) { f.x += Math.sin(src.yaw) * 1.5; f.z += Math.cos(src.yaw) * 1.5; } // a bombard: out of the muzzle
     else if (kind === 'cannon') { const sx = Math.cos(src.yaw), sz = -Math.sin(src.yaw), side = (t.x - src.x) * sx + (t.z - src.z) * sz > 0 ? 1 : -1, al = (Math.random() - .5) * 4; f.x += sx * side * 1.5 + Math.sin(src.yaw) * al; f.z += sz * side * 1.5 + Math.cos(src.yaw) * al; } // a gun port on the side facing the target
     this.onShoot?.(src, kind, f, t);
-    const mesh = new THREE.Mesh(kind === 'stone' || kind === 'fire' || kind === 'cannon' ? stoneGeo : kind === 'bolt' ? boltGeo : arrowGeo, kind === 'cannon' ? cannonMat : M.vc); mesh.castShadow = kind === 'stone'; mesh.visible = kind !== 'fire'; if (kind === 'cannon') mesh.scale.setScalar(.45); this.scene.add(mesh);
-    const d = Math.hypot(t.x - f.x, t.z - f.z), speed = kind === 'stone' ? 13 : kind === 'fire' ? 24 : kind === 'cannon' ? 28 : kind === 'bolt' ? 30 : 22;
+    const orb = kind === 'magic' || kind === 'fireball';
+    const mesh = new THREE.Mesh(orb ? orbGeo : kind === 'stone' || kind === 'fire' || kind === 'cannon' ? stoneGeo : kind === 'bolt' ? boltGeo : arrowGeo, orb ? orbMat[kind] : kind === 'cannon' ? cannonMat : M.vc); mesh.castShadow = kind === 'stone'; mesh.visible = kind !== 'fire'; if (kind === 'cannon') mesh.scale.setScalar(.45); if (kind === 'fireball') mesh.scale.setScalar(2.2); this.scene.add(mesh);
+    const d = Math.hypot(t.x - f.x, t.z - f.z), speed = kind === 'stone' ? 13 : kind === 'fire' ? 24 : kind === 'cannon' ? 28 : kind === 'bolt' ? 30 : kind === 'fireball' ? 14 : kind === 'magic' ? 20 : 22;
     const miss = kind === 'cannon' ? (Math.random() - .5) * 1.6 : 0; // cannons aren't sniper rifles
-    this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, homing: kind !== 'stone' && kind !== 'fire' && kind !== 'cannon', tx: t.x + miss, tz: t.z - miss, ty: (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0), k: 0, dur: Math.max(.25, d / speed), dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' ? 0 : kind === 'cannon' ? .08 : kind === 'bolt' ? .04 : .12) });
+    this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, homing: kind !== 'stone' && kind !== 'fire' && kind !== 'cannon' && kind !== 'fireball', tx: t.x + miss, tz: t.z - miss, ty: (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0), k: 0, dur: Math.max(.25, d / speed), dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' ? 0 : kind === 'cannon' ? .08 : kind === 'bolt' ? .04 : orb ? .03 : .12) });
   }
   /** Catapult stone lands: hurts everything nearby (friendly fire excluded) and any building it hits. */
   splash(s) {
-    const r = s.src?.d?.splash || 1.8, src = s.src && s.src.alive ? s.src : { d: UD.catapult, team: s.team, alive: false };
+    const r = s.kind === 'fireball' ? 3 : s.src?.d?.splash || 1.8, src = s.src && s.src.alive ? s.src : { d: UD.catapult, team: s.team, alive: false };
     this.unitsNear(s.tx, s.tz, r + 1, u => { if (u.alive && (u.team !== s.team || s.any) && u !== s.src && (!u.d.ship || s.navy || s.kind === 'cannon')) { const d = Math.hypot(u.x - s.tx, u.z - s.tz); if (d < r) this.damage(u, s.dmg * (1 - d / r * .5), src); } });
     for (const b of this.blds) if (b.alive && (b.team !== s.team || s.any) && this.edgeDist({ x: s.tx, z: s.tz }, b) < .6) { this.damage(b, s.dmg, src); break; }
-    if (s.kind === 'fire') for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - s.tx, a.z - s.tz) < r) hurtAnimal(a, s.dmg, src, this.time); // dragon fire catches deer too
+    if (s.kind === 'fire' || s.kind === 'fireball') for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - s.tx, a.z - s.tz) < r) hurtAnimal(a, s.dmg, src, this.time); // dragon fire catches deer too
     this.onSplash?.(s.tx, s.tz, s.kind);
   }
   updateShots(dt) {
@@ -576,9 +609,9 @@ export class Game {
       const k = Math.min(1, s.k), arc = Math.sin(k * Math.PI) * s.arc;
       p.set(s.f.x + (s.tx - s.f.x) * k, s.f.y + (s.ty - s.f.y) * k + arc, s.f.z + (s.tz - s.f.z) * k);
       const k2 = Math.min(1, k + .02); q.set(s.f.x + (s.tx - s.f.x) * k2, s.f.y + (s.ty - s.f.y) * k2 + Math.sin(k2 * Math.PI) * s.arc, s.f.z + (s.tz - s.f.z) * k2);
-      s.mesh.position.copy(p); s.mesh.lookAt(q);
+      s.mesh.position.copy(p); s.mesh.lookAt(q); if (s.kind === 'magic' || s.kind === 'fireball') this.onTrail?.(s.kind, p);
       if (s.k >= 1) {
-        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (s.kind === 'stone') this.onSplash?.(s.tx, s.tz); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
+        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (s.kind === 'stone' || s.kind === 'fireball') this.onSplash?.(s.tx, s.tz, s.kind); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
         s.mesh.removeFromParent(); this.shots.splice(i, 1);
       }
     }
@@ -850,13 +883,13 @@ export class Game {
     this.updateShots(dt);
     if (this.hero && !this.hero.alive && this.heroRespawn > 0 && !this.over) {
       this.heroRespawn -= dt;
-      if (this.heroRespawn <= 0) { const hall = this.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); if (hall) { this.hero = this.spawnUnit(0, 'hero', hall.x + 3.5, hall.z + 3.5); this.recount(); this.toast('Your Commander has returned.'); this.onHero?.(this.hero); } }
+      if (this.heroRespawn <= 0) { const hall = this.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); if (hall) { this.hero = this.spawnUnit(0, this.heroType(0), hall.x + 3.5, hall.z + 3.5); this.recount(); this.toast(`Your ${this.hero.d.name} has returned.`); this.onHero?.(this.hero); } }
     }
     // the enemy Commander returns too (45 s after falling), as long as their Town Hall stands
     if (this.mode === 'skirmish' || this.mode === 'castle') { // (online, this brings back the friend's Commander)
       const eh = this.units.find(u => u.alive && u.team === 1 && u.d.hero);
       if (eh) { this.eHeroSeen = true; this.eHeroT = 0; }
-      else if (this.eHeroSeen && (this.eHeroT = (this.eHeroT || 0) + dt) > 45) { const h = this.blds.find(b => b.alive && b.team === 1 && b.type === 'hall'); if (h) { this.spawnUnit(1, 'hero', h.x - 3.5, h.z - 3.5); this.recount(); if (this.time > 60) this.toast('The enemy Commander has returned.', 2.5); } this.eHeroT = 0; }
+      else if (this.eHeroSeen && (this.eHeroT = (this.eHeroT || 0) + dt) > 45) { const h = this.blds.find(b => b.alive && b.team === 1 && b.type === 'hall'); if (h) { this.spawnUnit(1, this.heroType(1), h.x - 3.5, h.z - 3.5); this.recount(); if (this.time > 60) this.toast(`The enemy ${UD[this.heroType(1)].name} has returned.`, 2.5); } this.eHeroT = 0; }
     }
     // Castle mode: each side's castle clock
     if (this.mode === 'castle' && !this.over) {
@@ -881,7 +914,7 @@ export class Game {
     this.blds = this.blds.filter(b => b.alive);
   }
   /** An arrow/bolt/stone for show only (online guest): flies, but hurts nobody. */
-  shootVisual(src, t) { (this._shoot || this.shoot.bind(this))(src, t, 0); this.shots[this.shots.length - 1].visual = true; }
+  shootVisual(src, t, as) { (this._shoot || this.shoot.bind(this))(src, t, 0, undefined, as); this.shots[this.shots.length - 1].visual = true; }
   /** Write every unit's pose into the instanced meshes. */
   syncVisuals(dt, hideId) {
     if (!this.rings && this.scene) this.rings = new TeamRings(this.scene);
@@ -899,7 +932,7 @@ export class Game {
         u.aimK = (u.aimK || 0) + ((engaged ? 1 : 0) - (u.aimK || 0)) * Math.min(1, dt * 6);
         u.drawK = clamp(1 - u.cd / u.d.cd, 0, 1);
       }
-      u.batch.set(u.slot, { x: u.x, y, z: u.z, yaw: u.yaw, scale: u.scale, s: Math.sin(u.phase) * .7 * k, swing: sw, tilt, hidden: u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.fow.see(u.x, u.z)), aim: u.aimK || 0, draw: u.drawK || 0, fl: u.d.fly ? this.time * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0, dt, spd: u.speedNow, swT: u.swingT, spec: u.spec && Math.abs(u.swingT - (this.time - u.specAt)) < .1 ? u.spec : null, dead: u.dead, dT: u.deathT, work: u.task.type === 'gather' || u.task.type === 'build' || u.task.type === 'farm' || u.task.type === 'repair' });
+      u.batch.set(u.slot, { x: u.x, y, z: u.z, yaw: u.yaw, scale: u.scale, s: Math.sin(u.phase) * .7 * k, swing: sw, tilt, hidden: u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.fow.see(u.x, u.z)), aim: u.aimK || 0, draw: u.drawK || 0, fl: u.d.fly ? this.time * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0, dt: u.frozenT > this.time ? 0 : dt /* frozen by Frost Nova: held still */, spd: u.frozenT > this.time ? 0 : u.speedNow, swT: u.swingT, spec: u.spec && Math.abs(u.swingT - (this.time - u.specAt)) < .1 ? u.spec : null, dead: u.dead, dT: u.deathT, work: u.task.type === 'gather' || u.task.type === 'build' || u.task.type === 'farm' || u.task.type === 'repair' });
       if (u.d.ship) {
         if (!u.wake && u.alive) { u.wake = new THREE.Mesh(wakeGeo, wakeMaterial().clone()); this.scene.add(u.wake); }
         if (u.wake) {

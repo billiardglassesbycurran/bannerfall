@@ -36,6 +36,7 @@ export const UD = {
   skeleton:  { name: 'Skeleton', plural: 'Skeletons', cls: 'inf', hp: 70, spd: 3.2, dmg: 10, rng: 1.35, cd: 1.0, arm: 1, cost: null, time: 0, rad: .42, acq: 9, melee: 1, god: 1, desc: 'Risen dead: weak alone, frightening in numbers' },
   warwagon:  { name: 'War Wagon', plural: 'War Wagons', cls: 'siege', hp: 650, spd: 4.0, dmg: 16, rng: 9, cd: 1.1, arm: 6, cost: null, time: 0, rad: 1.1, acq: 11, ranged: 1, bolt: 1, god: 1, desc: 'An armoured cart with a mounted ballista' },
   battlecar: { name: 'Battle Car', plural: 'Battle Cars', cls: 'siege', hp: 520, spd: 7.5, dmg: 6, rng: 10, cd: .2, arm: 4, cost: null, time: 0, rad: 1.0, acq: 12, ranged: 1, bolt: 1, god: 1, desc: 'A very fast car with a rapid-fire crossbow gun. Not exactly medieval' },
+  wizard:    { name: 'Wizard', plural: 'Wizards', cls: 'hero', hp: 340, spd: 3.6, dmg: 20, rng: 10, cd: 1.5, arm: 1, cost: null, time: 0, rad: .5, acq: 12, hero: 1, ranged: 1, magic: 1, scale: 1.12, desc: 'Your hero, a battle mage: magic bolts from range and fire, frost and lightning spells. Only about half the Commander\'s health and little armour: keep him behind your soldiers' },
   herohorse: { name: 'Commander', plural: 'Commanders', cls: 'hero', hp: 620, spd: 5.6, dmg: 28, rng: 1.9, cd: .85, arm: 4, cost: null, time: 0, rad: .7, acq: 10, hero: 1, melee: 1, horse: 1, scale: 1.1, desc: 'Your Commander on horseback' },
 };
 

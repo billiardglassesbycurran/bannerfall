@@ -158,7 +158,7 @@ def main():
         page.evaluate("""() => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds[0], pov = a.pov;
           h.x = hall.x + hall.size / 2 + 1.2; h.z = hall.z; pov.yaw = -Math.PI / 2; pov.snap = true; }""")  # against a side wall
         page.keyboard.down('KeyW')
-        for _ in range(80):  # the software renderer is slow (and the maps are big now): wait for it rather than a fixed time
+        for _ in range(200):  # the software renderer is slow (and the maps are big now): wait for it rather than a fixed time
             page.wait_for_timeout(300)
             if page.evaluate('!!window.bannerfall.pov.room'): break
         page.keyboard.up('KeyW')
@@ -225,7 +225,7 @@ def main():
             if mm: code = mm.group(1); break
         check(bool(code), f'host gets a join code {code}')
         G.bring_to_front(); G.fill('#joinCode', code or ''); G.click('#bJoin')
-        for _ in range(60):
+        for _ in range(180):  # up to 90 s: both tabs share one software renderer, and the host builds the whole game first
             time.sleep(.5)
             if G.evaluate('() => !!bannerfall.game && bannerfall.game.units.length > 0'): break
         r = G.evaluate("() => { const g = bannerfall.game; return { mine: g.units.filter(u => u.team === 0).length, blds: g.blds.length } }")

@@ -3,6 +3,7 @@
 // The host sends the guest a picture of the battlefield ten times a second; the guest's orders travel back
 // and are carried out on the host. On the guest's screen the teams are swapped, so they always play as "team 0".
 import { resources, takeRes, animals, SIZE } from './world.js';
+import { ABIL } from './game.js';
 
 const PEERJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -119,10 +120,12 @@ function safeTask(t, mine) {
 export class HostSync {
   constructor(app, link) {
     this.a = app; this.l = link; this.t = 0; this.fx = []; this.resSent = new Map();
-    const g = app.game, oh = g.onHit, os = g.onShoot;
+    const g = app.game, oh = g.onHit, os = g.onShoot, oa = g.onAbility;
     g.onHit = (t, src, amt) => { oh?.(t, src, amt); if (t.kind === 'unit') this.fx.push(['h', +t.x.toFixed(1), +t.z.toFixed(1), (t.d.arm || 0) >= 2 ? 1 : 0]); };
-    g.onShoot = (src, kind) => { os?.(src, kind); };
-    const shoot = g.shoot.bind(g); g.shoot = (src, t, dmg, from) => { shoot(src, t, dmg, from); if (src && t) this.fx.push(['s', src.id, t.kind === 'unit' ? t.id : -t.id]); };
+    g.onShoot = (...a) => os?.(...a);
+    const shoot = g.shoot.bind(g); g.shoot = (src, t, dmg, from, as) => { shoot(src, t, dmg, from, as); if (src && t) this.fx.push(['s', src.id, t.kind === 'unit' ? t.id : -t.id, as === 'fireball' ? 1 : 0]); };
+    // the heroes' special attacks: the guest plays the clip and the effects too (Chain Lightning sends the path it took)
+    g.onAbility = (u, k) => { oa?.(u, k); this.fx.push(['a', u.id, k, k === 'chain' && u.boltPts ? u.boltPts.flat().map(v => +v.toFixed(1)) : 0]); };
     link.on('rpc', m => this.rpc(m)).on('pov', m => this.pov(m));
   }
   /** An order from the guest. Never trust it: the guest's page could be modified to send anything, so every argument is checked
@@ -252,7 +255,16 @@ export class GuestSync {
     for (let i = g.units.length - 1; i >= 0; i--) { const u = g.units[i]; if (!seenU.has(u.id)) { u.batch.release(u.slot); g.units.splice(i, 1); } }
     // arrows and hits for show
     for (const f of m.fx) {
-      if (f[0] === 's') { const s = g.units.find(u => u.id === f[1]), t = f[2] > 0 ? g.units.find(u => u.id === f[2]) : g.blds.find(b => b.id === -f[2]); if (s && t) g.shootVisual(s, t); }
+      if (f[0] === 's') { const s = g.units.find(u => u.id === f[1]), t = f[2] > 0 ? g.units.find(u => u.id === f[2]) : g.blds.find(b => b.id === -f[2]); if (s && t) g.shootVisual(s, t, f[3] === 1 ? 'fireball' : undefined); }
+      else if (f[0] === 'a') { // a hero's special attack: the clip and the effects (checked: a known ability, a unit we have, a short list of numbers)
+        const u = g.units.find(v => v.id === f[1]), k = f[2];
+        if (u && Object.prototype.hasOwnProperty.call(ABIL, k)) {
+          u.spec = k === 'spear' ? null : k; u.specAt = g.time; u.swingT = 0;
+          const n = Array.isArray(f[3]) && f[3].length <= 18 && f[3].every(Number.isFinite) ? f[3] : null; u.boltPts = n ? Array.from({ length: n.length / 3 | 0 }, (_, i) => n.slice(i * 3, i * 3 + 3)) : null;
+          if (k === 'frost') for (const o of g.units) if (o.team !== u.team && Math.hypot(o.x - u.x, o.z - u.z) < 5.5) o.frozenT = g.time + 3;
+          g.onAbility?.(u, k);
+        }
+      }
       else g.onHit?.({ kind: 'unit', x: f[1], z: f[2], y: g.units[0]?.y ?? 0, d: { arm: f[3] ? 3 : 0 } }, { d: { melee: 1 } }, 0);
     }
     if (m.over && !g.over) { g.over = m.over; g.onEnd?.(m.over); }

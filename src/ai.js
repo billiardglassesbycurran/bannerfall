@@ -40,6 +40,11 @@ export class AI {
     for (const h of this.my(u => u.d.hero)) {
       let close = 0, near = 1e9;
       g.unitsNear(h.x, h.z, 16, o => { if (!o.alive || o.team === this.team || o.d.ship) return; const d = dist(o, h); if (d < 3.2) close++; if (o.d.acq || o.d.hero) near = Math.min(near, d); });
+      if (h.d.magic) { // the Wizard: freeze whoever gets close, otherwise burn and shock from range
+        if (close >= 2) g.useAbility(h, 'frost');
+        if (near < 17 && h.task.type === 'attack') { g.useAbility(h, 'fireball'); g.useAbility(h, 'chain'); }
+        continue;
+      }
       if (close >= 3) g.useAbility(h, 'spin');
       else if (close >= 1 && h.task.type === 'attack') g.useAbility(h, 'slam');
       if (near > 5 && near < 14 && h.task.type === 'attack') g.useAbility(h, 'spear');
@@ -81,7 +86,7 @@ export class AI {
   skirmish() {
     const g = this.g, T = g.T[this.team], hall = g.blds.find(b => b.alive && b.team === this.team && b.type === 'hall');
     if (!hall) { for (const u of this.my(u => u.task.type === 'idle' && u.d.acq)) { const t = this.attackTarget(u); if (t) g.amove(u, t.x, t.z); } return; }
-    const peas = this.my(u => u.type === 'peasant'), mil = this.my(u => u.type !== 'peasant' && u.type !== 'hero' && u.d.dmg > 0);
+    const peas = this.my(u => u.type === 'peasant'), mil = this.my(u => u.type !== 'peasant' && !u.d.hero && u.d.dmg > 0);
     const time = g.time, wantPeas = Math.min(this.D.peas + Math.floor(time / 75), 40);
     // when it's time to advance an age, save up for it: fewer new peasants/soldiers, more food gathering
     const castleMode = g.mode === 'castle';
@@ -235,7 +240,7 @@ export class AI {
     const g = this.g, threats = g.units.filter(u => u.alive && u.team !== this.team && u.d.acq && Math.hypot(u.x - hall.x, u.z - hall.z) < 24);
     if (threats.length) {
       this.calmT = 0; const t = threats[0];
-      for (const u of [...mil, ...this.my(u => u.type === 'hero')]) if (!u.raider && (u.task.type === 'idle' || u.task.type === 'move' || dist(u, hall) < 35) && u.task.type !== 'attack') g.amove(u, t.x, t.z);
+      for (const u of [...mil, ...this.my(u => u.d.hero)]) if (!u.raider && (u.task.type === 'idle' || u.task.type === 'move' || dist(u, hall) < 35) && u.task.type !== 'attack') g.amove(u, t.x, t.z);
       if (g.diff >= 2 && !this.belled && this.power(threats) > this.power(mil) * 1.3 + 2) { this.belled = true; g.ringBell(this.team); }
     } else if (this.belled && (this.calmT = (this.calmT || 0) + 1) > 10) { this.belled = false; for (const b of g.blds) if (b.alive && b.team === this.team && b.cargo?.length) g.ungarrison(b); }
   }
@@ -247,7 +252,7 @@ export class AI {
     if (!this.attacking) {
       for (const u of army) if (u.task.type === 'idle' && Math.hypot(u.x - R.x, u.z - R.z) > 7) g.amove(u, R.x + (Math.random() - .5) * 6, R.z + (Math.random() - .5) * 6);
       const theirCastle = g.mode === 'castle' && g.blds.find(b => b.alive && b.built && b.team !== this.team && b.type === 'castle');
-      if (theirCastle && army.length >= 3) { this.attacking = true; this.target = theirCastle; this.wave++; g.toast('The enemy is storming your Castle!', 3); for (const h of this.my(u => u.type === 'hero')) h.inArmy = true; }
+      if (theirCastle && army.length >= 3) { this.attacking = true; this.target = theirCastle; this.wave++; g.toast('The enemy is storming your Castle!', 3); for (const h of this.my(u => u.d.hero)) h.inArmy = true; }
       else if (time < this.nextAttack || army.length < 4) return;
       const mine = this.power(army), theirs = this.power(this.foeMil());
       if (this.attacking) { /* already storming a castle */ } else {
@@ -256,10 +261,10 @@ export class AI {
       this.waitFrom = 0;
       this.attacking = true; this.wave++; this.nextAttack = time + this.D.every;
       this.target = g.diff >= 1 ? this.weakSpot(hall) : this.attackTarget(hall);
-      if (this.wave >= 2) for (const h of this.my(u => u.type === 'hero')) h.inArmy = true;
+      if (this.wave >= 2) for (const h of this.my(u => u.d.hero)) h.inArmy = true;
       g.toast('The enemy army is marching on you!');
     } }
-    const force = [...army, ...this.my(u => u.type === 'hero' && u.inArmy)];
+    const force = [...army, ...this.my(u => u.d.hero && u.inArmy)];
     if (!force.length) { this.attacking = false; return; }
     { const c = g.mode === 'castle' && g.blds.find(b => b.alive && b.built && b.team !== this.team && b.type === 'castle'); if (c) this.target = c; } // a Castle must fall
     if (!this.target?.alive) this.target = g.diff >= 1 ? this.weakSpot(hall) : this.attackTarget(hall);
@@ -393,7 +398,7 @@ export class AI {
         const u = g.spawnUnit(this.team, type, S.x + (i % 6) * 1.1 - 3, S.z + Math.floor(i / 6) * 1.1);
         const t = this.attackTarget(u); if (t) g.amove(u, t.x, t.z);
       }
-      if (this.wave === 5 || this.wave === 10) { const h = g.spawnUnit(this.team, 'hero', B.x, B.z - 2); const t = this.attackTarget(h); if (t) g.amove(h, t.x, t.z); }
+      if (this.wave === 5 || this.wave === 10) { const h = g.spawnUnit(this.team, g.heroType(this.team), B.x, B.z - 2); const t = this.attackTarget(h); if (t) g.amove(h, t.x, t.z); }
       g.recount();
       g.toast(this.wave === 10 ? 'The final wave is here! Hold the line!' : `Wave ${this.wave} of 10 is attacking!`);
       if (this.wave === 10) g.wavesDone = true;

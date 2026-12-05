@@ -28,7 +28,8 @@ const MODELS = {
   brute: { file: 'mx_brute.glb', mixamo: 1, team: [[0, 1, 0, .2, .9, .17]] },                         // bare-chested, tattooed; trousers dyed
   heraklios: { file: 'mx_heraklios.glb', mixamo: 1, bright: 1.3, team: [] },                         // fur-and-iron steppe warrior
   cguard1: { file: 'mx_guard01.glb', mixamo: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
-  cguard2: { file: 'mx_guard02.glb', mixamo: 1, bright: 1.15, team: [] },                             // Castle Guard 02: kettle helm, leather and mail
+  cguard2: { file: 'mx_guard02.glb', mixamo: 1, bright: 1.15, team: [] },
+  ganfaul: { file: 'mx_wizard.glb', mixamo: 1, bright: 1.5, team: [[.55, .7, .12, .6, .85], [.96, 1.04, .35, .8, 1]] },  // the Wizard (Mixamo "Ganfaul"): long blue-grey coat and red cords dyed                             // Castle Guard 02: kettle helm, leather and mail
   // animals (CC0, Quaternius): their own skeleton and clips, flat colours instead of a texture
   horse: { file: 'animal_horse.glb', animal: true, height: 2.3 },
   deer: { file: 'animal_elk.glb', animal: true, height: 2.1 }, // realistic elk (WildMesh 3D, Sketchfab, CC BY) with its own texture and clips
@@ -42,7 +43,7 @@ const MODELS = {
   bear: { file: 'animal_bear.glb', animal: true, height: 1.5, bright: .82 }, // realistic brown bear (WildMesh 3D, Sketchfab, CC BY)
 };
 const CLIP_FILES = ['char_knight.glb', 'rig_tools.glb', 'rig_ranged.glb']; // where the KayKit characters' clips come from
-const MX_CLIPS = 'mx_clips.glb'; // every Mixamo character shares one skeleton, so they share these clips
+const MX_CLIPS = ['mx_clips.glb', 'mx_magic.glb']; // every Mixamo character shares one skeleton, so they share these clips (mx_magic: the Wizard's spell casting)
 // Unit types that use animated models: which character, which of its attachments show, extra gear, and which clip plays for what.
 // atk = how the attack clip is played: start `from` seconds in (the blow lands the moment the game strikes), at `rate`, for `len` seconds.
 const WALK = { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', death: 'Death_A' };
@@ -63,6 +64,7 @@ Object.assign(KINDS, {
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], show: [], gear: ['spear'], clips: { ...SS, attack: 'ss_atk4' }, atk: { from: .3, rate: 1.4, len: .6 } },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk3' }, atk: { from: .45, rate: 1.4, len: .7 } },
   hero: { model: 'paladin', look: 'gold', parts: ['Body', 'Helmet', 'Sword'], show: [], clips: { ...GS, attack: 'gs_slash', spin: 'gs_spin', slam: 'gs_slash2' }, atk: { from: .3, rate: 1.25, len: .7 }, size: 1.04 },
+  wizard: { model: 'ganfaul', show: [], gear: ['staff'], clips: { idle: 'm_idle', walk: 'm_walk', run: 'm_run', death: 'm_death', attack: 'm_bolt', fireball: 'm_fire', frost: 'm_nova', chain: 'm_chain' }, atk: { from: .45, rate: 1.5, len: .9 }, size: 1.02 },
   guard: { model: 'cguard1', look: 'steel', show: [], gear: ['greatsword', 'crest'], clips: { ...GS, attack: 'gs_slash' }, atk: { from: .3, rate: 1.25, len: .7 }, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', show: [], gear: ['halberd', 'crest'], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.3, len: .7 } },
   berserker: { model: 'brute', show: [], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.4, len: .6 } },
@@ -135,10 +137,10 @@ export async function loadAnim(pbr) {
     const loader = new GLTFLoader(), v = window.BF_VERSION || '', base = new URL('../assets/anim/', import.meta.url).href.split('?')[0];
     const cache = {}, get = f => cache[f] || (cache[f] = fetch(`${base}${f}?v=${v}`).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); }).then(b => loader.parseAsync(b, base)));
     const need = [...new Set(Object.values(KINDS).map(k => k.model))].filter(id => !MODELS[id].lazy), kk = need.some(id => !MODELS[id].mixamo && !MODELS[id].animal), mx = need.some(id => MODELS[id].mixamo);
-    const [clipFiles, mxClips, models] = await Promise.all([kk ? Promise.all(CLIP_FILES.map(get)) : [], mx ? get(MX_CLIPS) : null, Promise.all(need.map(id => get(MODELS[id].file).catch(e => { if (!MODELS[id].optional) throw e; console.info('Optional model not here:', id); return null; })))]);
+    const [clipFiles, mxFiles, models] = await Promise.all([kk ? Promise.all(CLIP_FILES.map(get)) : [], mx ? Promise.all(MX_CLIPS.map(get)) : [], Promise.all(need.map(id => get(MODELS[id].file).catch(e => { if (!MODELS[id].optional) throw e; console.info('Optional model not here:', id); return null; })))]);
     const all = {}; for (const f of clipFiles) for (const c of f.animations) if (!all[c.name]) all[c.name] = c;
-    const mxAll = {}; if (mxClips) for (const c of mxClips.animations) mxAll[c.name] = c;
-    const mxHips = mxClips?.scene.getObjectByName('mixamorigHips')?.position.length() || 1; // hip height of the body the clips were made on
+    const hipsOf = f => f?.scene.getObjectByName('mixamorigHips')?.position.length() || 1, mxHips = hipsOf(mxFiles[0]); // hip height of the body the clips were made on
+    const mxAll = {}; for (const f of mxFiles) { const k = mxHips / hipsOf(f); for (const c of f.animations) { if (k !== 1) for (const tr of c.tracks) if (tr.name === 'mixamorigHips.position') for (let i = 0; i < tr.values.length; i++) tr.values[i] *= k; mxAll[c.name] = c; } } // clips made on another body: hip motion rescaled to the first file's
     Object.assign(LAZY, { get, mxAll, mxHips });
     need.forEach((id, i) => {
       if (!models[i]) return; // an optional model that isn't on this server
@@ -322,6 +324,7 @@ const T = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new T
 // Each piece: [bone, geometry, colour, placement]
 const WOOD = 0x6b4a2c, STEEL = 0xc9ced4, DARK = 0x3a2c20;
 const GEAR = {
+  staff: () => [['stafl', new THREE.CylinderGeometry(.026, .034, 1.9, 6), WOOD, T(0, .35, 0)], ['stafl', new THREE.TorusGeometry(.07, .018, 4, 8), DARK, T(0, 1.32, 0)], ['stafl', new THREE.OctahedronGeometry(.085), 0x8fd6ff, T(0, 1.42, 0)]], // the Wizard's staff with a glowing crystal
   spear: () => [['handslotr', new THREE.CylinderGeometry(.028, .032, 2.5, 6), WOOD, T(0, .55, 0)], ['handslotr', new THREE.ConeGeometry(.07, .34, 6), STEEL, T(0, 1.96, 0)], ['handslotr', new THREE.CylinderGeometry(.045, .045, .08, 6), STEEL, T(0, 1.78, 0)]],
   axe: () => [['handslotr', new THREE.CylinderGeometry(.03, .035, .95, 6), WOOD, T(0, .32, 0)], ['handslotr', new THREE.BoxGeometry(.05, .26, .3), STEEL, T(0, .68, .14)], ['handslotr', new THREE.BoxGeometry(.07, .12, .1), DARK, T(0, .68, -.02)]],
   bow: () => {
@@ -348,7 +351,9 @@ const MXR = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.
 const MXL = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)).setPosition(0, .085, .035);
 // a gun-style grip (crossbows on the rifle clips): the stock runs along the fingers' direction
 const MXG = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)).setPosition(0, .085, .035);
-const MX_SLOT = { handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
+// a staff held loosely in the left hand: it runs along the fingers, the top past the wrist (so it rises overhead when the arm is raised)
+const MXS = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1)).setPosition(0, .07, .045);
+const MX_SLOT = { stafl: ['mixamorigLeftHand', MXS], handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
 function unitGeo(rig, def, teamColor = 0x888888) {
   const list = [];
   for (const m of rig.parts) {
@@ -430,7 +435,7 @@ export class AnimBatch {
     if (shadows) { rig.depthMat = rig.depthMat || patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig); m.customDepthMaterial = rig.depthMat; }
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); this.meshes = [m];
     const c = n => (def.clips[n] && rig.table[def.clips[n]]) || null, idle = c('idle') || Object.values(rig.table)[0];
-    this.C = { idle, walk: c('walk') || idle, run: c('run') || c('walk') || idle, attack: c('attack') || idle, death: c('death') || idle, work: c('work'), aim: c('aim'), shoot: c('shoot'), spin: c('spin'), slam: c('slam') }; // spin/slam: the Commander's special attacks
+    this.C = { idle, walk: c('walk') || idle, run: c('run') || c('walk') || idle, attack: c('attack') || idle, death: c('death') || idle, work: c('work'), aim: c('aim'), shoot: c('shoot'), spin: c('spin'), slam: c('slam'), fireball: c('fireball'), frost: c('frost'), chain: c('chain') }; // the heroes' special attacks
     this.t = new Float32Array(cap); this.cur = new Int16Array(cap).fill(-1);
     const pw = this.C.walk.pace, pr = this.C.run.pace; // Mixamo clips: the speed they were captured at
     this.P = pw ? { walk: pw, run: pr || pw * 2.2, runAt: Math.max(pw * 1.6, Math.min(4.2, (pw + (pr || pw * 2.2)) / 2)) } : PACE;

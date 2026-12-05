@@ -219,7 +219,7 @@ export class POVView {
     // context buttons
     const act = this.action(), key = act ? act.label + act.sub : '';
     if (key !== this.actKey) { this.actKey = key; const el = document.getElementById('bAct'); el.classList.toggle('hide', !act); if (act) el.innerHTML = `${act.label}<small>${act.sub}</small>`; }
-    const mk = u.d.hero && !u.onShip && !this.room ? (u.d.horse ? 'Dismount' : 'Mount') : '';
+    const mk = u.d.hero && !u.d.magic && !u.onShip && !this.room ? (u.d.horse ? 'Dismount' : 'Mount') : '';
     if (mk !== this.mountKey) { this.mountKey = mk; const el = document.getElementById('bMount'); el.classList.toggle('hide', !mk); if (mk) el.innerHTML = `${mk}<small>horse</small>`; }
   }
   act() { const a = this.action(); if (a) a.run(); }

@@ -99,7 +99,7 @@ export class Sound {
   /** Play a named effect. vol 0..1 (callers scale it by distance). */
   play(name, vol = 1) {
     if (!this.ctx || !this.on || vol < .03) return;
-    const now = this.ctx.currentTime, gap = { thunder: 3, clang: .05, thud: .05, arrow: .07, knock: .09, chop: .09, click: .02 }[name] || .15;
+    const now = this.ctx.currentTime, gap = { thunder: 3, zap: .06, clang: .05, thud: .05, arrow: .07, knock: .09, chop: .09, click: .02 }[name] || .15;
     if (now - (this.last[name] || 0) < gap) return; this.last[name] = now;
     const out = this.ctx.createGain(); out.gain.value = vol; out.connect(this.master); const t = now + .005, r = .9 + Math.random() * .2;
     switch (name) {
@@ -116,6 +116,11 @@ export class Sound {
       case 'horn': for (const [f, dt] of [[196, 0], [233, .35]]) { const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.connect(out); this.tone('sawtooth', f, t + dt, .12, .5, lp); } break;
       case 'cannon': this.burst(t, .7, .9, 'lowpass', 1800, .6, out, 90); this.tone('sine', 62, t, .55, .7, out, 34); this.burst(t + .02, .3, .12, 'highpass', 2500, .5, out); break;
       case 'thunder': this.burst(t, .6, 2.6, 'lowpass', 500, .4, out, 60); this.tone('sine', 40, t + .05, .4, 2, out); break;
+      case 'zap': this.tone('sine', 1400 * r, t, .1, .14, out, 420); this.burst(t, .08, .12, 'bandpass', 2600, 2, out, 1200); break; // a magic bolt
+      case 'whoosh': this.burst(t, .3, .55, 'bandpass', 500, 1.2, out, 1800); this.tone('sine', 140, t, .12, .5, out, 260); break; // a fireball on its way
+      case 'boom': this.burst(t, .55, .8, 'lowpass', 1400, .6, out, 110); this.tone('sine', 75, t, .4, .6, out, 40); break; // the fireball bursts
+      case 'freeze': for (const [f, a] of [[2100, .07], [3150, .05], [4700, .04]]) this.tone('sine', f * r, t, a, .6, out, f * .7); this.burst(t, .22, .5, 'highpass', 4000, .7, out); break; // ice cracking outward
+      case 'crack': this.burst(t, .6, .35, 'highpass', 1800, .5, out, 500); this.burst(t + .03, .35, .9, 'lowpass', 700, .5, out, 80); break; // a lightning strike
       case 'fanfare': [261.6, 329.6, 392, 523.2].forEach((f, i) => { const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1600; lp.connect(out); this.tone('sawtooth', f, t + i * .16, .12, i === 3 ? .9 : .25, lp); }); break;
     }
   }
