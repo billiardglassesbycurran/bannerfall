@@ -124,7 +124,8 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   no re-proportioning, clips keep only rotations + hip motion (scaled to each body), loop clips are taken in place (only the straight-line travel is removed, v0.45.1: pinning the hips every frame made feet slide sideways = waddle) and their
   speed measured (`table[n].pace`), `parts` picks the pieces, `MX_SLOT` maps gear onto Mixamo hands (`gripr` for crossbows),
   `bright` lifts dark textures, looks: gold (Commander), bronze (legion), lacquer (repeater), raider (berserker/light cav).
-  Models: uriel (the Commander since v0.49, look 'regal' = own colours, great sword; the gold paladin looked like a yellow trooper), paladin (sword/spear/legion/knight riders), mxarcher (archers, crossbows, repeaters, horse archers), brute
+  Models: uriel (the Commander since v0.49, look 'regal' = own colours, great sword; the gold paladin looked like a yellow trooper; v0.49.1: speed 4.6, `combo` in KINDS = blows that
+  take turns, each [clip, from, to] — AnimBatch `hit()` moves on at every new strike, a 2.5 s pause restarts it), paladin (sword/spear/legion/knight riders), mxarcher (archers, crossbows, repeaters, horse archers), brute
   (berserkers with his own battle axe; villagers with `hide: ['Weapon']` + gear axe), heraklios (light cavalry riders); mxpeasant unused.
   Several-material characters are baked into one atlas (source textures read 'map1' via UV Map nodes, bake into 'atlas').
   Team rings: `TeamRings` in models.js (instanced ring per team under every land unit, `RINGS.on` = Settings `rings`).

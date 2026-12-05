@@ -64,7 +64,9 @@ Object.assign(KINDS, {
   sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], show: [], gear: ['spear'], clips: { ...SS, attack: 'ss_atk4' }, atk: { from: .3, rate: 1.4, len: .6 } },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk3' }, atk: { from: .45, rate: 1.4, len: .7 } },
-  hero: { model: 'uriel', look: 'regal', show: [], gear: ['greatsword'], clips: { ...GS, attack: 'gs_slash', spin: 'gs_spin', slam: 'gs_slash2' }, atk: { from: .3, rate: 1.25, len: .7 } },
+  hero: { model: 'uriel', look: 'regal', show: [], gear: ['greatsword'], clips: { ...GS, attack: 'gs_slash', spin: 'gs_spin', slam: 'gs_slash2' }, atk: { from: .38, rate: 1.25, len: .62 },
+    // a four-blow combo: the single slash, then the three cuts of the great-sword combo clip (clip, from, to in seconds; blade fastest at .6 / .78 / 1.7 / 2.62)
+    combo: { rate: 1.25, hits: [['gs_slash', .38, 1.15], ['gs_slash2', .56, 1.32], ['gs_slash2', 1.48, 2.25], ['gs_slash2', 2.4, 3.15]] } },
   wizard: { model: 'ganfaul', show: [], gear: ['staff'], clips: { idle: 'm_idle', walk: 'm_walk', run: 'm_run', death: 'm_death', attack: 'm_bolt', fireball: 'm_fire', frost: 'm_nova', chain: 'm_chain' }, atk: { from: .45, rate: 1.5, len: .9 }, size: 1.02 },
   guard: { model: 'cguard1', look: 'steel', show: [], gear: ['greatsword', 'crest'], clips: { ...GS, attack: 'gs_slash' }, atk: { from: .3, rate: 1.25, len: .7 }, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', show: [], gear: ['halberd', 'crest'], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.3, len: .7 } },
@@ -441,16 +443,23 @@ export class AnimBatch {
     const pw = this.C.walk.pace, pr = this.C.run.pace; // Mixamo clips: the speed they were captured at
     this.P = pw ? { walk: pw, run: pr || pw * 2.2, runAt: Math.max(pw * 1.6, Math.min(4.2, (pw + (pr || pw * 2.2)) / 2)) } : PACE;
     if (def.pace) this.P = { ...def.pace, walk: pw || def.pace.walk, run: pr || def.pace.run }; // animals: measured stride where the clip had one, else the hand-set pace
+    const hits = (def.combo?.hits || []).map(([n, from, to]) => ({ c: rig.table[n], from: Math.min(from, rig.table[n]?.dur || 0), to: Math.min(to, rig.table[n]?.dur || 0) })).filter(h => h.c && h.to > h.from);
+    if (hits.length) { this.combo = { rate: def.combo.rate, hits }; this.ci = new Int8Array(cap); this.lsw = new Float32Array(cap).fill(99); }
+  }
+  /** The blow of the combo this unit is on: each new strike (swT starts again) moves to the next one; a pause starts the combo over. */
+  hit(i, swT) {
+    if (swT + .001 < this.lsw[i]) this.ci[i] = this.lsw[i] > 2.5 ? 0 : (this.ci[i] + 1) % this.combo.hits.length;
+    this.lsw[i] = swT; return this.combo.hits[this.ci[i]];
   }
   setTint() { /* gear colours are part of the model */ }
-  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) throw new Error('too many units'); this.mesh.count = Math.max(this.mesh.count, i + 1); this.cur[i] = -1; return i; }
+  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) throw new Error('too many units'); this.mesh.count = Math.max(this.mesh.count, i + 1); this.cur[i] = -1; if (this.combo) { this.ci[i] = 0; this.lsw[i] = 99; } return i; }
   release(i) { this.mesh.setMatrixAt(i, ZERO); this.mesh.instanceMatrix.needsUpdate = true; this.free.push(i); }
   /** pose: the same object the built-in figures get, plus dt, spd (ground speed), swT (time since the strike/shot), dead, dT, work */
   set(i, o) {
     if (o.hidden) { this.mesh.setMatrixAt(i, ZERO); return; }
     _q.setFromEuler(_e.set(0, o.yaw, 0, 'YXZ'));
     _root.compose(_v.set(o.x, o.y, o.z), _q, _s.setScalar(o.scale * (this.def.size || 1))); this.mesh.setMatrixAt(i, _root);
-    const C = this.C, A = this.atk, dt = o.dt || 0, spd = o.spd || 0, swT = o.swT ?? 9, bow = this.def.ranged === 'bow'; let c, t, held = false;
+    const C = this.C, A = this.atk, dt = o.dt || 0, spd = o.spd || 0, swT = o.swT ?? 9, bow = this.def.ranged === 'bow'; let c, t, h, held = false;
     if (o.dead) { c = C.death; t = Math.min(c.dur, o.dT || 0); held = true; }
     else if (C.aim && (o.aim || 0) > .35 && spd < .15) { // archers: draw in time with the reload, loose when the game shoots
       if (C.shoot && swT < .32) { c = C.shoot; t = Math.min(c.dur, (bow ? .08 : .12) + swT * 1.2); }
@@ -458,7 +467,8 @@ export class AnimBatch {
       held = true;
     }
     else if (o.spec && C[o.spec] && swT < C[o.spec].dur * .95) { c = C[o.spec]; t = Math.min(c.dur, swT * 1.15); held = true; } // a special attack plays its own clip
-    else if (!C.aim && !this.def.noAttack && swT < A.len) { c = C.attack; t = Math.min(c.dur, A.from + swT * A.rate); held = true; }
+    else if (this.combo && (h = this.hit(i, swT)) && swT < (h.to - h.from) / this.combo.rate) { c = h.c; t = Math.min(h.to, h.from + swT * this.combo.rate); held = true; }
+    else if (!this.combo && !C.aim && !this.def.noAttack && swT < A.len) { c = C.attack; t = Math.min(c.dur, A.from + swT * A.rate); held = true; }
     else {
       const P = this.P;
       c = spd > .15 ? (spd > P.runAt ? C.run : C.walk) : (o.work && C.work ? C.work : C.idle);
