@@ -21,7 +21,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.50.0';
+  window.BF_VERSION = '0.51.0';
   // Every game file is loaded as file.js?v=VERSION so phones never mix old and new files from the browser cache.
   // (On localhost a timestamp is used instead, so edits show up immediately while developing.)
   (function () {
@@ -47,6 +47,7 @@
 <div id="loading">Raising the banners…</div>
 
 <!-- ============ command view HUD ============ -->
+<div id="hurtfx" aria-hidden="true"></div>
 <div id="hud" class="hide">
   <div id="top">
     <div class="res" title="Food"><i class="ic f"></i><span id="rf">0</span></div>
@@ -162,7 +163,7 @@
         <div class="sec hide" id="online"><h4>Play a friend</h4><div class="srow"><button class="btn" id="bHost">Host a game</button><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="bJoin">Join</button></div><p id="onlineMsg" class="hide"></p></div>
         <div class="sec hide" id="misSec"><h4>Mission</h4><div class="chips" id="missions"></div></div>
         <div class="sec" id="mapSec"><h4>Battlefield</h4><div class="chips" id="maps"></div><p id="mapDesc" class="sdesc"></p></div>
-        <div class="sec" id="diffSec"><h4>Enemy strength</h4><div class="seg"><button class="btn sb" data-d="0">Squire<small>easy</small></button><button class="btn sb" data-d="1">Knight<small>normal</small></button><button class="btn sb" data-d="2">Warlord<small>hard</small></button></div></div>
+        <div class="sec" id="diffSec"><h4>Enemy strength</h4><div class="seg"><button class="btn sb dh" data-d="0"><span class="mi" data-sym="helm1"></span><span class="dt">Squire<small>easy</small></span></button><button class="btn sb dh" data-d="1"><span class="mi" data-sym="helm2"></span><span class="dt">Knight<small>normal</small></span></button><button class="btn sb dh" data-d="2"><span class="mi" data-sym="helm3"></span><span class="dt">Warlord<small>hard</small></span></button></div></div>
       </div>
       <div class="scol">
         <div class="sec"><h4>Your people</h4><div class="chips" id="civs"></div><div id="civInfo" class="sdesc"></div></div>
@@ -206,6 +207,7 @@
     <label class="set">Fog of war (new games; not in Battle mode) <input type="checkbox" id="sFog"></label>
     <label class="set">Team colour rings under soldiers <input type="checkbox" id="s_rings"></label>
     <label class="set">Blood &amp; gore (blood from wounds, pools where the fallen lie) <input type="checkbox" id="s_gore"></label>
+    <label class="set">Screen shake on big hits (catapults, falling buildings, your hero's blows) <input type="checkbox" id="s_shake"></label>
     <h4 class="lookh">Look</h4>
     <label class="set">Brightness <input type="range" id="s_bright" min="0.7" max="1.4" step="0.05"></label>
     <label class="set">Colour <input type="range" id="s_sat" min="0.6" max="1.5" step="0.05"></label>

@@ -35,7 +35,7 @@ export class HUD {
     const small = document.createElement('canvas'); small.width = small.height = N; small.getContext('2d').putImageData(new ImageData(base, N, N), 0, 0);
     this.bg = document.createElement('canvas'); this.bg.width = this.bg.height = N * 2;
     const bctx = this.bg.getContext('2d'); bctx.imageSmoothingEnabled = true; bctx.drawImage(small, 0, 0, N * 2, N * 2);
-    this.pings = [];
+    this.pings = []; this.floats = []; // "+10 wood" pop-ups over drop-off buildings
     this.cardT = 0; this.miniT = 0; this.selT = 0; this.buttons = [];
     this.v = new THREE.Vector3();
     $('card').addEventListener('pointerdown', e => e.stopPropagation());
@@ -123,7 +123,7 @@ export class HUD {
   updateCard() {
     { const l = document.getElementById('bLead'), hn = UD[this.a.game?.heroType?.(0) || 'hero']?.name || 'Commander', sm = l?.querySelector('small'); if (sm && sm.textContent !== hn) sm.textContent = hn; } // "Play as Commander" or "Play as Wizard"
     { const f = this.a.sel.find(e => e.kind === 'unit' && e.team === 0 && e.alive), el = document.getElementById('bRide'); if (el) { const n = f ? f.d.name : 'selected'; if (el.dataset.n !== n) { el.dataset.n = n; el.innerHTML = `${symbolHtml('eye')}Play as<small>${n}</small>`; el.classList.toggle('dis', !f); } } }
-    const a = this.a, g = a.game, sel = a.sel, card = $('card'), btns = [];
+    const a = this.a, g = a.game, sel = a.sel, card = $('card'), btns = []; let max = this.page ? 12 : 10;
     const T = g.T[0], touch = a.isTouch;
     const mine = sel.filter(e => e.alive !== false && e.team === 0);
     const short = n => SHORT[n] || n;
@@ -145,7 +145,8 @@ export class HUD {
       } else {
         if (peas.length && g.mode !== 'battle') {
           const go = rt => () => { let k = 0; for (const u of peas) { const r = rt === 'f' ? (g.blds.find(b => b.alive && b.built && b.team === 0 && b.type === 'farm' && (!b.farmer || !b.farmer.alive || b.farmer.task.b !== b)) || g.nearestRes(u.x, u.z, 'f', 60)) : g.nearestRes(u.x, u.z, rt, 70); if (r) { if (r.kind === 'bld') g.farm(u, r); else g.gather(u, r); k++; } } if (!k) a.toast('None nearby.', 1.5); };
-          btns.push({ grp: 'Gather', label: 'Food', sub: 'gather', on: go('f') }, { grp: 'Gather', label: 'Wood', sub: 'chop', on: go('w') }, { grp: 'Gather', label: 'Gold', sub: 'mine', on: go('g') }, { grp: 'Gather', label: 'Stone', sub: 'quarry', on: go('s') });
+          const hunt = () => { let k = 0, prey = null; for (const u of peas) { const r = g.huntTarget(u.x, u.z); if (r) { g.hunt(u, r); k++; prey = prey || r; } } if (!k) { a.toast('No animals to hunt nearby. Deer roam the woods; sheep and cows graze behind your Town Hall.', 3); return; } a.showMarker?.(prey.x, prey.z, 0x9dff8a, prey); a.speak?.(peas[0], 'gather'); a.toast(`${k} villager${k > 1 ? 's' : ''} hunting.`, 1.5); };
+          btns.push({ grp: 'Gather', label: 'Food', sub: 'gather', on: go('f') }, { grp: 'Gather', label: 'Hunt', sub: 'animals', on: hunt, tip: 'Hunt the nearest deer, fox or farm animal, then the next one. Bears, wolves and boars fight back: send soldiers for those.' }, { grp: 'Gather', label: 'Wood', sub: 'chop', on: go('w') }, { grp: 'Gather', label: 'Gold', sub: 'mine', on: go('g') }, { grp: 'Gather', label: 'Stone', sub: 'quarry', on: go('s') });
           btns.push({ grp: 'Build', label: 'Economy', sub: 'build &#9654;', on: () => { this.page = 'eco'; } }, { grp: 'Build', label: 'Military', sub: 'build &#9654;', on: () => { this.page = 'mil'; } }, { grp: 'Build', label: 'Defences', sub: 'build &#9654;', on: () => { this.page = 'def'; } });
           btns.push({ grp: 'Build', label: 'Repair', sub: 'pick one', on: () => a.setPending({ type: 'repair' }) });
           if (peas.some(u => u.carry)) btns.push({ grp: 'Orders', label: 'Return', sub: 'goods', on: () => { for (const u of peas) if (u.carry) g.setTask(u, { type: 'return' }); } });
@@ -165,8 +166,9 @@ export class HUD {
         const fishers = ships.filter(u => u.d.fisher);
         if (fishers.length) btns.push({ grp: 'Ship', label: 'Fish', sub: 'nearest shoal', on: () => { let k = 0; for (const u of fishers) { const r = g.nearestRes(u.x, u.z, 'f', 90, true); if (r) { g.gather(u, r); k++; } } if (!k) a.toast('No fish left nearby.', 2); } });
         // too many for one panel (mixed selections): drop the least-used buttons, always keep Stop
-        for (const drop of ['Repair', 'Return', 'Patrol']) if (btns.length > 9) { const i = btns.findIndex(b => b.label === drop); if (i >= 0) btns.splice(i, 1); }
-        if (btns.length > 9) btns.length = 9;
+        const room = mil.length || ships.length ? 9 : 10; if (room > 9) max = 11; // villagers only: Gather (with Hunt) + Build + Return all fit
+        for (const drop of ['Repair', 'Return', 'Patrol']) if (btns.length > room) { const i = btns.findIndex(b => b.label === drop); if (i >= 0) btns.splice(i, 1); }
+        if (btns.length > room) btns.length = room;
         btns.push({ grp: 'Orders', label: 'Stop', sub: '', on: () => { for (const u of mine) g.setTask(u, { type: 'idle' }); } });
       }
     } else if (mine.length && mine[0].kind === 'bld') {
@@ -191,7 +193,7 @@ export class HUD {
       }
       if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? 'tap again' : '', on: () => { if (this.confirmDel === b.id) { g.kill(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; this.sig = ''; }, 3000); } } });
     }
-    if (btns.length > (this.page ? 12 : 10)) btns.length = this.page ? 12 : 10; // build pages: all ten economy buildings + Back
+    if (btns.length > max) btns.length = max; // build pages: all ten economy buildings + Back
     // grouped into labelled sections (Gather / Build / Orders, Train / Research / Actions...), in the order they first appear
     const order = []; for (const b of btns) if (!order.includes(b.grp || '')) order.push(b.grp || '');
     btns.sort((x, y) => order.indexOf(x.grp || '') - order.indexOf(y.grp || ''));
@@ -203,7 +205,9 @@ export class HUD {
     const secs = {};
     for (const gname of order) { const s = document.createElement('div'); s.className = 'grp'; s.innerHTML = `<div class="cap">${gname}</div>`; const gb = document.createElement('div'); gb.className = 'gb'; s.appendChild(gb); card.appendChild(s); secs[gname] = gb; }
     btns.forEach((b, i) => {
-      const el = document.createElement('button'); el.className = 'btn' + (b.dis ? ' dis' : '') + (b.tech ? ' tech' : '');
+      // "plain": no cost and the second line only describes ("chop", "build ▶"): on a phone it gives way to a bigger picture
+      const plain = !b.cost && !/\d|again|inside/i.test((b.sub || '').replace(/<[^>]*>|&#\d+;/g, ''));
+      const el = document.createElement('button'); el.className = 'btn' + (b.dis ? ' dis' : '') + (b.tech ? ' tech' : '') + (plain ? ' plain' : '');
       el.innerHTML = `${this.pic(b)}<span class="bl">${b.label}</span><span class="cost">${b.sub || ''}</span>${b.badge ? `<span class="q">${b.badge}</span>` : ''}${!touch && HKL[i] ? `<span class="hk">${HKL[i]}</span>` : ''}`;
       el.title = (b.tip ? b.tip : '') || '';
       el.addEventListener('click', ev => { ev.stopPropagation(); this.press(b); });
@@ -225,6 +229,12 @@ export class HUD {
   hotkey(code) { const i = HK.indexOf(code); const b = this.buttons[i]; if (!b) return false; this.press(b); return true; }
 
   // ---------------- minimap ----------------
+  /** A gain floats up from (x, y, z) and fades; drop-offs at the same building a moment apart join one line ("+10 food · +5 wood"). */
+  float(x, y, z, rt, n, key) {
+    const now = performance.now(), f = this.floats.find(o => o.key === key && now - o.t < 450);
+    if (f) { f.g[rt] = (f.g[rt] || 0) + n; return; }
+    this.floats.push({ x, y, z, key, t: now, g: { [rt]: n } }); if (this.floats.length > 24) this.floats.shift();
+  }
   ping(x, z) { this.pings.push({ x, z, t: performance.now() }); if (this.pings.length > 6) this.pings.shift(); }
   drawMini() {
     const c = this.mctx, g = this.a.game, K = this.mini.width / N; c.drawImage(this.bg, 0, 0, N * K, N * K);
@@ -295,5 +305,17 @@ export class HUD {
       else bar(p[0], p[1], w, b.hp / b.maxHp, b.team ? '#e04a3a' : '#5ad24a');
       if (b.team === 0 && b.queue.length) bar(p[0], p[1] + 6, w, Math.min(1, b.queue[0].t), '#8ab4ff');
     }
+    const now = performance.now(), RC = { f: '#ffd27a', w: '#e8b07c', g: '#ffe24a', s: '#e2ded4' }, RW = { f: 'food', w: 'wood', g: 'gold', s: 'stone' };
+    this.floats = this.floats.filter(f => now - f.t < 1500);
+    c.font = 'bold 14px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)';
+    c.textAlign = 'left';
+    for (const f of this.floats) {
+      const k = (now - f.t) / 1500, p = scr(f.x, f.y, f.z); if (!p) continue;
+      const y = Math.max(60, Math.max(80, p[1]) - 10 - 44 * k), parts = Object.entries(f.g).map(([rt, n]) => [`+${n} ${RW[rt]}`, RC[rt] || '#fff']);
+      const gap = 10, w = parts.reduce((a, [t]) => a + c.measureText(t).width, 0) + gap * (parts.length - 1); let x = p[0] - w / 2;
+      c.globalAlpha = Math.min(1, 3 * (1 - k));
+      for (const [t, col] of parts) { c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); x += c.measureText(t).width + gap; }
+    }
+    c.globalAlpha = 1;
   }
 }

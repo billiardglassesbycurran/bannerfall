@@ -213,9 +213,21 @@ Object.assign(app, { rts, pov, hud });
 app.toast = (m, s) => hud.toast(m, s);
 
 // destination marker
-const marker = new THREE.Mesh(new THREE.RingGeometry(.3, .45, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf3d78a, transparent: true, depthWrite: false }));
-marker.visible = false; scene.add(marker); let markerT = 0;
-function showMarker(x, z, col = 0xf3d78a) { marker.material.color.set(col); marker.position.set(x, heightAt(x, z) + .08, z); marker.visible = true; markerT = 0; }
+// a ring that closes in on the spot you tapped (bigger when zoomed out), or locks onto the enemy, tree or animal you picked, sized to it
+const marker = new THREE.Mesh(new THREE.RingGeometry(.3, .45, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf3d78a, transparent: true, depthWrite: false }));
+marker.visible = false; scene.add(marker); let markerT = 0, markerOn = null, markerR = 1;
+function showMarker(x, z, col = 0xf3d78a, on = null) {
+  markerOn = on && on.kind ? on : null; marker.material.color.set(col); marker.position.set(x, heightAt(x, z) + .08, z); marker.visible = true; markerT = 0;
+  markerR = markerOn ? ((markerOn.kind === 'bld' ? markerOn.size * .72 : markerOn.d?.rad ?? markerOn.r ?? .5) + .6) / .45 : Math.max(1.3, rts.dist / 14);
+}
+app.showMarker = showMarker;
+// screen shake for big impacts near what you're looking at (Settings: "Screen shake"); the loop adds it just for the render
+let trauma = 0; const shakeOff = new THREE.Vector3();
+app.shake = (amt, x, z) => {
+  if (app.settings.shake === false || !app.game) return;
+  const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus, k = x === undefined || !f ? 1 : Math.max(0, 1 - Math.hypot(x - f.x, z - f.z) / 45);
+  trauma = Math.min(1, trauma + amt * k);
+};
 
 // ---------------- selection & orders ----------------
 app.select = (list, add = false) => {
@@ -254,7 +266,8 @@ app.order = (ent, x, z) => {
   if (!units.length) return;
   const r = app.game.command(units, ent, x, z);
   speak(units.find(u => u.d.hero) || units[0], r === 'attack' ? 'attack' : r === 'gather' ? 'gather' : r === 'build' ? 'build' : 'move');
-  showMarker(x, z, r === 'attack' ? 0xff6a4a : r === 'gather' || r === 'build' ? 0x9dff8a : 0xf3d78a);
+  const on = ent && (r === 'attack' || r === 'gather' || r === 'build') ? ent : null;
+  showMarker(on ? on.x : x, on ? on.z : z, r === 'attack' ? 0xff6a4a : r === 'gather' || r === 'build' ? 0x9dff8a : 0xf3d78a, on);
 };
 app.setPending = p => {
   app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
@@ -364,7 +377,7 @@ app.resClick = res => {
   if (app.sel.some(e => e.kind === 'unit' && e.type === 'peasant' && e.alive)) return;
   const n = g.sendPeasants(0, res, 1);
   app.toast(n ? `A peasant is on the way to ${{ f: 'gather berries', w: 'chop wood', g: 'mine gold' }[res.rt]}.` : 'No free peasants — train more at the Town Hall.', 2);
-  if (n) showMarker(res.x, res.z, 0x9dff8a);
+  if (n) showMarker(res.x, res.z, 0x9dff8a, res);
 };
 app.infoText = () => {
   const g = app.game; if (!g) return '';
@@ -413,18 +426,24 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     const melee = src?.d?.melee, y = t.kind === 'bld' ? t.y + 1.2 : t.y + 1.1;
     if (melee) { const metal = (t.d.arm || 0) >= 2; if (metal && Math.random() < .6) fx.sparks(t.x, y, t.z, 5); app.sfx(metal ? 'clang' : 'thud', t.x, t.z, .7); }
     else if (t.kind === 'bld') fx.dust(t.x, t.y + .5, t.z, 3, .8);
+    if (app.mode === 'pov' && pov.unit) { // you feel your own blows land, and see red when you're hurt
+      if (src === pov.unit && melee) app.shake(.25);
+      if (t === pov.unit) { app.shake(.35); const el = $('hurtfx'); el.style.transition = 'none'; el.style.opacity = Math.min(1, .45 + amt / 40); setTimeout(() => { el.style.transition = 'opacity .7s'; el.style.opacity = 0; }, 40); }
+    }
     if (app.settings.gore && t.kind === 'unit' && bleeds(t)) { const dx = t.x - (src?.x ?? t.x), dz = t.z - (src?.z ?? t.z), l = Math.hypot(dx, dz) || 1; fx.blood(t.x, y, t.z, dx / l, dz / l, Math.min(14, 3 + amt / 3 | 0)); if (amt > 12 && Math.random() < .5) fx.pools.add(t.x + dx / l * .6, t.y, t.z + dz / l * .6, .3); }
   };
   g.onShoot = (src, kind, f, t) => {
     if (kind === 'fire' && f && t) { fx.breath(f.x, f.y, f.z, t.x, (t.y ?? f.y - 6) + 1, t.z); app.sfx('collapse', src.x, src.z, .35); if (src.type === 'dragon' && src.team === 0 && Math.random() < .5) sound.voice('dragon', 'attack'); return; } // dragon / fire-ship fire (and a roar)
+    if (kind === 'cannon') app.shake(.2, src.x, src.z);
     if (kind === 'cannon' && f && !src.d.ship) { fx.muzzle(f.x, f.y, f.z, Math.sin(src.yaw), Math.cos(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // bombard: flash and smoke from the muzzle
     if (kind === 'cannon' && f) { fx.muzzle(f.x, f.y, f.z, Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * Math.cos(src.yaw), Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * -Math.sin(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // BOOM: flash and smoke from the gun port
     if (kind === 'magic') { app.sfx('zap', src.x, src.z, .7); if (f) fx.trail(f.x, f.y, f.z); return; }
     if (kind === 'stone') app.sfx('thud', src.x, src.z, .6); else if (Math.random() < .5) app.sfx('arrow', src.x, src.z, .5);
   };
   g.onTrail = (kind, p) => fx.trail(p.x, p.y, p.z, kind === 'fireball');
-  g.onSplash = (x, z, kind) => { if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
-  g.onDestroyed = b => { fx.dust(b.x, b.y, b.z, 30, b.size * .9, [.42, .38, .34]); for (let i = 0; i < 8; i++) fx.smoke(b.x, b.y + 1, b.z, .25, 1.5); app.sfx('collapse', b.x, b.z); };
+  g.onSplash = (x, z, kind) => { app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
+  g.onDestroyed = b => { fx.dust(b.x, b.y, b.z, 30, b.size * .9, [.42, .38, .34]); for (let i = 0; i < 8; i++) fx.smoke(b.x, b.y + 1, b.z, .25, 1.5); app.sfx('collapse', b.x, b.z); app.shake(.5, b.x, b.z); };
+  g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
   g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) app.sfx('chime'); };
   g.onWork = (u, kind) => { if (kind) app.sfx(kind, u.x, u.z, .45); };
   g.onTrained = (u, b) => { if (u.team === 0 && app.sel.includes(b)) app.sfx('chime', b.x, b.z, .5); };
@@ -435,7 +454,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   };
   g.onAbility = (u, k) => {
     if (k === 'spin') { fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
-    if (k === 'slam') { const p = u.slamAt || u; fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
+    if (k === 'slam') { const p = u.slamAt || u; app.shake(.6, p.x, p.z); fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
     if (k === 'spear') app.sfx('arrow', u.x, u.z, 1);
     if (k === 'fireball') app.sfx('whoosh', u.x, u.z, 1);
     if (k === 'frost') { fx.frost(u.x, u.y, u.z, 5); app.sfx('freeze', u.x, u.z, 1); for (const o of g.units) if (o.frozenT > g.time && Math.hypot(o.x - u.x, o.z - u.z) < 6.5) fx.ice(o.x, o.y, o.z); }
@@ -596,10 +615,32 @@ function goFullscreen() {
 }
 
 // title menu
+/** Small painted overview of each map for its setup button (128×128 like the design grid: your town bottom-left, the enemy's top-right). */
+const MAP_ART = (() => {
+  const towns = '<circle cx="24" cy="104" r="9" fill="#f3d78a" stroke="#3a2408" stroke-width="3"/><circle cx="104" cy="24" r="9" fill="#c0443a" stroke="#3a1008" stroke-width="3"/>';
+  const trees = pts => pts.map(([x, z, r = 6]) => `<circle cx="${x}" cy="${z}" r="${r}" fill="#2f5a26"/><circle cx="${x - r * .3}" cy="${z - r * .3}" r="${r * .45}" fill="#4a7a34"/>`).join('');
+  const grass = '<rect width="128" height="128" fill="#6f9440"/><path d="M0 70 Q40 50 70 90 T128 80 V128 H0z" fill="#7da34a" opacity=".55"/>';
+  const wrap = body => `<svg viewBox="0 0 128 128" aria-hidden="true">${grass}${body}${towns}</svg>`;
+  return {
+    riverlands: wrap(`<path d="M-6 4 C30 14 18 50 64 64 S110 96 134 126" fill="none" stroke="#3f7fb8" stroke-width="13"/><path d="M-6 4 C30 14 18 50 64 64 S110 96 134 126" fill="none" stroke="#7fb6e0" stroke-width="4" opacity=".7"/>
+      <path d="M55 73 L73 55" stroke="#7a5228" stroke-width="7"/>${trees([[16, 70], [50, 116], [70, 14], [112, 56], [36, 84, 5], [92, 40, 5]])}`),
+    highland: wrap(`<path d="M-4 -4 L132 132" stroke="#7d6c58" stroke-width="30"/><path d="M-4 -4 L132 132" stroke="#a8988a" stroke-width="12"/>
+      <path d="M-4 -4 L132 132" stroke="#e8e4dc" stroke-width="3" stroke-dasharray="6 14"/>
+      ${[[39, 41], [64, 64], [89, 87]].map(([x, z]) => `<path d="M${x - 15} ${z + 15} L${x + 15} ${z - 15}" stroke="#86a850" stroke-width="9"/>`).join('')}
+      <circle cx="30" cy="62" r="4" fill="#ffd34a"/><circle cx="66" cy="30" r="4" fill="#ffd34a"/>${trees([[14, 64], [50, 118], [78, 10], [114, 60]])}`),
+    forest: wrap(`<circle cx="44" cy="44" r="11" fill="#3f7fb8"/><circle cx="84" cy="84" r="11" fill="#3f7fb8"/>
+      ${trees([[10, 10, 8], [30, 20, 7], [62, 12, 8], [12, 40, 7], [64, 40, 7], [40, 70, 8], [20, 66, 6], [88, 56, 8], [64, 90, 8], [100, 70, 7], [116, 96, 8], [96, 112, 7], [70, 118, 7], [118, 44, 6], [44, 96, 6], [84, 22, 6], [10, 84, 6], [56, 64, 5]])}`),
+    sea: wrap(`<path d="M-10 26 C20 30 30 6 26 -10 L138 102 C106 98 98 120 102 138 Z" fill="#2f6aa0"/><path d="M14 40 C40 44 48 30 40 10 M88 118 C84 96 96 86 118 88" fill="none" stroke="#2f6aa0" stroke-width="18"/>
+      <circle cx="64" cy="64" r="10" fill="#c9b27a"/><circle cx="36" cy="36" r="7" fill="#c9b27a"/><circle cx="92" cy="92" r="7" fill="#c9b27a"/><circle cx="64" cy="64" r="3.5" fill="#ffd34a"/>${trees([[8, 70, 5], [60, 120, 5], [70, 8, 5], [120, 58, 5]])}`),
+    random: wrap(`<path d="M-4 -4 L132 132" stroke="#5a7fa8" stroke-width="10" stroke-dasharray="10 9" opacity=".8"/>${trees([[20, 30], [92, 100], [40, 80, 5], [86, 46, 5]])}
+      <text x="64" y="80" text-anchor="middle" font-size="54" font-family="Georgia,serif" font-weight="bold" fill="#fff4c8" stroke="#3a2408" stroke-width="3">?</text>`),
+  };
+})();
 const modesEl = $('modes');
-for (const [k, m] of Object.entries(MODES)) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mode = k; b.textContent = m.name; modesEl.appendChild(b); }
+const MODE_SYM = { skirmish: 'swords', castle: 'castle', battle: 'flag', survival: 'shield' };
+for (const [k, m] of Object.entries(MODES)) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mode = k; b.innerHTML = (MODE_SYM[k] ? symbolHtml(MODE_SYM[k]) : '') + '<span></span>'; b.lastChild.textContent = m.name; modesEl.appendChild(b); }
 const civsEl = $('civs');
-for (const k of CIV_LIST) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.textContent = CIVS[k].name; civsEl.appendChild(b); b.addEventListener('click', () => { app.cfg.civ = k; refreshMenu(); }); }
+for (const k of CIV_LIST) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.innerHTML = '<img class="bi" alt=""><span></span>'; b.lastChild.textContent = CIVS[k].name; b.title = 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { app.cfg.civ = k; refreshMenu(); }); }
 for (const b of document.querySelectorAll('[data-civ]')) b.style.setProperty('--sw', '#' + COLORS[CIV_COLOR[b.dataset.civ]].c.toString(16).padStart(6, '0')); // each people's colour
 function refreshMenu() {
   if (!CIVS[app.cfg.civ]) app.cfg.civ = 'franks';
@@ -623,7 +664,7 @@ function refreshMenu() {
 }
 try { const s = JSON.parse(localStorage.getItem('bf.cfg') || 'null'); if (s && MODES[s.mode]) app.cfg = s; } catch { /* ignore */ }
 MISSIONS.forEach((m, i) => { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mis = i; b.textContent = m.name.split('. ')[0]; b.title = m.name; $('missions').appendChild(b); b.addEventListener('click', () => { if (i > progress()) { app.toast?.('Finish the previous mission first.', 2); return; } app.cfg.mission = i; refreshMenu(); }); });
-for (const [k, m] of Object.entries(MAP_LIST)) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.map = k; b.textContent = m.name; $('maps').appendChild(b); b.addEventListener('click', () => { app.cfg.map = k; refreshMenu(); }); }
+for (const [k, m] of Object.entries(MAP_LIST)) { const b = document.createElement('button'); b.className = 'btn mapb'; b.dataset.map = k; b.innerHTML = `<span class="mthumb">${MAP_ART[k] || ''}</span><span></span>`; b.lastChild.textContent = m.name; $('maps').appendChild(b); b.addEventListener('click', () => { app.cfg.map = k; refreshMenu(); }); }
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { app.cfg.mode = b.dataset.mode; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click', () => { app.cfg.diff = +b.dataset.d; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } app.toast?.(b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 3.5); });
@@ -636,12 +677,20 @@ onBtn('bTutSkip', () => app.tut?.skip());
 onBtn('bHelp', () => { $('help').classList.remove('hide'); });
 // ---------------- main menu → setup ----------------
 const showHome = () => { $('title').classList.add('hide'); $('home').classList.remove('hide'); };
+/** The heroes' and each people's pictures on the setup page, drawn one at a time so the page opens at once and they pop in. */
+function setupPictures() {
+  const jobs = [];
+  for (const b of document.querySelectorAll('[data-hero]')) jobs.push([b.querySelector('img'), 'u:' + b.dataset.hero, app.cfg.civ || 'franks', { age: 1 }]);
+  for (const b of document.querySelectorAll('#civs [data-civ]')) jobs.push([b.querySelector('img'), 'u:' + CIVS[b.dataset.civ].unique.type, b.dataset.civ, { age: 2 }]);
+  const next = () => { const j = jobs.shift(); if (!j) return; const [img, key, civ, look] = j; if (img && !img.src) { const url = portrait(key, 0, civ, look); if (url) img.src = url; } setTimeout(next, 16); };
+  setTimeout(next, 30);
+}
 function showSetup(mode) {
   if (mode) app.cfg.mode = mode;
   $('setupT').textContent = { campaign: 'Campaign', online: 'Online' }[app.cfg.mode] || 'New game';
   $('modes').classList.toggle('hide', ['campaign', 'online', 'tutorial'].includes(app.cfg.mode));
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('hide', !['skirmish', 'battle', 'survival', 'castle'].includes(b.dataset.mode));
-  for (const b of document.querySelectorAll('[data-hero]')) { const img = b.querySelector('img'), url = img && !img.src && portrait('u:' + b.dataset.hero, 0, app.cfg.civ || 'franks'); if (url) img.src = url; } // the two heroes' pictures
+  setupPictures();
   refreshMenu(); $('home').classList.add('hide'); $('title').classList.remove('hide');
 }
 onBtn('hPlay', () => showSetup(['skirmish', 'battle', 'survival', 'castle'].includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'));
@@ -651,13 +700,13 @@ onBtn('hTut', () => { app.cfg.mode = 'tutorial'; try { localStorage.setItem('bf.
 onBtn('bBack', showHome);
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
-  for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
+  for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
   $('settings').classList.remove('hide');
 };
 onBtn('bSettings', openSettings); onBtn('bSettings2', openSettings);
 onBtn('bSetBack', () => { $('settings').classList.add('hide'); });
 for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol', 'vol', 1], ['sMusic', 'music'], ['sVoice', 'voice'], ['sBig', 'big'], ['sAuto', 'auto'], ['sFog', 'fog'], ['sMapBot', 'mapBot'], ['sCycle', 'cycle'], ['sAnim', 'animOn'],
-  ['s_bright', 'bright', 1], ['s_sat', 'sat', 1], ['s_haze', 'haze', 1], ['s_bloom', 'bloom', 1], ['s_mist', 'mist', 1], ['s_film', 'film'], ['s_ao', 'ao'], ['s_rings', 'rings'], ['s_gore', 'gore']])
+  ['s_bright', 'bright', 1], ['s_sat', 'sat', 1], ['s_haze', 'haze', 1], ['s_bloom', 'bloom', 1], ['s_mist', 'mist', 1], ['s_film', 'film'], ['s_ao', 'ao'], ['s_rings', 'rings'], ['s_gore', 'gore'], ['s_shake', 'shake']])
   $(id).addEventListener('input', e => { app.settings[key] = num ? +e.target.value : e.target.checked; applySettings(); });
 $('sAnim').addEventListener('change', () => { if (!app.game) location.reload(); else app.toast('Animated soldiers: applies after you return to the main menu.', 3); }); // models load at start-up
 onBtn('s_reset', () => { Object.assign(app.settings, { bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch }); applySettings(); openSettings(); });
@@ -855,12 +904,20 @@ renderer.setAnimationLoop(() => {
   { const k = g && g.time - (app.lastFight ?? -99) < 9 ? 1 : 0; if (k !== app.musicK) { app.musicK = k; sound.setIntensity?.(k); } }
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   sun.target.position.set(f.x, 0, f.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 110);
-  if (marker.visible) { markerT += real; marker.scale.setScalar(1 + markerT * 1.5); marker.material.opacity = 1 - markerT / .7; if (markerT > .7) marker.visible = false; }
+  if (marker.visible) {
+    markerT += real; const life = markerOn ? 1.1 : .8, k = markerT / life;
+    if (markerOn) { marker.position.set(markerOn.x, (markerOn.kind === 'res' || markerOn.y === undefined ? Math.max(heightAt(markerOn.x, markerOn.z), markerOn.fish ? WL : -99) : markerOn.y) + .08, markerOn.z); marker.scale.setScalar(markerR * (1 + .1 * Math.sin(markerT * 15))); }
+    else marker.scale.setScalar(markerR * (1 + 1.3 * Math.max(0, 1 - markerT / .22)));
+    marker.material.opacity = Math.min(1, 2.5 * (1 - k)); if (k >= 1 || markerOn?.alive === false) marker.visible = false;
+  }
+  if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
+  camera.position.add(shakeOff);
   hud.update(real);
   water.userData.reflect?.(renderer, scene, camera); // mirror image for the water (High quality)
   renderer.shadowMap.needsUpdate = true;
   camera.updateMatrixWorld(); FOW.cam.value.copy(camera.matrixWorld);
   if (composer) composer.render(real); else renderer.render(scene, camera);
+  camera.position.sub(shakeOff);
 });
 
 // ---------------- ambient effects: smoke & fire from damaged buildings, chimneys, forges, ship spray ----------------

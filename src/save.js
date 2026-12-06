@@ -13,7 +13,7 @@ export function saveGame(app) {
   const bi = new Map(g.blds.filter(b => b.alive).map((b, i) => [b, i])), ui = new Map(g.units.filter(u => u.alive).map((u, i) => [u, i]));
   const task = u => {
     const t = u.task;
-    if (t.type === 'gather' && t.res?.alive) return { type: 'gather', res: t.res.id };
+    if (t.type === 'gather' && t.res?.alive) return t.hunt ? { type: 'gather', res: t.res.id, hunt: 1 } : { type: 'gather', res: t.res.id };
     if ((t.type === 'build' || t.type === 'repair' || t.type === 'farm') && bi.has(t.b)) return { type: t.type, b: bi.get(t.b) };
     if (t.type === 'move' || t.type === 'amove') return { type: t.type, x: round(t.x), z: round(t.z) };
     return { type: 'idle' };
@@ -48,7 +48,7 @@ export function applySave(app, d) {
     const u = g.spawnUnit(s.team, s.type, s.x, s.z); if (s.vet) u.maxHp *= 1 + .1 * s.vet; Object.assign(u, { yaw: s.yaw, hp: Math.min(s.hp, u.maxHp), stance: s.stance, carry: s.carry, vet: s.vet, kills: s.kills });
     if (s.hero) g.hero = u;
     const t = s.task;
-    if (t.type === 'gather' && byId.get(t.res)?.alive) g.gather(u, byId.get(t.res));
+    if (t.type === 'gather' && byId.get(t.res)?.alive) { if (t.hunt) g.hunt(u, byId.get(t.res)); else g.gather(u, byId.get(t.res)); }
     else if (t.type === 'build' && blds[t.b]) g.build(u, blds[t.b]);
     else if (t.type === 'repair' && blds[t.b]) g.setTask(u, { type: 'repair', b: blds[t.b] });
     else if (t.type === 'farm' && blds[t.b]) g.farm(u, blds[t.b]);

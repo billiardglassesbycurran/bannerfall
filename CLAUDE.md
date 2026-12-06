@@ -160,9 +160,18 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   HostSync sends `['a', id, k, pts]` so the guest sees specials; `['s', …, 1]` = fireball. Model: Mixamo Ganfaul (`MODELS.ganfaul`,
   `mx_wizard.glb`) with GEAR `staff` on slot `stafl`; clips m_* in `mx_magic.glb` (2nd entry of `MX_CLIPS`; hip motion rescaled to
   the first file's body). Sounds zap/whoosh/boom/freeze/crack in audio.js.
+- **Hunt + game feel** (v0.51): villager **Hunt** button (hud.js Gather group; `g.huntTarget` = nearest carcass with meat, else deer/fox/farm
+  animal, never a living bear/wolf/boar; `g.hunt` sets `task.hunt` so the next animal is found when the meat runs out; in net.js `RPC` and save.js).
+  Villager-only panels hold 11 buttons (`max` in `updateCard`). Feel: `g.onDeposit` → `hud.float` ("+10 food  +5 wood" over the drop-off, joined
+  per building); `showMarker(x, z, col, ent)` locks a pulsing ring onto the ordered target (resources/animals use `heightAt`, not `.y`) and the
+  ground ring closes in, scaled by zoom; `app.shake(amt, x, z)` (Settings `shake`, applied only during the render) on splash/cannon/collapse/
+  Earthshaker and POV blows; `#hurtfx` red edges when the POV unit is hit.
 - **Game setup page** (v0.50, `#title` → `.setup`): header (Back · title · mode tabs `.seg`), two columns of `.sec` cards (`#online`, `#misSec`,
   `#mapSec`, `#diffSec` | peoples `#civs` on one row with a colour strip, hero cards `.hcard` with `portrait()` pictures, God mode), footer
   `#setupSum` (one-line summary, set at the end of `refreshMenu`) + gold Begin. Must fit a 740×360 phone without scrolling.
+  Pictures: `MAP_ART` (main.js, hand-drawn SVG overview per map: your town bottom-left), each people's unique unit `portrait()`, helmet symbols
+  `helm1-3` (Squire/Knight/Warlord), mode symbols `MODE_SYM` (hidden on phones). Command card: buttons with no cost and a merely descriptive second
+  line get class `plain`: on phones (max-height 420) the picture grows to 28 px and the second line hides.
 - **Bottom menu** (v0.47): `#bClose` (close/back/cancel) calls `app.back()` (cancel placing → leave build page → deselect; also Esc);
   build pages put Back first and hold up to 12 buttons (10 otherwise).
 - `src/battle.js` — Battle mode field: 3 capturable banners, reserves + reinforcement waves, army breaks if all banners held.

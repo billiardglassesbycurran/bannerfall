@@ -305,6 +305,11 @@ export class Game {
   attack(u, t, resume) { this.setTask(u, { type: 'attack', t, resume }); }
   amove(u, x, z) { this.setTask(u, { type: 'amove', x, z }); }
   gather(u, res) { if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z); this.setTask(u, { type: 'gather', res }); }
+  /** Game for a villager Hunt order: fallen animals with meat left come first, then deer, foxes and farm animals. Never a living bear, wolf or boar
+   *  (tap one yourself to take it on). */
+  huntTarget(x, z, r = 70) { let best = null, bd = r; for (const a of animals) if (a.alive && a.amt > 0 && !(a.bear && a.hp > 0)) { const d = Math.hypot(a.x - x, a.z - z) - (a.hp <= 0 ? 8 : 0); if (d < bd) { bd = d; best = a; } } return best; }
+  /** Villager Hunt order: like gathering, but when the meat runs out they go after the next animal instead of the nearest bush. */
+  hunt(u, a) { if (!a?.animal) return; this.gather(u, a); if (u.task.type === 'gather') u.task.hunt = 1; }
   /** Send a transport to the water's edge nearest the units waiting to board. */
   fetch(ship, units) {
     const cx = units.reduce((a, u) => a + u.x, 0) / units.length, cz = units.reduce((a, u) => a + u.z, 0) / units.length;
@@ -753,7 +758,7 @@ export class Game {
       }
       case 'gather': {
         let r = t.res;
-        if (!r.alive) { r = this.nearestRes(r.x, r.z, r.rt, r.fish ? 40 : 15, !!r.fish); if (!r) { if (u.carry) this.setTask(u, { type: 'return' }); else this.setTask(u, { type: 'idle' }); break; } t.res = r; u.path = null; }
+        if (!r.alive) { r = (t.hunt && this.huntTarget(r.x, r.z, 40)) || this.nearestRes(r.x, r.z, r.rt, r.fish ? 40 : 15, !!r.fish); if (!r) { if (u.carry) this.setTask(u, { type: 'return' }); else this.setTask(u, { type: 'idle' }); break; } t.res = r; u.path = null; }
         if (u.carry && (u.carry.rt !== r.rt || u.carry.amt >= this.T[u.team].carry)) { this.setTask(u, { type: 'return', back: t }); break; }
         if (r.animal && r.hp > 0) { // hunting: walk up and strike with the peasant's own weapon and stats (big animals fight back: see bears())
           const reach = (u.d.rng || 1.2) + (r.r || .5);
@@ -786,7 +791,7 @@ export class Game {
         if (!drop || !u.carry) { this.setTask(u, t.back || { type: 'idle' }); break; }
         t.drop = drop;
         if (this.edgeDist(u, drop) <= (u.d.ship || drop.d.dock ? 2.4 : 1.0) || (u.near === drop && this.edgeDist(u, drop) < 3.2)) {
-          this.T[u.team][u.carry.rt] += Math.floor(u.carry.amt + .001); u.carry = null;
+          const got = Math.floor(u.carry.amt + .001); this.T[u.team][u.carry.rt] += got; this.onDeposit?.(u, drop, u.carry.rt, got); u.carry = null;
           this.setTask(u, t.back || { type: 'idle' });
         } else if (this.goTo(u, drop.x, drop.z, drop.size / 2 + (u.d.ship ? 1.6 : .7), dt)) u.near = drop;
         break;

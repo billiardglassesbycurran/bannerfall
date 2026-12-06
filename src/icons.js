@@ -66,6 +66,10 @@ const P = {
   heart: '<path d="M12 20s-8-5-8-11a4 4 0 018-1 4 4 0 018 1c0 6-8 11-8 11z"/>',
   up: '<path d="M12 20V5M6 11l6-6 6 6"/>',
   scales: '<path d="M12 4v16M7 20h10M4 7h16M6 7l-3 7h6zM18 7l-3 7h6z"/>',
+  helm1: '<path d="M6 15c0-5 2.6-8 6-8s6 3 6 8"/><path d="M2.5 15.5c3 2.2 16 2.2 19 0"/><path d="M12 7V5"/>',
+  helm2: '<path d="M6 20V10a6 6 0 0112 0v10z"/><path d="M7.5 13h3.5M13 13h3.5M12 15v5"/><circle cx="9" cy="17" r=".4"/><circle cx="15" cy="17" r=".4"/>',
+  helm3: '<path d="M6.5 21v-8a5.5 5.5 0 0111 0v8z"/><path d="M6.5 14.5h11M12 14.5V21"/><path d="M7 11C4 10 2.5 6.5 3 3c1 3 2.6 4.6 5 5M17 11c3-1 4.5-4.5 4-8-1 3-2.6 4.6-5 5"/><path d="M9.5 7.5L12 5l2.5 2.5"/>',
+  hunt: '<path d="M12 21v-6M9.5 15h5l-1 4h-3z"/><path d="M10 13C7 11 6 8 6 4M6.5 8L4 7M7 6l2-2M14 13c3-2 4-5 4-9M17.5 8l2.5-1M17 6l-2-2"/>',
   fish: '<path d="M3 12c4-5 11-5 14 0-3 5-10 5-14 0zM17 12l4-3v6z"/><circle cx="8" cy="11" r=".9"/>',
   anchor: '<circle cx="12" cy="5" r="2"/><path d="M12 7v14M7 11h10M5 15c1 4 4 6 7 6s6-2 7-6"/>',
   demolish: '<path d="M4 20h16M7 20l2-8 4 3 3-6 2 11"/><path d="M14 4l2 2M18 3v3M10 3l1 2"/>',
@@ -86,7 +90,7 @@ const P = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 .5c0 1.6-2.5 2-2.5 3.5M12 17h.01"/>',
   play: '<path d="M8 5l11 7-11 7z"/>',
 };
-const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.star}</svg>`;
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.star}</svg>`;
 /** Symbol for an upgrade, by what it does. */
 export function techSymbol(key, t) {
   if (t.toAge) return 'star'; const e = t.eff || {};
@@ -100,7 +104,7 @@ export function techSymbol(key, t) {
 /** Symbol for an action button, by its label. */
 export function actionSymbol(label, sub = '') {
   const L = label.replace(/<[^>]*>|&#\d+;/g, '').trim(), S = sub.replace(/<[^>]*>/g, '');
-  const m = [[/^Attack/, 'attack'], [/^Patrol/, 'patrol'], [/^Stop/, 'stop'], [/^(Aggressive|Defensive|Hold)/, 'stance'], [/^Food/, 'wheat'], [/^Wood/, 'wood'], [/^Gold/, 'coin'], [/^Stone/, 'stone'],
+  const m = [[/^Attack/, 'attack'], [/^Patrol/, 'patrol'], [/^Stop/, 'stop'], [/^(Aggressive|Defensive|Hold)/, 'stance'], [/^Food/, 'wheat'], [/^Hunt/, 'hunt'], [/^Wood/, 'wood'], [/^Gold/, 'coin'], [/^Stone/, 'stone'],
     [/^Build/, /econ/.test(S) ? 'house' : /milit/.test(S) ? 'sword' : 'wall'], [/^Economy/, 'house'], [/^Military/, 'sword'], [/^Defences/, 'wall'], [/^Repair/, 'hammer'], [/^Return/, 'unload'], [/^(Mount|Dismount)/, 'horse'], [/^Whirlwind/, 'swords'], [/^Earthshaker/, 'stone'], [/^Spear Throw/, 'attack'], [/^Charge/, 'horse'],
     [/^Rally$/, /point/.test(S) ? 'flag' : 'heart'], [/^Rally/, 'flag'], [/^Follow/, 'flag'], [/Bell|All Clear/, 'bell'], [/^(Demolish|Sure)/, 'demolish'], [/^Buy/, 'coin'], [/^Sell/, 'scales'], [/^Fish/, 'fish'],
     [/^Unload/, 'unload'], [/^Board/, 'ship'], [/^\+\d/, 'people'], [/^Peasant ×/, 'people']];
