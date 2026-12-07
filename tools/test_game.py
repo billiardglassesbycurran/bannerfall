@@ -216,6 +216,21 @@ def main():
         check(not err_box(page) and not errors, 'props: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
 
+        print('Hero view: attacking animals in 3rd and 1st person')
+        for hero in ('hero', 'wizard'):
+            page, errors = open_game(p, base + 'index.html' + ('?wizard' if hero == 'wizard' else ''), 'play=skirmish,1', **desk)
+            r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, W = await import(new URL('src/world.js', location.href).href), h = g.hero, out = { hero: h.type };
+              document.getElementById('bLead').click();
+              for (const first of [false, true]) { const c = W.animals.filter(x => x.farm && x.alive && x.hp > 0).sort((p, q) => q.hp - p.hp)[0], hp = c.hp, d = h.d.ranged ? 5 : 2.3;
+                let aimed = 0; for (let k = 0; k < 6 && c.hp > 0; k++) { h.x = c.x - d; h.z = c.z; h.cd = 0; a.pov.yaw = Math.PI / 2; a.pov.pitch = -.15; a.pov.setFirst(first); a.pov.update(.016); if (a.pov.target === c) aimed++; a.pov.strike(); for (let i = 0; i < 30; i++) { g.update(.05); a.pov.update(.05); } }
+                out[first ? 'first' : 'third'] = { aimed, hp, after: c.hp, held: a.pov.heldKind, plate: !document.getElementById('pvtgt').classList.contains('hide') || c.hp <= 0 }; }
+              return out; }""")
+            print('   ', r)
+            check(r['hero'] == hero and r['third']['aimed'] > 0 and r['third']['after'] < r['third']['hp'], f'{hero}: blows land on a farm animal in 3rd person')
+            check(r['first']['aimed'] > 0 and r['first']['after'] < r['first']['hp'] and r['first']['held'] in ('greatsword', 'staff') and not r['third']['held'], f'{hero}: and in 1st person, with the weapon in view')
+            page.wait_for_timeout(600); page.screenshot(path=str(OUT / f'pov_{hero}.png'))
+            check(not err_box(page) and not errors, f'{hero} view: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
         print('God mode')
         page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
         r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, A = await import(new URL('src/anim.js', location.href).href); await A.loadLazy();

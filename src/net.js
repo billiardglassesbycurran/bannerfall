@@ -97,7 +97,7 @@ function deref(g, x, depth = 0) {
 }
 // methods the guest's buttons and orders call; they run on the host instead (team-number arguments get swapped)
 const RPC = ['cheat', 'cheatAge', 'cheatSpawn', 'trade', 'setTask', 'gather', 'damage', 'shoot', 'useAbility', 'setMount', 'sendPeasants', 'startBuilding', 'unloadAt', 'train', 'research', 'ringBell',
-  'formation', 'farm', 'command', 'cancelTrain', 'build', 'amove', 'moveTo', 'attack', 'ungarrison', 'hunt'];
+  'formation', 'farm', 'command', 'cancelTrain', 'build', 'amove', 'moveTo', 'attack', 'ungarrison', 'hunt', 'povHunt'];
 const TEAM_ARG = { sendPeasants: 0, startBuilding: 0, ringBell: 0, trade: 0, cheat: 0, cheatAge: 0, cheatSpawn: 0 };
 // which argument is "the thing doing it" (must belong to the guest)
 const SUBJ = { damage: 2, shoot: 0 };
@@ -153,6 +153,7 @@ export class HostSync {
       case 'cheatSpawn': args[4] = Math.max(1, Math.min(20, args[4] | 0)); if (!inMap(args[2], args[3])) return; break;
       case 'sendPeasants': if (!ent(args[1]) || args[1].kind !== 'res') return; args[2] = Math.max(1, Math.min(50, args[2] | 0)); break;
       case 'startBuilding': args[4] = (args[4] || []).filter(u => mine(u) && u.kind === 'unit' && u.type === 'peasant'); break; // only the guest's own villagers build
+      case 'povHunt': if (!ent(args[1]) || args[1].kind !== 'res') return; break; // game.povHunt checks reach and swing speed itself
       case 'gather': case 'hunt': if (!ent(args[1]) || args[1].kind !== 'res') return; break;
       case 'farm': case 'build': if (!mine(args[1]) || args[1].kind !== 'bld') return; break;
       case 'moveTo': case 'amove': case 'unloadAt': if (!inMap(args[1], args[2])) return; break;

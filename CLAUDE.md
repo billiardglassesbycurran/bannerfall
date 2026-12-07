@@ -178,6 +178,12 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   per building); `showMarker(x, z, col, ent)` locks a pulsing ring onto the ordered target (resources/animals use `heightAt`, not `.y`) and the
   ground ring closes in, scaled by zoom; `app.shake(amt, x, z)` (Settings `shake`, applied only during the render) on splash/cannon/collapse/
   Earthshaker and POV blows; `#hurtfx` red edges when the POV unit is hit.
+- **Hero view attacks** (v0.52.1, pov.js): `findTarget` also picks living animals (`animals`; an enemy wins over a cow in 3rd person). In 1st
+  person the target is what the crosshair is on (angle to a foot-to-top line, uses the pitch) and the view no longer snaps or jolts on a blow.
+  Animals are hit through `g.povHunt(u, a)` (checks possessed, reach and swing rate itself; in net.js `RPC`); Whirlwind, Earthshaker and Frost Nova
+  catch animals too (`beasts` in `useAbility`). `#pvtgt` (under the hero's name) names the target with its life bar; `#xhair.on` = red crosshair.
+  `heldWeapon`: the weapon + forearm drawn in front of the 1st-person camera (`HELD` poses per GEAR weapon, shape from anim.js `gearGeo`), slashing
+  left/right in turn with `u.swingT`.
 - **Game setup page** (v0.50, `#title` → `.setup`): header (Back · title · mode tabs `.seg`), two columns of `.sec` cards (`#online`, `#misSec`,
   `#mapSec`, `#diffSec` | peoples `#civs` on one row with a colour strip, hero cards `.hcard` with `portrait()` pictures, God mode), footer
   `#setupSum` (one-line summary, set at the end of `refreshMenu`) + gold Begin. Must fit a 740×360 phone without scrolling.

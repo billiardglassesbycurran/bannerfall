@@ -21,7 +21,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.52.0';
+  window.BF_VERSION = '0.52.1';
   // Every game file is loaded as file.js?v=VERSION so phones never mix old and new files from the browser cache.
   // (On localhost a timestamp is used instead, so edits show up immediately while developing.)
   (function () {
@@ -101,6 +101,7 @@
   <div id="joy" class="hide"><div id="knob"></div></div>
   <div id="xhair" class="hide"></div>
   <div id="pvname"><span id="pvn"></span><div class="hpbar"><div id="pvhp"></div></div></div>
+  <div id="pvtgt" class="hide"><span id="pvtn"></span><div class="hpbar"><div id="pvth"></div></div></div>
   <div id="povbar">
     <button class="btn" id="bExit">&#9873; Command<small>view</small></button>
     <button class="btn" id="bView">1st<small>person</small></button>

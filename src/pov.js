@@ -1,13 +1,22 @@
 // 1st/3rd-person control of one unit (the hero or any possessed unit): move, look, strike, lead troops (the Commander's special attacks are ABIL in game.js).
 import * as THREE from 'three';
-import { heightAt, groundY, blocked, N, WL, cellWalk } from './world.js';
+import { heightAt, groundY, blocked, N, WL, cellWalk, animals } from './world.js';
 import { nearestWalkable } from './path.js';
 import { ENTERABLE, interiorGeo, SHIP_LEN } from './models.js';
 import { NAT } from './nature.js';
 import { M } from './geo.js';
+import { ANIM, gearGeo } from './anim.js';
 import { clamp, angDiff, dist } from './util.js';
 
 const JOY_R = 55;
+// The weapon you see in 1st person: where the hand holds it in the camera's space (x right, y up, z toward you) and how it rests
+const HELD = {
+  greatsword: { at: [.3, -.44, -.62], rot: [-.5, 0, .32] }, bigaxe: { at: [.3, -.44, -.62], rot: [-.5, 0, .32] }, axe: { at: [.28, -.36, -.56], rot: [-.5, 0, .3] },
+  spear: { at: [.3, -.5, -.5], rot: [-1.15, 0, .08], stab: 1 }, halberd: { at: [.3, -.5, -.5], rot: [-1.05, 0, .1], stab: 1 },
+  staff: { at: [.36, -1.02, -.72], rot: [-.1, 0, .1], cast: 1 }, bow: { at: [-.2, -.2, -.66], rot: [0, 1.57, .12], cast: 1, left: 1 }, xbow: { at: [.2, -.34, -.5], rot: [-1.45, 0, 0], cast: 1 },
+};
+const NAME = a => { const n = a.farm || a.sp || 'elk'; return n[0].toUpperCase() + n.slice(1); };
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
 
 export class POVView {
   constructor(app) {
@@ -21,6 +30,34 @@ export class POVView {
     this.joyIdle = document.getElementById('joyIdle');
   }
   get g() { return this.a.game; }
+  /** 1st person: your weapon and forearm in front of the camera, swinging in time with your blows. */
+  heldWeapon(dt) {
+    const u = this.unit, d = u.d, cam = this.a.camera;
+    const kind = !this.first || !u.alive || d.ship || d.fly || !(ANIM.kinds[u.type] || ANIM.mounts?.[u.type] || d.hero) ? '' : (ANIM.kinds[u.type]?.gear || []).find(n => HELD[n]) || (d.ranged ? 'bow' : 'greatsword');
+    if (kind !== this.heldKind) { // build it when you take over another kind of soldier
+      this.held?.removeFromParent(); this.held?.traverse(o => o.geometry?.dispose()); this.held = null; this.heldKind = kind;
+      if (kind) {
+        const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xcfcfcf }), skin = new THREE.MeshLambertMaterial({ color: 0x4a3626 });
+        const g = this.held = new THREE.Group(); g.w = new THREE.Mesh(gearGeo(kind), mat); g.w.scale.setScalar(ANIM.kinds[u.type]?.gear?.includes(kind) ? 1 : .85);
+        g.w.add(new THREE.Mesh(new THREE.SphereGeometry(.062, 8, 6), skin)); // the gloved fist round the grip
+        g.arm = new THREE.Mesh(new THREE.CylinderGeometry(.05, .062, 1, 7).translate(0, .5, 0), skin); g.add(g.w, g.arm); this.a.scene.add(g);
+      }
+    }
+    const g = this.held; if (!g) return;
+    if (u.swingT < this.heldT) { this.heldSide = -(this.heldSide || -1); } this.heldT = u.swingT; // a new blow: sweep the other way
+    const H = HELD[kind], p = Math.min(1, u.swingT / (H.cast ? .5 : .42)), a = Math.sin(p * Math.PI), side = this.heldSide || 1, sd = H.left ? -1 : 1;
+    const bob = u.speedNow > .1 ? Math.sin(this.g.time * 9) * .012 : 0;
+    g.position.copy(cam.position); g.quaternion.copy(cam.quaternion);
+    if (H.cast) { g.w.position.set(H.at[0], H.at[1] + bob + a * .06, H.at[2] - a * .16); g.w.rotation.set(H.rot[0] - a * .35, H.rot[1], H.rot[2]); } // thrust the staff / loose the bow
+    else if (H.stab) { g.w.position.set(H.at[0] - a * .12, H.at[1] + bob + a * .1, H.at[2] - a * .5); g.w.rotation.set(H.rot[0] - a * .2, H.rot[1], H.rot[2]); }
+    else { // a slash: wind up, sweep across the view, come back (the next blow goes the other way)
+      const K = (r, w, c) => { const [f, t, k] = p < .2 ? [r, w, p / .2] : p < .6 ? [w, c, (p - .2) / .4] : [c, r, (p - .6) / .4]; return f + (t - f) * k * k * (3 - 2 * k); }, R = side > 0;
+      g.w.position.set(K(H.at[0], R ? .4 : .08, R ? -.08 : .42), K(H.at[1], H.at[1] + .14, H.at[1] + .2) + bob, H.at[2]);
+      g.w.rotation.set(K(H.rot[0], -.3, -1.2), 0, K(H.rot[2], R ? -.7 : 1.3, R ? 1.3 : -.8));
+    }
+    _a.copy(g.w.position); _b.set(sd * .46, -.8, -.12).sub(_a); const l = _b.length(); // the forearm runs from the fist to an elbow below the screen
+    g.arm.position.copy(_a); g.arm.quaternion.setFromUnitVectors(_up, _b.divideScalar(l)); g.arm.scale.set(1, l, 1);
+  }
   enter(unit) {
     this.unit = unit; unit.possessed = true; this.g.setTask(unit, { type: 'idle' });
     this.yaw = unit.yaw; this.pitch = -.2; this.snap = true; this.followers = [];
@@ -31,7 +68,8 @@ export class POVView {
     if (this.room) this.exitRoom();
     if (u.onShip) { if (!this.disembark(true)) { const sh = u.onShip; if (sh.cargo && sh.cargo.length < sh.d.carry) { this.getOff(sh); u.boarded = sh; sh.cargo.push(u); } else { const p = nearestWalkable(sh.x, sh.z, 30); if (p) { u.x = p.x; u.z = p.z; } this.getOff(sh); } } }
     u.aimHold = false;
-    this.mark.visible = false; this.holding = false;
+    this.mark.visible = false; this.holding = false; this.held?.removeFromParent(); this.held = null; this.heldKind = ''; this.tgtKey = null;
+    document.getElementById('pvtgt').classList.add('hide');
     u.possessed = false; u.speedNow = 0;
     for (const f of this.followers) if (f.alive && f.task.type === 'follow') this.g.setTask(f, { type: 'idle' });
     this.followers = []; this.unit = null; this.cancel();
@@ -106,29 +144,37 @@ export class POVView {
   findTarget() {
     const u = this.unit, g = this.g; if (!u || !u.alive) return null;
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), ranged = u.d.ranged, maxD = ranged ? u.d.rng + 4 : u.d.rng + 1.6;
+    const eye = (u.yOver ?? groundY(u.x, u.z)) + 1.62 * u.scale * (u.d.horse ? 1.55 : 1), tp = Math.tan(this.pitch);
     let best = null, bs = -1e9;
-    for (const e of g.units) if (e.alive && e.team !== u.team) {
-      const dx = e.x - u.x, dz = e.z - u.z, d = Math.hypot(dx, dz) - e.d.rad; if (d > maxD) continue;
-      const dot = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1); if (dot < (ranged ? .9 : .55)) continue;
-      const sc = dot * 2 - d / maxD; if (sc > bs) { bs = sc; best = e; }
-    }
+    // 3rd person: whoever is nearest to straight ahead. 1st person: what the crosshair is on (its body is a foot-to-top line),
+    // so you hit what you look at, and looking down picks the sheep at your feet, not the soldier behind it
+    const see = (e, rad, y, h, bias) => {
+      const dx = e.x - u.x, dz = e.z - u.z, l = Math.hypot(dx, dz) || 1, d = l - rad; if (d > maxD) return;
+      const dot = (dx * fx + dz * fz) / l; if (dot < (ranged ? .9 : .55)) return;
+      let sc = dot * 2 - d / maxD + bias;
+      if (this.first) { const ah = Math.max(0, Math.acos(Math.min(1, dot)) - Math.atan2(rad, l)), av = Math.atan2(clamp(eye + tp * l, y, y + h) - eye, l) - this.pitch; sc = -Math.hypot(ah, av) * 4 - d / maxD + bias * .3; }
+      if (sc > bs) { bs = sc; best = e; }
+    };
+    for (const e of g.units) if (e.alive && e.team !== u.team && !e.boarded) see(e, e.d.rad, e.y, 1.8 * e.scale * (e.d.horse ? 1.4 : 1), 0);
+    for (const a of animals) if (a.alive && a.hp > 0) see(a, a.r || .5, a.y ?? heightAt(a.x, a.z), a.farm === 'sheep' || a.sp === 'fox' ? .7 : 1.3, a.angry === u ? 0 : -.5); // an enemy comes before a cow
     if (!best) for (const b of g.blds) if (b.alive && b.team !== u.team && g.edgeDist(u, b) < maxD) { const dx = b.x - u.x, dz = b.z - u.z; if ((dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1) > .5) best = b; }
     return best;
   }
   strike() {
     const u = this.unit; if (!u || !u.alive || u.cd > 0) return;
-    const g = this.g, t = this.target;
+    const g = this.g, t = this.target, beast = t?.animal ? t : null, body = t && t.kind !== 'bld' ? t : null, rad = o => o.d?.rad ?? o.r ?? .5;
     u.cd = u.d.cd * .75; u.swingT = 0; this.faceT = .6;
-    if (u.d.ranged) { if (t) g.shoot(u, t, u.d.dmg * 1.2); else this.a.toast('No target in sight — aim at an enemy.', 1.5); return; }
-    if (t && t.kind === 'unit') { // lunge toward the target
-      const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz), gap = d - t.d.rad - u.d.rng * .8;
+    if (u.d.ranged) { if (beast) g.povHunt(u, beast); else if (t) g.shoot(u, t, u.d.dmg * 1.2); else this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); return; }
+    if (body) { // lunge toward the target (in 1st person the view stays where you aim it)
+      const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz) || 1, gap = d - rad(t) - u.d.rng * .8;
       if (gap > 0) { const st = Math.min(gap, .9); g.step(u, dx / d * st, dz / d * st); }
-      this.yaw += angDiff(this.yaw, Math.atan2(dx, dz)) * .5;
+      if (!this.first) this.yaw += angDiff(this.yaw, Math.atan2(dx, dz)) * .5;
     }
-    const reach = u.d.rng + .8; let hit = 0;
-    if (t && t.kind === 'unit' && Math.hypot(t.x - u.x, t.z - u.z) - t.d.rad <= reach) { g.damage(t, u.d.dmg * 1.25, u); hit++; }
-    if (u.d.hero) for (const e of g.units) if (e.alive && e !== t && e.team !== u.team && hit < 3) { // the Commander's sweep hits up to 3
-      const dx = e.x - u.x, dz = e.z - u.z; if (Math.hypot(dx, dz) - e.d.rad <= reach && Math.abs(angDiff(this.yaw, Math.atan2(dx, dz))) < 1.1) { g.damage(e, u.d.dmg, u); hit++; }
+    const reach = u.d.rng + .8, near = (o, arc) => { const dx = o.x - u.x, dz = o.z - u.z; return Math.hypot(dx, dz) - rad(o) <= reach && (!arc || Math.abs(angDiff(this.yaw, Math.atan2(dx, dz))) < arc); }; let hit = 0;
+    if (beast) { if (near(t) && g.povHunt(u, t)) hit++; } else if (body && near(t)) { g.damage(t, u.d.dmg * 1.25, u); hit++; }
+    if (u.d.hero) { // the Commander's sweep hits up to 3 (soldiers first, then animals in the way)
+      for (const e of g.units) if (hit < 3 && e.alive && e !== t && e.team !== u.team && near(e, 1.1)) { g.damage(e, u.d.dmg, u); hit++; }
+      for (const a of animals) if (hit < 3 && a !== t && a.alive && a.hp > 0 && near(a, 1.1) && g.povHunt(u, a)) hit++;
     }
     if (!hit && t && t.kind === 'bld' && g.edgeDist(u, t) < reach) g.damage(t, u.d.dmg, u);
   }
@@ -209,13 +255,19 @@ export class POVView {
       const lx = clamp(dx * c - dz * sn, -r.it.W / 2 + .2, r.it.W / 2 - .2), lz = clamp(dx * sn + dz * c, -r.it.D / 2 + .2, r.it.D / 2 - .25);
       want.x = r.b.x + lx * c + lz * sn; want.z = r.b.z - lx * sn + lz * c; want.y = clamp(want.y, r.b.mesh.position.y + .5, r.b.mesh.position.y + r.it.H - .2);
     }
-    if (this.snap || this.first) { this.camPos.copy(want); this.snap = false; } else this.camPos.lerp(want, Math.min(1, dt * 14));
+    if (this.snap) { this.camPos.copy(want); this.snap = false; } else this.camPos.lerp(want, Math.min(1, dt * (this.first ? 32 : 14))); // 1st person: quick, but a lunge doesn't jolt the view
     cam.position.copy(this.camPos);
     cam.lookAt(head.addScaledVector(dir, this.first ? 5 : 3));
     document.getElementById('pvhp').style.width = Math.max(0, u.hp / u.maxHp * 100) + '%';
     this.target = this.findTarget();
-    if (this.target) { const t = this.target, r = t.kind === 'bld' ? t.size * .75 : t.d.rad * 1.6 + .2; this.mark.position.set(t.x, heightAt(t.x, t.z) + .07, t.z); this.mark.scale.setScalar(r / .6); this.mark.visible = true; }
+    if (this.target) { const t = this.target, r = t.kind === 'bld' ? t.size * .75 : (t.d?.rad ?? t.r ?? .5) * 1.6 + .2; this.mark.position.set(t.x, heightAt(t.x, t.z) + .07, t.z); this.mark.scale.setScalar(r / .6); this.mark.visible = true; }
     else this.mark.visible = false;
+    { // what you are aiming at and how much life it has left (top of the screen); the crosshair turns red when a blow would land
+      const t = this.target, hp = t ? Math.max(0, Math.round(t.hp / t.maxHp * 20)) : -1, key = t ? t.id + ':' + hp : '';
+      if (key !== this.tgtKey) { this.tgtKey = key; const el = document.getElementById('pvtgt'); el.classList.toggle('hide', !t); document.getElementById('xhair').classList.toggle('on', !!t);
+        if (t) { document.getElementById('pvtn').textContent = t.animal ? NAME(t) : t.d.name; document.getElementById('pvth').style.width = hp * 5 + '%'; } }
+    }
+    this.heldWeapon(dt);
     if (this.holding && u.cd <= 0) this.strike();
     if (this.room && !this.room.b.alive) this.exitRoom(true);
     // context buttons

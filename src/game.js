@@ -495,6 +495,7 @@ export class Game {
   useAbility(u, k) {
     if (!u?.alive || !u.d.hero || !ABIL[k] || !abilsOf(u).includes(k) || this.abilityLeft(u, k) > 0 || u.stunT > this.time) return false;
     const T = this.time, fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), dmg = u.d.dmg * (1 + .1 * (u.vet || 0)), foe = o => o.alive && o.team !== u.team && !o.d.ship && !o.boarded && !o.d.fly;
+    const beasts = (x, z, r, k) => { for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - x, a.z - z) - (a.r || .5) <= r && hurtAnimal(a, dmg * k, u, T)) this.onHunt?.(a); }; // the blows that hit all round catch animals too
     let spear = null;
     const RANGE = { spear: 16, fireball: 18, chain: 16 };
     if (RANGE[k]) { // the enemy most nearly in front (or the one being fought), within range
@@ -506,12 +507,14 @@ export class Game {
     if (k === 'spin') { // Whirlwind: everyone within 3 m is hit and thrown back
       u.swingT = 0; u.spec = 'spin'; u.specAt = T;
       this.unitsNear(u.x, u.z, 4.5, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz) || 1; if (d - (o.d.rad || .4) > 3) return; this.damage(o, dmg * 2.2, u); if (o.alive && !o.d.horse) this.step(o, dx / d * 1.4, dz / d * 1.4); });
+      beasts(u.x, u.z, 3, 2.2);
     }
     if (k === 'slam') { // Earthshaker: triple damage in front, splash and a 2 s stun around the blow
       u.swingT = 0; u.spec = 'slam'; u.specAt = T;
       const cx = u.x + fx * 1.6, cz = u.z + fz * 1.6; let main = null, md = 2.6, hit = 0;
       this.unitsNear(cx, cz, 4, o => { if (!foe(o)) return; const d = Math.hypot(o.x - cx, o.z - cz); if (d < md) { md = d; main = o; } });
       this.unitsNear(cx, cz, 4, o => { if (!foe(o) || Math.hypot(o.x - cx, o.z - cz) - (o.d.rad || .4) > 2.8) return; this.damage(o, o === main ? dmg * 4 : dmg * 1.5, u); hit++; if (o.alive) { o.stunT = T + 2; o.path = null; } });
+      beasts(cx, cz, 2.8, 2.5);
       if (!hit) { const b = this.blds.find(b => b.alive && b.team !== u.team && this.edgeDist({ x: cx, z: cz }, b) < 1.5); if (b) this.damage(b, dmg * 2, u); }
       u.slamAt = { x: cx, z: cz };
     }
@@ -522,6 +525,7 @@ export class Game {
     if (k === 'frost') { // Frost Nova: everyone within 5 m is hurt and frozen
       u.swingT = 0; u.spec = 'frost'; u.specAt = T;
       this.unitsNear(u.x, u.z, 6.5, o => { if (!foe(o)) return; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d - (o.d.rad || .4) > 5) return; this.damage(o, dmg * 1.6, u); if (o.alive) { o.stunT = T + 3; o.frozenT = T + 3; o.path = null; } });
+      beasts(u.x, u.z, 5, 1.6);
     }
     if (k === 'chain') { // Chain Lightning: strikes the target, then leaps to the nearest enemy not yet hit (up to 5 in all)
       u.swingT = 0; u.spec = 'chain'; u.specAt = T; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1);
@@ -536,6 +540,17 @@ export class Game {
     }
     if (k === 'spear') { u.swingT = 0; u.spec = null; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1); this.shoot(u, spear, dmg * 3); const s = this.shots[this.shots.length - 1]; if (s) { s.mesh.scale.set(1.4, 1.4, 2.6); s.spear = true; } }
     this.onAbility?.(u, k); return true;
+  }
+  /** A blow or shot at an animal from 1st/3rd person (pov.js). Online guests call it too, so it checks everything itself:
+   *  a possessed unit, a living animal within reach, and no more blows than one swing of the weapon can land. */
+  povHunt(u, a) {
+    if (!u?.alive || !u.possessed || !u.d.dmg || !a?.animal || !a.alive || !(a.hp > 0)) return false;
+    const T = this.time; if (T - (u.huntAt ?? -9) >= (u.d.cd || 1) * .7) { u.huntAt = T; u.huntN = 0; }
+    if (++u.huntN > (u.d.ranged ? 1 : 3) || Math.hypot(a.x - u.x, a.z - u.z) - (a.r || .5) > (u.d.rng || 1.5) + (u.d.ranged ? 5 : 2.5)) return false;
+    const dmg = u.d.dmg * (1 + .1 * (u.vet || 0));
+    if (u.d.ranged) { this.shoot(u, a, dmg * 1.2); const s = this.shots[this.shots.length - 1]; if (s) s.hunt = a; }
+    else if (hurtAnimal(a, dmg * 1.25, u, T)) this.onHunt?.(a);
+    return true;
   }
   kill(t) {
     t.alive = false; t.hp = 0;

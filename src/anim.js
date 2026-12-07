@@ -348,6 +348,18 @@ const GEAR = {
   plume: () => [['head', new THREE.BoxGeometry(.035, .1, .3), 'team', T(0, .29, -.04)], ['head', new THREE.BoxGeometry(.03, .08, .14), 'team', T(0, .26, -.22, .5, 0, 0)]],
   quiver: () => [['chest', new THREE.CylinderGeometry(.09, .075, .6, 7), DARK, T(.1, .1, -.3, 0, 0, -.45)], ['chest', new THREE.CylinderGeometry(.07, .07, .12, 5), 0xd8d2c0, T(.25, .42, -.3, 0, 0, -.45)]],
 };
+/** One GEAR weapon as a single vertex-coloured shape (grip at the origin, +Y up the weapon): the weapon you see in 1st person (pov.js). */
+export function gearGeo(name) {
+  const pos = [], nor = [], col = [], c = new THREE.Color();
+  for (const [, geo, color, mat] of GEAR[name]?.() || []) {
+    const g = geo.toNonIndexed().applyMatrix4(mat); c.set(color === 'team' ? 0x8a8a8a : color);
+    for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
 // Mixamo hands: fingers run along the bone's +Y and the palm faces +Z. A slot maps the gear's own space (+Y up the weapon,
 // +Z away from the palm, as on the KayKit hand slots) onto the bone, gripped in the palm. [bone, slot→bone matrix]
 const MXR = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1)).setPosition(0, .085, .035);
