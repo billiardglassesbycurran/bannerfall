@@ -248,6 +248,24 @@ def main():
         page.wait_for_timeout(800); page.screenshot(path=str(OUT / 'spells.png'))
         check(not err_box(page) and not errors, 'buildings and spells: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
+        print('Hero view: troop orders and blocking')
+        page, errors = open_game(p, base + 'index.html', 'play=battle,1', viewport={'width': 740, 'height': 360})
+        r = page.evaluate("""() => { const a = window.bannerfall, g = a.game, p = a.pov, h = g.hero || g.units.find(u => u.team === 0 && u.d.hero), out = {};
+          document.getElementById('bLead').click(); const cnt = t => g.units.filter(u => u.team === 0 && u.task.type === t).length;
+          for (const w of ['near', 'all', 'arch', 'foot', 'cav']) out[w] = p.troops(w).length;
+          document.getElementById('bOrders').click(); out.open = !document.getElementById('povord').classList.contains('hide');
+          out.small = [...document.querySelectorAll('#povord .btn, #bOrders, #bBlock')].filter(b => b.offsetWidth < 44 || b.offsetHeight < 44).length;
+          const R = document.getElementById('povord').getBoundingClientRect(); out.fits = R.left >= 0 && R.right <= innerWidth && R.top >= 0 && R.bottom <= innerHeight;
+          document.querySelector('[data-who=all]').click(); document.querySelector('[data-ord=follow]').click(); out.follow = cnt('follow'); out.closed = document.getElementById('povord').classList.contains('hide');
+          p.who = 'arch'; p.order('hold'); out.held = out.follow - cnt('follow'); p.order('guard'); out.guard = cnt('follow');
+          p.who = 'cav'; p.order('charge'); out.charge = cnt('amove'); const e = g.units.find(u => u.team === 1); p.target = e; p.who = 'foot'; p.order('attack'); out.attack = cnt('attack');
+          h.yaw = Math.atan2(e.x - h.x, e.z - h.z); h.blocking = true; let hp = h.hp; g.damage(h, 50, e); out.blocked = hp - h.hp; h.blocking = false; hp = h.hp; g.damage(h, 50, e); out.open2 = hp - h.hp; return out; }""")
+        print('   ', r)
+        check(r['open'] and r['closed'] and r['fits'] and r['small'] == 0, 'Orders panel opens, fits the screen, has finger-sized buttons and closes after an order')
+        check(r['follow'] == r['all'] > 0 and r['held'] == r['arch'] > 0 and r['guard'] == r['follow'] and r['charge'] == r['cav'] > 0 and r['attack'] == r['foot'] > 0, 'orders reach the chosen troops: all follow, archers hold then protect, riders charge, foot soldiers attack the target')
+        check(0 < r['blocked'] < r['open2'] * .5, 'blocking turns most of a blow from the front')
+        check(not err_box(page) and not errors, 'orders: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+        page.context.browser.close()
         print('God mode')
         page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
         r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, A = await import(new URL('src/anim.js', location.href).href); await A.loadLazy();

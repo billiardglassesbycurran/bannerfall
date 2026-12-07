@@ -457,6 +457,7 @@ export class Game {
     let m = 1; if (src?.d?.vsHorse && t.d.horse) m = 3;
     if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || .3;
     if (t.kind === 'unit' && src?.d?.vsBld) m = .7; // catapults are clumsy against single soldiers
+    if (t.blocking && t.possessed && src && src !== t && Math.abs(angDiff(t.yaw, Math.atan2(src.x - t.x, src.z - t.z))) < 1.25) { m *= .3; this.onBlock?.(t, src); } // a blow caught on the guard (1st/3rd person Block)
     let rear = false;
     if (t.kind === 'unit' && src?.kind === 'unit') {
       if (!src.possessed) m *= PACE; // fights last longer, so manoeuvre matters

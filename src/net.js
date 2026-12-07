@@ -168,7 +168,7 @@ export class HostSync {
     const T = this.a.game.time; if (T - (u.netSwing ?? -9) >= u.d.cd * .7) { u.netSwing = T; u.netHits = 0; }
     return ++u.netHits <= per;
   }
-  pov({ id, on, x, z, yaw }) {
+  pov({ id, on, x, z, yaw, blk }) {
     const g = this.a.game, u = g.units.find(u => u.id === id && u.team === 1 && u.alive); if (!u) return;
     if (on && ![x, z, yaw].every(Number.isFinite)) return;
     if (on && u.possessed) { // no teleporting: at most a little faster than the unit can run since the last update, and only where it could stand
@@ -178,7 +178,7 @@ export class HostSync {
       if (!ok) { x = u.x; z = u.z; }
       u.povT = T;
     } else if (on) u.povT = g.time;
-    u.possessed = !!on; if (on) { u.x = x; u.z = z; u.yaw = yaw; u.speedNow = Math.min(u.d.spd, Math.hypot(x - (u.lx ?? x), z - (u.lz ?? z)) * 10); u.lx = x; u.lz = z; this.a.game.setTask(u, { type: 'idle' }); }
+    u.possessed = !!on; u.blocking = !!on && blk === 1 && !u.d.ranged; if (on) { u.x = x; u.z = z; u.yaw = yaw; u.speedNow = Math.min(u.d.spd, Math.hypot(x - (u.lx ?? x), z - (u.lz ?? z)) * 10); u.lx = x; u.lz = z; this.a.game.setTask(u, { type: 'idle' }); }
   }
   update(dt) {
     if ((this.t += dt) < .1) return; this.t = 0;
@@ -216,7 +216,7 @@ export class GuestSync {
   /** Tell the host where the unit I'm playing as is (3rd person). */
   update(dt) {
     const pov = this.a.pov, u = this.a.mode === 'pov' ? pov.unit : null;
-    if ((this.povT += dt) >= .1) { this.povT = 0; if (u) this.l.send({ k: 'pov', id: u.id, on: 1, x: +u.x.toFixed(2), z: +u.z.toFixed(2), yaw: +u.yaw.toFixed(2) }); else if (this.lastPov) this.l.send({ k: 'pov', id: this.lastPov, on: 0 }); this.lastPov = u?.id || 0; }
+    if ((this.povT += dt) >= .1) { this.povT = 0; if (u) this.l.send({ k: 'pov', id: u.id, on: 1, x: +u.x.toFixed(2), z: +u.z.toFixed(2), yaw: +u.yaw.toFixed(2), blk: u.blocking ? 1 : 0 }); else if (this.lastPov) this.l.send({ k: 'pov', id: this.lastPov, on: 0 }); this.lastPov = u?.id || 0; }
     const g = this.a.game, k = Math.min(1, dt * 9); // glide between pictures from the host
     for (const v of g.units) if (v.nx !== undefined && !v.possessed) { v.x += (v.nx - v.x) * k; v.z += (v.nz - v.z) * k; v.yaw += ((((v.nyaw - v.yaw) % 6.283) + 9.425) % 6.283 - 3.1416) * k; }
   }

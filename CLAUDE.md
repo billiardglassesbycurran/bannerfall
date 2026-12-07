@@ -191,6 +191,10 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
 - **Spell ground effects** (v0.53): `g.addZone(kind, x, z, r, life, src, dmg)` / `stepZones`: 'fire' (Fireball: 6 s, burns enemies + animals each .5 s),
   'ice' (Frost Nova: 8 s, `u.chillT` halves speed in `step`), 'scorch' (Chain Lightning, mark only). Never touches the caster's side. Drawn by
   `fx.zone` (effects.js: terrain-following `patch`, flames, ice spikes, sky bolts; `fx.hAt` = heightAt); HostSync relays `['z', ...]` to the guest.
+- **Hero view orders + Block** (v0.54): `#bOrders` opens `#povord` (who: `[data-who]` near/all/arch/foot/cav → `pov.who`; what: `[data-ord]`
+  → `pov.order(what)`: follow, guard = a ring of 'follow' tasks round you, attack `pov.target`, charge = `amove` 26 m ahead, hold). Keys O and 1-5.
+  `pov.troops(who)` picks them. Block: hold `#bBlock` / B / left Ctrl (melee only) → `u.blocking`: `game.damage` x0.3 for blows from the front
+  (`onBlock` sparks + clang), half speed, no striking; sent to the host in the `pov` message (`blk`). The 3rd-person camera already pulls in for trees.
 - **Game setup page** (v0.50, `#title` → `.setup`): header (Back · title · mode tabs `.seg`), two columns of `.sec` cards (`#online`, `#misSec`,
   `#mapSec`, `#diffSec` | peoples `#civs` on one row with a colour strip, hero cards `.hcard` with `portrait()` pictures, God mode), footer
   `#setupSum` (one-line summary, set at the end of `refreshMenu`) + gold Begin. Must fit a 740×360 phone without scrolling.

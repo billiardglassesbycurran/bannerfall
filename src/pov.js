@@ -71,6 +71,7 @@ export class POVView {
     g.position.copy(cam.position); g.quaternion.copy(cam.quaternion);
     if (H.cast) { g.w.position.set(H.at[0], H.at[1] + bob + a * .06, H.at[2] - a * .16); g.w.rotation.set(H.rot[0] - a * .35, H.rot[1], H.rot[2]); } // thrust the staff / loose the bow
     else if (H.stab) { g.w.position.set(H.at[0] - a * .12, H.at[1] + bob + a * .1, H.at[2] - a * .5); g.w.rotation.set(H.rot[0] - a * .2, H.rot[1], H.rot[2]); }
+    else if (u.blocking) { g.w.position.set(.05, -.3 + bob, -.55); g.w.rotation.set(-.25, 0, 1.25); } // guard: the blade held across your body
     else { // a slash: wind up, sweep across the view, come back (the next blow goes the other way)
       const K = (r, w, c) => { const [f, t, k] = p < .2 ? [r, w, p / .2] : p < .6 ? [w, c, (p - .2) / .4] : [c, r, (p - .6) / .4]; return f + (t - f) * k * k * (3 - 2 * k); }, R = side > 0;
       g.w.position.set(K(H.at[0], R ? .4 : .08, R ? -.08 : .42), K(H.at[1], H.at[1] + .14, H.at[1] + .2) + bob, H.at[2]);
@@ -88,7 +89,7 @@ export class POVView {
     const u = this.unit; if (!u) return;
     if (this.room) this.exitRoom();
     if (u.onShip) { if (!this.disembark(true)) { const sh = u.onShip; if (sh.cargo && sh.cargo.length < sh.d.carry) { this.getOff(sh); u.boarded = sh; sh.cargo.push(u); } else { const p = nearestWalkable(sh.x, sh.z, 30); if (p) { u.x = p.x; u.z = p.z; } this.getOff(sh); } } }
-    u.aimHold = false;
+    u.aimHold = false; u.blocking = false; this.blockHeld = false;
     this.mark.visible = false; this.holding = false; this.held?.removeFromParent(); this.held = null; this.heldKind = ''; this.tgtKey = null;
     document.getElementById('pvtgt').classList.add('hide');
     u.possessed = false; u.speedNow = 0;
@@ -182,7 +183,7 @@ export class POVView {
     return best;
   }
   strike() {
-    const u = this.unit; if (!u || !u.alive || u.cd > 0) return;
+    const u = this.unit; if (!u || !u.alive || u.cd > 0 || u.blocking) return;
     const g = this.g, t = this.target, beast = t?.animal ? t : null, body = t && t.kind !== 'bld' ? t : null, rad = o => o.d?.rad ?? o.r ?? .5;
     u.cd = u.d.cd * .75; u.swingT = 0; this.faceT = .6;
     if (u.d.ranged) { if (beast) g.povHunt(u, beast); else if (t) g.shoot(u, t, u.d.dmg * 1.2); else this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); return; }
@@ -198,6 +199,32 @@ export class POVView {
       for (const a of animals) if (hit < 3 && a !== t && a.alive && a.hp > 0 && near(a, 1.1) && g.povHunt(u, a)) hit++;
     }
     if (!hit && t && t.kind === 'bld' && g.edgeDist(u, t) < reach) g.damage(t, u.d.dmg, u);
+  }
+  /** Your side's fighting troops for an order. who: 'near' (within 30 m) | 'all' | 'arch' | 'foot' | 'cav' (those three: within 70 m). */
+  troops(who) {
+    const u = this.unit;
+    return this.g.units.filter(e => e.alive && e.team === u.team && e !== u && !e.possessed && !e.boarded && !e.d.hero && !e.d.ship && e.d.dmg > 0 && e.type !== 'peasant' &&
+      (who === 'all' || dist(e, u) < (who === 'near' ? 30 : 70)) && (who === 'arch' ? e.d.ranged && e.d.cls !== 'siege' : who === 'foot' ? !e.d.ranged && !e.d.horse && e.d.cls !== 'siege' : who === 'cav' ? !!e.d.horse : true));
+  }
+  /** An order from the hero view to the chosen troops (`this.who`): follow | guard | attack | charge | hold. */
+  order(what) {
+    const u = this.unit, g = this.g; if (!u || !u.alive) return;
+    const who = this.who || 'near', list = this.troops(who).sort((a, b) => dist(a, u) - dist(b, u)).slice(0, 80), n = list.length;
+    const many = { near: 'soldiers nearby', all: 'soldiers', arch: 'archers', foot: 'foot soldiers', cav: 'riders' }[who], name = n === 1 ? many.replace(/s( |$)/, '$1') : many;
+    if (!n) { this.a.toast(`No ${many} to command.`, 2); return; }
+    const t = this.target;
+    if (what === 'attack' && (!t || t.animal)) { this.a.toast('Aim at an enemy first, then order the attack.', 2); return; }
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), S = N - 3, cx = clamp(u.x + fx * 26, 3, S), cz = clamp(u.z + fz * 26, 3, S);
+    list.forEach((f, i) => {
+      if (what === 'follow') { const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5; g.setTask(f, { type: 'follow', leader: u, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } }); }
+      else if (what === 'guard') { const ring = Math.floor(i / 8), k = Math.min(8, n - ring * 8); g.setTask(f, { type: 'follow', leader: u, off: { a: (i % 8) / k * 6.283 + ring * .4, d: 2.2 + ring * 1.3 } }); } // a ring round you: they fight whatever comes near and return
+      else if (what === 'attack') g.attack(f, t);
+      else if (what === 'charge') g.amove(f, clamp(cx + ((i % 6) - 2.5) * 1.3, 3, S), clamp(cz + (Math.floor(i / 6) - 1) * 1.3, 3, S));
+      else g.setTask(f, { type: 'idle' });
+    });
+    if (what === 'follow' || what === 'guard') this.followers = list; else this.followers = this.followers.filter(f => !list.includes(f));
+    this.updateFollowBtn(); this.a.sfx?.('horn');
+    this.a.toast(`${n} ${name}: ${{ follow: 'follow you', guard: 'protect you', attack: 'attack the ' + (t?.d?.name || 'enemy'), charge: 'charge ahead!', hold: 'hold here' }[what]}`, 2);
   }
   toggleFollow() {
     const u = this.unit; if (!u) return;
@@ -232,7 +259,8 @@ export class POVView {
     const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -fz, rz = fx;
     const sprint = keys.ShiftLeft || keys.ShiftRight || Math.hypot(this.stick.x, this.stick.y) > .95;
-    const sp = u.d.spd * (sprint ? 1.45 : 1) * Math.min(1, Math.hypot(mx, my));
+    u.blocking = !!(this.blockHeld || keys.KeyB || keys.ControlLeft) && !u.d.ranged && !u.onShip && !this.room && u.alive; // guard up: blows from the front mostly glance off, but you walk slowly and can't strike
+    const sp = u.d.spd * (u.blocking ? .45 : sprint ? 1.45 : 1) * Math.min(1, Math.hypot(mx, my));
     let moved = false, mdx = 0, mdz = 0;
     if (u.onShip && u.onShip.alive) { // steering a ship from its deck
       const sh = u.onShip, L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4);
@@ -294,6 +322,7 @@ export class POVView {
     // context buttons
     const act = this.action(), key = act ? act.label + act.sub : '';
     if (key !== this.actKey) { this.actKey = key; const el = document.getElementById('bAct'); el.classList.toggle('hide', !act); if (act) el.innerHTML = `${act.label}<small>${act.sub}</small>`; }
+    const bk = !u.d.ranged && !u.d.ship && !u.d.fly && u.d.dmg > 0; if (bk !== this.blockKey) { this.blockKey = bk; document.getElementById('bBlock').classList.toggle('hide', !bk); } document.getElementById('bBlock').classList.toggle('on', !!u.blocking);
     const mk = u.d.hero && !u.d.magic && !u.onShip && !this.room ? (u.d.horse ? 'Dismount' : 'Mount') : '';
     if (mk !== this.mountKey) { this.mountKey = mk; const el = document.getElementById('bMount'); el.classList.toggle('hide', !mk); if (mk) el.innerHTML = `${mk}<small>horse</small>`; }
   }

@@ -21,7 +21,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.53.0';
+  window.BF_VERSION = '0.54.0';
   // Every game file is loaded as file.js?v=VERSION so phones never mix old and new files from the browser cache.
   // (On localhost a timestamp is used instead, so edits show up immediately while developing.)
   (function () {
@@ -110,9 +110,15 @@
   <div id="povabil" class="hide">
     <button class="btn" id="bSpin">Whirlwind<small>R</small></button><button class="btn" id="bSlam">Earthshaker<small>T</small></button><button class="btn" id="bSpear">Spear<small>Y</small></button>
   </div>
+  <div id="povord" class="hide">
+    <div id="ordwho"><button class="btn" data-who="near">Nearby<small>troops</small></button><button class="btn" data-who="all">All<small>troops</small></button><button class="btn" data-who="arch">Archers<small>only</small></button><button class="btn" data-who="foot">Foot<small>soldiers</small></button><button class="btn" data-who="cav">Riders<small>only</small></button></div>
+    <div id="ordwhat"><button class="btn" data-ord="follow">Follow<small>me &middot; 1</small></button><button class="btn" data-ord="guard">Protect<small>me &middot; 2</small></button><button class="btn" data-ord="attack">Attack<small>my target &middot; 3</small></button><button class="btn" data-ord="charge">Charge<small>ahead &middot; 4</small></button><button class="btn" data-ord="hold">Hold<small>here &middot; 5</small></button></div>
+  </div>
   <div id="povact">
     <button class="btn big hide" id="bAct">Board<small>ship</small></button>
+    <button class="btn big" id="bOrders">Orders<small>troops</small></button>
     <button class="btn big" id="bFollow">Follow<small>me!</small></button>
+    <button class="btn big hide" id="bBlock">Block<small>hold</small></button>
     <button class="btn big red" id="bStrike">&#9876;<small>strike</small></button>
   </div>
   <div id="povhelp"></div>

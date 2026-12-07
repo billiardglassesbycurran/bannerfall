@@ -97,7 +97,11 @@ html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; b
 #povact { position:fixed; right:calc(14px + var(--sr)); bottom:calc(18px + var(--sb)); display:flex; gap:12px; align-items:flex-end; z-index:5; }
 .btn.big { width:76px; height:76px; border-radius:50%; font-size:22px; }
 .btn.big small { font-size:10px; }
-#bFollow { width:62px; height:62px; font-size:14px; }
+#bFollow, #bOrders, #bBlock { width:62px; height:62px; font-size:14px; } #bBlock.on, #bOrders.on { border-color:var(--gold2); box-shadow:0 0 0 2px var(--gold2); }
+#povord { position:fixed; left:50%; top:calc(54px + var(--st)); transform:translateX(-50%); display:flex; flex-direction:column; gap:6px; padding:8px; background:var(--panel); border:1px solid var(--edge); border-radius:10px; z-index:6; }
+#povord > div { display:flex; gap:6px; } #povord .btn { min-width:66px; min-height:44px; font-size:12px; padding:2px 4px; } #povord .btn small { display:block; font-size:9px; opacity:.8; }
+#ordwho .btn.on { border-color:var(--gold2); box-shadow:0 0 0 2px var(--gold2) inset; }
+@media (max-height:420px) { #povord { top:calc(48px + var(--st)); padding:5px; gap:4px; } #povact { gap:8px; } }
 #pvname { position:fixed; left:calc(10px + var(--sl)); top:calc(10px + var(--st)); padding:6px 12px; background:var(--panel); border:1px solid var(--edge); border-radius:8px;
   color:var(--gold2); font-size:14px; z-index:5; pointer-events:none; min-width:150px; }
 .hpbar { height:6px; background:#400; border-radius:3px; margin-top:4px; overflow:hidden; } .hpbar div { height:100%; width:100%; background:#5c5; }

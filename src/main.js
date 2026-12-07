@@ -455,6 +455,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     else if (t.toAge) app.toast(`The enemy has reached the ${AGES[t.toAge]}.`, 3);
   };
   g.onZone = z => fx.zone(z);
+  g.onBlock = t => { if (g.time - (t.blockFx ?? -9) < .25) return; t.blockFx = g.time; fx.sparks(t.x + Math.sin(t.yaw) * .5, t.y + 1.2, t.z + Math.cos(t.yaw) * .5, 7); app.sfx('clang', t.x, t.z, .9); };
   g.onAbility = (u, k) => {
     if (k === 'spin') { fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
     if (k === 'slam') { const p = u.slamAt || u; app.shake(.6, p.x, p.z); fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
@@ -548,7 +549,7 @@ function enterPOV(unit) {
   $('povhelp').classList.remove('hide'); clearTimeout(enterPOV.t); enterPOV.t = setTimeout(() => $('povhelp').classList.add('hide'), 6000);
 }
 function exitPOV() {
-  const u = pov.unit; pov.leave(); app.mode = 'rts';
+  const u = pov.unit; pov.leave(); app.mode = 'rts'; showOrders(false);
   if (u) rts.lookAt(u.x, u.z);
   $('pov').classList.add('hide'); $('hud').classList.remove('hide');
 }
@@ -580,6 +581,15 @@ onBtn('bView', () => pov.setFirst(!pov.first));
 $('bStrike').addEventListener('pointerdown', e => { e.stopPropagation(); pov.holding = true; pov.strike(); });
 for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('bStrike').addEventListener(ev, () => { pov.holding = false; });
 onBtn('bFollow', () => pov.toggleFollow());
+// troop orders from the hero view: pick who (kept between orders), then what; keys O = panel, 1-5 = the orders
+const setWho = w => { pov.who = w; for (const b of document.querySelectorAll('[data-who]')) b.classList.toggle('on', b.dataset.who === w); };
+const showOrders = on => { $('povord').classList.toggle('hide', !on); $('bOrders').classList.toggle('on', on); };
+onBtn('bOrders', () => showOrders($('povord').classList.contains('hide'))); setWho('near');
+for (const b of document.querySelectorAll('[data-who]')) b.addEventListener('click', e => { e.stopPropagation(); setWho(b.dataset.who); });
+for (const b of document.querySelectorAll('[data-ord]')) b.addEventListener('click', e => { e.stopPropagation(); pov.order(b.dataset.ord); showOrders(false); });
+$('povord').addEventListener('pointerdown', e => e.stopPropagation());
+$('bBlock').addEventListener('pointerdown', e => { e.stopPropagation(); pov.blockHeld = true; });
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('bBlock').addEventListener(ev, () => { pov.blockHeld = false; });
 const ABTN = ['bSpin', 'bSlam', 'bSpear']; // the hero's three special attacks, in order (ABIL in game.js: the Commander's or the Wizard's)
 /** Use a hero's special attack, saying why when it can't. */
 app.useAbility = (u, k) => {
@@ -856,6 +866,8 @@ addEventListener('keydown', e => {
   } else {
     if (e.code === 'KeyV') pov.setFirst(!pov.first);
     if (e.code === 'KeyF') pov.toggleFollow();
+    if (e.code === 'KeyO') showOrders($('povord').classList.contains('hide'));
+    { const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (i >= 0) { pov.order(['follow', 'guard', 'attack', 'charge', 'hold'][i]); showOrders(false); } }
     if (e.code === 'KeyG') pov.act();
     if (e.code === 'KeyM') pov.toggleMount();
     if (pov.unit?.d.hero) { const i = abilsOf(pov.unit).findIndex(k => 'Key' + ABIL[k].key === e.code); if (i >= 0) $(ABTN[i]).click(); }
