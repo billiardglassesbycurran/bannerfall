@@ -231,6 +231,23 @@ def main():
             page.wait_for_timeout(600); page.screenshot(path=str(OUT / f'pov_{hero}.png'))
             check(not err_box(page) and not errors, f'{hero} view: no errors ' + (err_box(page) + ' '.join(errors))[:300])
             page.context.browser.close()
+        print('Bigger buildings and spells that mark the ground')
+        page, errors = open_game(p, base + 'index.html?wizard', 'play=skirmish,1', **desk)
+        r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds.find(b => b.team === 0 && b.type === 'hall'), out = { hall: hall.size, built: [] };
+          for (const t of ['house', 'barracks', 'farm']) search: for (let rr = 6; rr <= 22; rr += 2) for (let dz = -rr; dz <= rr; dz += 2) for (let dx = -rr; dx <= rr; dx += 2) if (g.canPlace(t, hall.cx + dx, hall.cz + dz)) { const b = g.placeBuilding(0, t, hall.cx + dx, hall.cz + dz, true); out.built.push(t); if (t === 'house') { b.mesh.updateMatrixWorld(true); const box = new (await import('three')).Box3().setFromObject(b.mesh); out.houseH = +(box.max.y - box.min.y).toFixed(1); out.houseW = +(box.max.x - box.min.x).toFixed(1); } break search; }
+          a.clutter.sync(g); a.pov.unit || document.getElementById('bLead').click(); a.pov.enterRoom(hall); out.room = !!a.pov.room && a.pov.room.it.W; a.pov.exitRoom(true);
+          h.x += 14; h.z -= 14; h.hp = h.maxHp = 99999; h.yaw = a.pov.yaw = Math.PI / 2; const foes = [0, 1, 2].map(i => g.spawnUnit(1, 'sword', h.x + 6 + i, h.z)), ally = g.spawnUnit(0, 'sword', h.x + 7, h.z + .6);
+          for (const e of foes) { e.hp = e.maxHp = 5000; e.stunT = 1e9; } ally.hp = ally.maxHp = 5000; g.setTask(ally, { type: 'idle' }); for (let i = 0; i < 3; i++) g.update(.05); ally.x = h.x + 7; ally.z = h.z + .6;
+          out.cast = g.useAbility(h, 'fireball'); let n = 0; while (g.shots.length && n++ < 200) g.update(.05); const after = foes.map(e => e.hp); out.fire = (g.zones || []).map(z => z.kind).join();
+          for (let i = 0; i < 40; i++) { g.update(.05); a.fx.update(.05); ally.x = h.x + 7; ally.z = h.z + .6; } out.burned = foes.some((e, i) => e.hp < after[i]); out.allyLost = 5000 - ally.hp; out.marks = a.fx.zones.length;
+          h.x += 5; g.useAbility(h, 'frost'); for (let i = 0; i < 14; i++) { g.update(.05); a.fx.update(.05); } out.ice = g.zones.some(z => z.kind === 'ice'); out.slowed = foes.some(e => e.chillT > g.time); return out; }""")
+        print('   ', r)
+        check(r['hall'] == 8 and len(r['built']) == 3 and r['houseH'] > 3 and r['houseW'] > 4 and r['room'] > 5, 'buildings tower over people: a House is over 3 m tall and 4 m wide, the Town Hall room is roomy')
+        check(r['cast'] and r['fire'] == 'fire' and r['burned'] and r['allyLost'] == 0 and r['marks'] >= 1, 'Fireball leaves the ground burning: enemies keep burning, allies are unharmed')
+        check(r['ice'] and r['slowed'], 'Frost Nova leaves ice that slows enemies')
+        page.wait_for_timeout(800); page.screenshot(path=str(OUT / 'spells.png'))
+        check(not err_box(page) and not errors, 'buildings and spells: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+        page.context.browser.close()
         print('God mode')
         page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
         r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, A = await import(new URL('src/anim.js', location.href).href); await A.loadLazy();

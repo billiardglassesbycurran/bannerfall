@@ -6,11 +6,11 @@
 import * as THREE from 'three';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
-import { GM } from './gltfmodels.js';
+import { GM, fitK } from './gltfmodels.js';
 import { M } from './geo.js';
 import { heightAt, WL, SIZE } from './world.js';
 import { hash2 } from './util.js';
-import { gateAlongX } from './models.js';
+import { gateAlongX, growOf } from './models.js';
 
 // [prop, side of the building (F front = door side, B back, L, R), place along that side (-1..1), metres out from the wall, size, lean]
 const LAYOUT = {
@@ -37,7 +37,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 function walls(b, civ) {
   const m = (civ && GM[b.type + '@' + civ]) || GM[b.type], s = b.size;
   if (!m) { const h = s * .44; return [-h, h, -h, h]; }
-  const w = Math.max(m.box.max.x - m.box.min.x, m.box.max.z - m.box.min.z), k = Math.min(1, s * (s <= 2 ? 1.45 : 1.02) / Math.max(w, .01));
+  const g = growOf(b.type), k = fitK(m, s / g, g);
   return [m.box.min.x * k, m.box.max.x * k, m.box.min.z * k, m.box.max.z * k];
 }
 
@@ -72,7 +72,7 @@ export class Clutter {
         const L = g.look(b.team), ph = L.castle ? 3.2 : L.stone ? 2.5 : 2.3;
         place('leaf', 0, 0, gateAlongX(g.wallConn(b)) ? 0 : Math.PI / 2, .6, (ph - .3) / 2.79, 0, 0, false); continue;
       }
-      if (b.type === 'farm') { place('furrow', 0, 0, 0, 1, 1, 0, .085, false); continue; }
+      if (b.type === 'farm') { const k = growOf('farm'); place('furrow', 0, 0, 0, k, 1, 0, .085 * k, false); continue; }
       const slots = b.type === 'house' ? HOUSE[b.id % HOUSE.length] : LAYOUT[b.type]; if (!slots) continue;
       if (this.yardMat && (b.type === 'hall' || b.type === 'castle')) { yards.add(b.id); if (!this.yards.has(b.id)) this.yards.set(b.id, this.yard(b)); }
       if (!this.on) continue;

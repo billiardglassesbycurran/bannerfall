@@ -274,7 +274,7 @@ if (MAP.river) for (const s0 of [40, 52, 72, 92, 108, 148, 164, 184, 204, 216]) 
 // deer: a herd near each town, more roaming the wilds (mirrored so it's fair)
 H(addHerd, 40, 92, 4); H(addHerd, 16, 86, 3); F(addHerd, 50, 72, 4); H(addHerd, 30, 120, 3); F(addHerd, 24, 58, 4); F(addHerd, 70, 112, 4); F(addHerd, 40, 32, 3);
 // farm animals: a few cows and sheep grazing close to each town (an easy first meal)
-H(addFarm, 17.5, 107, 'cow', 3); H(addFarm, 22.5, 112, 'sheep', 4); // behind the town, ~8 m from the Town Hall (inside its sight)
+H(addFarm, 15, 109.5, 'cow', 3); H(addFarm, 22.5, 113.5, 'sheep', 4); // behind the town, ~10 m from the middle of the (8 m wide) Town Hall, inside its sight
 // bears: a few out in the wilds, well away from both towns (mirrored so it's fair)
 for (let k = 0, t = 0; k < 4 && t < 900; t++) {
   const x = rr(20, SIZE - 20), z = rr(20, SIZE - 20);

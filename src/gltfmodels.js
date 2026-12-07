@@ -58,9 +58,13 @@ export async function loadModels(pbr) {
 }
 
 /** Parts for a building, scaled so the model sits inside its footprint. A people's own look ('barracks@chinese') wins over the shared one. */
-export function buildingParts(kind, size, civ) {
+export const fitK = (m, size, grow = 1) => { // `size`: the footprint the model was prepared for; `grow`: how much bigger the building stands in the game
+  const w = Math.max(m.box.max.x - m.box.min.x, m.box.max.z - m.box.min.z);
+  return Math.min(1, (size * (size <= 2 ? 1.45 : 1.02)) / Math.max(w, .01)) * grow * (size <= 2 ? .82 : 1);
+};
+export function buildingParts(kind, size, civ, grow = 1) {
   const m = (civ && GM[kind + '@' + civ]) || GM[kind]; if (!m) return null;
   // fit the footprint; small buildings (houses) may spill over it a little so they aren't dwarfed by the soldiers
-  const w = Math.max(m.box.max.x - m.box.min.x, m.box.max.z - m.box.min.z), k = Math.min(1, (size * (size <= 2 ? 1.45 : 1.02)) / Math.max(w, .01));
+  const k = fitK(m, size, grow);
   return m.parts.map(p => ({ geo: k === 1 ? p.geo : p.geo.clone().scale(k, k, k), mat: p.mat }));
 }

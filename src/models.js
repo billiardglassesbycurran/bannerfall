@@ -3,7 +3,7 @@
 // Buildings are merged into a single mesh each.
 import * as THREE from 'three';
 import { Builder, P, M, TEXMAT } from './geo.js';
-import { UD } from './data.js';
+import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { GM, buildingParts } from './gltfmodels.js';
 import { ANIM, AnimBatch, MountBatch, animFigure } from './anim.js';
@@ -832,7 +832,8 @@ function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false, pla
   if (plain || !NAT.props?.leaf) for (const u of [-.15, .15]) { P2(u, .85, 0, .29, 1.7, .08, C.dwood); P2(u, .5, .045, .3, .07, .03, C.iron || 0x3a3a3a); P2(u, 1.25, .045, .3, .07, .03, C.iron || 0x3a3a3a); }
   P2(0, 1.75, .06, .5, .3, .02, tc);
 }
-export function buildingGeo(kind, team, look = { age: 1 }) {
+export function buildingGeo(kind, team, look) { return grown(shapeGeo(kind, team, look), kind); } // the built-in shape, at today's size
+function shapeGeo(kind, team, look = { age: 1 }) {
   const tc = TEAM[team], b = new Builder(), age = look.age || 0, roofC = age >= 1 ? C.tile : C.thatch;
   if (kind === 'wall' || kind === 'gate' || kind === 'walltower') { wallPiece(b, kind === 'gate', look.conn || 0, !!look.stone, tc, !!look.castle, kind === 'walltower', !!look.plain); return b.build(); }
   if (kind === 'fence') { // split-rail fence: a post, and two rails toward each joined neighbour
@@ -1032,19 +1033,23 @@ export function buildingGeo(kind, team, look = { age: 1 }) {
   }
   return b.build();
 }
+// v0.53: buildings stand bigger beside the soldiers (data.js BD.size). BD_SIZE is the size each model/shape was designed at;
+// growOf = how much it is scaled up to fill today's footprint.
+export const growOf = kind => (BD[kind]?.size || BD_SIZE[kind] || 3) / (BD_SIZE[kind] || BD[kind]?.size || 3);
+const grown = (geo, kind) => { const k = growOf(kind); return k === 1 ? geo : geo.scale(k, k, k); };
 const BD_SIZE = { wall: 1, gate: 1, walltower: 1, mill: 2, lumber: 2, mining: 2, market: 4, temple: 3, castle: 6, hall: 5, house: 2, farm: 3, store: 3, barracks: 4, range: 4, stable: 4, workshop: 4, smith: 3, tower: 2, dock: 3 };
 /** See-through placement preview (green/red) for a building. */
 export function ghostObject(kind, look, mat) {
-  const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ);
+  const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ, growOf(kind));
   if (!custom) return new THREE.Mesh(buildingGeo(kind, 0, { ...look, plain: 1 }), mat);
   const g = new THREE.Group(); for (const p of custom) g.add(new THREE.Mesh(p.geo, mat)); g.userData.ghost = true; return g;
 }
 export function buildingMesh(kind, team, shadows, look) {
-  const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ);
+  const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ, growOf(kind));
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }
-    const fb = new Builder(), s = (BD_SIZE[kind] || 3) / 2; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3);
+    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3);
     const f = new THREE.Mesh(fb.build(), M.stone); f.castShadow = shadows; g.add(f);
     return g;
   }
@@ -1066,7 +1071,7 @@ export const ENTERABLE = { castle: 'Castle', mill: 'Mill', market: 'Market', tem
  * from assets/nature/props.glb (barrels, chests, shields, the open door) that pov.js adds as their own meshes.
  */
 export function interiorGeo(kind, team) {
-  const S = kind === 'castle' ? 4.2 : BD_SIZE[kind] || 3, W = S - .3, D = S - .3, H = kind === 'hall' || kind === 'castle' ? 3.6 : kind === 'tower' ? 3.6 : 2.6, tc = TEAM[team], b = new Builder(), lights = [], fires = [], props = [], np = NAT.props || {};
+  const S = Math.min(6.4, kind === 'castle' ? 6.4 : (BD[kind]?.size || 3) - (kind === 'tower' ? 0 : .6)), W = S - .3, D = S - .3, H = kind === 'hall' || kind === 'castle' ? 3.6 : kind === 'tower' ? 3.6 : 2.6, tc = TEAM[team], b = new Builder(), lights = [], fires = [], props = [], np = NAT.props || {};
   const stoneRoom = kind === 'hall' || kind === 'castle' || kind === 'barracks' || kind === 'smith' || kind === 'tower', wallC = stoneRoom ? C.stone : C.plaster;
   b.add(P.box, kind === 'stable' || kind === 'workshop' || kind === 'smith' ? C.dirt : C.wood, 0, -.05, 0, 0, 0, 0, W + .3, .1, D + .3); // floor
   box(b, wallC, 0, H / 2, -D / 2, W, H, .15); for (const sx of [-1, 1]) box(b, wallC, sx * W / 2, H / 2, 0, .15, H, D);

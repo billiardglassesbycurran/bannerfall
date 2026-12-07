@@ -125,6 +125,7 @@ export class HostSync {
     g.onShoot = (...a) => os?.(...a);
     const shoot = g.shoot.bind(g); g.shoot = (src, t, dmg, from, as) => { shoot(src, t, dmg, from, as); if (src && t) this.fx.push(['s', src.id, t.kind === 'unit' ? t.id : -t.id, as === 'fireball' ? 1 : 0]); };
     // the heroes' special attacks: the guest plays the clip and the effects too (Chain Lightning sends the path it took)
+    const oz = g.onZone; g.onZone = z => { oz?.(z); this.fx.push(['z', z.kind, +z.x.toFixed(1), +z.z.toFixed(1), z.r, z.life]); };
     g.onAbility = (u, k) => { oa?.(u, k); this.fx.push(['a', u.id, k, k === 'chain' && u.boltPts ? u.boltPts.flat().map(v => +v.toFixed(1)) : 0]); };
     link.on('rpc', m => this.rpc(m)).on('pov', m => this.pov(m));
   }
@@ -257,6 +258,7 @@ export class GuestSync {
     // arrows and hits for show
     for (const f of m.fx) {
       if (f[0] === 's') { const s = g.units.find(u => u.id === f[1]), t = f[2] > 0 ? g.units.find(u => u.id === f[2]) : g.blds.find(b => b.id === -f[2]); if (s && t) g.shootVisual(s, t, f[3] === 1 ? 'fireball' : undefined); }
+      else if (f[0] === 'z') { const [, kind, x, z, r, life] = f; if (['fire', 'ice', 'scorch'].includes(kind) && [x, z, r, life].every(Number.isFinite) && r > 0 && r < 8 && life >= 0 && life < 20) g.onZone?.({ kind, x, z, r, life }); } // a spell's mark on the ground, for show
       else if (f[0] === 'a') { // a hero's special attack: the clip and the effects (checked: a known ability, a unit we have, a short list of numbers)
         const u = g.units.find(v => v.id === f[1]), k = f[2];
         if (u && Object.prototype.hasOwnProperty.call(ABIL, k)) {

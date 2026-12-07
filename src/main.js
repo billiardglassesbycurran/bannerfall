@@ -165,7 +165,7 @@ for (const el of document.querySelectorAll('#home [data-sym], #title [data-sym]'
 { const v = document.getElementById('homever'); if (v) v.textContent = 'v' + (window.BF_VERSION || ''); }
 { const e = document.querySelector('#home .embers'); if (e) for (let i = 0; i < 26; i++) { const s = document.createElement('i'); s.style.left = (Math.random() * 100).toFixed(1) + '%'; s.style.animationDelay = (-Math.random() * 14).toFixed(1) + 's'; s.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + 's'; s.style.setProperty('--dx', ((Math.random() - .5) * 120).toFixed(0) + 'px'); s.style.setProperty('--sz', (2 + Math.random() * 3).toFixed(1) + 'px'); e.appendChild(s); } } // rising embers
 for (const [id, k] of [['bAll', 'helmet'], ['bIdle', 'zzz'], ['bBox', 'box'], ['bLead', 'crown']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k) + el.innerHTML.replace(/^(&#\d+;|[\u2500-\u2bff\u{1F300}-\u{1FAFF}])\s*/u, ''); }
-const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene);
+const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene); fx.hAt = heightAt;
 const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low'); // barrels, crates, camp fires, gate doors, farm fields, cobbled yards (props.js)
 const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity, hemi: hemi.intensity }, low: qLevel === 'low', sound });
 // ---------------- player settings (saved on this device) ----------------
@@ -400,7 +400,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) { mode = 'skirmish'; diff = mis.diff; }
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
   app.campaign = null;
-  app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); clutter.dispose();
+  app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); fx.clearZones(); clutter.dispose();
   if (app.game?.field) for (const f of app.game.field.flags) f.mesh.removeFromParent();
   app.tut = null; document.getElementById('tutor').classList.add('hide');
   if (!CIVS[civ]) civ = 'franks';
@@ -443,7 +443,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (kind === 'stone') app.sfx('thud', src.x, src.z, .6); else if (Math.random() < .5) app.sfx('arrow', src.x, src.z, .5);
   };
   g.onTrail = (kind, p) => fx.trail(p.x, p.y, p.z, kind === 'fireball');
-  g.onSplash = (x, z, kind) => { app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
+  g.onSplash = (x, z, kind) => { app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
   g.onDestroyed = b => { fx.dust(b.x, b.y, b.z, 30, b.size * .9, [.42, .38, .34]); for (let i = 0; i < 8; i++) fx.smoke(b.x, b.y + 1, b.z, .25, 1.5); app.sfx('collapse', b.x, b.z); app.shake(.5, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
   g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) app.sfx('chime'); };
@@ -454,6 +454,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (team === 0) { if (t.toAge) { app.toast(`Your people enter the ${AGES[t.toAge]}! New buildings, units and upgrades unlocked.`, 5); app.sfx('fanfare'); for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
     else if (t.toAge) app.toast(`The enemy has reached the ${AGES[t.toAge]}.`, 3);
   };
+  g.onZone = z => fx.zone(z);
   g.onAbility = (u, k) => {
     if (k === 'spin') { fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
     if (k === 'slam') { const p = u.slamAt || u; app.shake(.6, p.x, p.z); fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
@@ -485,14 +486,15 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     g.field = new Field(g, scene, [30, [20, 28, 36][diff]]);
     rts.lookAt(cx + 52, cz + 78); rts.dist = rts.distT = 34;
   } else {
-    const hall = g.placeBuilding(0, 'hall', B0.x - 2, B0.z - 2, true);
+    const HS = BD.hall.size, hh = HS >> 1, ho = HS / 2 + 1.5; // the Town Hall sits centred on the town's spot; the first people stand just outside it
+    const hall = g.placeBuilding(0, 'hall', B0.x - hh, B0.z - hh, true);
     // every game starts with one villager standing by the Town Hall: what to do first (and how many more to train) is up to the player
-    g.spawnUnit(0, 'peasant', hall.x + 4, hall.z - 3.5);
-    g.hero = g.spawnUnit(0, g.heroType(0), hall.x + 4.5, hall.z - 1);
+    g.spawnUnit(0, 'peasant', hall.x + ho, hall.z - 3.5);
+    g.hero = g.spawnUnit(0, g.heroType(0), hall.x + ho + .5, hall.z - 1);
     if (mode === 'skirmish' || mode === 'castle') {
-      const eh = g.placeBuilding(1, 'hall', SIZE - B0.x - 3, SIZE - B0.z - 3, true);
-      g.spawnUnit(1, 'peasant', eh.x - 4, eh.z + 3.5); // the enemy starts the same way
-      g.spawnUnit(1, g.heroType(1), eh.x - 4.5, eh.z + 1);
+      const eh = g.placeBuilding(1, 'hall', SIZE - B0.x - HS + hh, SIZE - B0.z - HS + hh, true);
+      g.spawnUnit(1, 'peasant', eh.x - ho, eh.z + 3.5); // the enemy starts the same way
+      g.spawnUnit(1, g.heroType(1), eh.x - ho - .5, eh.z + 1);
       if (mode === 'castle') { // a head start: Bronze Age and more resources, so the race to the Castle is on
         for (const t of [0, 1]) { g.applyTech(t, 'feudal'); Object.assign(g.T[t], { f: 700, w: 700, g: 450, s: 450 }); }
       }

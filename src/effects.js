@@ -110,6 +110,8 @@ export class FX {
   trail(x, y, z, fire) { if (fire) { this.glow.add(x, y, z, R(-.3, .3), R(.2, .8), R(-.3, .3), R(.25, .45), .7, .15, 1, R(.45, .6), .1, .95, 0, 2); this.soft.add(x, y, z, 0, R(.3, .6), 0, R(.6, 1), .2, .7, .25, .24, .23, .35, 0, 1); } else this.glow.add(x, y, z, R(-.2, .2), R(-.2, .2), R(-.2, .2), R(.15, .3), .35, .05, .55, .8, 1, .9, 0, 3); }
   /** A fireball bursts: a fiery flash, flames and smoke. */
   blast(x, y, z) { for (let i = 0; i < 26; i++) { const a = R(0, 6.28), s = R(1, 4); this.glow.add(x, y + .4, z, Math.cos(a) * s, R(.5, 3), Math.sin(a) * s, R(.35, .7), 1.1, .3, 1, R(.35, .65), .08, 1, 1.5, 2.5); } for (let i = 0; i < 6; i++) this.smoke(x, y + .3, z, .18, 1.3); for (let i = 0; i < 8; i++) this.fire(x + R(-1.5, 1.5), y, z + R(-1.5, 1.5), 1.2); }
+  /** A fireball's shock wave: a ring of fire racing outward along the ground, and burning bits thrown high. */
+  ring(x, y, z) { for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283, s = R(7, 9); this.glow.add(x, y + .25, z, Math.cos(a) * s, R(0, .4), Math.sin(a) * s, R(.3, .42), .6, .15, 1, R(.5, .7), .12, 1, 0, 3.5); } for (let i = 0; i < 14; i++) this.glow.add(x, y + .5, z, R(-3, 3), R(4, 9), R(-3, 3), R(.8, 1.4), .22, .06, 1, R(.5, .8), .15, 1, 9, .4); }
   /** Frost Nova: a ring of ice crystals racing outward, frosty mist. */
   frost(x, y, z, r = 5) { for (let i = 0; i < 48; i++) { const a = i / 48 * 6.283 + R(-.05, .05), s = r * R(1.6, 2.2); this.glow.add(x, y + .3, z, Math.cos(a) * s, R(0, .5), Math.sin(a) * s, R(.4, .55), .45, .2, .6, .85, 1, 1, 0, 3); this.soft.add(x + Math.cos(a) * r * .5, y + .2, z + Math.sin(a) * r * .5, Math.cos(a) * 2, R(.1, .4), Math.sin(a) * 2, R(1.2, 2), .5, 2.2, .82, .92, 1, .45, 0, 1.5); } }
   /** Ice on a frozen soldier. */
@@ -126,8 +128,48 @@ export class FX {
     }
     for (const p of pts.slice(1)) for (let i = 0; i < 5; i++) this.glow.add(p[0], p[1], p[2], R(-2, 2), R(0, 2), R(-2, 2), R(.15, .3), .4, .05, .75, .9, 1, 1, 0, 2);
   }
+  /** A patch painted on the ground that follows the terrain (same grid as the land), fading at a ragged edge. `hAt` = heightAt (set by main.js). */
+  patch(x, z, r, hex, opacity) {
+    const x0 = Math.floor(x - r - 1), z0 = Math.floor(z - r - 1), n = Math.ceil(r * 2 + 3), pos = [], col = [], idx = [], c = new THREE.Color(hex);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const px = x0 + i, pz = z0 + j, d = Math.hypot(px - x, pz - z) + Math.sin(px * 12.9 + pz * 78.2) * .35, a = Math.min(1, Math.max(0, (r - d) / Math.min(1.2, r * .6))), t = .85 + .15 * Math.sin(px * 3.7 + pz * 5.1);
+      pos.push(px, this.hAt(px, pz) + .04, pz); col.push(c.r * t, c.g * t, c.b * t, a * a * (3 - 2 * a)); }
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const p = j * n + i; idx.push(p, p + n, p + n + 1, p, p + n + 1, p + 1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.renderOrder = 1; this.scene.add(m); return m;
+  }
+  /** What a spell leaves behind (game.addZone): burning ground with a scorch mark, a frozen patch bristling with ice spikes, or a lightning scorch. */
+  zone(z) {
+    if (!this.hAt) return; const Z = this.zones || (this.zones = []), y = this.hAt(z.x, z.z);
+    while (Z.length > 24) this.dropZone(Z.shift());
+    if (z.kind === 'ice') {
+      const e = { kind: 'ice', x: z.x, z: z.z, y, r: z.r, t: 0, life: z.life + 1.5, op: .62, mesh: this.patch(z.x, z.z, z.r, 0xcfeaff, .62) };
+      const n = 26, geo = new THREE.ConeGeometry(.16, 1, 5).translate(0, .5, 0), sp = e.spikes = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xbfe6ff, emissive: 0x2a5f8a, transparent: true, opacity: .85 }), n), o = new THREE.Object3D();
+      e.sp = []; for (let i = 0; i < n; i++) { const a = R(0, 6.28), d = z.r * Math.sqrt(R(.08, 1)), px = z.x + Math.cos(a) * d, pz = z.z + Math.sin(a) * d; e.sp.push([px, this.hAt(px, pz) - .05, pz, R(.5, 1.5), a, R(-.35, .35), R(.7, 1.5)]); }
+      sp.frustumCulled = false; this.scene.add(sp); e.o = o; Z.push(e);
+    } else {
+      const fire = z.kind === 'fire'; Z.push({ kind: z.kind, x: z.x, z: z.z, y, r: z.r, t: 0, burn: fire ? z.life : 0, life: fire ? 40 : 25, op: .8, mesh: this.patch(z.x, z.z, z.r * (fire ? 1.15 : 1), 0x15110c, .8) });
+      if (!fire) { this.lightning([[z.x + R(-1.5, 1.5), y + 16, z.z + R(-1.5, 1.5)], [z.x, y + .2, z.z]]); this.sparks(z.x, y + .3, z.z, 8); this.smoke(z.x, y + .2, z.z, .25, .6); } // a bolt from the sky strikes each one
+    }
+  }
+  dropZone(e) { for (const m of [e.mesh, e.spikes]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } }
+  clearZones() { for (const e of this.zones || []) this.dropZone(e); this.zones = []; }
   update(dt) {
     this.soft.update(dt, this.wind); this.glow.update(dt, this.wind); this.pools?.update(dt);
+    if (this.zones) for (let i = this.zones.length - 1; i >= 0; i--) {
+      const e = this.zones[i]; e.t += dt; if (e.t >= e.life) { this.dropZone(e); this.zones.splice(i, 1); continue; }
+      e.mesh.material.opacity = e.op * Math.min(1, e.t * 4, (e.life - e.t) / (e.kind === 'ice' ? 1.5 : 8));
+      const spot = () => { const a = R(0, 6.28), d = e.r * Math.sqrt(Math.random()), px = e.x + Math.cos(a) * d, pz = e.z + Math.sin(a) * d; return [px, this.hAt(px, pz), pz]; };
+      if (e.kind === 'fire' && e.t < e.burn + 3) { // flames licking through the grass, dying down; then it smoulders
+        const k = e.t < e.burn ? 1 - e.t / e.burn * .5 : 0; e.acc = (e.acc || 0) + dt * 110 * k;
+        while (e.acc >= 1) { e.acc--; const [px, py, pz] = spot(); this.fire(px, py + .2, pz, R(.9, 1.7)); if (Math.random() < .1) this.ember(px, py + .5, pz); }
+        if (Math.random() < dt * 5) { const [px, py, pz] = spot(); this.smoke(px, py + .5, pz, .2, .9); }
+      }
+      if (e.kind === 'ice') { // spikes shoot up, stand, then melt away; a cold mist hangs over the ice
+        const g = Math.min(1, e.t * 5) * Math.min(1, (e.life - e.t) / 1.2), o = e.o;
+        e.sp.forEach(([px, py, pz, h, a, lean, w], n) => { o.position.set(px, py, pz); o.rotation.set(lean, a, lean * .6); o.scale.set(w, h * g, w); o.updateMatrix(); e.spikes.setMatrixAt(n, o.matrix); }); e.spikes.instanceMatrix.needsUpdate = true;
+        if (Math.random() < dt * 9) { const [px, py, pz] = spot(); this.soft.add(px, py + .2, pz, R(-.2, .2), R(.05, .3), R(-.2, .2), R(1.2, 2), .5, 1.6, .82, .92, 1, .22, 0, .4); if (Math.random() < .4) this.glow.add(px, py + R(.2, 1), pz, 0, R(.1, .4), 0, R(.4, .8), .12, .04, .7, .9, 1, .9, 0, 1); }
+      }
+    }
     if (this.zaps) for (let i = this.zaps.length - 1; i >= 0; i--) { const z = this.zaps[i]; z.t += dt; z.line.material.opacity = Math.max(0, 1 - z.t / z.life) * (.6 + Math.random() * .4); if (z.t >= z.life) { z.line.removeFromParent(); z.line.geometry.dispose(); z.line.material.dispose(); this.zaps.splice(i, 1); } }
   }
 }

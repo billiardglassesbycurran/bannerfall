@@ -525,6 +525,7 @@ export class Game {
     if (k === 'frost') { // Frost Nova: everyone within 5 m is hurt and frozen
       u.swingT = 0; u.spec = 'frost'; u.specAt = T;
       this.unitsNear(u.x, u.z, 6.5, o => { if (!foe(o)) return; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d - (o.d.rad || .4) > 5) return; this.damage(o, dmg * 1.6, u); if (o.alive) { o.stunT = T + 3; o.frozenT = T + 3; o.path = null; } });
+      this.addZone('ice', u.x, u.z, 5, 8, u); // the ground stays frozen: enemies crossing it are slowed
       beasts(u.x, u.z, 5, 1.6);
     }
     if (k === 'chain') { // Chain Lightning: strikes the target, then leaps to the nearest enemy not yet hit (up to 5 in all)
@@ -536,7 +537,7 @@ export class Game {
         let next = null, nd = 6; this.unitsNear(cur.x, cur.z, 6, o => { if (!foe(o) || hit.includes(o)) return; const dd = Math.hypot(o.x - cur.x, o.z - cur.z); if (dd < nd) { nd = dd; next = o; } });
         if (next) hit.push(next); cur = next;
       }
-      u.boltPts = pts;
+      u.boltPts = pts; for (const o of hit) this.addZone('scorch', o.x, o.z, .9, 0, u);
     }
     if (k === 'spear') { u.swingT = 0; u.spec = null; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1); this.shoot(u, spear, dmg * 3); const s = this.shots[this.shots.length - 1]; if (s) { s.mesh.scale.set(1.4, 1.4, 2.6); s.spear = true; } }
     this.onAbility?.(u, k); return true;
@@ -619,6 +620,7 @@ export class Game {
     this.unitsNear(s.tx, s.tz, r + 1, u => { if (u.alive && (u.team !== s.team || s.any) && u !== s.src && (!u.d.ship || s.navy || s.kind === 'cannon')) { const d = Math.hypot(u.x - s.tx, u.z - s.tz); if (d < r) this.damage(u, s.dmg * (1 - d / r * .5), src); } });
     for (const b of this.blds) if (b.alive && (b.team !== s.team || s.any) && this.edgeDist({ x: s.tx, z: s.tz }, b) < .6) { this.damage(b, s.dmg, src); break; }
     if (s.kind === 'fire' || s.kind === 'fireball') for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - s.tx, a.z - s.tz) < r) hurtAnimal(a, s.dmg, src, this.time); // dragon fire catches deer too
+    if (s.kind === 'fireball' && heightAt(s.tx, s.tz) > WL + .05) this.addZone('fire', s.tx, s.tz, 2.6, 6, src, s.dmg * .1); // the grass keeps burning
     this.onSplash?.(s.tx, s.tz, s.kind);
   }
   updateShots(dt) {
@@ -661,6 +663,7 @@ export class Game {
     return false;
   }
   step(u, dx, dz) {
+    if (u.chillT > this.time) { dx *= .5; dz *= .5; } // wading through a Frost Nova's ice
     const nx = u.x + dx, nz = u.z + dz, wk = this.walkFor(u), ok = (x, z) => wk(x | 0, z | 0);
     if (ok(nx, nz)) { u.x = nx; u.z = nz; return true; }
     if (ok(nx, u.z)) { u.x = nx; return true; }
@@ -875,7 +878,23 @@ export class Game {
     }
   }
 
+  /** What a spell leaves on the ground (v0.53): 'fire' keeps burning the caster's enemies (and animals) that stand in it, 'ice' slows
+   *  them, 'scorch' is only a mark. The caster's own side is never touched. main.js draws it (onZone). */
+  addZone(kind, x, z, r, life, src, dmg = 0) {
+    const zn = { kind, x, z, r, life, until: this.time + life, team: src?.team ?? -1, src, dmg, tick: .5 };
+    if (kind !== 'scorch') (this.zones || (this.zones = [])).push(zn); this.onZone?.(zn);
+  }
+  stepZones(dt) {
+    const Z = this.zones; if (!Z?.length) return;
+    for (let i = Z.length - 1; i >= 0; i--) {
+      const z = Z[i]; if (this.time >= z.until) { Z.splice(i, 1); continue; }
+      if ((z.tick -= dt) > 0) continue; z.tick = .5; const src = z.src?.alive ? z.src : { d: UD.wizard, team: z.team, alive: false, x: z.x, z: z.z };
+      this.unitsNear(z.x, z.z, z.r + 1, u => { if (!u.alive || u.team === z.team || u.d.ship || u.d.fly || u.boarded || Math.hypot(u.x - z.x, u.z - z.z) > z.r) return; if (z.kind === 'ice') u.chillT = this.time + .7; else this.damage(u, z.dmg, src); });
+      if (z.kind === 'fire') for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - z.x, a.z - z.z) < z.r && hurtAnimal(a, z.dmg, src, this.time)) this.onHunt?.(a);
+    }
+  }
   update(dt) {
+    this.stepZones(dt);
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.over && this.over !== 'continue') { /* keep animating */ }
     this.time += dt;

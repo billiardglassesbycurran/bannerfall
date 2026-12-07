@@ -15,6 +15,27 @@ const HELD = {
   spear: { at: [.3, -.5, -.5], rot: [-1.15, 0, .08], stab: 1 }, halberd: { at: [.3, -.5, -.5], rot: [-1.05, 0, .1], stab: 1 },
   staff: { at: [.36, -1.02, -.72], rot: [-.1, 0, .1], cast: 1 }, bow: { at: [-.2, -.2, -.66], rot: [0, 1.57, .12], cast: 1, left: 1 }, xbow: { at: [.2, -.34, -.5], rot: [-1.45, 0, 0], cast: 1 },
 };
+/** The sword you hold in 1st person: a tapered blade with a ridge down the middle (so its facets catch the light), a fuller,
+ *  a down-swept brass guard, a leather grip with rings and a pommel. Grip at the origin, +Y up the blade. */
+function swordView(pbr) {
+  const pos = [], col = [], C = new THREE.Color(), tri = (a, b, c, hex) => { C.set(hex); pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) col.push(C.r, C.g, C.b); };
+  const Y = [.2, .5, .85, 1.12, 1.27], Wd = [.036, .034, .03, .024, .016], Th = [.011, .01, .008, .006, .004], ring = i => [[Wd[i], Y[i], 0], [0, Y[i], Th[i]], [-Wd[i], Y[i], 0], [0, Y[i], -Th[i]]];
+  for (let i = 0; i < Y.length - 1; i++) { const A = ring(i), B = ring(i + 1); for (let k = 0; k < 4; k++) { const n = (k + 1) % 4, hex = k % 2 ? 0xc3cad3 : 0xe9eef3; tri(A[k], A[n], B[n], hex); tri(A[k], B[n], B[k], hex); } }
+  { const A = ring(Y.length - 1), tip = [0, 1.4, 0]; for (let k = 0; k < 4; k++) tri(A[k], A[(k + 1) % 4], tip, k % 2 ? 0xc3cad3 : 0xe9eef3); }
+  const metal = new THREE.BufferGeometry(); metal.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); metal.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); metal.computeVertexNormals();
+  const mm = pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .9, roughness: .28, envMapIntensity: 1.3 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+  const brass = pbr ? new THREE.MeshStandardMaterial({ color: 0xb8923c, metalness: .85, roughness: .38 }) : new THREE.MeshLambertMaterial({ color: 0xa8873c });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x2c1c12 }), g = new THREE.Group(), add = (geo, mat, x, y, z, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.z = rz; g.add(m); return m; };
+  add(metal, mm, 0, 0, 0);
+  add(new THREE.BoxGeometry(.012, .5, .004), new THREE.MeshLambertMaterial({ color: 0x8d949c }), 0, .47, .0085).rotation.x = -.012; // the fuller (groove), one each side
+  add(new THREE.BoxGeometry(.012, .5, .004), new THREE.MeshLambertMaterial({ color: 0x8d949c }), 0, .47, -.0085).rotation.x = .012;
+  add(new THREE.BoxGeometry(.11, .034, .04), brass, 0, .185, 0); // guard: a block and two arms sweeping down to knobs
+  for (const sd of [-1, 1]) { add(new THREE.CylinderGeometry(.013, .017, .13, 7), brass, sd * .115, .176, 0, sd * 1.42); add(new THREE.SphereGeometry(.022, 8, 6), brass, sd * .182, .164, 0); }
+  add(new THREE.CylinderGeometry(.02, .024, .3, 8), dark, 0, .02, 0); // leather grip with three binding rings
+  for (const y of [-.07, .02, .11]) add(new THREE.TorusGeometry(.024, .005, 4, 10).rotateX(Math.PI / 2), brass, 0, y, 0);
+  add(new THREE.SphereGeometry(.036, 10, 8).scale(1, .8, 1), brass, 0, -.155, 0);
+  return g;
+}
 const NAME = a => { const n = a.farm || a.sp || 'elk'; return n[0].toUpperCase() + n.slice(1); };
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
 
@@ -35,10 +56,10 @@ export class POVView {
     const u = this.unit, d = u.d, cam = this.a.camera;
     const kind = !this.first || !u.alive || d.ship || d.fly || !(ANIM.kinds[u.type] || ANIM.mounts?.[u.type] || d.hero) ? '' : (ANIM.kinds[u.type]?.gear || []).find(n => HELD[n]) || (d.ranged ? 'bow' : 'greatsword');
     if (kind !== this.heldKind) { // build it when you take over another kind of soldier
-      this.held?.removeFromParent(); this.held?.traverse(o => o.geometry?.dispose()); this.held = null; this.heldKind = kind;
+      this.held?.removeFromParent(); this.held?.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.held = null; this.heldKind = kind;
       if (kind) {
         const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xcfcfcf }), skin = new THREE.MeshLambertMaterial({ color: 0x4a3626 });
-        const g = this.held = new THREE.Group(); g.w = new THREE.Mesh(gearGeo(kind), mat); g.w.scale.setScalar(ANIM.kinds[u.type]?.gear?.includes(kind) ? 1 : .85);
+        const g = this.held = new THREE.Group(); g.w = kind === 'greatsword' ? swordView(!!M.pbr) : new THREE.Mesh(gearGeo(kind), mat); g.w.scale.setScalar(ANIM.kinds[u.type]?.gear?.includes(kind) ? 1 : .85);
         g.w.add(new THREE.Mesh(new THREE.SphereGeometry(.062, 8, 6), skin)); // the gloved fist round the grip
         g.arm = new THREE.Mesh(new THREE.CylinderGeometry(.05, .062, 1, 7).translate(0, .5, 0), skin); g.add(g.w, g.arm); this.a.scene.add(g);
       }

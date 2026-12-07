@@ -184,6 +184,13 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   catch animals too (`beasts` in `useAbility`). `#pvtgt` (under the hero's name) names the target with its life bar; `#xhair.on` = red crosshair.
   `heldWeapon`: the weapon + forearm drawn in front of the 1st-person camera (`HELD` poses per GEAR weapon, shape from anim.js `gearGeo`), slashing
   left/right in turn with `u.swingT`.
+- **Bigger buildings** (v0.53): `BD.size` grew (House 4, Town Hall 8, Barracks/Range/Stable/Workshop/Market 6, Store/Smith/Temple 5, camps/Mill 3,
+  Farm 4, Castle 10; walls, towers, well, dock unchanged) so houses stand ~2x a soldier's height. models.js `BD_SIZE` = the size each model/shape was
+  designed at; `growOf(kind)` scales models (`fitK` in gltfmodels.js), built-in shapes (`buildingGeo` wraps `shapeGeo`), props and the farm field.
+  Rooms (`interiorGeo`) follow the new sizes (max 6.4 m). Save key is now `bf.save3`. The first-person sword is `swordView` in pov.js.
+- **Spell ground effects** (v0.53): `g.addZone(kind, x, z, r, life, src, dmg)` / `stepZones`: 'fire' (Fireball: 6 s, burns enemies + animals each .5 s),
+  'ice' (Frost Nova: 8 s, `u.chillT` halves speed in `step`), 'scorch' (Chain Lightning, mark only). Never touches the caster's side. Drawn by
+  `fx.zone` (effects.js: terrain-following `patch`, flames, ice spikes, sky bolts; `fx.hAt` = heightAt); HostSync relays `['z', ...]` to the guest.
 - **Game setup page** (v0.50, `#title` → `.setup`): header (Back · title · mode tabs `.seg`), two columns of `.sec` cards (`#online`, `#misSec`,
   `#mapSec`, `#diffSec` | peoples `#civs` on one row with a colour strip, hero cards `.hcard` with `portrait()` pictures, God mode), footer
   `#setupSum` (one-line summary, set at the end of `refreshMenu`) + gold Begin. Must fit a 740×360 phone without scrolling.
