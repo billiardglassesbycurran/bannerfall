@@ -79,5 +79,8 @@ export async function loadAssets(aniso) {
     const nor = await Promise.all(['aerial_grass_rock', 'stony_dirt_path', 'aerial_rocks_02', 'coast_sand_01'].map(n => loadImage(n + '_nor')));
     [A.grassN, A.dirtN, A.rockN, A.sandN] = nor.map(img => { const t = tex(img, aniso); t.colorSpace = THREE.NoColorSpace; return t; });
   } catch (e) { console.info('Ground bump maps not loaded', e); }
+  if (A.ok) for (const [k, n, colour] of [['leaves', 'forest_leaves_02', 1], ['furrows', 'farm_furrows', 1], ['furrowsN', 'farm_furrows_nor', 0], ['cobble', 'mossy_cobblestone', 1], ['cobbleN', 'mossy_cobblestone_nor', 0]])
+    try { A[k] = tex(await loadImage(n), aniso); if (!colour) A[k].colorSpace = THREE.NoColorSpace; } // v0.52: forest floor, farm fields, cobbled yards (each optional)
+    catch (e) { console.info('Optional ground texture not loaded', n, e); }
   return A;
 }

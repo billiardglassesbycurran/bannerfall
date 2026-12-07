@@ -200,6 +200,22 @@ def main():
         check(not err_box(page) and not errors, 'animated: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
 
+        print('Town props, cliffs and ground photos')
+        page, errors = open_game(p, base + 'index.html', 'play=skirmish,1&map=highland', **desk)
+        r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, N = (await import(new URL('src/nature.js', location.href).href)).NAT, A = (await import(new URL('src/assets.js', location.href).href)).A;
+          const h = g.blds.find(b => b.team === 0 && b.type === 'hall'), built = [];
+          for (const t of ['store', 'farm', 'lumber', 'barracks', 'gate']) search: for (let dz = -12; dz <= 12; dz += 2) for (let dx = -12; dx <= 12; dx += 2) if (g.canPlace(t, h.cx + dx, h.cz + dz)) { g.placeBuilding(0, t, h.cx + dx, h.cz + dz, true); built.push(t); break search; }
+          a.clutter.sync(g);
+          const room = (await import(new URL('src/models.js', location.href).href)).interiorGeo('barracks', 0).props.map(p => p[0]);
+          return { built: built.length, props: Object.keys(N.props || {}).length, cliffs: Object.keys(N.cliffs || {}).length, sets: [...a.clutter.sets.keys()], yards: a.clutter.yards.size, fires: a.clutter.fires.length,
+            tex: !!(A.leaves && A.furrows && A.cobble), room, outcrops: a.scene.children.filter(o => o.isInstancedMesh && [N.cliffs?.face?.[0].geo, N.cliffs?.cliff?.[0].geo].includes(o.geometry)).reduce((n, o) => n + o.count, 0) }; }""")
+        check(r['props'] >= 9 and r['cliffs'] == 3 and r['tex'], f'photo props, cliffs and ground textures loaded {r}')
+        check(r['built'] == 5 and all(k in r['sets'] for k in ['barrel', 'crate', 'bucket', 'firepit', 'stump', 'hatchet', 'shield', 'furrow', 'leaf']) and r['yards'] >= 1 and r['fires'] >= 1, 'buildings get barrels, a camp fire, chopping block, gate door, ploughed field and a cobbled yard')
+        check('shield' in r['room'] and 'leaf' in r['room'] and r['outcrops'] > 20, 'shields hang indoors and rock outcrops line the mountain ridge')
+        page.wait_for_timeout(1200); page.screenshot(path=str(OUT / 'props.png'))
+        check(not err_box(page) and not errors, 'props: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+        page.context.browser.close()
+
         print('God mode')
         page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
         r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, A = await import(new URL('src/anim.js', location.href).href); await A.loadLazy();

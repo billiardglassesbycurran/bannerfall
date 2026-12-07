@@ -7,6 +7,7 @@ Files were resized/recompressed for phones.
 |---|---|
 | aerial_grass_rock, stony_dirt_path, aerial_rocks_02, coast_sand_01, bark_brown_02, castle_wall_slates, clay_plaster, clay_roof_tiles, reed_roof_04 | [Poly Haven](https://polyhaven.com) (diffuse maps, 1K; the four ground textures also use their normal maps `*_nor.jpg`, 512 px, since v0.49) |
 | LeafSet016 (oak leaves), LeafSet019 (fir sprigs) | [ambientCG](https://ambientcg.com) (colour + opacity, 1K) |
+| forest_leaves_02 (forest floor, 1K), farm_furrows + `_nor` (farm fields, 512 px), mossy_cobblestone + `_nor` (yards round the Town Hall and Castle, 512 px) | [Poly Haven](https://polyhaven.com): [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02), [Farm Furrows](https://polyhaven.com/a/farm_furrows), [Mossy Cobblestone](https://polyhaven.com/a/mossy_cobblestone) (added v0.52) |
 | fern_color, fern_alpha (fern fronds, from the Fern 02 model) | [Poly Haven](https://polyhaven.com/a/fern_02) (colour + opacity, 512px) |
 
 ## Voices (assets/voices)
@@ -39,6 +40,15 @@ Photo-scanned **CC0** models from [Poly Haven](https://polyhaven.com), reduced t
 | rocks.glb (six mossy rocks) | [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) |
 | stump.glb | [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) |
 | log.glb (fallen log) | [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk) |
+| props.glb (v0.52, made by `tools/blender/props.py`): barrel | [Wooden Barrels 01](https://polyhaven.com/a/wooden_barrels_01) |
+| props.glb: crate | [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) |
+| props.glb: bucket | [Wooden Bucket 01](https://polyhaven.com/a/wooden_bucket_01) |
+| props.glb: firepit | [Stone Fire Pit](https://polyhaven.com/a/stone_fire_pit) |
+| props.glb: hatchet | [Hatchet](https://polyhaven.com/a/hatchet) |
+| props.glb: pick | [Picke Dirty 01](https://polyhaven.com/a/picke_dirty_01) |
+| props.glb: door, leaf | [Large Castle Door](https://polyhaven.com/a/large_castle_door) |
+| props.glb: shield | [Kite Shield](https://polyhaven.com/a/kite_shield) |
+| cliffs.glb (v0.52): boulder, face, cliff | [Boulder 01](https://polyhaven.com/a/boulder_01), [Rock Face 01](https://polyhaven.com/a/rock_face_01), [Mountainside](https://polyhaven.com/a/mountainside) |
 
 ## Licensed building models (assets/paid, private)
 Bought with the owner's licence and published only inside the game (the raw files live in a private repository, as the

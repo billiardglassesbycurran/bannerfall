@@ -4,7 +4,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const NAT = { ok: false, rocks: [], stump: null, log: null };
+// v0.52: props.glb (barrel, crate, bucket, fire pit, hatchet, pickaxe, castle door, kite shield) and cliffs.glb (boulder, rock face,
+// cliff), slimmed by tools/blender/props.py. Both are optional: NAT.props / NAT.cliffs map a name to its pieces [{ geo, mat }].
+export const NAT = { ok: false, rocks: [], stump: null, log: null, props: null, cliffs: null };
 export async function loadNature(pbr) {
   try {
     const loader = new GLTFLoader(), v = window.BF_VERSION || '', base = new URL('../assets/nature/', import.meta.url).href.split('?')[0];
@@ -24,6 +26,12 @@ export async function loadNature(pbr) {
     };
     NAT.rocks = pieces(rocks); NAT.stump = pieces(stump)[0]; NAT.log = pieces(log)[0];
     NAT.ok = NAT.rocks.length > 0 && !!NAT.stump && !!NAT.log;
+    const named = async f => { // one entry per named object in the file
+      const g = await get(f), out = {}; g.scene.updateMatrixWorld(true);
+      for (const top of g.scene.children) { const list = []; top.traverse(o => { if (o.isMesh) list.push({ geo: o.geometry.clone().applyMatrix4(o.matrixWorld), mat: mat(o.material) }); }); if (list.length) out[top.name] = list; }
+      return out;
+    };
+    for (const [k, f] of [['props', 'props.glb'], ['cliffs', 'cliffs.glb']]) try { NAT[k] = await named(f); } catch (e) { console.info('Optional nature file not loaded:', f, e); }
   } catch (e) { console.warn('Nature models unavailable, using simple rocks.', e); }
   return NAT;
 }

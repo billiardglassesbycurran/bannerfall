@@ -389,12 +389,14 @@ function groundMix(i, j) {
 const AVG = [[86, 100, 46], [118, 94, 66], [120, 116, 110], [186, 170, 132]];
 export function buildTerrain(Q, tex) {
   FOREST = forestDensity();
-  const pos = new Float32Array(HN * HN * 3), col = new Float32Array(HN * HN * 3), spl = new Float32Array(HN * HN * 4);
+  const pos = new Float32Array(HN * HN * 3), col = new Float32Array(HN * HN * 3), spl = new Float32Array(HN * HN * 4), fst = new Float32Array(HN * HN);
+  const leaves = !!(tex.photo && tex.leaves && M.pbr); // fallen leaves and twigs under the trees (Poly Haven forest_leaves_02)
   for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) {
     const k = j * HN + i; pos[k * 3] = i; pos[k * 3 + 1] = hgt[k]; pos[k * 3 + 2] = j;
     const { w, tint } = groundMix(i, j);
     col[k * 3] = tint[0]; col[k * 3 + 1] = tint[1]; col[k * 3 + 2] = tint[2];
     spl.set(w, k * 4);
+    if (leaves && FOREST[k] > 0) fst[k] = FOREST[k] * clamp((distToRoad(i, j) - 1.6) / 1.6, 0, 1); // roads through the woods stay bare earth
   }
   const idx = new Uint32Array(SIZE * SIZE * 6); let p = 0;
   for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
@@ -405,15 +407,17 @@ export function buildTerrain(Q, tex) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setAttribute('splat', new THREE.BufferAttribute(spl, 4));
+  if (leaves) geo.setAttribute('forest', new THREE.BufferAttribute(fst, 1));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const mat = M.pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
   const bump = !!(tex.photo && tex.grassN && M.pbr); // ground normal maps (Medium/High): pebbles, cracks and tufts catch the sun
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tR: { value: tex.rock }, tS: { value: tex.sand }, tCloud: CLOUDS, uTime: U.time });
+    if (leaves) sh.uniforms.tL = { value: tex.leaves };
     if (bump) Object.assign(sh.uniforms, { tGN: { value: tex.grassN }, tDN: { value: tex.dirtN }, tRN: { value: tex.rockN }, tSN: { value: tex.sandN } });
-    sh.vertexShader = 'attribute vec4 splat; varying vec4 vSplat; varying vec2 vXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSplat = splat; vXZ = position.xz;');
-    sh.fragmentShader = (bump ? '#define BF_BUMP\nuniform sampler2D tGN, tDN, tRN, tSN;\n' : '') + 'uniform sampler2D tG, tD, tR, tS, tCloud; uniform float uTime; varying vec4 vSplat; varying vec2 vXZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+    sh.vertexShader = (leaves ? 'attribute float forest; varying float vFo;\n' : '') + 'attribute vec4 splat; varying vec4 vSplat; varying vec2 vXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSplat = splat; vXZ = position.xz;' + (leaves ? ' vFo = forest;' : ''));
+    sh.fragmentShader = (leaves ? '#define BF_LEAVES\nuniform sampler2D tL; varying float vFo;\n' : '') + (bump ? '#define BF_BUMP\nuniform sampler2D tGN, tDN, tRN, tSN;\n' : '') + 'uniform sampler2D tG, tD, tR, tS, tCloud; uniform float uTime; varying vec4 vSplat; varying vec2 vXZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
       ${tex.photo ? `
       vec2 r2 = vec2(vXZ.y, -vXZ.x);
       vec3 gN = texture2D(tG, vXZ * 0.13).rgb, dN = texture2D(tD, vXZ * 0.32).rgb, rN = texture2D(tR, vXZ * 0.085).rgb, sN = texture2D(tS, vXZ * 0.25).rgb;
@@ -434,6 +438,10 @@ export function buildTerrain(Q, tex) {
       if (nearK > 0.0) { float mL = dot(textureLod(tG, vec2(0.5), 12.0).rgb, LUM); float fL = dot(texture2D(tG, r2 * 0.57 + 0.13).rgb, LUM);
         cg *= mix(1.0, clamp(fL / max(mL, 0.03), 0.55, 1.5), 0.45 * nearK); }
       vec3 ground = cg * bw.x + cd * bw.y + cr * bw.z + cs * bw.w;
+      #ifdef BF_LEAVES
+      float fo = smoothstep(0.1, 0.55, vFo) * (1.0 - bw.z - bw.w); // leaf litter under the trees, not on bare rock or sand
+      if (fo > 0.0) ground = mix(ground, mix(texture2D(tL, vXZ * 0.23).rgb, texture2D(tL, r2 * 0.071 + 0.4).rgb, 0.3) * vec3(1.12, 1.08, 0.95), fo * 0.9);
+      #endif
       diffuseColor.rgb *= ground * 1.4;
       float cloudSh = texture2D(tCloud, vXZ * 0.0075 + vec2(uTime * 0.0035, uTime * 0.0018) * 0.9).r; diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.5, 0.75, cloudSh); // cloud shadows` : `
       vec2 u1 = vXZ * 0.3, u2 = vec2(vXZ.y, -vXZ.x) * 0.083 + 0.37;
@@ -454,7 +462,7 @@ export function buildTerrain(Q, tex) {
         normal = normalize(tX * tn.x + tZ * tn.y + normal * tn.z);
       }`);
   };
-  mat.customProgramCacheKey = () => 'terrain' + !!tex.photo + bump;
+  mat.customProgramCacheKey = () => 'terrain' + !!tex.photo + bump + leaves;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true; mesh.name = 'terrain';
   return mesh;
@@ -995,6 +1003,29 @@ export function buildResources(scene, Q) {
       const a = r() * TAU, d = 10 + r() * 4, x = b.x + Math.cos(a) * d, z = b.z + Math.sin(a) * d, cx = x | 0, cz = z | 0;
       if (cellFree0(cx, cz) && distToRoad(x, z) > 2.5 && heightAt(x, z) > WL + .5) { addStump(x, z, k); n++; }
     }
+  }
+  if (NAT.cliffs?.face && NAT.cliffs.cliff && NAT.cliffs.boulder) {
+    // v0.52: photo-scanned rock outcrops and boulders on hillsides too steep to walk (scenery only), thickest along mountain ridges.
+    // The two rock sheets face +z and lean back 45 and 76 degrees: each is turned downhill and tilted to lie on its slope.
+    const rc = mulberry32(4242), spots = [], cap = Math.round((M.pbr ? 130 : 60) * K), steep = (x, z) => blocked[(z | 0) * N + (x | 0)] === 1 && heightAt(x, z) > WL + 1;
+    for (let k = 0; k < 9000 * K && spots.length < cap; k++) {
+      const x = 6 + rc() * (SIZE - 12), z = 6 + rc() * (SIZE - 12); if (!steep(x, z)) continue;
+      const gx = (heightAt(x + 1, z) - heightAt(x - 1, z)) / 2, gz = (heightAt(x, z + 1) - heightAt(x, z - 1)) / 2, sl = Math.hypot(gx, gz);
+      if (sl < 1 || distToRoad(x, z) < 4 || nearBase(x, z, 12) || spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 4.5)) continue;
+      spots.push([x, z, -gx / sl, -gz / sl, sl]);
+    }
+    const mk = name => { const p = NAT.cliffs[name][0], m = new THREE.InstancedMesh(p.geo, p.mat, Math.max(1, spots.length)); m.count = 0; m.castShadow = shadows; m.receiveShadow = true; scene.add(m); return m; };
+    const face = mk('face'), cliff = mk('cliff'), boulder = mk('boulder'), eu = new THREE.Euler(), up = new THREE.Vector3();
+    for (const [x, z, dx, dz, sl] of spots) {
+      const wall = sl > 1.5, m = wall ? cliff : face, S = (wall ? 6 : 5) + rc() * 4, th = Math.atan(sl), hy = wall ? .99 : .73;
+      _q.setFromEuler(eu.set(th - (wall ? 1.33 : .785), Math.atan2(dx, dz) + (rc() - .5) * .5, 0, 'YXZ'));
+      up.set(0, hy * S / 2, 0).applyQuaternion(_q); // the sheet's middle sits on the ground
+      _m.compose(_v.set(x - up.x, heightAt(x, z) - up.y, z - up.z), _q, _s.set(S * (1 + rc() * .3), S, S)); m.setMatrixAt(m.count, _m);
+      const t = .78 + rc() * .2; _c.setRGB(t, t, t * 1.04); m.setColorAt(m.count++, _c);
+      const bx = x + dx * (S * .5 + rc() * 2), bz = z + dz * (S * .5 + rc() * 2); // a boulder that came to rest below it
+      if (rc() < .6 && steep(bx, bz)) { const s = 1.6 + rc() * rc() * 2.4; _q.setFromAxisAngle(UP, rc() * TAU); _m.compose(_v.set(bx, heightAt(bx, bz) - s * .14, bz), _q, _s.set(s, s * (.8 + rc() * .4), s)); boulder.setMatrixAt(boulder.count, _m); const t2 = .8 + rc() * .2; _c.setRGB(t2, t2, t2); boulder.setColorAt(boulder.count++, _c); }
+    }
+    for (const m of [face, cliff, boulder]) { if (m.count) splitTiles(m); else m.removeFromParent(); }
   }
   // ferns on the forest floor, round the foot of the trees
   if (M.fern && want > 0) {

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { heightAt, groundY, blocked, N, WL, cellWalk } from './world.js';
 import { nearestWalkable } from './path.js';
 import { ENTERABLE, interiorGeo, SHIP_LEN } from './models.js';
+import { NAT } from './nature.js';
 import { M } from './geo.js';
 import { clamp, angDiff, dist } from './util.js';
 
@@ -81,6 +82,7 @@ export class POVView {
   enterRoom(b) {
     const u = this.unit, it = interiorGeo(b.type, b.team), grp = new THREE.Group();
     const m = new THREE.Mesh(it.geo, M.stone); m.receiveShadow = true; grp.add(m);
+    for (const [name, x, y, z, yaw, sx, sy = sx] of it.props) for (const pc of NAT.props?.[name] || []) { const o = new THREE.Mesh(pc.geo, pc.mat); o.position.set(x, y, z); o.rotation.y = yaw; o.scale.set(sx, sy, sx); o.receiveShadow = true; grp.add(o); }
     for (const [x, y, z] of it.lights) { const l = new THREE.PointLight(0xffc890, 3.2, 8, 1.6); l.position.set(x, y, z); grp.add(l); }
     grp.position.copy(b.mesh.position); grp.rotation.y = b.mesh.rotation.y; this.a.scene.add(grp);
     b.mesh.visible = false; this.room = { b, grp, it, ry: b.mesh.rotation.y };

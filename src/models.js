@@ -7,6 +7,8 @@ import { UD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { GM, buildingParts } from './gltfmodels.js';
 import { ANIM, AnimBatch, MountBatch, animFigure } from './anim.js';
+import { NAT } from './nature.js';
+import { A } from './assets.js';
 
 /** Team colours the player can pick (the enemy always gets a different one). c = cloth/banner colour, ring = the bright
  *  ring under soldiers, map/dot = minimap buildings/units. TEAM / RING_COL / TEAM_CSS are edited in place by setTeamColors(). */
@@ -789,9 +791,12 @@ function crenel(b, cx, y, cz, w, d, col = C.stone) {
  * Wooden palisade (sharpened logs + rails) or, after Stone Walls, a crenellated stone curtain. Gates get two posts,
  * a lintel and banded doors in the team colour.
  */
-function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false) {
+const SPROUT = P.cone(.085, .2, 5); // one young crop plant
+/** Does a gate with these joined sides run east-west? (props.js turns the photo door the same way) */
+export const gateAlongX = conn => !!(conn & 5) || !(conn & 10);
+function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false, plain = false) {
   const arms = [[1, 0], [0, 1], [-1, 0], [0, -1]].filter((_, k) => conn & (1 << k));
-  const alongX = gate ? !!(conn & 5) || !(conn & 10) : false;
+  const alongX = gate ? gateAlongX(conn) : false;
   if (wtower) { // a tower in the wall line: wooden lookout, square stone tower, or round castle tower
     for (const [dx, dz] of arms) { const h = castle ? 2.8 : stone ? 1.9 : 1.9; box(b, castle || stone ? C.stone : C.wood, dx * .35, h / 2, dz * .35, dx ? .3 : (castle ? .85 : .55), h, dz ? .3 : (castle ? .85 : .55)); }
     if (castle) { b.add(P.cyl(.6, .66, 4.0, 12), C.stone, 0, 2.0, 0); b.add(P.cyl(.7, .7, .3, 12), C.dstone, 0, 4.05, 0); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; box(b, C.stone, Math.cos(a) * .62, 4.35, Math.sin(a) * .62, .2, .3, .2); } b.add(P.cone(.75, 1.1, 12), C.tile, 0, 4.95, 0); flag(b, tc, 0, 5.4, 0, .9); }
@@ -824,12 +829,12 @@ function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false) {
   const pc = stone || castle ? C.stone : C.wood, ph = castle ? 3.2 : stone ? 2.5 : 2.3;
   for (const u of [-.4, .4]) { P2(u, ph / 2, 0, .22, ph, .3, pc); if (stone) P2(u, ph + .12, 0, .3, .24, .38, C.stone); else (alongX ? b.add(P.cone(.14, .3, 6), C.dwood, u, ph + .15, 0) : b.add(P.cone(.14, .3, 6), C.dwood, 0, ph + .15, u)); }
   P2(0, ph - .18, 0, 1.0, .2, .26, stone ? C.stone : C.dwood);
-  for (const u of [-.15, .15]) { P2(u, .85, 0, .29, 1.7, .08, C.dwood); P2(u, .5, .045, .3, .07, .03, C.iron || 0x3a3a3a); P2(u, 1.25, .045, .3, .07, .03, C.iron || 0x3a3a3a); }
+  if (plain || !NAT.props?.leaf) for (const u of [-.15, .15]) { P2(u, .85, 0, .29, 1.7, .08, C.dwood); P2(u, .5, .045, .3, .07, .03, C.iron || 0x3a3a3a); P2(u, 1.25, .045, .3, .07, .03, C.iron || 0x3a3a3a); }
   P2(0, 1.75, .06, .5, .3, .02, tc);
 }
 export function buildingGeo(kind, team, look = { age: 1 }) {
   const tc = TEAM[team], b = new Builder(), age = look.age || 0, roofC = age >= 1 ? C.tile : C.thatch;
-  if (kind === 'wall' || kind === 'gate' || kind === 'walltower') { wallPiece(b, kind === 'gate', look.conn || 0, !!look.stone, tc, !!look.castle, kind === 'walltower'); return b.build(); }
+  if (kind === 'wall' || kind === 'gate' || kind === 'walltower') { wallPiece(b, kind === 'gate', look.conn || 0, !!look.stone, tc, !!look.castle, kind === 'walltower', !!look.plain); return b.build(); }
   if (kind === 'fence') { // split-rail fence: a post, and two rails toward each joined neighbour
     const arms = [[1, 0], [0, 1], [-1, 0], [0, -1]].filter((_, k) => (look.conn || 0) & (1 << k)); if (!arms.length) arms.push([1, 0], [-1, 0]);
     b.add(P.cyl(.06, .075, 1.15, 6), C.wood, 0, .57, 0); b.add(P.cone(.075, .12, 6), C.dwood, 0, 1.2, 0);
@@ -886,7 +891,8 @@ export function buildingGeo(kind, team, look = { age: 1 }) {
     box(b, tc, .45, wy + .7, .72, .3, .3, .03);
   } else if (kind === 'farm') {
     box(b, C.dirt, 0, .02, 0, 2.9, .1, 2.9);
-    for (let i = 0; i < 5; i++) { box(b, 0x5a4229, -1.1 + i * .55, .08, 0, .25, .06, 2.6); box(b, C.crop, -1.1 + i * .55, .22, 0, .18, .25, 2.4); }
+    if (A.furrows && !look.plain) for (const x of [-.43, -.285, -.14, 0, .13, .275, .425]) for (let j = 0; j < 9; j++) { const h = .16 + ((j * 7 + x * 40 | 0) & 3) * .03; b.add(SPROUT, j & 1 ? 0x7fae3c : 0x5f8f2e, x * 2.84, .08 + h / 2, -1.12 + j * .28 + (j & 1 ? .03 : -.02), 0, j * .9, 0, 1, h / .2, 1); } // young plants on the ridges of the ploughed-field photo (props.js)
+    else for (let i = 0; i < 5; i++) { box(b, 0x5a4229, -1.1 + i * .55, .08, 0, .25, .06, 2.6); box(b, C.crop, -1.1 + i * .55, .22, 0, .18, .25, 2.4); }
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { box(b, C.wood, -1.45 + i * .58, .3, s * 1.45, .07, .5, .07); box(b, C.wood, s * 1.45, .3, -1.45 + i * .58, .07, .5, .07); }
     flag(b, tc, 1.45, 0, 1.45, 1.2);
   } else if (kind === 'store') {
@@ -1030,7 +1036,7 @@ const BD_SIZE = { wall: 1, gate: 1, walltower: 1, mill: 2, lumber: 2, mining: 2,
 /** See-through placement preview (green/red) for a building. */
 export function ghostObject(kind, look, mat) {
   const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ);
-  if (!custom) return new THREE.Mesh(buildingGeo(kind, 0, look), mat);
+  if (!custom) return new THREE.Mesh(buildingGeo(kind, 0, { ...look, plain: 1 }), mat);
   const g = new THREE.Group(); for (const p of custom) g.add(new THREE.Mesh(p.geo, mat)); g.userData.ghost = true; return g;
 }
 export function buildingMesh(kind, team, shadows, look) {
@@ -1056,10 +1062,11 @@ export const ringGeo = new THREE.RingGeometry(.45, .56, 28).rotateX(-Math.PI / 2
 export const ENTERABLE = { castle: 'Castle', mill: 'Mill', market: 'Market', temple: 'Temple', hall: 'Town Hall', house: 'House', barracks: 'Barracks', range: 'Archery Range', stable: 'Stable', smith: 'Blacksmith', store: 'Storehouse', workshop: 'Siege Workshop', tower: 'Watchtower' };
 /**
  * Room for a building, in its local space: floor at y=0, door in the +z wall.
- * Returns { geo, W, D, H, lights: [[x,y,z]], fires: [[x,y,z]] }.
+ * Returns { geo, W, D, H, lights: [[x,y,z]], fires: [[x,y,z]], props: [[name, x, y, z, yaw, sx, sy]] }: props are photo-scanned pieces
+ * from assets/nature/props.glb (barrels, chests, shields, the open door) that pov.js adds as their own meshes.
  */
 export function interiorGeo(kind, team) {
-  const S = kind === 'castle' ? 4.2 : BD_SIZE[kind] || 3, W = S - .3, D = S - .3, H = kind === 'hall' || kind === 'castle' ? 3.6 : kind === 'tower' ? 3.6 : 2.6, tc = TEAM[team], b = new Builder(), lights = [], fires = [];
+  const S = kind === 'castle' ? 4.2 : BD_SIZE[kind] || 3, W = S - .3, D = S - .3, H = kind === 'hall' || kind === 'castle' ? 3.6 : kind === 'tower' ? 3.6 : 2.6, tc = TEAM[team], b = new Builder(), lights = [], fires = [], props = [], np = NAT.props || {};
   const stoneRoom = kind === 'hall' || kind === 'castle' || kind === 'barracks' || kind === 'smith' || kind === 'tower', wallC = stoneRoom ? C.stone : C.plaster;
   b.add(P.box, kind === 'stable' || kind === 'workshop' || kind === 'smith' ? C.dirt : C.wood, 0, -.05, 0, 0, 0, 0, W + .3, .1, D + .3); // floor
   box(b, wallC, 0, H / 2, -D / 2, W, H, .15); for (const sx of [-1, 1]) box(b, wallC, sx * W / 2, H / 2, 0, .15, H, D);
@@ -1068,8 +1075,10 @@ export function interiorGeo(kind, team) {
   for (const sx of [-1, 1]) box(b, C.timber, sx * .62, 1.05, D / 2 - .02, .12, 2.1, .18); box(b, C.timber, 0, 2.12, D / 2 - .02, 1.36, .12, .18); // door frame
   const fireplace = (x, z, ry = 0) => { box(b, C.dstone, x, .6, z, 1.1, 1.2, .5, 0, ry, 0); box(b, 0x1a1410, x + Math.sin(ry) * .2, .4, z + Math.cos(ry) * .2, .6, .5, .2, 0, ry, 0); box(b, C.dstone, x, H / 2 + .4, z, .6, H - .8, .4, 0, ry, 0); fires.push([x + Math.sin(ry) * .25, .25, z + Math.cos(ry) * .25]); lights.push([x + Math.sin(ry) * .7, .9, z + Math.cos(ry) * .7]); };
   const banner = (x, z, ry = 0) => { box(b, tc, x, H * .6, z, .55, 1.0, .02, 0, ry, 0); emblem(b, team, x + Math.sin(ry) * .015, H * .62, z + Math.cos(ry) * .015, 1.2); };
-  const barrel = (x, z) => b.add(P.cyl(.22, .25, .55, 10), C.wood, x, .28, z);
-  const crate = (x, z, s = .45) => box(b, C.wood, x, s / 2, z, s, s, s);
+  const barrel = (x, z) => np.barrel ? props.push(['barrel', x, 0, z, x * 7 + z * 3, .7]) : b.add(P.cyl(.22, .25, .55, 10), C.wood, x, .28, z);
+  const crate = (x, z, s = .45) => np.crate ? props.push(['crate', x, 0, z, Math.round(x * 3 + z) * Math.PI / 2 + (x - z) * .15, s * 1.25]) : box(b, C.wood, x, s / 2, z, s, s, s);
+  const shield = (x, y, z, ry = 0) => { if (np.shield) props.push(['shield', x, y, z, ry, .62]); }; // hung on the wall, painted side into the room
+  if (np.leaf && W / 2 >= 1.84) props.push(['leaf', 1.22, 0, D / 2 - .13, Math.PI, 1.2, .75]); // the door stands open against the wall
   const table = (x, z, w, d) => { box(b, C.wood, x, .72, z, w, .06, d); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(b, C.dwood, x + sx * (w / 2 - .08), .36, z + sz * (d / 2 - .08), .07, .72, .07); };
   if (kind === 'hall') {
     table(0, 0, .9, D * .55); for (const sx of [-1, 1]) box(b, C.dwood, sx * .7, .42, 0, .25, .06, D * .5);
@@ -1077,6 +1086,7 @@ export function interiorGeo(kind, team) {
     banner(-1.1, -D / 2 + .09); banner(1.1, -D / 2 + .09); fireplace(-W / 2 + .3, -.2, Math.PI / 2);
     box(b, tc, 0, .01, .4, 1.2, .01, D * .6); b.m(new THREE.TorusGeometry(.5, .03, 6, 20), C.dsteel, 0, H - .7, 0, Math.PI / 2, 0, 0); lights.push([0, H - .9, 0]);
     for (const [x, z] of [[W / 2 - .4, -D / 2 + .4], [W / 2 - .4, D / 2 - .5]]) barrel(x, z);
+    for (const z of [-.75, .75]) shield(W / 2 - .09, 1.25, z, -Math.PI / 2);
   } else if (kind === 'house') {
     box(b, C.dwood, W / 2 - .5, .25, -D / 2 + .5, .8, .3, 1.0); box(b, C.linen, W / 2 - .5, .43, -D / 2 + .5, .75, .08, .95); box(b, tc, W / 2 - .5, .48, -D / 2 + .65, .76, .05, .6); // bed
     table(-.2, .1, .6, .5); crate(-.5, .4, .3); fireplace(-W / 2 + .3, -D / 2 + .4, Math.PI / 4); barrel(W / 2 - .35, D / 2 - .45);
@@ -1084,7 +1094,7 @@ export function interiorGeo(kind, team) {
     for (let i = 0; i < 3; i++) { const z = -D / 2 + .6 + i * .9; box(b, C.dwood, -W / 2 + .5, .3, z, .8, .25, .7); box(b, C.linen, -W / 2 + .5, .45, z, .75, .06, .65); box(b, tc, -W / 2 + .5, .49, z + .1, .76, .04, .4); }
     box(b, C.wood, W / 2 - .2, 1.0, -.4, .1, .08, 1.4); for (let i = 0; i < 5; i++) b.m(P.box, C.steel, W / 2 - .25, .9, -1.0 + i * .3, 0, 0, .15, .03, 1.0, .03); // weapon rack
     b.add(P.cyl(.05, .05, 1.4, 6), C.wood, .3, .7, -D / 2 + .5); b.m(P.box, C.chain, .3, 1.1, -D / 2 + .5, 0, 0, 0, .4, .5, .25); b.m(DOME, C.steel, .3, 1.45, -D / 2 + .5); // armour stand
-    banner(0, -D / 2 + .09); lights.push([0, 2.0, 0]);
+    banner(0, -D / 2 + .09); lights.push([0, 2.0, 0]); for (const x of [-.85, .85]) shield(x, 1.2, -D / 2 + .09);
   } else if (kind === 'range') {
     b.add(P.cyl(.45, .45, .1, 18), C.straw, 0, 1.0, -D / 2 + .2, Math.PI / 2, 0, 0); b.add(P.cyl(.28, .28, .105, 18), C.white, 0, 1.0, -D / 2 + .21, Math.PI / 2, 0, 0); b.add(P.cyl(.1, .1, .11, 14), 0xb01c1c, 0, 1.0, -D / 2 + .22, Math.PI / 2, 0, 0);
     for (let i = 0; i < 4; i++) b.add(new THREE.TorusGeometry(.5, .02, 4, 12, Math.PI), C.dwood, -W / 2 + .12, 1.0, -1 + i * .5, 0, Math.PI / 2, -Math.PI / 2);
@@ -1107,7 +1117,8 @@ export function interiorGeo(kind, team) {
   } else if (kind === 'tower') {
     for (let i = 0; i < 9; i++) box(b, C.dwood, -W / 2 + .3, .2 + i * .38, -.2 + i * .08, .5, .05, .2); // ladder
     for (let i = 0; i < 3; i++) b.m(P.box, C.steel, W / 2 - .1, 1.1, -.3 + i * .25, 0, 0, .1, .03, .9, .03);
-    box(b, 0x1a1410, 0, 1.8, -D / 2 + .07, .15, .5, .02); fires.push([.2, .55, .2]); b.add(P.cyl(.2, .14, .5, 8), C.dsteel, .2, .25, .2); lights.push([.2, 1.2, .2]);
+    box(b, 0x1a1410, 0, 1.8, -D / 2 + .07, .15, .5, .02); shield(-.6, 1.2, -D / 2 + .09); fires.push([.2, .55, .2]); b.add(P.cyl(.2, .14, .5, 8), C.dsteel, .2, .25, .2); lights.push([.2, 1.2, .2]);
   }
-  return { geo: b.build(), W, D, H, lights, fires };
+  if (kind === 'castle') { banner(-1.2, -D / 2 + .09); banner(1.2, -D / 2 + .09); for (const x of [-.45, .45]) shield(x, 1.4, -D / 2 + .09); for (const z of [-.9, -.3]) barrel(-W / 2 + .4, z); crate(W / 2 - .5, -D / 2 + .5); lights.push([0, 2.6, 0]); }
+  return { geo: b.build(), W, D, H, lights, fires, props };
 }

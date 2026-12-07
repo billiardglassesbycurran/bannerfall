@@ -77,6 +77,18 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   logs by the woods, a stump where every tree is felled (`addStump`), boulder heaps for mines/quarries; falls back to the
   old shapes if loading fails. Ferns are photo-frond cards (`fernGeo`, `FROND` rects in `fern_color.jpg`); the forest floor
   under trees is darker and earthy (`FOREST` density in `groundMix`); every 8th grass tuft flowers.
+- **Town props, cliffs, ground photos (v0.52, all Poly Haven CC0):** `tools/blender/props.py` slims the raw glTF downloads
+  (`assets/incoming/polyhaven/<id>/`) into `assets/nature/props.glb` (barrel, crate, bucket, firepit, hatchet, pick, door, leaf,
+  shield) and `cliffs.glb` (boulder, face, cliff). Things built from loose planks (barrel, crate, door) fall apart when decimated,
+  so they get a convex-hull shell with the photo colour baked on (`hull` column). nature.js loads both as optional
+  (`NAT.props` / `NAT.cliffs`: name → pieces). `src/props.js` `Clutter` (main.js `app.clutter`, synced in `emitEffects`): scenery
+  round finished, visible buildings from the `LAYOUT` table (side F/B/L/R of the model's walls, lean), instanced per prop, rebuilt
+  only when the building set changes; also the camp fire by each Town Hall (`fires`), the chopping block (stump + hatchet) at
+  Lumber Camps, the photo door leaf in gates (`gateAlongX`; `look.plain` keeps the built-in planks for previews/portraits), the
+  ploughed-field plane on farms (crop sprouts sit on its ridges) and cobbled yards (`yard()`: a transparent patch on the terrain's
+  own grid) round the Town Hall and Castle. Props never block movement. Rooms: `interiorGeo().props` (shields on walls, barrels,
+  chests, the open door) are added by pov.js. world.js: leaf litter under trees (`forest` vertex attribute + `tL`, Medium/High)
+  and rock outcrops + boulders on steep unwalkable slopes (sheets face +z, tilted to the slope; split into tiles).
 - `src/game.js` — simulation: spawning, orders, gathering, building, training, combat, projectiles, win/lose.
   Combat tactics live here too: `PACE` (global fight length), `counterMul` (unit counters), flanking, high ground,
   cavalry charge (`u.run`), braced spears, morale/rout (`shake`, `moraleTick`; Commander nearby inspires and rallies).

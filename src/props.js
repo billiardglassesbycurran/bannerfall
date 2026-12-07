@@ -1,0 +1,129 @@
+// Town clutter (v0.52): photo-scanned Poly Haven props (assets/nature/props.glb, CC0) that make towns look lived-in.
+// Barrels, crates and buckets stand round the buildings, a camp fire burns by the Town Hall, a hatchet is stuck in the chopping
+// block at Lumber Camps, a pickaxe leans on Mining Camps, gates get a plank-and-iron door, farms a ploughed field, and the Town
+// Hall and Castle a cobbled yard. Everything is scenery only (it never blocks movement), drawn instanced (one draw call per kind
+// of prop) and rebuilt only when the set of finished, visible buildings changes.
+import * as THREE from 'three';
+import { NAT } from './nature.js';
+import { A } from './assets.js';
+import { GM } from './gltfmodels.js';
+import { M } from './geo.js';
+import { heightAt, WL, SIZE } from './world.js';
+import { hash2 } from './util.js';
+import { gateAlongX } from './models.js';
+
+// [prop, side of the building (F front = door side, B back, L, R), place along that side (-1..1), metres out from the wall, size, lean]
+const LAYOUT = {
+  hall: [['firepit', 'F', -1.2, 1.1], ['barrel', 'L', .45, .45], ['barrel', 'L', .15, .5, .9], ['crate', 'R', .5, .5, 1.25], ['bucket', 'R', .1, .4, 1.2]],
+  store: [['barrel', 'L', .4, .45], ['barrel', 'L', -.05, .5, .9], ['crate', 'R', .3, .5, 1.25], ['crate', 'B', .3, .45, 1.1], ['bucket', 'F', -.85, .35, 1.2]],
+  market: [['crate', 'L', .3, .5, 1.25], ['barrel', 'R', .4, .45], ['barrel', 'B', -.4, .45, .9], ['crate', 'B', .5, .5, 1.1]],
+  mill: [['barrel', 'L', .2, .4, .9], ['crate', 'R', -.2, .45, 1.1]],
+  lumber: [['chop', 'F', .75, .8], ['bucket', 'L', -.3, .35, 1.2]],
+  mining: [['pick', 'R', .3, .16, 1, .3], ['bucket', 'L', .3, .35, 1.2], ['crate', 'B', 0, .45, 1.1]],
+  barracks: [['shield', 'F', -.72, .1, .8, .2], ['barrel', 'L', .3, .45], ['crate', 'R', -.2, .5, 1.25]],
+  range: [['barrel', 'R', .3, .45], ['crate', 'L', -.3, .5, 1.2]],
+  stable: [['bucket', 'F', .78, .35, 1.25], ['bucket', 'L', .2, .35, 1.2], ['barrel', 'R', -.3, .45]],
+  smith: [['bucket', 'F', -.78, .35, 1.25], ['barrel', 'L', .1, .45], ['crate', 'R', .3, .45, 1.1]],
+  workshop: [['crate', 'L', .3, .5, 1.25], ['barrel', 'R', .2, .45], ['crate', 'B', -.3, .5, 1.1]],
+  castle: [['door', 'F', 0, .03, .55, .001], ['barrel', 'F', -.62, .5], ['barrel', 'F', -.76, .6, .9], ['crate', 'F', .66, .55, 1.25], ['shield', 'F', .42, .1, .8, .2]],
+};
+const HOUSE = [[['bucket', 'L', .3, .3, 1.2]], [['barrel', 'R', -.2, .4, .9]], [['crate', 'B', .2, .4, 1.1]], []]; // houses differ; some have nothing
+// buildings are drawn smaller than life next to the soldiers, so the props shrink a little too (real sizes: barrel .92 m tall, crate .83 m long)
+const BASE = { barrel: .74, crate: .78, bucket: .95, firepit: .85, pick: .82, shield: .76 };
+const OUT = { F: 0, R: Math.PI / 2, B: Math.PI, L: -Math.PI / 2 };
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+
+/** The building model's walls in its own space: [x0, x1, z0, z1] (custom models are fitted exactly as gltfmodels.js buildingParts does). */
+function walls(b, civ) {
+  const m = (civ && GM[b.type + '@' + civ]) || GM[b.type], s = b.size;
+  if (!m) { const h = s * .44; return [-h, h, -h, h]; }
+  const w = Math.max(m.box.max.x - m.box.min.x, m.box.max.z - m.box.min.z), k = Math.min(1, s * (s <= 2 ? 1.45 : 1.02) / Math.max(w, .01));
+  return [m.box.min.x * k, m.box.max.x * k, m.box.min.z * k, m.box.max.z * k];
+}
+
+export class Clutter {
+  constructor(scene, shadows, pbr) {
+    this.scene = scene; this.shadows = shadows; this.sig = -1; this.fires = []; this.sets = new Map(); this.yards = new Map();
+    const P = NAT.props || {}; this.on = !!NAT.props;
+    this.pieces = { ...P }; if (NAT.stump) this.pieces.stump = [NAT.stump];
+    const tm = (map, nor, o) => { const m = pbr ? new THREE.MeshStandardMaterial({ map, normalMap: nor || null, roughness: .95, metalness: 0, envMapIntensity: .4, ...o }) : new THREE.MeshLambertMaterial({ map, ...o }); return m; };
+    if (A.furrows) this.pieces.furrow = [{ geo: new THREE.PlaneGeometry(2.84, 2.84).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), mat: tm(A.furrows, A.furrowsN, { color: 0xffffff }) }]; this.pieces.furrow[0].mat.color.setScalar(1.5); // the photo is of dark wet soil
+    this.yardMat = A.cobble ? tm(A.cobble, A.cobbleN, { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) : null;
+    if (this.pieces.stump) { const g = this.pieces.stump[0].geo; g.computeBoundingBox(); this.stumpH = g.boundingBox.max.y; }
+  }
+  /** Call every frame: cheap unless a building was finished, destroyed, discovered or hidden by the fog. */
+  sync(g) {
+    if (!this.on && !this.pieces.furrow && !this.yardMat) return;
+    let sig = 7;
+    for (const b of g.blds) if (b.alive && b.built && !b.fowHidden && (LAYOUT[b.type] || b.d.gate || b.type === 'farm' || b.type === 'house')) sig = (Math.imul(sig, 31) + b.id * 16 + (b.d.gate ? g.wallConn(b) : 0)) | 0;
+    if (sig === this.sig) return; this.sig = sig;
+    const lists = new Map(), put = name => { if (!this.pieces[name]) return; let l = lists.get(name); if (!l) lists.set(name, l = []); l.push(_m.clone()); };
+    const yards = new Set(); this.fires.length = 0;
+    for (const b of g.blds) {
+      if (!b.alive || !b.built || b.fowHidden) continue;
+      const ry = b.mesh.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
+      // lx, lz: place in the building's own space; ground: stand on the terrain there (else on the building's floor)
+      const place = (name, lx, lz, yaw, sx, sy = sx, tilt = 0, dy = 0, ground = true) => {
+        const x = b.x + lx * c + lz * s, z = b.z - lx * s + lz * c, gy = ground ? heightAt(x, z) : b.y + .05;
+        if (ground && gy < WL + .08) return null; // nothing floats on the water beside a shore building
+        _m.compose(_v.set(x, gy + dy, z), _q.setFromEuler(_e.set(tilt, yaw + ry, 0, 'YXZ')), _s.set(sx, sy, sx)); put(name); return _v;
+      };
+      if (b.d.gate) { // one plank-and-iron door leaf fills the opening (wood 2.3 m posts, stone 2.5, castle 3.2: see wallPiece)
+        const L = g.look(b.team), ph = L.castle ? 3.2 : L.stone ? 2.5 : 2.3;
+        place('leaf', 0, 0, gateAlongX(g.wallConn(b)) ? 0 : Math.PI / 2, .6, (ph - .3) / 2.79, 0, 0, false); continue;
+      }
+      if (b.type === 'farm') { place('furrow', 0, 0, 0, 1, 1, 0, .085, false); continue; }
+      const slots = b.type === 'house' ? HOUSE[b.id % HOUSE.length] : LAYOUT[b.type]; if (!slots) continue;
+      if (this.yardMat && (b.type === 'hall' || b.type === 'castle')) { yards.add(b.id); if (!this.yards.has(b.id)) this.yards.set(b.id, this.yard(b)); }
+      if (!this.on) continue;
+      const [x0, x1, z0, z1] = walls(b, g.look(b.team).civ);
+      slots.forEach(([name, side, t, off, sz = 1, lean = 0], i) => {
+        const size = sz * (BASE[name] || 1);
+        const h1 = hash2(b.id * 1.37 + i, i * 7.1 + 2), h2 = hash2(i * 3.3 + 1, b.id * .73 + 5), fb = side === 'F' || side === 'B';
+        const along = (fb ? x0 + (x1 - x0) * (t + 1) / 2 : z0 + (z1 - z0) * (t + 1) / 2) + (lean ? 0 : (h1 - .5) * .25);
+        const lx = side === 'L' ? x0 - off : side === 'R' ? x1 + off : along, lz = side === 'B' ? z0 - off : side === 'F' ? z1 + off : along;
+        if (name === 'chop') { // chopping block: a stump with a hatchet sunk into it
+          const k = .5, hs = 1.6, top = (this.stumpH || 1) * k * 1.1, yaw = h2 * 6.28, len = .29 * hs, tilt = 2.5;
+          if (!place('stump', lx, lz, yaw, k, k * 1.1, 0, -.03)) return;
+          place('hatchet', lx - Math.sin(yaw) * Math.sin(tilt) * len * .86, lz - Math.cos(yaw) * Math.sin(tilt) * len * .86, yaw, hs, hs, tilt, top - Math.cos(tilt) * len * .86 - .05);
+          return;
+        }
+        const p = place(name, lx, lz, lean ? OUT[side] : h2 * 6.28, size, size, -lean, name === 'crate' || name === 'firepit' ? -.02 : 0);
+        if (p && name === 'firepit') this.fires.push([p.x, p.y + .16, p.z]);
+      });
+    }
+    for (const [id, mesh] of this.yards) if (!yards.has(id)) { mesh.removeFromParent(); mesh.geometry.dispose(); this.yards.delete(id); }
+    for (const name of new Set([...lists.keys(), ...this.sets.keys()])) this.fill(name, lists.get(name) || []);
+  }
+  fill(name, list) {
+    let set = this.sets.get(name);
+    if (!set || set.cap < list.length) { // grow: new instanced meshes with room to spare
+      set?.meshes.forEach(m => { m.removeFromParent(); m.dispose(); });
+      const cap = Math.max(16, Math.ceil(list.length * 1.5));
+      set = { cap, meshes: this.pieces[name].map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, cap); m.castShadow = this.shadows && name !== 'furrow'; m.receiveShadow = true; this.scene.add(m); return m; }) };
+      this.sets.set(name, set);
+    }
+    for (const m of set.meshes) { list.forEach((mt, i) => m.setMatrixAt(i, mt)); m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; if (list.length) m.computeBoundingSphere(); }
+  }
+  /** A cobbled yard: a patch that follows the ground exactly (same grid as the terrain), fading out with a ragged edge. */
+  yard(b) {
+    const R = 3, x0 = Math.max(1, b.cx - R), z0 = Math.max(1, b.cz - R), x1 = Math.min(SIZE - 1, b.cx + b.size + R), z1 = Math.min(SIZE - 1, b.cz + b.size + R), w = x1 - x0 + 1, h = z1 - z0 + 1;
+    const pos = new Float32Array(w * h * 3), uv = new Float32Array(w * h * 2), col = new Float32Array(w * h * 4), idx = [];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = j * w + i, x = x0 + i, z = z0 + j, y = heightAt(x, z);
+      const d = Math.hypot(Math.max(b.cx - x, 0, x - b.cx - b.size), Math.max(b.cz - z, 0, z - b.cz - b.size)) + (hash2(x * 1.7, z * 2.9) - .5) * 1.1;
+      const a = y < WL + .25 ? 0 : 1 - Math.min(1, Math.max(0, (d - .9) / 1.5)), t = .82 + hash2(x * 3.1, z * 1.3) * .22;
+      pos.set([x, y, z], k * 3); uv.set([x * .31, z * .31], k * 2); col.set([t, t, t, a * a * (3 - 2 * a)], k * 4);
+    }
+    for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const p = j * w + i, q = p + 1, r = p + w, s = r + 1; if (col[p * 4 + 3] + col[q * 4 + 3] + col[r * 4 + 3] + col[s * 4 + 3] > 0) idx.push(p, r, s, p, s, q); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, this.yardMat); mesh.receiveShadow = true; mesh.renderOrder = -1; this.scene.add(mesh); return mesh;
+  }
+  dispose() {
+    for (const set of this.sets.values()) set.meshes.forEach(m => { m.removeFromParent(); m.dispose(); });
+    for (const mesh of this.yards.values()) { mesh.removeFromParent(); mesh.geometry.dispose(); }
+    this.sets.clear(); this.yards.clear(); this.fires.length = 0; this.sig = -1;
+  }
+}

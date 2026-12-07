@@ -19,7 +19,7 @@ export function portrait(key, team = 0, style = 'franks', look = { age: 1 }) {
   const ck = key + '|' + style + '|' + (look.age || 0) + '|' + TEAM[team]; if (cache.has(ck)) return cache.get(ck);
   if (!R) return null;
   const [kind, type] = key.split(':'); let obj;
-  try { obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, look); } catch { cache.set(ck, null); return null; }
+  try { obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { ...look, plain: 1 }); } catch { cache.set(ck, null); return null; }
   scene.add(obj);
   const box = new THREE.Box3().setFromObject(obj); let c = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3());
   let r = Math.max(s.x, s.y * 1.05, s.z) * .5;
