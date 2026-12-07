@@ -15,10 +15,24 @@ function waterNear(x, z, r) {
   return best;
 }
 
+// v0.55: on Knight and Warlord every match the enemy follows one of five plans, so no two games open the same way.
+// Each plan bends the difficulty's numbers: first = time of the first attack, peas = workers, a = how soon it advances an age, mix = its army.
+export const STYLES = {
+  balanced: {},
+  rusher: { first: .6, every: .8, peas: -3, a: 1.25, mix: { inf: .6, arch: .3, cav: .1, siege: 0 }, barracks: 240 },   // early infantry, thin economy
+  boomer: { first: 1.35, peas: 6, a: .8, mix: { inf: .35, arch: .3, cav: .2, siege: .15 } },                              // big economy, quick ages, a late heavy army
+  raider: { first: .9, mix: { inf: .25, arch: .2, cav: .5, siege: .05 }, stable: 200, raids: 1 },                          // cavalry and constant raids on your workers
+  fortress: { first: 1.2, mix: { inf: .35, arch: .45, cav: .05, siege: .15 }, towers: 2 },                                  // towers, archers and siege
+};
 export class AI {
-  constructor(game, team = 1) {
+  constructor(game, team = 1, style) {
     this.g = game; this.team = team; this.D = game.diffD; this.t = 0;
+    this.setStyle(style || (game.diff >= 1 && (game.mode === 'skirmish' || game.mode === 'castle') && !game.mission ? Object.keys(STYLES)[Math.random() * 5 | 0] : 'balanced'));
     this.nextAttack = this.D.first; this.wave = 0; this.nextWave = 75; this.reissue = 0;
+  }
+  setStyle(k) {
+    const S = STYLES[k] || STYLES.balanced, B = this.g.diffD, a = S.a || 1; this.style = STYLES[k] ? k : 'balanced'; this.S = S;
+    this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: B.peas + (S.peas || 0), a1: B.a1 * a, a2: B.a2 * a, a3: (B.a3 || 1100) * a, mix: S.mix || B.mix };
   }
   my(fn) { return this.g.units.filter(u => u.alive && u.team === this.team && (!fn || fn(u))); }
   update(dt) {
@@ -148,8 +162,10 @@ export class AI {
       const near = drops.some(b => Math.hypot(b.x - r.x, b.z - r.z) < 11 && (typeof b.d.drop !== 'string' || b.d.drop.includes(rt)));
       if (!near && g.afford(this.team, BD[kind].cost) && nOf(kind) < 3) { const sp = this.findSpot(kind, r, 2, 9); if (sp) { const ps = peas.filter(u => u.task.type === 'gather' && u.task.res.rt === rt).sort((a, b) => dist(a, r) - dist(b, r)).slice(0, 2); g.startBuilding(this.team, kind, sp[0], sp[1], ps.length ? ps : peas.slice(0, 1)); } break; }
     }
-    if (!short && hasBarracks && time > 200 && nOf('range') === 0) this.tryBuild('range', hall);
-    if (!short && hasBarracks && this.g.diff >= 1 && time > 300 && nOf('stable') === 0) this.tryBuild('stable', hall);
+    for (const k of this.S.raids ? ['stable', 'range'] : ['range', 'stable']) { // raiders want horses before bows
+      if (k === 'range' && !short && hasBarracks && time > (this.S.raids && !nOf('stable') ? 320 : 200) && nOf('range') === 0) this.tryBuild('range', hall);
+      if (k === 'stable' && !short && hasBarracks && this.g.diff >= 1 && time > (this.S.stable || 300) && nOf('stable') === 0) this.tryBuild('stable', hall);
+    }
     if (!short && nOf('range') && this.g.diff >= 1 && time > 520 && nOf('workshop') === 0) this.tryBuild('workshop', hall);
     // navy: a dock on the river, fishing boats for food, a few warships
     if (!short && (this.g.diff >= 1 || MAP.sea) && time > (MAP.sea ? 200 : 330) && nOf('dock') === 0 && !this.noDock && g.afford(this.team, BD.dock.cost)) {
@@ -164,15 +180,17 @@ export class AI {
       else if (nw < this.g.diff + (MAP.sea ? 4 : 0) && T.g > 100) { const r = Math.random(); g.train(dock, T.age >= 2 && T.g > 160 && r < .45 ? 'galleon' : T.age >= 1 && r > .7 ? 'fireship' : 'warship'); } // a mixed fleet
     }
     this.navy();
-    if (!short && hasBarracks && time > 260 && nOf('tower') < this.g.diff + 1 && T.g > 120 && g.afford(this.team, BD.tower.cost)) { // towers guard the gold mines and the road in
+    if (!short && hasBarracks && time > 260 && nOf('tower') < this.g.diff + 1 + (this.S.towers || 0) && T.g > 120 && g.afford(this.team, BD.tower.cost)) { // towers guard the gold mines and the road in
       const mine = g.nearestRes(hall.x, hall.z, 'g', 30), at = nOf('tower') % 2 === 0 && mine ? mine : this.rally(hall), sp = this.findSpot('tower', at, 3, 12);
       if (sp) { const ps = this.my(u => u.type === 'peasant').sort((a, b) => dist(a, at) - dist(b, at)).slice(0, 2); g.startBuilding(this.team, 'tower', sp[0], sp[1], ps); }
     }
-    if (!short && (time > 480 || (T.f > 600 && T.w > 200)) && nOf('barracks') < 1 + this.g.diff) this.tryBuild('barracks', hall);
+    if (!short && (time > (this.S.barracks || 480) || (T.f > 600 && T.w > 200)) && nOf('barracks') < 1 + this.g.diff) this.tryBuild('barracks', hall);
     // training military
     const threatNear = g.nearestEnemy({ x: hall.x, z: hall.z, team: this.team }, 26, false);
-    if (T.pop < T.cap && (!short || threatNear)) for (const b of g.blds) {
+    let foot = 0, riders = 0; if (this.S.raids) for (const u of g.units) if (u.alive && u.team === this.team && u.d.acq && !u.d.ship && !u.d.hero) u.d.horse ? riders++ : foot++;
+    if (T.pop < T.cap && (!short || threatNear)) for (const b of this.S.raids ? [...g.blds].sort((x, y) => (y.type === 'stable') - (x.type === 'stable')) : g.blds) { // raiders spend on horses first
       if (!b.alive || !b.built || b.team !== this.team || !b.d.trains || b.type === 'hall' || b.queue.length >= (T.f > 500 && T.g > 200 ? 4 : 2)) continue;
+      if (this.S.raids && b.type !== 'stable' && !threatNear && foot > 8 && riders < 6) continue; // raiders keep room (and food) for their horsemen
       // weight each option by the difficulty's army mix; the civilization's unique unit is favoured
       const opts = g.trainsFor(b).filter(t => g.ageOK(this.team, UD[t])), uniq = g.civ[this.team].unique?.type, w = t => (this.D.mix[UD[t].cls] || 0) * (t === uniq ? 2.5 : 1) * (g.diff >= 1 ? this.counterW(t) : 1) * (t === 'lightcav' && this.wantRaiders ? 2 : 1);
       // pick by weight (with some chance); if the best choice is too expensive right now, try the next one
@@ -305,7 +323,7 @@ export class AI {
   /** Fast riders hit the player's woodcutters and miners, then run before soldiers arrive. */
   raid(hall) {
     const g = this.g, time = g.time;
-    this.wantRaiders = time > 280;
+    this.wantRaiders = time > (this.S.raids ? 200 : 280);
     const raiders = this.my(u => u.raider);
     if (raiders.length) {
       for (const u of raiders) {

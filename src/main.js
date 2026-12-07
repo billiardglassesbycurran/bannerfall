@@ -959,7 +959,7 @@ function emitEffects(dt) {
 $('ver').textContent = 'v' + VERSION;
 $('loading').remove();
 setInterval(() => { if (app.game && !app.paused) saveGame(app); }, 30000); // autosave
-{ try { if (!localStorage.getItem('bf.tutSeen') && !saveInfo()) $('hTut').classList.add('first'); } catch { /* ignore */ } const pr = progress(); $('campInfo').textContent = pr >= MISSIONS.length ? 'all 4 missions won!' : `mission ${pr + 1} of ${MISSIONS.length}`; }
+{ try { if (!localStorage.getItem('bf.tutSeen') && !saveInfo()) $('hTut').classList.add('first'); } catch { /* ignore */ } const pr = progress(); $('campInfo').textContent = pr >= MISSIONS.length ? `all ${MISSIONS.length} missions won!` : `mission ${pr + 1} of ${MISSIONS.length}`; }
 { const info = saveInfo(); if (info) { $('bContinue').classList.remove('hide'); const s = info.time | 0; $('contInfo').textContent = `${MODES[info.mode]?.name || ''} · ${CIVS[info.civs?.[0]]?.name || ''} · ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; } }
 onBtn('bContinue', () => { const i = saveInfo(); try { if (i?.map) { localStorage.setItem('bf.map', i.map); localStorage.setItem('bf.mapSeed', String(i.seed || 1)); } } catch { /* ignore */ } reloadTo('resume'); });
 if (location.hash.startsWith('#play=')) app.cfg.map = MAP.id;

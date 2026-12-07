@@ -97,7 +97,10 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   Enemy units/buildings out of sight get `fowHidden`. Off in Battle mode; Settings toggle.
 - `src/sky.js` — day/night (10-min day) and weather (clear/cloudy/rain/mist). Clock lives in `game.env` (`stepEnv`), visuals
   in `Atmosphere`; night/mist shrink sight (`game.sightMul`), rain weakens ranged. Settings toggle; tutorial stays sunny.
-- `src/campaign.js` — 4 missions (`MISSIONS`: setup/tick/goals/check), progress in localStorage `bf.campaign`, `#mission=N,civ`.
+- `src/campaign.js` — 7 missions (`MISSIONS`: setup/tick/goals/check), progress in localStorage `bf.campaign2` (old `bf.campaign` carried over), `#mission=N,civ`.
+  Each teaches one thing (v0.55): I economy, II walls, III hero view (Lead / Orders / special attack; `g.ms.pov`), IV ships (Pirate Isle on the sea map:
+  Dock, Warships, a lookout on the middle island), V siege, VI the Castle (Castle Age → Castle → Royal Guards → hold 4 min against waves), VII everything.
+  Scripted missions set `aiOff`; missions with the AI on call `app.ai.setStyle('balanced')`.
 - `src/net.js` — online 1v1 over WebRTC (PeerJS 1.5.4 from jsDelivr, loaded on demand). Host runs the game (`HostSync`:
   10 Hz snapshots, team-swapped); guest is a puppet (`GuestSync`: `game.puppet`, game methods in `RPC` forwarded to the host).
   `?loop` in the URL = two-tab test link (BroadcastChannel) used by test_game.py; the sandbox here blocks real WebRTC.
@@ -211,6 +214,9 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   Skirmish AI (Knight/Warlord): counters the player's army (`counterW`), gathers at a rally point and attacks only when
   strong enough (`power`), targets the weakest spot (`weakSpot`), retreats when losing, cavalry raids on peasants (`raid`),
   scouting, towers by its gold, storehouses by wood/gold, rebalances workers; Warlord rings the bell. Squire stays simple.
+  Play styles (v0.55): on Knight/Warlord each skirmish/castle match the AI picks one of `STYLES` (balanced, rusher, boomer, raider, fortress) at random;
+  `setStyle` bends the difficulty numbers into `ai.D` (first attack, workers, age timing, army mix) and `ai.S` (extra towers, early stable, raids). Saved in save.js.
+  `tools/balance.py` (Playwright): equal-value armies of every unit type fight each other (`--civs`: mixed armies per people) → win/loss table in `tools/test-output/balance.json`.
 - `src/rts.js` — aerial camera, picking, selection, touch/mouse orders. Picking (v0.41) is by screen distance to each object's
   upright shape (`hitScore`: a foot-to-top line + finger margin), so tapping the top, middle or base of a bush/rock/animal/unit all hit;
   `pickRes` scans resources near the camera, units win unless the tap is clearly on a resource. Touch: drag pans; hold a finger still ~0.4 s (buzz)

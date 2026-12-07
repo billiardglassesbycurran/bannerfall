@@ -1,4 +1,5 @@
-// Campaign: four missions with their own goals, set-ups and maps (ported from the original prototype's campaign).
+// Campaign: seven missions with their own goals, set-ups and maps (the first ones ported from the original prototype's campaign).
+// Each mission teaches one part of the game: economy, walls, the hero view, ships, siege, the Castle; the last one uses it all.
 // Missions unlock one after another; progress is kept on this device.
 import { BD } from './data.js';
 import { MAP, SIZE } from './world.js';
@@ -75,7 +76,55 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'III. The Highland Pass', map: 'highland', diff: 1,
+    name: 'III. The Commander\'s Road', map: 'forest', diff: 0, aiOff: true,
+    brief: 'A bandit chief camps in the woods. This time you fight in person: press Lead to see through your hero\'s eyes, call your troops with Orders, use a special attack, and cut the chief down.',
+    goals: [
+      { t: 'Take the hero view (press Lead)', done: g => g.ms.led },
+      { t: 'Give your troops an order from the hero view (Orders)', done: g => g.ms.ord },
+      { t: 'Use one of your hero\'s special attacks', done: g => g.ms.abil },
+      { t: 'Defeat the bandit chief', done: g => g.ms.chief },
+    ],
+    setup(g, app) {
+      Object.assign(g.T[0], { f: 300, w: 300, g: 200 }); clearTeam(g, 1); ageTo(g, 0, 1);
+      const h = hall(g, 0), l = Math.hypot(SIZE / 2 - h.x, SIZE / 2 - h.z), dx = (SIZE / 2 - h.x) / l, dz = (SIZE / 2 - h.z) / l;
+      for (let i = 0; i < 6; i++) g.spawnUnit(0, i < 4 ? 'sword' : 'spear', h.x + dx * 9 + i, h.z + dz * 9);
+      for (let i = 0; i < 4; i++) g.spawnUnit(0, 'archer', h.x + dx * 7 + i, h.z + dz * 7 - 2);
+      const cx = h.x + dx * 52, cz = h.z + dz * 52; g.ms = { pov: app.pov, at: [cx, cz] };
+      const boss = g.spawnUnit(1, 'hero', cx, cz); g.ms.boss = boss;
+      for (let i = 0; i < 6; i++) g.spawnUnit(1, i < 4 ? 'sword' : 'archer', cx + Math.cos(i) * 3, cz + Math.sin(i) * 3);
+      g.onDeath2 = u => { if (u === boss) { g.ms.chief = true; g.toast('The bandit chief has fallen!', 3); } };
+      setTimeout(() => g.onAlert?.(cx, cz), 1500);
+    },
+    tick(g) {
+      const m = g.ms, me = g.units.find(u => u.possessed && u.team === 0);
+      if (me) m.led = true;
+      if (me && m.pov?.followers?.length) m.ord = true;
+      if (!m.abil) for (const u of g.units) if (u.team === 0 && u.d.hero && u.abil && Object.values(u.abil).some(t => t > g.time)) m.abil = true;
+    },
+  },
+  {
+    name: 'IV. The Pirate Isle', map: 'sea', diff: 0, aiOff: true,
+    brief: 'Pirates hold the island in the middle of the sea and their galleys sink our fishermen. Build a Dock on the shore and a fleet of Warships, sink the pirates, then land soldiers with a Transport Ship (or shoot from the water) and tear down their lookout.',
+    goals: [
+      { t: 'Build a Dock on the shore', done: g => has(g, 0, 'dock') },
+      { t: 'Build 2 Warships', done: g => g.ms.ships >= 2 },
+      { t: 'Sink the pirate galleys', done: g => g.ms.fleet.every(u => !u.alive) },
+      { t: 'Destroy the pirate lookout on the island', done: g => g.ms.hold.every(b => !b.alive) },
+    ],
+    setup(g) {
+      Object.assign(g.T[0], { f: 500, w: 900, g: 450, s: 100 }); clearTeam(g, 1); ageTo(g, 0, 1);
+      const h = hall(g, 0), c = SIZE / 2; put(g, 0, 'barracks', h.x + 9, h.z - 6);
+      for (let i = 0; i < 2; i++) g.spawnUnit(0, 'peasant', h.x + 5 + i, h.z + 6);
+      g.ms = { ships: 0, fleet: [], hold: [] };
+      const t = put(g, 1, 'outpost', c - 2, c + 2); if (t) g.ms.hold.push(t);
+      for (let i = 0; i < 4; i++) g.spawnUnit(1, i < 3 ? 'sword' : 'archer', c + Math.cos(i * 1.3) * 3, c + Math.sin(i * 1.3) * 3);
+      for (let i = 0; i < 2; i++) { const a = i * 3.1 + 2.2, u = g.spawnUnit(1, 'warship', c + Math.cos(a) * 27, c + Math.sin(a) * 27); if (u) { u.maxHp = u.hp = 170; g.ms.fleet.push(u); } } // out of the tower's reach, toward each town
+      setTimeout(() => g.onAlert?.(c, c), 1500);
+      g.onTrained2 = u => { if (u.team === 0 && u.type === 'warship') g.ms.ships++; };
+    },
+  },
+  {
+    name: 'V. The Highland Pass', map: 'highland', diff: 1,
     brief: 'Watchtowers guard the mountain passes. Build catapults at your Siege Workshop, smash the towers from range, then march on the Warlord\'s Town Hall.',
     goals: [
       { t: 'Destroy the pass towers', done: g => g.ms.towers.every(b => !b.alive) },
@@ -91,20 +140,56 @@ export const MISSIONS = [
         for (const [ox, oz] of [[5, -2], [2, -5]]) { const t = put(g, 1, 'tower', px + ox, pz + oz); if (t) g.ms.towers.push(t); }
         for (let i = 0; i < 3; i++) g.spawnUnit(1, i ? 'spear' : 'archer', px + 6, pz - 6);
       }
-      app.ai.nextAttack = 420;
+      app.ai.setStyle('balanced'); app.ai.nextAttack = 420;
     },
   },
   {
-    name: 'IV. Bannerfall', map: 'forest', diff: 2,
+    name: 'VI. The King\'s Castle', map: 'riverlands', diff: 1, aiOff: true,
+    brief: 'The Warlord marches on the capital. Advance to the Castle Age, raise a Castle and train Royal Guards, then hold the Castle against his assault until he gives up.',
+    goals: [
+      { t: 'Advance to the Castle Age', done: g => g.T[0].age >= 3 },
+      { t: 'Build a Castle', done: g => has(g, 0, 'castle') },
+      { t: 'Train 3 Royal Guards at the Castle', done: g => g.ms.guards >= 3 },
+      { t: 'Hold the Castle for 4 minutes', done: g => g.ms.held >= 240, timer: g => has(g, 0, 'castle') ? Math.max(0, 240 - g.ms.held) : 240 },
+    ],
+    setup(g) {
+      Object.assign(g.T[0], { f: 1600, w: 1100, g: 1300, s: 1100 }); clearTeam(g, 1); ageTo(g, 0, 2);
+      const h = hall(g, 0);
+      for (const [ty, dx, dz] of [['barracks', 10, -6], ['smith', 1, -11], ['range', 11, 5]]) put(g, 0, ty, h.x + dx, h.z + dz);
+      for (let i = 0; i < 5; i++) g.spawnUnit(0, 'peasant', h.x + 5 + i % 3, h.z + 6 + (i / 3 | 0));
+      for (let i = 0; i < 6; i++) g.spawnUnit(0, i < 3 ? 'sword' : 'archer', h.x + 9 + i, h.z - 11);
+      g.ms = { guards: 0, held: 0, next: 150, wave: 0 };
+      g.onTrained2 = u => { if (u.team === 0 && u.type === 'guard') g.ms.guards++; };
+    },
+    tick(g, dt) {
+      const m = g.ms, up = has(g, 0, 'castle'), h = hall(g, 0); if (!h) return;
+      if (up) { if (!m.held) { g.toast('The Castle stands! The Warlord throws everything at it.', 4); m.next = Math.min(m.next, g.time + 15); } m.held += dt; }
+      if (g.time < m.next || m.held >= 235) return;
+      m.wave++; m.next = g.time + (up ? 45 : 110);
+      const aim = g.blds.find(b => b.alive && b.team === 0 && b.type === 'castle') || h, n = Math.min(16, Math.round(3 + m.wave * 1.5 + (up ? 3 : 0))), spawns = [C(108, 30), C(96, 14), C(114, 48)];
+      for (let i = 0; i < n; i++) {
+        const s = spawns[i % 3], r = Math.random(), ty = up && r < .2 ? 'knight' : r < .5 ? 'sword' : r < .7 ? 'spear' : r < .9 ? 'archer' : 'crossbow';
+        const u = g.spawnUnit(1, ty, s[0] + (i % 2), s[1] + (i / 3 | 0)); g.amove(u, aim.x + (Math.random() - .5) * 8, aim.z + (Math.random() - .5) * 8);
+      }
+      if (up && m.wave % 2 === 0) { const c = g.spawnUnit(1, 'catapult', ...C(104, 20)); g.amove(c, aim.x, aim.z); }
+      g.recount(); g.toast(up ? `The Warlord storms the Castle! (${n} soldiers)` : `Raiders test your defences (${n} soldiers)`, 3); g.onAlert?.(spawns[0][0], spawns[0][1]);
+    },
+  },
+  {
+    name: 'VII. Bannerfall', map: 'forest', diff: 2,
     brief: 'The final battle. The Warlord waits beyond the forest. Defeat him in battle and burn his Town Hall, and the valley is free.',
     goals: [
       { t: 'Defeat the Warlord (the enemy Commander)', done: g => g.ms.warlord },
       { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1) },
     ],
-    setup(g) { Object.assign(g.T[0], { f: 300, w: 300, g: 150 }); g.ms = { warlord: false }; g.onDeath2 = u => { if (u.team === 1 && u.d.hero) { g.ms.warlord = true; g.toast('The Warlord has fallen!', 3); } }; },
+    setup(g, app) { Object.assign(g.T[0], { f: 300, w: 300, g: 150 }); app.ai.setStyle('balanced'); g.ms = { warlord: false }; g.onDeath2 = u => { if (u.team === 1 && u.d.hero) { g.ms.warlord = true; g.toast('The Warlord has fallen!', 3); } }; },
   },
 ];
 for (const m of MISSIONS) m.check = g => !hall(g, 0) ? 'lose' : m.goals.every(x => x.done(g)) ? 'win' : null;
 
-export function progress() { try { return +(localStorage.getItem('bf.campaign') || 0); } catch { return 0; } }
-export function saveProgress(n) { try { localStorage.setItem('bf.campaign', String(Math.max(progress(), n))); } catch { /* ignore */ } }
+// Progress = how many missions are won. v0.56 put three new missions in between, so it has a new key; old progress carries over.
+const KEY = 'bf.campaign2', OLD = [0, 1, 2, 2, MISSIONS.length];
+export function progress() {
+  try { const v = localStorage.getItem(KEY); if (v != null) return Math.min(MISSIONS.length, Math.max(0, +v || 0)); return OLD[+(localStorage.getItem('bf.campaign') || 0)] || 0; } catch { return 0; }
+}
+export function saveProgress(n) { try { localStorage.setItem(KEY, String(Math.max(progress(), n))); } catch { /* ignore */ } }

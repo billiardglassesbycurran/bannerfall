@@ -253,7 +253,7 @@ def main():
         r = page.evaluate("""() => { const a = window.bannerfall, g = a.game, p = a.pov, h = g.hero || g.units.find(u => u.team === 0 && u.d.hero), out = {};
           document.getElementById('bLead').click(); const cnt = t => g.units.filter(u => u.team === 0 && u.task.type === t).length;
           for (const w of ['near', 'all', 'arch', 'foot', 'cav']) out[w] = p.troops(w).length;
-          document.getElementById('bOrders').click(); out.open = !document.getElementById('povord').classList.contains('hide');
+          p.update(.05); document.getElementById('bOrders').click(); out.open = !document.getElementById('povord').classList.contains('hide');
           out.small = [...document.querySelectorAll('#povord .btn, #bOrders, #bBlock')].filter(b => b.offsetWidth < 44 || b.offsetHeight < 44).length;
           const R = document.getElementById('povord').getBoundingClientRect(); out.fits = R.left >= 0 && R.right <= innerWidth && R.top >= 0 && R.bottom <= innerHeight;
           document.querySelector('[data-who=all]').click(); document.querySelector('[data-ord=follow]').click(); out.follow = cnt('follow'); out.closed = document.getElementById('povord').classList.contains('hide');
@@ -265,6 +265,32 @@ def main():
         check(r['follow'] == r['all'] > 0 and r['held'] == r['arch'] > 0 and r['guard'] == r['follow'] and r['charge'] == r['cav'] > 0 and r['attack'] == r['foot'] > 0, 'orders reach the chosen troops: all follow, archers hold then protect, riders charge, foot soldiers attack the target')
         check(0 < r['blocked'] < r['open2'] * .5, 'blocking turns most of a blow from the front')
         check(not err_box(page) and not errors, 'orders: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+        page.context.browser.close()
+        print('Campaign: all seven missions')
+        page, errors = open_game(p, base + 'index.html')
+        MIS = ['riverlands', 'riverlands', 'forest', 'sea', 'highland', 'riverlands', 'forest']
+        for i, mp in enumerate(MIS):
+            page.evaluate("m => localStorage.setItem('bf.map', m)", mp)
+            page.goto(base + f'index.html?m={i}#mission={i},franks')
+            for _ in range(90):
+                try:
+                    if page.evaluate('!!window.bannerfall?.game?.mission && !document.getElementById("loading")'): break
+                except Exception: pass
+                time.sleep(1.5)
+            r = page.evaluate("""(i) => { const a = window.bannerfall, g = a.game, m = g.mission, out = { name: m.name, map: a.world?.MAP?.id, goals: m.goals.length };
+              const step = n => { for (let k = 0; k < n; k++) { g.update(.05); a.ai.update(.05); a.pov.unit && a.pov.update(.05); } }; step(40);
+              if (i === 2) { document.getElementById('bLead').click(); step(20); a.pov.order('follow'); step(20); out.led = !!g.ms.led; out.ord = !!g.ms.ord; out.boss = !!g.ms.boss?.alive; g.useAbility(g.hero, 'spin'); step(20); out.abil = !!g.ms.abil; }
+              if (i === 3) { out.fleet = g.ms.fleet.length; out.hold = g.ms.hold.length; out.afloat = g.ms.fleet.every(u => u.alive); }
+              if (i === 5) { g.applyTech(0, 'castleage'); let s = null; const h = g.blds.find(b => b.team === 0 && b.type === 'hall');
+                for (let r = 8; r < 40 && !s; r++) for (let k = 0; k < 32 && !s; k++) { const x = Math.round(h.x + Math.cos(k / 32 * 6.283) * r), z = Math.round(h.z + Math.sin(k / 32 * 6.283) * r); if (g.canPlace('castle', x, z)) s = [x, z]; }
+                const c = g.placeBuilding(0, 'castle', s[0], s[1], true); out.train = g.train(c, 'guard'); step(700); out.held = g.ms.held | 0; out.wave = g.ms.wave; out.guards = g.ms.guards; }
+              step(1200); out.t = g.time | 0; out.done = m.goals.map(x => !!x.done(g)); out.over = g.over || null; return out; }""", i)
+            print('   ', r)
+            check(r['goals'] >= 2 and r['t'] >= 60, f"mission {i + 1} ({r['name']}) loads and plays for a minute")
+            if i == 2: check(r['led'] and r['ord'] and r['abil'] and r['boss'], 'hero mission: Lead, Orders and a special attack tick off their goals')
+            if i == 3: check(r['fleet'] == 2 and r['hold'] == 1 and r['afloat'], 'pirate mission: galleys afloat and a lookout on the island')
+            if i == 5: check(r['train'] == 'ok' and r['held'] > 20 and r['wave'] >= 1 and r['guards'] >= 1, 'castle mission: the Castle trains Royal Guards and the hold timer runs')
+        check(not err_box(page) and not errors, 'campaign: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
         print('God mode')
         page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
