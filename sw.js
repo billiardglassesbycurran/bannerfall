@@ -11,6 +11,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./', copy)); return r; }).catch(() => caches.match('./')));
     return;
   }
+  if (req.destination === 'audio' || req.headers.has('range') || url.pathname.includes('/music/')) return; // streamed music: let the browser handle it (Safari needs real range requests)
   const cacheable = url.searchParams.has('v') || url.hostname === 'cdn.jsdelivr.net' || url.pathname.includes('/assets/');
   if (!cacheable) return;
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok || r.type === 'opaque') { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return r; })));

@@ -917,7 +917,7 @@ renderer.setAnimationLoop(() => {
   if (g) emitEffects(dt);
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
-  { const k = g && g.time - (app.lastFight ?? -99) < 9 ? 1 : 0; if (k !== app.musicK) { app.musicK = k; sound.setIntensity?.(k); } }
+  { const k = g && g.time - (app.lastFight ?? -99) < 9 ? 1 : 0; if (k !== app.musicK) { app.musicK = k; sound.setIntensity?.(k); } sound.setScene?.(g && app.mode !== 'menu' ? 'game' : 'menu'); }
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   sun.target.position.set(f.x, 0, f.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 110);
   if (marker.visible) {

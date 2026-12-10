@@ -369,3 +369,9 @@ body.battle #toasts { top:calc(72px + var(--st)); }
 
 /* red edges when your hero / possessed unit is hurt (1st/3rd person) */
 #hurtfx { position:fixed; inset:0; pointer-events:none; z-index:3; opacity:0; background:radial-gradient(ellipse at center, rgba(150,0,0,0) 42%, rgba(175,10,0,.78) 100%); }
+
+/* v0.56 medieval lettering for titles, menu buttons and section headings (Cinzel, SIL Open Font License, assets/fonts) */
+@font-face { font-family:'Cinzel'; src:url('../assets/fonts/cinzel.woff2') format('woff2'); font-weight:400 900; font-display:swap; }
+.scr h1, .scr h2, #home h1, #home h2, .homemenu .btn.mbtn .mt, .sec h4, .seg .btn, #card .cap { font-family:'Cinzel',Georgia,'Noto Serif',serif; }
+#home h1, .scr h1 { font-weight:700; }
+.homefoot a { pointer-events:auto; color:inherit; text-decoration:underline; padding:12px 4px; }

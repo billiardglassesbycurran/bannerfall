@@ -157,6 +157,13 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   main.js `app.call(name, x, z)` (distance + left/right pan), `animalCalls()` lets nearby animals call now and then (`CALL_EVERY`/`CALL_GAP`),
   angry bears growl, hurt animals cry (`a.hurtAt` set in `hurtAnimal`). Settings "Blood & gore" (`settings.gore`, off by default):
   `fx.blood()` sprays on hits, `BloodPools` (effects.js, instanced stains) under the fallen; `bleeds(u)` skips ships/siege/machines.
+- **Recorded sound + music** (v0.56, audio.js): effects are clips in `assets/sfx/<name>_<n>.m4a` + `sfx.json`, cut by `tools/sfx.py`
+  (`CLIPS` table; raw files in `assets/incoming/sfx/`: OpenGameArt CC0 packs + Gravity Sound CC BY 4.0 from Wikimedia Commons, which
+  rate-limits downloads hard: fetch slowly). `play(name)` picks a random clip (`SFX_RATE` pitch spread; `LAYER` adds the generated rumble),
+  else the old generated sound. `amb_*` = ambience loops (wind, forest, rain) replacing the generated wind/birds/rain hiss when present.
+  Music: Kevin MacLeod tracks (CC BY 4.0, credit on the title screen footer + CREDITS.md) in `assets/music/` (`MUSIC` lanes menu/calm/war,
+  `<audio>` elements through the Web Audio graph, cross-faded by `setScene('menu'|'game')` + `setIntensity`); any load error →
+  `musicFail()` → generated music. sw.js does not cache music (range requests). Menus use the Cinzel font (`assets/fonts`, OFL).
 - **Voices** (v0.35): recorded lines in `assets/voices/<role>_<kind>_<n>.m4a` + `voices.json`, made by `tools/voices.py` (Piper TTS,
   LibriTTS-R speakers chosen by pitch per role; roars/engine synthesised). `Sound.voice(role, kind)` plays them (falls back to the
   device's speech); `voiceRole(u)` in main.js picks commander / soldier / knight / archer / villager / troll / demon / undead / dragon / car.

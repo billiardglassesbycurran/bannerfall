@@ -111,3 +111,32 @@ Models made with Tripo (tripo.com) go here too, with the account/plan they were 
 | animal_cow.glb (cows grazing by each town) | ["Animated-cow"](https://sketchfab.com/3d-models/animated-cow-a47ed54e35fc4dbfadeadde68219cb70) by emptypen2477 (Sketchfab), 4 of its 27 clips kept | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | animal_sheep.glb (sheep grazing by each town) | ["Sheep anim"](https://sketchfab.com/3d-models/sheep-anim-dfdefe7cb9364b2aa2988321c79db1a9) by blam (Sketchfab) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | animal_eagle.glb (eagles circling overhead) | ["White Eagle Animation Fast Fly"](https://sketchfab.com/3d-models/white-eagle-animation-fast-fly-30203bf39e5145f19c79e83c550139d3) by GremorySaiyan (Sketchfab) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+## Music (assets/music, v0.56)
+
+Music by **Kevin MacLeod** ([incompetech.com](https://incompetech.com)), licensed under
+[Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Re-encoded for phones (AAC 64 kbps).
+
+| File | Track |
+|---|---|
+| menu | "Teller of the Tales" |
+| calm_0, calm_1, calm_2 | "Thatched Villagers", "Village Consort", "Minstrel Guild" |
+| war_0, war_1, war_2 | "Five Armies", "Heroic Age", "Crusade" |
+
+## Sound effects (assets/sfx, v0.56)
+
+Cut, trimmed and re-encoded with `tools/sfx.py` (raw downloads in `assets/incoming/sfx/`, git-ignored).
+
+| Clips | Source | Licence |
+|---|---|---|
+| clang, thud, arrow, splash, zap, ambience loops (wind, forest, rain) | Sound effects by **Gravity Sound** ([gravitysound.studio](https://www.gravitysound.studio/)) on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Audio_files_by_Gravity_Sound): Sword Clash 1–5, Block, Punch Flesh, Sword Swipe, Slice, Jump into Water, Spell Attack, Crash hit, Dropping rocks on ground, Wind in forest, Forest ambience, Rain on leaves | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| clang, chop, stone, whoosh, zap, gold | ["80 CC0 RPG SFX"](https://opengameart.org/content/80-cc0-rpg-sfx) by rubberduck (OpenGameArt) | CC0 |
+| knock, splash, cannon, boom | ["100 CC0 SFX"](https://opengameart.org/content/100-cc0-sfx) by rubberduck (OpenGameArt) | CC0 |
+| chop | ["50 RPG sound effects"](https://opengameart.org/content/50-rpg-sound-effects) by Kenney (OpenGameArt) | CC0 |
+| horn | ["Alphorn-Fa.ogg"](https://commons.wikimedia.org/wiki/File:Alphorn-Fa.ogg) (Wikimedia Commons) | Copyrighted free use |
+| thunder | ["Rhumphries - rbh-thunder-storm.ogg"](https://commons.wikimedia.org/wiki/File:Rhumphries_-_rbh-thunder-storm.ogg) by RHumphries | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+
+## Font (assets/fonts)
+
+**Cinzel** by The Cinzel Project Authors (Natanael Gama), from [Google Fonts](https://fonts.google.com/specimen/Cinzel),
+[SIL Open Font License 1.1](fonts/OFL-Cinzel.txt) (licence text in `assets/fonts/OFL-Cinzel.txt`). Subset to Latin, WOFF2.
