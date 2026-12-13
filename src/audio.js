@@ -20,13 +20,17 @@ export class Sound {
   }
   // ---------- recorded effects ----------
   loadSfx() {
-    const v = window.BF_VERSION || ''; this.smp = {};
-    fetch(`assets/sfx/sfx.json?v=${v}`).then(r => r.ok ? r.json() : {}).then(list => {
-      for (const [name, n] of Object.entries(list)) for (let i = 0; i < Math.min(n, 12); i++)
-        fetch(`assets/sfx/${name}_${i}.m4a?v=${v}`).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b)).then(buf => {
+    const v = window.BF_VERSION || '', get = d => fetch(`assets/${d}/sfx.json?v=${v}`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    this.smp = {};
+    // bought clips (assets/paid/sfx, private repo, see tools/sfx.py) replace the free ones of the same name
+    Promise.all([get('paid/sfx'), get('sfx')]).then(([paid, free]) => {
+      const load = (d, name, n) => { for (let i = 0; i < Math.min(n, 14); i++)
+        fetch(`assets/${d}/${name}_${i}.m4a?v=${v}`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => this.ctx.decodeAudioData(b)).then(buf => {
           (this.smp[name] || (this.smp[name] = [])).push(buf); if (name.startsWith('amb_')) this.ambLoops();
-        }).catch(() => { /* keep the generated sound */ });
-    }).catch(() => { /* no list: generated sounds only */ });
+        }).catch(() => { /* keep the generated sound */ }); };
+      for (const [name, n] of Object.entries(paid || {})) load('paid/sfx', name, n);
+      for (const [name, n] of Object.entries(free || {})) if (!paid?.[name]) load('sfx', name, n);
+    });
   }
   clip(buf, out, rate = 1, loop = false) { const s = this.ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; s.loop = loop; s.connect(out); s.start(); return s; }
   // ---------- music: generated live, calm in peace, drums and brass in battle ----------
@@ -162,7 +166,7 @@ export class Sound {
       case 'knock': this.tone('sine', 190 * r, t, .22, .09, out); this.burst(t, .08, .03, 'bandpass', 1800, 1, out); break;
       case 'chop': this.tone('triangle', 240 * r, t, .18, .07, out); this.burst(t, .12, .05, 'bandpass', 900, 1.5, out); break;
       case 'stone': this.burst(t, .35, .35, 'lowpass', 900, .7, out, 200); this.tone('sine', 70, t, .3, .3, out); break;
-      case 'collapse': this.burst(t, .45, 1.6, 'lowpass', 1200, .5, out, 120); this.tone('sine', 50, t, .35, 1.2, out); break;
+      case 'breath': case 'collapse': this.burst(t, .45, 1.6, 'lowpass', 1200, .5, out, 120); this.tone('sine', 50, t, .35, 1.2, out); break;
       case 'splash': this.burst(t, .25, .4, 'bandpass', 900, .8, out, 400); break;
       case 'gold': case 'chime': this.tone('sine', 880, t, .12, .5, out); this.tone('sine', 1320, t + .08, .08, .5, out); break;
       case 'horn': for (const [f, dt] of [[196, 0], [233, .35]]) { const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.connect(out); this.tone('sawtooth', f, t + dt, .12, .5, lp); } break;

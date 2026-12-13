@@ -435,7 +435,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (app.settings.gore && t.kind === 'unit' && bleeds(t)) { const dx = t.x - (src?.x ?? t.x), dz = t.z - (src?.z ?? t.z), l = Math.hypot(dx, dz) || 1; fx.blood(t.x, y, t.z, dx / l, dz / l, Math.min(14, 3 + amt / 3 | 0)); if (amt > 12 && Math.random() < .5) fx.pools.add(t.x + dx / l * .6, t.y, t.z + dz / l * .6, .3); }
   };
   g.onShoot = (src, kind, f, t) => {
-    if (kind === 'fire' && f && t) { fx.breath(f.x, f.y, f.z, t.x, (t.y ?? f.y - 6) + 1, t.z); app.sfx('collapse', src.x, src.z, .35); if (src.type === 'dragon' && src.team === 0 && Math.random() < .5) sound.voice('dragon', 'attack'); return; } // dragon / fire-ship fire (and a roar)
+    if (kind === 'fire' && f && t) { fx.breath(f.x, f.y, f.z, t.x, (t.y ?? f.y - 6) + 1, t.z); app.sfx('breath', src.x, src.z, .6); if (src.type === 'dragon' && src.team === 0 && Math.random() < .5) sound.voice('dragon', 'attack'); return; } // dragon / fire-ship fire (and a roar)
     if (kind === 'cannon') app.shake(.2, src.x, src.z);
     if (kind === 'cannon' && f && !src.d.ship) { fx.muzzle(f.x, f.y, f.z, Math.sin(src.yaw), Math.cos(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // bombard: flash and smoke from the muzzle
     if (kind === 'cannon' && f) { fx.muzzle(f.x, f.y, f.z, Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * Math.cos(src.yaw), Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * -Math.sin(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // BOOM: flash and smoke from the gun port

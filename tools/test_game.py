@@ -315,12 +315,12 @@ def main():
         print('   host', state(H), 'guest', state(G), herr[:2], gerr[:2])
         H.bring_to_front(); H.click('#hOnline'); G.bring_to_front(); G.click('#hOnline')  # a page in the background tab never looks 'stable' to Playwright
         H.bring_to_front()
-        H.click('#bHost'); code = None
+        H.click('#bHost', no_wait_after=True); code = None
         for _ in range(40):
             time.sleep(.5); mm = re.search(r'Your code: ([A-Z0-9]{5})', H.inner_text('#onlineMsg'))
             if mm: code = mm.group(1); break
         check(bool(code), f'host gets a join code {code}')
-        G.bring_to_front(); G.fill('#joinCode', code or ''); G.click('#bJoin')
+        G.bring_to_front(); G.fill('#joinCode', code or ''); G.click('#bJoin', no_wait_after=True)
         for _ in range(180):  # up to 90 s: both tabs share one software renderer, and the host builds the whole game first
             time.sleep(.5)
             if G.evaluate('() => !!bannerfall.game && bannerfall.game.units.length > 0'): break

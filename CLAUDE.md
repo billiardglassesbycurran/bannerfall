@@ -164,6 +164,11 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   Music: Kevin MacLeod tracks (CC BY 4.0, credit on the title screen footer + CREDITS.md) in `assets/music/` (`MUSIC` lanes menu/calm/war,
   `<audio>` elements through the Web Audio graph, cross-faded by `setScene('menu'|'game')` + `setIntensity`); any load error →
   `musicFail()` → generated music. sw.js does not cache music (range requests). Menus use the Cinzel font (`assets/fonts`, OFL).
+  v0.56.1: bought clips from the owner's Humble Bundle "GameDev Market: Epic RPG Audio Bundle" (Fusehive RPG SFX Library + Combat Sounds
+  Lite; raw in `assets/incoming/humble/`) are cut by `PAID` in tools/sfx.py into `assets/paid/sfx/` (PRIVATE repo, like paid models);
+  `loadSfx` loads that list first and a paid name replaces the free clips. Dragon fire = 'breath'. Humble downloads: open the item page
+  (`/home/library/content/<id>`) in the browser pane, click ZIP, read the POST response in the network log for the signed cdn.humble.com URL, curl it.
+  The owner's KitBash3D kits (cargo-app.kitbash3d.com) are modern/sci-fi except Dark Fantasy (gothic, very high-poly): not used yet.
 - **Voices** (v0.35): recorded lines in `assets/voices/<role>_<kind>_<n>.m4a` + `voices.json`, made by `tools/voices.py` (Piper TTS,
   LibriTTS-R speakers chosen by pitch per role; roars/engine synthesised). `Sound.voice(role, kind)` plays them (falls back to the
   device's speech); `voiceRole(u)` in main.js picks commander / soldier / knight / archer / villager / troll / demon / undead / dragon / car.
