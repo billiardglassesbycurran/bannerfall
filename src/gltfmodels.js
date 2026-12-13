@@ -27,6 +27,9 @@ function flatten(root, pbr, bright = 1) {
   for (const { mat, geos } of byMat.values()) {
     let m = mat;
     if (!pbr) m = new THREE.MeshLambertMaterial({ map: mat.map || null, color: mat.color || 0xffffff, transparent: mat.transparent, alphaTest: mat.alphaTest || 0, side: mat.side });
+    // glTF 'blend' materials (e.g. the caravel ship) are see-through and don't write depth, so the water (drawn after) covered
+    // the whole hull. Fully opaque-looking ones become solid; cut-out edges (leaves, rigging) keep a hard alpha cut instead.
+    if (m.transparent && (m.opacity ?? 1) > .98) { m.transparent = false; m.depthWrite = true; m.alphaTest = Math.max(m.alphaTest || 0, .5); m.needsUpdate = true; }
     if (m.map) m.map.anisotropy = 4;
     if (bright !== 1 && m.color) m.color.multiplyScalar(bright); // some packs bake their textures darker than the game's light
     parts.push({ geo: mergeGeometries(geos), mat: m });

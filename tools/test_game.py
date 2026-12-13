@@ -313,14 +313,15 @@ def main():
             time.sleep(1.5)
         state = lambda pg: pg.evaluate("() => ({ url: location.href.slice(-30), loading: !!document.getElementById('loading'), online: !!document.getElementById('hOnline'), game: !!window.bannerfall })")
         print('   host', state(H), 'guest', state(G), herr[:2], gerr[:2])
-        H.bring_to_front(); H.click('#hOnline'); G.bring_to_front(); G.click('#hOnline')  # a page in the background tab never looks 'stable' to Playwright
+        tap = lambda pg, sel: pg.evaluate(f"document.querySelector('{sel}').click()")  # plain DOM clicks: Playwright's 'stable' wait hangs with two tabs on one software renderer
+        tap(H, '#hOnline'); tap(G, '#hOnline')  # a page in the background tab never looks 'stable' to Playwright
         H.bring_to_front()
-        H.click('#bHost', no_wait_after=True); code = None
+        tap(H, '#bHost'); code = None
         for _ in range(40):
             time.sleep(.5); mm = re.search(r'Your code: ([A-Z0-9]{5})', H.inner_text('#onlineMsg'))
             if mm: code = mm.group(1); break
         check(bool(code), f'host gets a join code {code}')
-        G.bring_to_front(); G.fill('#joinCode', code or ''); G.click('#bJoin', no_wait_after=True)
+        G.bring_to_front(); G.evaluate('c => { const e = document.querySelector("#joinCode"); e.value = c; e.dispatchEvent(new Event("input", { bubbles: true })); }', code or ''); tap(G, '#bJoin')
         for _ in range(180):  # up to 90 s: both tabs share one software renderer, and the host builds the whole game first
             time.sleep(.5)
             if G.evaluate('() => !!bannerfall.game && bannerfall.game.units.length > 0'): break

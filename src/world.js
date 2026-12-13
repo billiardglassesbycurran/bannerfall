@@ -492,6 +492,7 @@ function waterNormals() {
   ctx.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
+const WAKES = 12;
 export function buildWater(Q) {
   const geo = new THREE.PlaneGeometry(SIZE * 4, SIZE * 4); geo.rotateX(-Math.PI / 2);
   const nm = waterNormals(); nm.repeat.set(1, 1);
@@ -504,6 +505,8 @@ export function buildWater(Q) {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     uTime: U.time, tNormal: { value: nm }, tDepth: { value: depthTex }, tReflect: { value: null }, uReflect: { value: 0 }, uTexMat: { value: new THREE.Matrix4() },
     top: SKY.top, mid: SKY.mid, bot: SKY.bot, sunDir: SKY.sun, sunCol: { value: new THREE.Color(0xfff0d0) },
+    // boat wakes: per moving ship (x, z, forward x, forward z) and (speed, length, half-width, 0)
+    uWA: { value: Array.from({ length: WAKES }, () => new THREE.Vector4()) }, uWB: { value: Array.from({ length: WAKES }, () => new THREE.Vector4()) }, uWN: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: true, fog: true, depthWrite: false,
@@ -514,6 +517,7 @@ export function buildWater(Q) {
         #include <fog_vertex>
       }`,
     fragmentShader: `uniform float uTime, uReflect; uniform sampler2D tNormal, tDepth, tReflect; uniform vec3 top, mid, bot, sunDir, sunCol;
+      uniform vec4 uWA[${WAKES}], uWB[${WAKES}]; uniform int uWN;
       varying vec3 vWP; varying vec4 vRefl;
       #include <common>
       #include <fog_pars_fragment>
@@ -532,17 +536,40 @@ export function buildWater(Q) {
         if (uReflect > 0.5) { vec4 rp = vRefl; rp.xy += nxy * 0.03 * rp.w; refl = texture2DProj(tReflect, rp).rgb; }
         float sd = max(dot(R, sunDir), 0.0);
         vec3 glint = sunCol * (pow(sd, 700.0) * 8.0 + pow(sd, 80.0) * 0.3);
+        // sun sparkle: tiny wavelets catch the sun as glittering points (bloom makes them glow)
+        vec2 n4 = texture2D(tNormal, p * 1.35 + vec2(uTime * 0.05, -uTime * 0.04)).xy * 2.0 - 1.0;
+        vec3 N2 = normalize(vec3((nxy.x + n4.x) * 0.9, 1.0, (nxy.y + n4.y) * 0.9));
+        glint += sunCol * pow(max(dot(reflect(-V, N2), sunDir), 0.0), 1400.0) * 26.0 * smoothstep(0.0, 0.15, sunDir.y);
         vec2 duv = vWP.xz / ${SIZE.toFixed(1)};
         float depth = (duv.x < 0.0 || duv.y < 0.0 || duv.x > 1.0 || duv.y > 1.0) ? 1.0 : texture2D(tDepth, duv).r;
-        vec3 shallow = vec3(0.09, 0.2, 0.17), deep = vec3(0.01, 0.035, 0.05);
+        vec3 shallow = vec3(0.1, 0.25, 0.2), deep = vec3(0.01, 0.035, 0.05);
         vec3 body = mix(shallow, deep, smoothstep(0.0, 0.45, depth));
+        // clear shallows: rippling light on the bottom (caustics) where the water is only knee-deep
+        vec2 cp = p * 0.9 + nxy * 0.6;
+        float caus = (0.5 + 0.5 * sin(cp.x * 3.1 + sin(cp.y * 2.3 + uTime * 0.9) * 1.6 + uTime * 0.7)) * (0.5 + 0.5 * sin(cp.y * 2.9 + sin(cp.x * 2.1 - uTime * 0.8) * 1.6 - uTime * 0.6));
+        body += vec3(0.45, 0.55, 0.4) * pow(caus, 3.0) * 0.32 * smoothstep(0.0, 0.03, depth) * (1.0 - smoothstep(0.08, 0.3, depth));
         vec3 col = mix(body, refl, fres) + glint;
+        // boat wakes: foamy churn straight behind the hull and two arms spreading in a V (about 20 degrees each side)
+        float wake = 0.0;
+        for (int i = 0; i < ${WAKES}; i++) {
+          if (i >= uWN) break;
+          vec4 a = uWA[i], b = uWB[i]; vec2 rel = p - a.xy;
+          float s = -dot(rel, a.zw), d = dot(rel, vec2(a.w, -a.z)), len = b.y;
+          if (s < -b.z * 2.5 || s > len) continue;
+          float fade = 1.0 - clamp(s / len, 0.0, 1.0), k = clamp(b.x / 2.0, 0.0, 1.0);
+          float churn = smoothstep(b.z * 0.8 + max(s, 0.0) * 0.05, 0.0, abs(d)) * step(0.0, s) * fade * fade;
+          float arm = abs(abs(d) - b.z - max(s, 0.0) * 0.36);
+          float arms = smoothstep(0.18 + s * 0.03, 0.0, arm) * fade * fade * smoothstep(-b.z * 2.5, 0.0, s);
+          wake = max(wake, (churn * 0.8 + arms * fade * 0.5) * k);
+        }
+        wake *= smoothstep(0.35, 0.85, 0.5 + 0.5 * n3.y + 0.3 * n2.x + 0.2 * n4.x); // broken up into patches of foam
+        col = mix(col, vec3(0.86, 0.9, 0.88), clamp(wake, 0.0, 1.0) * 0.85);
         // foam that laps at the shore
         float wave = sin(uTime * 1.3 - depth * 90.0 + nxy.x * 4.0) * 0.5 + 0.5;
         float foam = smoothstep(0.07, 0.0, depth) * smoothstep(0.35, 0.95, wave * (0.6 + 0.5 * n3.y + 0.4));
         col = mix(col, vec3(0.78, 0.8, 0.78), clamp(foam, 0.0, 1.0) * 0.75);
-        float alpha = mix(0.45, 0.97, smoothstep(0.0, 0.3, depth));
-        alpha = max(alpha, fres * 0.95); alpha = max(alpha, foam * 0.8);
+        float alpha = mix(0.32, 0.97, smoothstep(0.0, 0.3, depth));
+        alpha = max(alpha, fres * 0.95); alpha = max(alpha, foam * 0.8); alpha = max(alpha, wake * 0.9);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -556,7 +583,7 @@ export function buildWater(Q) {
     const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WL + .02), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
     uniforms.tReflect.value = rt.texture; uniforms.uReflect.value = 1;
     m.userData.reflect = (renderer, scene, camera) => {
-      const w = Math.max(1, renderer.domElement.width >> 1), h = Math.max(1, renderer.domElement.height >> 1);
+      const k = Q.ultra ? .75 : .5, w = Math.max(1, renderer.domElement.width * k | 0), h = Math.max(1, renderer.domElement.height * k | 0); // half resolution (Ultra: three quarters)
       if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
       camera.updateMatrixWorld();
       const cp = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
@@ -572,7 +599,11 @@ export function buildWater(Q) {
       renderer.setRenderTarget(prevT); renderer.clippingPlanes = prevC; m.visible = true;
     };
   }
-  m.userData.update = () => {};
+  /** ships: [{ x, z, yaw, spd, len }] of the moving ones (nearest to the camera first) */
+  m.userData.update = (t, ships) => {
+    const n = Math.min(WAKES, ships?.length || 0); uniforms.uWN.value = n;
+    for (let i = 0; i < n; i++) { const sh = ships[i]; uniforms.uWA.value[i].set(sh.x, sh.z, Math.sin(sh.yaw), Math.cos(sh.yaw)); uniforms.uWB.value[i].set(sh.spd, 2 + sh.len * .75 + sh.spd * 1.3, .2 + sh.len * .07, 0); }
+  };
   return m;
 }
 
@@ -903,7 +934,7 @@ function splitTiles(m) {
   m.removeFromParent();
   return where.map(([a, j]) => [meshOf.get(a), j]);
 }
-const TILE_SETS = [];
+const TILE_SETS = []; export let SHADOW_REACH = 80; export function setShadowReach(r) { SHADOW_REACH = r; }
 /** Called every frame. Hero view sees across the whole map from the ground: draw grass only near the camera (x, z) and
  * trees/rocks/ferns only out to `far` (beyond it they are small and deep in haze); far = 0 draws everything (the view from above).
  * Only tiles near the sharp-shadow area round (fx, fz) cast shadows: the shadow box is ±45 m, and a tree further away can't reach it. */
@@ -912,7 +943,7 @@ export function cullTiles(x, z, far, grass, fx, fz) {
     const s = p.boundingSphere, d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
     p.visible = !far || d < (p.layers.mask & 2 ? grass : far);
     if (p.userData.cs === undefined) p.userData.cs = p.castShadow;
-    if (p.userData.cs) p.castShadow = Math.hypot(s.center.x - fx, s.center.z - fz) - s.radius < 80;
+    if (p.userData.cs) p.castShadow = Math.hypot(s.center.x - fx, s.center.z - fz) - s.radius < SHADOW_REACH;
   }
 }
 /** Re-point resources (trees, bushes) at their tile meshes after splitting, so felling a tree still hides the right one. */

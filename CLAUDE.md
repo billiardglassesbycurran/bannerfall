@@ -204,6 +204,11 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   great-sword and magic packs hold the blade up / a hand raised in every stance, so they are used only for fighting and spells.
   Speed: world.js `cullTiles` (every frame): in hero view grass/trees/rocks tiles beyond a distance are hidden, and only tiles near the
   shadow box cast shadows; animals beyond 110 m (hero view) / 130 m (from above) are not packed into their batch (a zero-scaled instance still costs its triangles).
+- **Ultra quality + water** (v0.58): `QUALITY.ultra` (Settings button; `HI` = High or Ultra wherever High-only features are checked):
+  4096 shadows over a ±62 m box (`Q.box`, `setShadowReach`), grass 11000, ¾-resolution water reflections, longer hero-view distances.
+  Water (world.js `buildWater`): sun sparkle (fine normal sample), clearer shallows with caustic ripples, boat wakes = V arms + churn
+  behind each moving ship's stern (`WAKES` = 12 uniforms, fed by main.js each frame, nearest the camera first).
+  gltfmodels.js: glTF 'blend' materials at full opacity become opaque with an alpha cut (the caravel/cog was drawn under the water).
 - **Bigger buildings** (v0.53): `BD.size` grew (House 4, Town Hall 8, Barracks/Range/Stable/Workshop/Market 6, Store/Smith/Temple 5, camps/Mill 3,
   Farm 4, Castle 10; walls, towers, well, dock unchanged) so houses stand ~2x a soldier's height. models.js `BD_SIZE` = the size each model/shape was
   designed at; `growOf(kind)` scales models (`fitK` in gltfmodels.js), built-in shapes (`buildingGeo` wraps `shapeGeo`), props and the farm field.

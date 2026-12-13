@@ -1,7 +1,7 @@
 // Bannerfall — entry point: renderer, lighting, menus, game modes, input routing and the main loop.
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
-import { cullTiles, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
+import { cullTiles, setShadowReach, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
@@ -45,10 +45,13 @@ const QUALITY = {
   low:  { dpr: 1,   shadow: 0,    grass: 0,    aa: false },
   med:  { dpr: 1.5, shadow: 1024, grass: 2500, aa: false },
   high: { dpr: 2,   shadow: 2048, grass: 6500, aa: true, reflect: true },
+  // Ultra (powerful phones and PCs): sharper shadows over a wider area, thicker grass, sharper reflections, longer view in hero view
+  ultra: { dpr: 2,  shadow: 4096, grass: 11000, aa: true, reflect: true, ultra: true, box: 62 },
 };
 let qLevel = 'med'; try { qLevel = localStorage.getItem('bf.quality') || (isTouch ? 'med' : 'high'); } catch { /* storage blocked */ }
 if (!QUALITY[qLevel]) qLevel = 'med';
-const Q = QUALITY[qLevel];
+const Q = QUALITY[qLevel], HI = qLevel === 'high' || qLevel === 'ultra';
+setShadowReach((QUALITY[qLevel].box || 45) + 35); // trees further than this from the sharp-shadow box can't cast into it
 
 // ---------------- renderer / scene ----------------
 const canvas = $('gl');
@@ -75,7 +78,7 @@ const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6a5838, qLevel === 'low' ? 1.
 const sun = new THREE.DirectionalLight(0xffecd0, qLevel === 'low' ? 2.8 : 3.3);
 const SUN_DIR = new THREE.Vector3(-.5, .62, .35).normalize();
 sun.castShadow = Q.shadow > 0;
-if (Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 5, far: 220 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; }
+if (Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); Object.assign(sun.shadow.camera, { left: -(Q.box || 45), right: Q.box || 45, top: Q.box || 45, bottom: -(Q.box || 45), near: 5, far: 220 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .05; }
 scene.add(sun, sun.target);
 
 const painted = groundTextures(qLevel === 'low' ? 256 : 512, renderer.capabilities.getMaxAnisotropy());
@@ -140,7 +143,7 @@ const GRADE = {
 let composer = null, bloomPass = null, aoPass = null, fxaaPass = null;
 /** Contact shadows (screen-space ambient occlusion): soft darkening where things meet. High quality only; a Settings switch. */
 function setAO(on) {
-  if (!composer || qLevel !== 'high') return;
+  if (!composer || !HI) return;
   if (on && !aoPass) try { aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight); aoPass.blendIntensity = .8; aoPass.updateGtaoMaterial?.({ radius: .5, distanceExponent: 1.5, thickness: 1, scale: 1 }); composer.insertPass(aoPass, 1); composer.setSize(innerWidth, innerHeight); } catch (e) { console.warn('AO unavailable', e); }
   if (aoPass) aoPass.enabled = !!on;
 }
@@ -908,7 +911,7 @@ renderer.setAnimationLoop(() => {
   if (g) g.syncVisuals(dt, pov.first && pov.unit ? pov.unit.id : -1);
   if (animalsAnimated) {
     // animals far from the camera are too small to see (and deep in haze) but cost the most triangles of anything: skip them
-    const fo = app.mode === 'pov' ? camera.position : rts.focus, cx = fo.x, cz = fo.z, farA = (app.mode === 'pov' ? 110 : 130) ** 2;
+    const fo = app.mode === 'pov' ? camera.position : rts.focus, cx = fo.x, cz = fo.z, farA = ((app.mode === 'pov' ? 110 : 130) * (Q.ultra ? 1.4 : 1)) ** 2;
     const gt = g ? g.time : t, pose = a => ({ x: a.x, y: a.y ?? heightAt(a.x, a.z), z: a.z, yaw: a.yaw, scale: 1, dt, spd: a.moving ? Math.max(.25, a.spd || .9) : 0, dead: a.hp <= 0, dT: a.hp <= 0 ? gt - (a.deadAt ?? gt - 9) : 0, hidden: !a.alive || a.fowHidden || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA, swT: a.bear ? gt - a.biteAt : 9 });
     // only the animals in range are packed into the batch and drawn (a hidden one would still cost its full triangle count)
     for (const s of SPECIES) { let n = 0; for (const a of s.list) { const p = pose(a); if (!p.hidden) s.batch.set(n++, p); } s.batch.mesh.count = n; s.batch.flush(); }
@@ -916,11 +919,17 @@ renderer.setAnimationLoop(() => {
   animalCalls(real);
   if (eagleBatch) { const et = (app.eagleT = (app.eagleT || 0) + dt); EAGLES.forEach((e, i) => { const a = e.ph + et * e.w, s = Math.sign(e.w); eagleBatch.set(i, { x: e.cx + Math.cos(a) * e.R, y: e.h + Math.sin(a * 2.3) * 1.5, z: e.cz + Math.sin(a) * e.R, yaw: Math.atan2(-Math.sin(a) * s, Math.cos(a) * s), scale: 1.5, dt, spd: 1 }); }); eagleBatch.flush(); }
   else syncAnimals(t);
-  water.userData.update(t); U.time.value = t; updateFish(t);
+  { // boat wakes (the water shader draws up to 12, nearest the camera first), measured from each moving ship's stern
+    const ws = app.wakes || (app.wakes = []); ws.length = 0;
+    if (g) for (const u of g.units) if (u.alive && u.d.ship && u.speedNow > 0 && !u.fowHidden) { const L = SHIP_LEN[u.type] || 3.2, fx_ = Math.sin(u.yaw), fz_ = Math.cos(u.yaw); ws.push({ x: u.x - fx_ * L * .45, z: u.z - fz_ * L * .45, yaw: u.yaw, spd: u.speedNow, len: L, d: (u.x - camera.position.x) ** 2 + (u.z - camera.position.z) ** 2 }); }
+    if (ws.length > 12) ws.sort((a, b) => a.d - b.d);
+    water.userData.update(t, ws);
+  }
+  U.time.value = t; updateFish(t);
   if (g) emitEffects(dt);
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
-  if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, qLevel === 'high' ? 170 : 130, qLevel === 'high' ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
+  if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, Q.ultra ? 240 : HI ? 170 : 130, Q.ultra ? 110 : HI ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
   { const k = g && g.time - (app.lastFight ?? -99) < 9 ? 1 : 0; if (k !== app.musicK) { app.musicK = k; sound.setIntensity?.(k); } sound.setScene?.(g && app.mode !== 'menu' ? 'game' : 'menu'); }
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   sun.target.position.set(f.x, 0, f.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 110);
