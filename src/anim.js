@@ -64,10 +64,11 @@ Object.assign(KINDS, {
   sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], show: [], gear: ['spear'], clips: { ...SS, attack: 'ss_atk4' }, atk: { from: .3, rate: 1.4, len: .6 } },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk3' }, atk: { from: .45, rate: 1.4, len: .7 } },
-  hero: { model: 'uriel', look: 'regal', show: [], gear: ['greatsword'], clips: { ...GS, attack: 'gs_slash', spin: 'gs_spin', slam: 'gs_slash2' }, atk: { from: .38, rate: 1.25, len: .62 },
+  // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
+  hero: { model: 'uriel', look: 'regal', show: [], gear: ['greatsword'], clips: { idle: 'idle*ss_idle|idle', walk: 'ss_walk*bow_walk|idle', run: 'ss_run*gs_run', death: 'gs_death', attack: 'gs_slash', spin: 'gs_spin', slam: 'gs_slash2' }, atk: { from: .38, rate: 1.25, len: .62 },
     // a four-blow combo: the single slash, then the three cuts of the great-sword combo clip (clip, from, to in seconds; blade fastest at .6 / .78 / 1.7 / 2.62)
     combo: { rate: 1.25, hits: [['gs_slash', .38, 1.15], ['gs_slash2', .56, 1.32], ['gs_slash2', 1.48, 2.25], ['gs_slash2', 2.4, 3.15]] } },
-  wizard: { model: 'ganfaul', show: [], gear: ['staff'], clips: { idle: 'm_idle', walk: 'm_walk', run: 'm_run', death: 'm_death', attack: 'm_bolt', fireball: 'm_fire', frost: 'm_nova', chain: 'm_chain' }, atk: { from: .45, rate: 1.5, len: .9 }, size: 1.02 },
+  wizard: { model: 'ganfaul', show: [], gear: ['staff'], clips: { idle: 'm_idle*idle', walk: 'm_walk*ss_walk|idle', run: 'm_run*ss_run|idle', death: 'm_death', attack: 'm_bolt', fireball: 'm_fire', frost: 'm_nova', chain: 'm_chain' }, atk: { from: .45, rate: 1.5, len: .9 }, size: 1.02 },
   guard: { model: 'cguard1', look: 'steel', show: [], gear: ['greatsword', 'crest'], clips: { ...GS, attack: 'gs_slash' }, atk: { from: .3, rate: 1.25, len: .7 }, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', show: [], gear: ['halberd', 'crest'], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.3, len: .7 } },
   berserker: { model: 'brute', show: [], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.4, len: .6 } },
@@ -182,8 +183,9 @@ function bake(gltf, all, names, M = {}) {
   // 'a+b' = still pose a (legs/hips, frame 0) under clip b's upper body; 'a*b' = clip a's moving legs under clip b's arms
   // (b is stretched to a's cycle), e.g. the sword-and-shield run's long strides with the great-sword arms
   const clipOf = n => all[n.includes('+') ? n.split('+')[1] : n.split('*')[0]], seatOf = n => (n.includes('+') ? all[n.split('+')[0]] : null);
-  const armsOf = n => (n.includes('*') ? all[n.split('*')[1]] : null);
-  names = names.filter(n => clipOf(n) && (!n.includes('+') || seatOf(n)) && (!n.includes('*') || armsOf(n)));
+  // 'a*b|c': as 'a*b', but the left arm comes from c (the Wizard's staff hand stays steady while the other arm swings)
+  const armsOf = n => (n.includes('*') ? all[n.split('*')[1].split('|')[0]] : null), leftOf = n => (n.includes('|') ? all[n.split('|')[1]] : null);
+  names = names.filter(n => clipOf(n) && (!n.includes('+') || seatOf(n)) && (!n.includes('*') || armsOf(n)) && (!n.includes('|') || leftOf(n)));
   const table = {}; let rows = 0;
   for (const n of names) { const c = clipOf(n), k = Math.max(2, Math.round(c.duration * FPS) + 1); table[n] = { name: n, start: rows, n: k, dur: (k - 1) / FPS }; rows += k; }
   // re-proportioning, applied on top of every animation frame
@@ -210,7 +212,11 @@ function bake(gltf, all, names, M = {}) {
     if (seatOf(n)) { const a = mixer.clipAction(seatOf(n)); a.play(); mixer.setTime(0); seat = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]); a.stop(); mixer.uncacheClip(seatOf(n)); toRest(); }
     const c = clipOf(n), t = table[n], act = mixer.clipAction(c); act.play();
     const arms = armsOf(n), armT = arms ? arms.tracks.map(k => { const [bn, prop] = k.name.split('.'), b = bones[boneIdx[bn]]; return b && prop === 'quaternion' && MX_ARMS.test(bn) ? [b, k.createInterpolant()] : null; }).filter(Boolean) : null;
-    const putArms = time => { if (armT) for (const [b, ip] of armT) b.quaternion.fromArray(ip.evaluate(((time / c.duration) * arms.duration) % arms.duration)); };
+    const left = leftOf(n), leftT = left ? left.tracks.map(k => { const [bn, prop] = k.name.split('.'), b = bones[boneIdx[bn]]; return b && prop === 'quaternion' && MX_ARMS.test(bn) && /Left/.test(bn) ? [b, k.createInterpolant()] : null; }).filter(Boolean) : null;
+    const putArms = time => {
+      if (armT) for (const [b, ip] of armT) b.quaternion.fromArray(ip.evaluate(((time / c.duration) * arms.duration) % arms.duration));
+      if (leftT) for (const [b, ip] of leftT) b.quaternion.fromArray(ip.evaluate(((time / c.duration) * left.duration) % left.duration));
+    };
     const loop = M.mixamo && LOOP.test(n);
     // loop clips are played on the spot: take out only the steady travel (straight line from the first to the last frame),
     // keeping the hips' natural sway and bob; pinning the hips on every frame made the feet slide sideways (a waddle)

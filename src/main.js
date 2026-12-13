@@ -1,7 +1,7 @@
 // Bannerfall — entry point: renderer, lighting, menus, game modes, input routing and the main loop.
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
-import { MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
+import { cullTiles, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
@@ -907,8 +907,11 @@ renderer.setAnimationLoop(() => {
   }
   if (g) g.syncVisuals(dt, pov.first && pov.unit ? pov.unit.id : -1);
   if (animalsAnimated) {
-    const gt = g ? g.time : t, pose = a => ({ x: a.x, y: a.y ?? heightAt(a.x, a.z), z: a.z, yaw: a.yaw, scale: 1, dt, spd: a.moving ? Math.max(.25, a.spd || .9) : 0, dead: a.hp <= 0, dT: a.hp <= 0 ? gt - (a.deadAt ?? gt - 9) : 0, hidden: !a.alive || a.fowHidden, swT: a.bear ? gt - a.biteAt : 9 });
-    for (const s of SPECIES) { s.list.forEach((a, i) => s.batch.set(i, pose(a))); s.batch.flush(); }
+    // animals far from the camera are too small to see (and deep in haze) but cost the most triangles of anything: skip them
+    const fo = app.mode === 'pov' ? camera.position : rts.focus, cx = fo.x, cz = fo.z, farA = (app.mode === 'pov' ? 110 : 130) ** 2;
+    const gt = g ? g.time : t, pose = a => ({ x: a.x, y: a.y ?? heightAt(a.x, a.z), z: a.z, yaw: a.yaw, scale: 1, dt, spd: a.moving ? Math.max(.25, a.spd || .9) : 0, dead: a.hp <= 0, dT: a.hp <= 0 ? gt - (a.deadAt ?? gt - 9) : 0, hidden: !a.alive || a.fowHidden || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA, swT: a.bear ? gt - a.biteAt : 9 });
+    // only the animals in range are packed into the batch and drawn (a hidden one would still cost its full triangle count)
+    for (const s of SPECIES) { let n = 0; for (const a of s.list) { const p = pose(a); if (!p.hidden) s.batch.set(n++, p); } s.batch.mesh.count = n; s.batch.flush(); }
   }
   animalCalls(real);
   if (eagleBatch) { const et = (app.eagleT = (app.eagleT || 0) + dt); EAGLES.forEach((e, i) => { const a = e.ph + et * e.w, s = Math.sign(e.w); eagleBatch.set(i, { x: e.cx + Math.cos(a) * e.R, y: e.h + Math.sin(a * 2.3) * 1.5, z: e.cz + Math.sin(a) * e.R, yaw: Math.atan2(-Math.sin(a) * s, Math.cos(a) * s), scale: 1.5, dt, spd: 1 }); }); eagleBatch.flush(); }
@@ -917,6 +920,7 @@ renderer.setAnimationLoop(() => {
   if (g) emitEffects(dt);
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
+  if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, qLevel === 'high' ? 170 : 130, qLevel === 'high' ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
   { const k = g && g.time - (app.lastFight ?? -99) < 9 ? 1 : 0; if (k !== app.musicK) { app.musicK = k; sound.setIntensity?.(k); } sound.setScene?.(g && app.mode !== 'menu' ? 'game' : 'menu'); }
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   sun.target.position.set(f.x, 0, f.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 110);

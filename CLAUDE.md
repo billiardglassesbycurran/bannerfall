@@ -199,6 +199,11 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   catch animals too (`beasts` in `useAbility`). `#pvtgt` (under the hero's name) names the target with its life bar; `#xhair.on` = red crosshair.
   `heldWeapon`: the weapon + forearm drawn in front of the 1st-person camera (`HELD` poses per GEAR weapon, shape from anim.js `gearGeo`), slashing
   left/right in turn with `u.swingT`.
+- **Hero poses + hero-view speed** (v0.57): out of a fight the Commander stands/walks relaxed (sword low, `idle*ss_idle|idle`, `ss_walk*bow_walk|idle`)
+  and the Wizard keeps his staff upright (`m_idle*idle`, `m_walk*ss_walk|idle`); new mix `a*b|c` = as `a*b` but the LEFT arm from c. The Mixamo
+  great-sword and magic packs hold the blade up / a hand raised in every stance, so they are used only for fighting and spells.
+  Speed: world.js `cullTiles` (every frame): in hero view grass/trees/rocks tiles beyond a distance are hidden, and only tiles near the
+  shadow box cast shadows; animals beyond 110 m (hero view) / 130 m (from above) are not packed into their batch (a zero-scaled instance still costs its triangles).
 - **Bigger buildings** (v0.53): `BD.size` grew (House 4, Town Hall 8, Barracks/Range/Stable/Workshop/Market 6, Store/Smith/Temple 5, camps/Mill 3,
   Farm 4, Castle 10; walls, towers, well, dock unchanged) so houses stand ~2x a soldier's height. models.js `BD_SIZE` = the size each model/shape was
   designed at; `growOf(kind)` scales models (`fitK` in gltfmodels.js), built-in shapes (`buildingGeo` wraps `shapeGeo`), props and the farm field.

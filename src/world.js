@@ -898,10 +898,22 @@ function splitTiles(m) {
     const p = new THREE.InstancedMesh(m.geometry, m.material, a.length);
     p.castShadow = m.castShadow; p.receiveShadow = m.receiveShadow; p.layers.mask = m.layers.mask; p.renderOrder = m.renderOrder;
     a.forEach((i, j) => { m.getMatrixAt(i, _m); p.setMatrixAt(j, _m); if (m.instanceColor) { m.getColorAt(i, _c); p.setColorAt(j, _c); } });
-    p.computeBoundingSphere(); parent?.add(p); meshOf.set(a, p);
+    p.computeBoundingSphere(); parent?.add(p); meshOf.set(a, p); TILE_SETS.push(p);
   }
   m.removeFromParent();
   return where.map(([a, j]) => [meshOf.get(a), j]);
+}
+const TILE_SETS = [];
+/** Called every frame. Hero view sees across the whole map from the ground: draw grass only near the camera (x, z) and
+ * trees/rocks/ferns only out to `far` (beyond it they are small and deep in haze); far = 0 draws everything (the view from above).
+ * Only tiles near the sharp-shadow area round (fx, fz) cast shadows: the shadow box is ±45 m, and a tree further away can't reach it. */
+export function cullTiles(x, z, far, grass, fx, fz) {
+  for (const p of TILE_SETS) {
+    const s = p.boundingSphere, d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
+    p.visible = !far || d < (p.layers.mask & 2 ? grass : far);
+    if (p.userData.cs === undefined) p.userData.cs = p.castShadow;
+    if (p.userData.cs) p.castShadow = Math.hypot(s.center.x - fx, s.center.z - fz) - s.radius < 80;
+  }
 }
 /** Re-point resources (trees, bushes) at their tile meshes after splitting, so felling a tree still hides the right one. */
 function retile(items) {
