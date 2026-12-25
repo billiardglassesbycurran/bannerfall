@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ANIM, unitGeo, unitMaterial, shadowMaterial } from './anim.js';
 import { sample, bend, nlerp, hasClip } from './rig.js';
+import { Cape } from './cape.js';
 import { groundY } from './world.js';
 import { angDiff, clamp } from './util.js';
 
@@ -19,11 +20,11 @@ const _a = V(), _b = V(), _c = V(), _d = V(), _t = V(), _p = V(), _n = V(), _o =
 export function canLive(type) { const k = ANIM.mounts[type]?.[1] || type, d = ANIM.kinds[k]; return ANIM.on && !!d && !!ANIM.rigs[d.model]?.sk; }
 
 export class LiveFigure {
-  constructor(scene, type, color, shadows) {
+  constructor(scene, type, color, shadows, civ) {
     this.type = type; this.mounted = !!ANIM.mounts[type]; const def = this.def = ANIM.kinds[ANIM.mounts[type]?.[1] || type], rig = this.rig = ANIM.rigs[def.model], sk = this.sk = rig.sk, n = this.n = sk.n;
     this.size = def.size || 1; this.S = sk.s * sk.sc; this.buf = new Float32Array(n * 12); // three rows of the picture per bone
     this.tex = new THREE.DataTexture(this.buf, n * 3, 1, THREE.RGBAFormat, THREE.FloatType); this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.generateMipmaps = false;
-    const live = this.live = { bones: { value: this.tex }, tool: { value: 0 } }, m = this.mesh = new THREE.Mesh(unitGeo(rig, def, color), unitMaterial(rig, def, color, live));
+    const live = this.live = { bones: { value: this.tex }, tool: { value: 0 } }, m = this.mesh = new THREE.Mesh(unitGeo(rig, def, color, false, true), unitMaterial(rig, def, color, live));
     m.frustumCulled = false; m.castShadow = shadows; if (shadows) m.customDepthMaterial = shadowMaterial(rig, live); scene.add(m);
     for (const k of ['Q', 'B', 'A', 'F', 'W']) this[k] = new Float32Array(n * 4); // output, base pose, action pose, the pose faded from, work
     this.H = new Float32Array(3); this.HB = new Float32Array(3); this.HA = new Float32Array(3); this.HF = new Float32Array(3); this.HW = new Float32Array(3);
@@ -31,9 +32,9 @@ export class LiveFigure {
     this.idle = one('idle'); this.guard = one('guard') || this.idle; this.walk = one('walk'); this.gaits = { f: ['walk', 'jog', 'run'].map(one).filter((g, i, l) => g && g.pace > .3 && l.indexOf(g) === i).sort((a, b) => a.pace - b.pace) }; for (const d in LEGS) this.gaits[d] = LEGS[d].map(x => this.clip(x)).filter(Boolean);
     this.block = one('block') || this.clip('gs_guard_idle'); this.weapon = [...(def.gear || []), ...(def.tools || [])].find(g => BLADE[g]) || (def.model === 'brute' && !def.hide ? 'axe' : null);
     this.ph = 0; this.tm = 0; this.move = 0; this.fight = 0; this.vx = this.vz = 0; this.fade = 0; this.fadeT = .1; this.lean = 0; this.roll = 0; this.w = 0; this.sink = 0; this.foot = [0, 0]; this.jolt = [0, 0, 0, 0]; this.look = [0, 0]; this.lag = 0; this.up = 0; this.key = '';
-    this.trail = this.weapon ? new Trail(scene) : null; this.first = true;
+    this.trail = this.weapon ? new Trail(scene) : null; this.first = true; this.cape = def.cape ? new Cape(scene, color, civ, ANIM.pbr, shadows, this.mounted, groundY) : null;
   }
-  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.customDepthMaterial?.dispose(); this.tex.dispose(); this.trail?.dispose(); }
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.customDepthMaterial?.dispose(); this.tex.dispose(); this.trail?.dispose(); this.cape?.dispose(); }
   /** A clip read for this body (kept for the next time you take over someone of this kind). */
   clip(name) { const L = this.rig.live || (this.rig.live = {}); return L[name] !== undefined ? L[name] : (L[name] = hasClip(ANIM.clips, name) ? sample(this.sk, ANIM.clips, name) : null); }
   /** The clip's pose at a moment (seconds), written to q and h; mixed in by weight k when k < 1. */
@@ -113,6 +114,7 @@ export class LiveFigure {
     const M = this.mesh; M.position.set(o.x, o.y, o.z); if (riding) M.position.set(o.x + sy * .05 * s, o.y, o.z + cy * .05 * s); const dash = u.dodgeT > now ? 1 : 0; M.scale.setScalar(s);
     M.quaternion.setFromEuler(_e.set(o.dead ? 0 : this.lean + dash * .2 * (vf > 0 ? 1 : -1) * Math.min(1, Math.abs(vf) / 4), o.yaw, o.dead ? 0 : this.roll - dash * .24 * clamp(vl / 5, -1, 1), 'YXZ')); M.updateMatrix(); M.updateMatrixWorld(true);
     const mat = M.material, see = !view.first && !o.hidden; if (mat.colorWrite !== see) { mat.colorWrite = mat.depthWrite = see; } // 1st person: only his shadow
+    this.cape?.update(dt, sk, M, o.yaw, see);
     if (this.trail) { const sw = o.swT, on = see && !o.dead && (u.blowT !== undefined || u.blow) && sw > -.12 && sw < .13 && !def.ranged && !u.d.magic; if (on) { this.blade(_a, _b); this.trail.add(_a, _b, u.lastMove !== 'cut'); } this.trail.update(dt); }
   }
   /** Head, aim, flinch and feet. */

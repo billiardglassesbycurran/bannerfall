@@ -44,7 +44,7 @@ export class POVView {
     this.body(); this.setFirst(this.first); this.updateFollowBtn();
   }
   /** The figure on the screen that follows your every move (made anew when you mount or dismount). */
-  body() { const u = this.unit, F = this.g.figures; this.fig?.dispose(); this.fig = u && canLive(u.type) ? new LiveFigure(this.a.scene, u.type, TEAM[u.team] ?? 0x888888, F.shadows) : null; if (this.fig) { this.fig.onStep = s => this.a.onStep?.(u, s); } this.bodyType = u?.type; }
+  body() { const u = this.unit, F = this.g.figures; this.fig?.dispose(); this.fig = u && canLive(u.type) ? new LiveFigure(this.a.scene, u.type, TEAM[u.team] ?? 0x888888, F.shadows, this.g.civKeys?.[u.team]) : null; if (this.fig) { this.fig.onStep = s => this.a.onStep?.(u, s); } this.bodyType = u?.type; }
   /** Called instead of drawing this unit among the others (game.syncVisuals). Riders: the horse is still drawn with the other horses. */
   pose(u, o, dt) {
     if (u !== this.unit) return false; if (u.type !== this.bodyType) this.body(); const f = this.fig, T = this.g.time; if (!f) return false;

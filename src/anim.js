@@ -11,6 +11,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
 import { horseGeo, horseMap } from './horse.js';
+import { capeGeo } from './cape.js';
 
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
 // Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
@@ -26,7 +27,6 @@ const MODELS = {
   skeleton: { file: 'mx_skeleton.glb', mixamo: 1, lazy: 1, team: [] },    // skeleton warriors
   dragon: { file: 'creature_dragon.glb', animal: 1, lazy: 1, height: 4.0 }, // "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY)
   brute: { file: 'mx_brute.glb', mixamo: 1, team: [DYED] },    // bare-chested, tattooed; trousers dyed
-  heraklios: { file: 'mx_heraklios.glb', mixamo: 1, bright: 1.3, team: [] },                         // fur-and-iron steppe warrior
   cguard1: { file: 'mx_guard01.glb', mixamo: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
   cguard2: { file: 'mx_guard02.glb', mixamo: 1, bright: 1.15, team: [] },
   uriel: { file: 'mx_uriel.glb', mixamo: 1, bright: 1.35, team: [[.95, 1.04, .4, .6, 1]] },  // the Commander (Mixamo "Uriel A Plotexia"): ornate bronze-and-gold armour; red gloves and tassels dyed
@@ -63,7 +63,7 @@ const KINDS = {
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
-  hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%side&L', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
+  hero: { model: 'uriel', look: 'regal', cape: 1, gear: ['greatsword'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%side&L', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
     // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
     hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
   wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'm_idle*idle', guard: 'm_idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R', run: 'm_run*idle&R', block: 'm_guard_idle' },
@@ -111,8 +111,8 @@ Object.assign(KINDS, {
 const SIT = 'sit', RIDE = { idle: SIT, walk: SIT, run: SIT }, RFALL = [['d_left', 1.5, 1.2, ''], ['ss_death', .6, 1.2, '']], ride = hits => hits.map(h => [SIT + '+' + h[0], h[1], h[2], h[3]]);
 Object.assign(KINDS, {
   r_knight: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword'], clips: RIDE, hits: ride([CUT, CHOP]), deaths: RFALL },
-  r_hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: RIDE, hits: ride([G1, G2, GO]), inTurn: 1, deaths: RFALL },
-  r_light: { model: 'heraklios', gear: ['spear'], clips: { ...RIDE, guard: SIT + '+~spear_idle' }, hits: ride([['~spear_thrust', .42, .95, 1.15]]), deaths: RFALL },
+  r_hero: { model: 'uriel', look: 'regal', cape: 2, gear: ['greatsword'], clips: RIDE, hits: ride([G1, G2, GO]), inTurn: 1, deaths: RFALL },
+  r_light: { model: 'cguard2', gear: ['spear', 'cloak'], clips: { ...RIDE, guard: SIT + '+~spear_idle' }, hits: ride([['~spear_thrust', .42, .95, 1.15]]), deaths: RFALL },
   r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: { ...RIDE, aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' }, deaths: RFALL },
 });
 // mounted unit types: [horse, rider]
@@ -308,6 +308,7 @@ function withAttrs(g, skinI, skinW, color, tool = 0) {
   if (!g.attributes.normal) g.computeVertexNormals(); out.setAttribute('normal', g.attributes.normal.clone());
   const uv = color == null && g.attributes.uv ? g.attributes.uv.clone() : new THREE.BufferAttribute(new Float32Array(n * 2).fill(2 / 256), 2); // gear: the white corner (metal pieces: marked by a coordinate below the picture, see patch)
   if (color === STEEL || color === BRASS) for (let i = 0; i < n; i++) uv.setY(i, -1);
+  if (g.userData.cloth) for (let i = 0; i < n; i++) uv.setX(i, -1); // wool: never shiny (marked by a coordinate to the left of the picture)
   out.setAttribute('uv', uv);
   const col = new Float32Array(n * 3).fill(1); if (color != null) { const c = new THREE.Color(color); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3); }
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -360,6 +361,9 @@ const GEAR = {
     ['handslotr', new THREE.BoxGeometry(.03, .05, .2), STEEL, T(0, 1.56, -.12, -.35, 0, 0)], ['handslotr', new THREE.BoxGeometry(.05, .34, .05), DARK, T(0, 1.42, 0)]],
   crest: () => [['head', new THREE.BoxGeometry(.04, .13, .32), 'team', T(0, .37, -.02)], ['head', new THREE.BoxGeometry(.035, .1, .16), 'team', T(0, .33, -.22, .5, 0, 0)]], // on top of a great helm
   plume: () => [['head', new THREE.BoxGeometry(.035, .1, .3), 'team', T(0, .29, -.04)], ['head', new THREE.BoxGeometry(.03, .08, .14), 'team', T(0, .26, -.22, .5, 0, 0)]],
+  cloak: () => { const g = new THREE.PlaneGeometry(1, 1, 6, 6), P = g.attributes.position; g.userData.cloth = 1; // a short riding cloak over the shoulders, blown back a little
+    for (let i = 0; i < P.count; i++) { const u = P.getX(i) * 2, v = .5 - P.getY(i), w = .2 + .15 * v; P.setXYZ(i, -u * w, .33 - .05 * u * u * (1 - v) - .56 * v, -.17 - .1 * (1 - u * u) * (1 - v * .5) - .3 * v * v + .02 * Math.sin(u * 7) * v); }
+    g.computeVertexNormals(); const back = g.clone(), I = back.index.array, N = back.attributes.normal; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } for (let i = 0; i < N.count * 3; i++) N.array[i] *= -1; return [['chest', g, 'team', T(0, 0, 0)], ['chest', back, 0x4a3a30, T(0, 0, 0)]]; },
   quiver: () => [['chest', new THREE.CylinderGeometry(.09, .075, .6, 7), DARK, T(.1, .1, -.3, 0, 0, -.45)], ['chest', new THREE.CylinderGeometry(.07, .07, .12, 5), 0xd8d2c0, T(.25, .42, -.3, 0, 0, -.45)]],
 };
 /** One GEAR weapon as a single vertex-coloured shape (grip at the origin, +Y up the weapon): the weapon you see in 1st person (pov.js). */
@@ -383,7 +387,8 @@ const MXG = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE
 // a staff held loosely in the left hand: it runs along the fingers, the top past the wrist (so it rises overhead when the arm is raised)
 const MXS = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1)).setPosition(0, .07, .045);
 const MX_SLOT = { stafl: ['mixamorigLeftHand', MXS], handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
-export function unitGeo(rig, def, teamColor = 0x888888, light = false) {
+/** light = the light model; bare = without the cloak (live.js hangs a real one on him). */
+export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = false) {
   if (def.tack) return mergeGeometries(horseGeo(rig, def, teamColor, light, withAttrs), false);
   const list = [], is = (m, names) => names.some(n => m.name.startsWith(n));
   for (const m of light ? rig.lod : rig.parts) {
@@ -398,6 +403,7 @@ export function unitGeo(rig, def, teamColor = 0x888888, light = false) {
       list.push(withAttrs(geo.applyMatrix4(rig.bind[bi]), bi, 1, color === 'team' ? teamColor : color, tool));
     }
   };
+  if (def.cape && !bare) { const b = rig.bind[rig.boneIdx.mixamorigSpine2], s = 1 / new THREE.Vector3().setFromMatrixScale(b).x; list.push(...capeGeo(b.clone().multiply(new THREE.Matrix4().makeScale(s, s, s)), rig.boneIdx, teamColor, def.cape === 2, light)); }
   for (const name of def.gear || []) add(name, 0); (def.tools || []).forEach((name, i) => add(name, i + 1));
   return mergeGeometries(list, false);
 }
@@ -454,8 +460,8 @@ export function patch(mat, depth, rig, live) {
     if (!depth) v = v.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n gSkin = animM(); objectNormal = mat3(gSkin) * objectNormal;');
     v = v.replace('#include <begin_vertex>', (depth ? 'gSkin = animM();\n' : '') + '#include <begin_vertex>\n transformed = (gSkin * vec4(transformed, 1.0)).xyz;');
     if (!depth) { // weapons are polished metal whatever the figure wears (marked in withAttrs)
-      v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMetal = step(uv.y, -.5);').replace('void main() {', 'varying float vMetal;\nvoid main() {');
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vMetal;\nvoid main() {').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .3, vMetal); metalnessFactor = mix(metalnessFactor, .8, vMetal);');
+      v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMetal = step(uv.y, -.5) - step(uv.x, -.5);').replace('void main() {', 'varying float vMetal;\nvoid main() {');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vMetal;\nvoid main() {').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, vMetal > 0. ? .3 : 1., abs(vMetal)); metalnessFactor = mix(metalnessFactor, vMetal > 0. ? .8 : 0., abs(vMetal));');
     }
     sh.vertexShader = (live ? '#define LIVE\n' : depth ? '#define PLAIN\n' : '') + HEAD + v;
   };
