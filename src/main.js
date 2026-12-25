@@ -28,6 +28,7 @@ import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
 import { Town } from './town.js';
 import { warm, later, pictures } from './warm.js';
+import { Pace } from './pace.js';
 import { initScenery, initGround, plant, simplify, hookShadows, cullScenery, shadeScenery, aimSun, waterInView, mirrorScenery, showMirror } from './scenery.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -60,7 +61,7 @@ const Q = QUALITY[qLevel], HI = qLevel === 'high' || qLevel === 'ultra';
 // ---------------- renderer / scene ----------------
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.dpr));
+const pace = new Pace(), sharpness = () => pace.sharp(Math.min(devicePixelRatio || 1, Q.dpr)); renderer.setPixelRatio(sharpness()); // (it gets softer by itself while the device cannot keep up: pace.js)
 renderer.debug.checkShaderErrors = !!navigator.webdriver || /[?&]debug/.test(location.search); // asking after every shader makes the browser wait for it: only in tests, or with ?debug in the address
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .95;
 const A = await loadAssets(renderer.capabilities.getMaxAnisotropy()); // photo textures (falls back to painted ones)
@@ -175,7 +176,7 @@ const app = {
   isTouch, canvas, camera, terrain, keys: {}, sel: [], pending: null, mode: 'menu', game: null, ai: null, paused: false,
   cfg: { mode: 'skirmish', diff: 1, civ: 'franks' },
 };
-app.scene = scene; app.renderer = renderer;
+app.scene = scene; app.renderer = renderer; app.pace = pace;
 initIcons(renderer); // button pictures are rendered from the real models
 for (const el of document.querySelectorAll('#home [data-sym], #title [data-sym]')) el.innerHTML = symbolHtml(el.dataset.sym); // menu button pictures
 { const v = document.getElementById('homever'); if (v) v.textContent = 'v' + (window.BF_VERSION || ''); }
@@ -186,7 +187,7 @@ const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low')
 const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity, hemi: hemi.intensity }, low: qLevel === 'low', sound });
 // ---------------- player settings (saved on this device) ----------------
 const SET_DEFAULT = { look: 1, cam: 1, vol: .7, music: true, voice: true, big: false, auto: true, fog: true, mapBot: false, mapOff: false, cycle: true, animOn: true,
-  bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, gore: false }; // the last row is the Look panel (+ team rings, blood & gore)
+  bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, gore: false, pace: true }; // the last row is the Look panel (+ team rings, blood & gore)
 app.settings = { ...SET_DEFAULT }; try { Object.assign(app.settings, JSON.parse(localStorage.getItem('bf.settings') || '{}')); } catch { /* ignore */ }
 function applySettings() {
   sound.setMusic?.(app.settings.music !== false); sound.voiceOn = app.settings.voice !== false;
@@ -198,6 +199,7 @@ function applySettings() {
   GRADE.uniforms.uSat.value = 1.08 * (S.sat ?? 1) * (S.film ? 1.04 : 1); GRADE.uniforms.uVig.value = S.film ? .5 : .26;
   if (bloomPass) bloomPass.strength = .18 * (S.bloom ?? 1) * (S.film ? 1.3 : 1);
   setAO(S.ao); RINGS.on = S.rings !== false; if (!S.gore) fx.pools.clear();
+  pace.set(S.pace !== false && (!navigator.webdriver || /[?&]pace/.test(location.search))); // (test pictures must not depend on how busy the machine is: there only with ?pace)
   try { localStorage.setItem('bf.settings', JSON.stringify(app.settings)); } catch { /* ignore */ }
 }
 app.fx = fx; app.sound = sound;
@@ -540,7 +542,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0, noSave: true }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
   rts.yaw = -Math.PI / 4;
-  app.mode = 'rts'; app.select([]); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
+  app.mode = 'rts'; app.select([]); pace.fresh(); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
   if (!tut && !mis) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
 }
@@ -720,8 +722,10 @@ onBtn('bBack', showHome);
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
   for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
+  $('s_pace').checked = S.pace !== false;
   $('settings').classList.remove('hide');
 };
+$('s_pace').addEventListener('input', e => { app.settings.pace = e.target.checked; applySettings(); });
 onBtn('bSettings', openSettings); onBtn('bSettings2', openSettings);
 onBtn('bSetBack', () => { $('settings').classList.add('hide'); });
 for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol', 'vol', 1], ['sMusic', 'music'], ['sVoice', 'voice'], ['sBig', 'big'], ['sAuto', 'auto'], ['sFog', 'fog'], ['sMapBot', 'mapBot'], ['sCycle', 'cycle'], ['sAnim', 'animOn'],
@@ -904,17 +908,17 @@ addEventListener('resize', resize); resize();
 // to `far`; beyond it they are tiny and deep in haze. lod: how far away trees and rocks get by with their lighter models.
 const LAND = Q.ultra ? { far: 240, grass: 110, lod: [160, 130] } : HI ? { far: 170, grass: 80, lod: [85, 62] } : { far: 130, grass: 55, lod: [48, 32] };
 app.land = LAND; const town = app.town = new Town(scene, Q.shadow > 0), NONE = [];
-const seenPos = new THREE.Vector3(1e9, 0, 0), seenDir = new THREE.Vector3(), nowDir = new THREE.Vector3(); let shadeT = 0;
+const seenPos = new THREE.Vector3(1e9, 0, 0), seenDir = new THREE.Vector3(), nowDir = new THREE.Vector3(); let shadeT = 0, mirrorT = 0;
 function drawLand(f) {
   const pov = app.mode === 'pov', px = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
-  U.grassFar.value = pov ? LAND.grass : 1e5;
-  cullScenery(camera, pov ? LAND.far : 1e9, pov ? LAND.grass : 1e9, LAND.lod[pov ? 1 : 0], px);
+  const less = pace.light, blades = pov ? LAND.grass * (less ? .5 : 1) : less ? rts.dist * 1.2 : 1e5; U.grassFar.value = blades; // less: the device cannot keep up (pace.js)
+  cullScenery(camera, pov ? LAND.far : 1e9, blades, LAND.lod[pov ? 1 : 0], px);
   town.update(app.game ? app.game.blds : NONE, water.userData.reflect ? WL : undefined);
-  if (water.userData.reflect && waterInView()) { mirrorScenery(px); showMirror(true); water.userData.reflect(renderer, scene, camera, FOW.cam); showMirror(false); } // mirror image for the water (High quality)
+  if (water.userData.reflect && waterInView() && !(less && ++mirrorT % 2)) { mirrorScenery(px); showMirror(true); water.userData.reflect(renderer, scene, camera, FOW.cam); showMirror(false); } // mirror image for the water (High quality)
   if (!Q.shadow) { aimSun(sun, f.x, f.z, SUN_DIR, 1); return; }
-  // Medium draws the shadow picture every second frame, and at once when the view jumps or turns quickly
+  // Medium draws the shadow picture every second frame (every third when it cannot keep up; High every second then), and at once when the view jumps or turns quickly
   camera.getWorldDirection(nowDir); const jump = seenPos.distanceToSquared(camera.position) > 9 || seenDir.dot(nowDir) < .998;
-  if (!HI && !jump && ++shadeT % 2) return;
+  if (!jump && ++shadeT % ((HI ? 1 : 2) + (less ? 1 : 0))) return;
   shadeT = 0; seenPos.copy(camera.position); seenDir.copy(nowDir);
   aimSun(sun, f.x, f.z, SUN_DIR, 2 * (Q.box || 45) / Q.shadow); shadeScenery(); town.shade(); renderer.shadowMap.needsUpdate = true;
 }
@@ -923,7 +927,8 @@ function drawLand(f) {
 const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
 let menuYaw = 0;
 const MENU_ENV = { tod: DAY * .625, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // late-afternoon gold with a little valley mist
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop(now => {
+  pace.begin(now); if (renderer.getPixelRatio() !== sharpness()) { renderer.setPixelRatio(sharpness()); resize(); }
   const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused ? 0 : real * (slowT > 0 ? slowK : 1), t = clock.elapsedTime; if (slowT > 0 && !app.paused) slowT -= real;
   const g = app.game;
   if (g) { g.update(dt); app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); }
@@ -975,7 +980,7 @@ renderer.setAnimationLoop(() => {
   camera.updateMatrixWorld(); drawLand(f);
   FOW.cam.value.copy(camera.matrixWorld);
   if (composer) composer.render(real); else renderer.render(scene, camera);
-  camera.position.sub(shakeOff);
+  camera.position.sub(shakeOff); pace.end();
 });
 
 // ---------------- ambient effects: smoke & fire from damaged buildings, chimneys, forges, ship spray ----------------
