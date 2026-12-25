@@ -53,7 +53,7 @@ const G1 = ['gs_slash', .7, 1.18, 1.25], G2 = ['gs_slash2', .93, 1.36, 1.25], G3
 const FALLS = [['d_back', 1.32, 1.15, 'f'], ['gs_death', .35, 1.25, 'f'], ['gs_death2', .3, 1.2, 'f'], ['ss_death', .1, 1.2, 'f'], ['d_fwd', 1.3, 1.15, 'b'], ['d_left', .95, 1.1, 'r'], ['d_right', 1.2, 1.1, 'l']];
 const SHURT = [['ss_guardup', .12, .6], ['gs_hit2*gs_hit2' + SH, .16, .72]], GHURT = [['gs_hit1', .14, .78], ['gs_hit2', .16, .8]];
 const JOG = 'ss_walk>ss_run@3';
-const SS = { idle: 'idle+ss_idle', guard: 'ss_idle', walk: 'ss_walk', jog: JOG, run: 'ss_run', block: 'ss_block' }, GS = { idle: 'idle+gs_idle', guard: 'gs_idle', walk: 'gs_walk', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' };
+const SS = { idle: 'idle|ss_idle%low', guard: 'ss_idle', walk: 'ss_walk', jog: JOG, run: 'ss_run', block: 'ss_block' }, GS = { idle: 'idle+gs_idle', guard: 'gs_idle', walk: 'gs_walk', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' };
 const BOW = { idle: 'idle+bow_idle', guard: 'bow_idle', walk: 'bow_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'bow_draw', shoot: 'bow_draw' }, XB = { idle: 'idle+xb_idle', guard: 'xb_idle', walk: 'xb_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'xb_fire', shoot: 'xb_fire' };
 const quick = (hits, r) => hits.map(h => [h[0], h[1], h[2], r]);
 const KINDS = {
@@ -61,7 +61,7 @@ const KINDS = {
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
-  hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: { idle: 'idle*ss_idle|idle', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
+  hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: { idle: 'idle%low', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%low', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
     // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
     hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
   wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'm_idle*idle', guard: 'm_idle', walk: 'm_walk*ss_walk|idle', jog: JOG + '*ss_run|idle', run: 'm_run*ss_run|idle', block: 'm_guard_idle' },
