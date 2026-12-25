@@ -27,6 +27,7 @@ import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
 import { paintGhost, Footprint, spotOK, freeSpot, whyNot } from './place.js';
+import { Tips } from './tips.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -222,7 +223,7 @@ function animalCalls(dt) {
 app.sfx = (name, x, z, vol = 1) => sound.play(name, x === undefined ? vol : vol * Math.max(0, 1 - earDist(x, z) / (app.mode === 'pov' ? 45 : 30 + rts.dist)));
 addEventListener('pointerdown', () => sound.init(), { capture: true });
 addEventListener('keydown', () => sound.init(), { capture: true });
-const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app);
+const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app);
 Object.assign(app, { rts, pov, hud });
 app.toast = (m, s) => hud.toast(m, s);
 

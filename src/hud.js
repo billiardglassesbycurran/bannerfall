@@ -63,7 +63,7 @@ export class HUD {
     $('rp').textContent = g.mode === 'battle' ? `${T.pop}` : `${T.pop}/${T.cap}`; $('rp').style.color = T.pop >= T.cap && g.mode !== 'battle' ? '#ff8a6a' : '';
     const s = g.time | 0; $('clock').textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
     $('info').textContent = this.a.infoText();
-    if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); }
+    if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); this.a.tips?.check(); }
     if ((this.cardT -= dt) <= 0) { this.cardT = .5; this.updateCard(); }
     if ((this.miniT -= dt) <= 0) { this.miniT = .25; this.drawMini(); }
     this.drawBars();
@@ -127,7 +127,7 @@ export class HUD {
   hintLine(on) {
     if (on === this.hintOn) return; this.hintOn = on; const el = $('hint'), a = this.a; clearTimeout(this.hintT); el.classList.add('gone');
     if (!on || (a.tut && !a.tut.done) || (this.hints = (this.hints || 0) + 1) > 3) return;
-    el.innerHTML = a.hint(); el.classList.remove('gone'); this.hintT = setTimeout(() => el.classList.add('gone'), 8000);
+    el.innerHTML = this.hints === 2 ? (a.isTouch ? 'Hold your finger on any button to see what it does.' : 'Rest the mouse on any button to see what it does.') : a.hint(); el.classList.remove('gone'); this.hintT = setTimeout(() => el.classList.add('gone'), 8000);
   }
   /** Picture and health bar of what's selected (one unit/building, or the first of a group). */
   head(e, n) {
@@ -250,7 +250,7 @@ export class HUD {
   press(b) {
     const a = this.a;
     if (b.dis) { const T = this.a.game.T[0], need = b.cost && missing(T, b.cost); a.toast(b.why || (b.sub && b.sub.startsWith('needs') ? `Requires a ${b.sub.slice(6)}.` : need ? `Need ${need}.` : 'Not enough resources.'), 2.2); return; }
-    a.sfx?.('click'); b.on(); this.updateCard(); if (b.tip && this.a.isTouch && b.tech) a.toast(b.tip, 2.5);
+    a.sfx?.('click'); b.on(); this.updateCard();
   }
   hotkey(code) { const i = HK.indexOf(code); const b = this.buttons[i]; if (!b) return false; this.press(b); return true; }
 

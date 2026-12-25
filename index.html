@@ -27,7 +27,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -50,20 +50,20 @@
 <div id="hurtfx" aria-hidden="true"></div>
 <div id="hud" class="hide">
   <div id="top">
-    <div class="res" title="Food"><i class="ic f"></i><span id="rf">0</span></div>
-    <div class="res" title="Wood"><i class="ic w"></i><span id="rw">0</span></div>
-    <div class="res" title="Gold"><i class="ic g"></i><span id="rg">0</span></div>
-    <div class="res" title="Stone"><i class="ic s"></i><span id="rs">0</span></div>
-    <div class="res" title="Population"><i class="ic p"></i><span id="rp">0/0</span></div>
+    <div class="res"><i class="ic f"></i><span id="rf">0</span></div>
+    <div class="res"><i class="ic w"></i><span id="rw">0</span></div>
+    <div class="res"><i class="ic g"></i><span id="rg">0</span></div>
+    <div class="res"><i class="ic s"></i><span id="rs">0</span></div>
+    <div class="res"><i class="ic p"></i><span id="rp">0/0</span></div>
     <div id="clock">0:00</div>
     <div id="info"></div>
     <span id="ver"></span>
-    <button class="btn sm hide" id="bGod" title="God mode">&#9889;</button>
-    <button class="btn sm" id="bMap" title="Show or hide the minimap">&#128506;</button>
-    <button class="btn sm" id="bPause">&#10074;&#10074;</button>
+    <button class="btn sm hide" id="bGod" aria-label="God mode">&#9889;</button>
+    <button class="btn sm" id="bMap" aria-label="Show or hide the minimap">&#128506;</button>
+    <button class="btn sm" id="bPause" aria-label="Pause">&#10074;&#10074;</button>
   </div>
   <div id="miniw"><canvas id="mini" width="256" height="256"></canvas>
-    <div id="minib"><button class="cbtn" id="bRotL" title="Rotate left (Q)">&#10226;</button><button class="cbtn" id="bNorth" title="Reset view (Home)">N</button><button class="cbtn" id="bRotR" title="Rotate right (E)">&#10227;</button></div></div>
+    <div id="minib"><button class="cbtn" id="bRotL" aria-label="Rotate left (Q)">&#10226;</button><button class="cbtn" id="bNorth" aria-label="Reset view (Home)">N</button><button class="cbtn" id="bRotR" aria-label="Rotate right (E)">&#10227;</button></div></div>
   <div id="bottom">
     <div id="selp"><div id="selside"><img id="selpic" alt="" class="hide"><button class="btn" id="bClose">&#10005;<small>close</small></button></div><div id="seltxt"><div id="selname"></div><div id="selhp" class="hide"><i></i><b></b></div><div id="seldesc"></div><div id="selq"></div></div></div>
     <div id="quick">
@@ -93,6 +93,7 @@
   </div></div>
 </div>
 <div id="hint" class="gone"></div>
+<div id="tip" class="hide" role="tooltip"></div>
 <button class="btn hide" id="bAnother"></button>
 <div id="place" class="hide"><span id="ptxt">Tap the map to place</span><button class="btn" id="pok">&#10003;</button><button class="btn" id="pno">&#10005;</button></div>
 </div>
