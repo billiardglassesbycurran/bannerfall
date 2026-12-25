@@ -135,7 +135,7 @@ export const CIVS = {
   },
   mongols: {
     name: 'Mongols', motto: 'Lords of the steppe, born in the saddle.', unique: { type: 'khanguard', at: 'stable' },
-    pros: ['Cavalry 15% faster', 'Horse archers −20% cost', 'Hunters: berries gathered +20%'], cons: ['Buildings −20% hit points', 'Infantry −10% damage'],
+    pros: ['Cavalry 15% faster', 'Horse archers −20% cost', 'Food gathered 20% faster'], cons: ['Buildings −20% hit points', 'Infantry −10% damage'],
     mods: { cav: { spd: 1.15 }, inf: { dmg: .9 } }, unitCost: { horsearcher: .8, khanguard: .8 }, bld: .8, gather: { f: 1.2 }, style: 'mongols',
   },
 };

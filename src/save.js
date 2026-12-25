@@ -12,7 +12,7 @@ export function saveGame(app) {
   const g = app.game; if (!g || g.over || app.multi || app.campaign?.noSave || (app.tut && !app.tut.done)) return false;
   const bi = new Map(g.blds.filter(b => b.alive).map((b, i) => [b, i])), ui = new Map(g.units.filter(u => u.alive).map((u, i) => [u, i]));
   const task = u => {
-    const t = u.task;
+    let t = u.bellTask || u.task; if (t.type === 'return' && t.back) t = t.back; // (someone hiding from the bell, or on the way to the store, is saved with his job)
     if (t.type === 'gather' && t.res?.alive) return t.hunt ? { type: 'gather', res: t.res.id, hunt: 1 } : { type: 'gather', res: t.res.id };
     if ((t.type === 'build' || t.type === 'repair' || t.type === 'farm') && bi.has(t.b)) return { type: t.type, b: bi.get(t.b) };
     if (t.type === 'move' || t.type === 'amove') return { type: t.type, x: round(t.x), z: round(t.z) };
