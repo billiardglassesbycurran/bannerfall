@@ -1,6 +1,6 @@
 // HUD: resource bar, selection panel, command card, minimap, health bars, toasts.
 import * as THREE from 'three';
-import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES } from './data.js';
+import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES, MAX_POP } from './data.js';
 import { ABIL, RANKS, abilsOf } from './game.js';
 import { portrait, iconHtml, techSymbol, actionSymbol, symbolHtml } from './icons.js';
 import { TEAM_CSS } from './models.js';
@@ -84,14 +84,14 @@ export class HUD {
     if (e.kind === 'res') { name.textContent = e.fish ? 'Fish' : { f: 'Berry bush', w: 'Tree', g: 'Gold mine', s: 'Stone quarry' }[e.rt]; desc.textContent = `${Math.ceil(e.amt)} ${RN[e.rt]} left. ` + (e.fish ? 'Fishing boats (from a Dock) can catch it.' : 'Send peasants to gather it.'); return; }
     if (e.kind === 'bld') {
       name.textContent = (e.team ? 'Enemy ' : '') + e.d.name;
-      let t = `HP ${Math.ceil(e.hp)}/${e.maxHp}`;
+      let t = `HP ${Math.ceil(e.hp)}/${Math.round(e.maxHp)}`;
       if (!e.built) t += ` · Under construction ${Math.floor(e.progress * 100)}%` + (e.team === 0 ? ` · ${e.nb || 0} builder${e.nb === 1 ? '' : 's'}` : '');
       else if (e.cargo?.length) t += ` · ${e.cargo.length} peasants sheltering`;
       else if (e.type === 'farm') t += ` · ${Math.ceil(e.food)} food left`;
       else if (e.d.desc) t += ` · ${e.d.desc}`;
       desc.textContent = t;
       if (e.team === 0) e.queue.forEach((it, i) => {
-        const d = document.createElement('div'); d.className = 'qi'; d.innerHTML = `${it.tech ? TECH[it.tech].name : UD[it.type].name}<i style="width:${Math.min(1, it.t) * 100}%"></i>`;
+        const d = document.createElement('div'); d.className = 'qi'; d.innerHTML = `${it.tech ? TECH[it.tech].name : UD[it.type].name + (it.t >= 1 && this.a.game.full(0) ? (this.a.game.T[0].cap >= MAX_POP ? ' · no room' : ' · needs a House') : '')}<i style="width:${Math.min(1, it.t) * 100}%"></i>`;
         d.title = 'Tap to cancel'; d.onpointerdown = ev => { ev.stopPropagation(); this.a.game.cancelTrain(e, i); this.updateSel(); this.updateCard(); }; q.appendChild(d);
       });
       return;
@@ -139,7 +139,7 @@ export class HUD {
       if (peas.length && g.mode !== 'battle' && (this.page === 'eco' || this.page === 'mil' || this.page === 'def')) {
         for (const t of { eco: BUILD_ECO, mil: BUILD_MIL, def: BUILD_DEF }[this.page]) {
           const d = BD[t], req = d.req && !g.has(0, d.req), old = !g.ageOK(0, d);
-          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : costHtml(d.cost), dis: old || req || !g.afford(0, d.cost) || (d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t)), why: d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t) ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires a ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
+          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : t === 'house' && T.cap >= MAX_POP ? 'at the limit' : costHtml(d.cost), dis: old || req || !g.afford(0, d.cost) || (d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t)) || (t === 'house' && T.cap >= MAX_POP), why: t === 'house' && T.cap >= MAX_POP ? `You have room for ${MAX_POP} people already: that is the most a town can hold.` : d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t) ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires a ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
         }
         back();
       } else {
@@ -188,7 +188,7 @@ export class HUD {
           btns.push({ grp: 'Trade', cost: { g: pb }, label: `Buy ${nm}`, sub: `100 for <i class="ic g"></i>${pb}`, dis: T.g < pb, on: () => { g.trade(0, rt, true); a.sfx?.('gold'); } });
           btns.push({ grp: 'Trade', cost: { [rt]: 100 }, label: `Sell ${nm}`, sub: `100 → <i class="ic g"></i>${ps}`, dis: (T[rt] || 0) < 100, on: () => { g.trade(0, rt, false); a.sfx?.('gold'); } });
         }
-        if (b.type === 'hall' && g.mode !== 'battle') btns.push({ grp: 'Actions', label: b.cargo?.length ? 'All Clear' : 'Bell', sub: b.cargo?.length ? `${b.cargo.length} inside` : 'hide all', on: () => { const n = g.ringBell(0); a.toast(n < 0 ? 'All clear! Back to work.' : n ? `${n} peasants run for the Town Hall!` : 'No peasants nearby.', 2); } });
+        if (b.type === 'hall' && g.mode !== 'battle') btns.push({ grp: 'Actions', label: T.bell ? 'All Clear' : 'Bell', sub: T.bell ? `${b.cargo?.length || 0} inside` : 'hide all', on: () => { const n = g.ringBell(0); a.toast(n < 0 ? 'All clear! Back to work.' : n ? `${n} peasants run for the Town Hall!` : 'No peasants nearby.', 2); } });
         if (b.d.trains) btns.push({ grp: 'Actions', label: 'Rally', sub: 'point', on: () => a.setPending({ type: 'rally', b }) });
       }
       if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? 'tap again' : '', on: () => { if (this.confirmDel === b.id) { g.kill(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; this.sig = ''; }, 3000); } } });
@@ -303,7 +303,7 @@ export class HUD {
         }
       }
       else bar(p[0], p[1], w, b.hp / b.maxHp, b.team ? '#e04a3a' : '#5ad24a');
-      if (b.team === 0 && b.queue.length) bar(p[0], p[1] + 6, w, Math.min(1, b.queue[0].t), '#8ab4ff');
+      if (b.team === 0 && b.queue.length) { const q = b.queue[0], r = (q.t >= 1 && b.queue.find(o => o.tech)) || q; bar(p[0], p[1] + 6, w, Math.min(1, r.t), '#8ab4ff'); } // (while somebody waits for a House, the research behind him runs)
     }
     const now = performance.now(), RC = { f: '#ffd27a', w: '#e8b07c', g: '#ffe24a', s: '#e2ded4' }, RW = { f: 'food', w: 'wood', g: 'gold', s: 'stone' };
     this.floats = this.floats.filter(f => now - f.t < 1500);

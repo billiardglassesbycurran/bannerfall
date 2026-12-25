@@ -1,6 +1,6 @@
 // Core simulation: units, buildings, economy, combat, projectiles, win/lose.
 import * as THREE from 'three';
-import { UD, BD, DIFF, CIVS, TECH, AGES } from './data.js';
+import { UD, BD, DIFF, CIVS, TECH, AGES, MAX_POP } from './data.js';
 import { N, SIZE, WL, heightAt, groundY, blocked, resCell, cellWalk, navCell, navBlock, water, resources, takeRes, BASES, updateAnimals, hurtAnimal, animals, BEASTS, packJoin } from './world.js';
 import { findPath, nearestWalkable } from './path.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
@@ -33,7 +33,6 @@ export const HERO_KINDS = ['hero', 'wizard'];
 export const WORK_BEAT = 1.15;
 const WINDUP = .28, WINDUP_BOW = .45; // a soldier who has just come into reach needs this long to raise his weapon / draw before the first blow
 export const RANKS = ['', 'Veteran', 'Elite', 'Champion'];
-const MAX_POP = 200;
 const CASTLE_HOLD = 300; // seconds a Castle must stand to win Castle mode
 const PACE = .5, TAU = Math.PI * 2;
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
@@ -142,12 +141,12 @@ export class Game {
     const scaleB = (b, k) => { b.maxHp *= k; b.hp *= k; };
     if (e.bldHp) { T.bldHp *= e.bldHp; for (const b of this.blds) if (b.alive && b.team === team) scaleB(b, e.bldHp); }
     if (e.hallUp) for (const b of this.blds) if (b.alive && b.team === team && b.type === 'hall') scaleB(b, 1.5);
-    if (e.wallUp) { this.T[team].wallHp = 2.5; for (const b of this.blds) if (b.alive && b.team === team && b.d.wall) scaleB(b, 2.5); }
+    if (e.wallUp) for (const b of this.blds) if (b.alive && b.team === team && b.d.wall) scaleB(b, 2.5);
     if (e.towerUp) for (const b of this.blds) if (b.alive && b.team === team && b.type === 'tower') scaleB(b, 1.6);
     if (e.towerUp2) for (const b of this.blds) if (b.alive && b.team === team && b.type === 'tower') scaleB(b, 1.6);
-    if (e.wallUp2) { this.T[team].wallHp = (this.T[team].wallHp || 1) * 2; for (const b of this.blds) if (b.alive && b.team === team && b.d.wall) scaleB(b, 2); }
+    if (e.wallUp2) for (const b of this.blds) if (b.alive && b.team === team && b.d.wall) scaleB(b, 2); // (buildings placed later get the same through bldMul)
     this.statCache.clear();
-    for (const u of this.units) if (u.alive && u.team === team) { const nd = this.stat(team, u.type); u.hp = u.hp * nd.hp / u.maxHp; u.maxHp = nd.hp; u.d = nd; }
+    for (const u of this.units) if (u.alive && u.team === team) { const nd = this.stat(team, u.type), hp = nd.hp * (1 + .1 * (u.vet || 0)); u.hp = u.hp * hp / u.maxHp; u.maxHp = hp; u.d = nd; } // (veterans keep the extra health of their rank)
     if (t.toAge || e.hallUp || e.towerUp || e.towerUp2 || e.wallUp || e.wallUp2) this.refreshLooks(team);
     this.onTech?.(team, key);
   }
@@ -163,7 +162,7 @@ export class Game {
     const nt = on ? 'herohorse' : 'hero'; if (!u.alive || !u.d.hero || u.d.magic || u.type === nt) return false; // the Wizard walks
     const f = u.hp / u.maxHp; u.batch.release(u.slot);
     u.type = nt; u.d = this.stat(u.team, nt); u.batch = this.figures.get(u.team, nt); u.slot = u.batch.alloc();
-    u.maxHp = u.d.hp; u.hp = f * u.maxHp; u.scale = u.d.scale || 1; this.onMount?.(u, on); return true;
+    u.maxHp = u.d.hp * (1 + .1 * (u.vet || 0)); u.hp = f * u.maxHp; u.scale = u.d.scale || 1; this.onMount?.(u, on); return true;
   }
   /** Send the nearest available peasants (idle first) to gather a resource. Returns how many went. */
   sendPeasants(team, res, n = 1) {
@@ -171,25 +170,40 @@ export class Game {
     peas.sort((a, b) => ((a.task.type === 'idle' ? 0 : 40) + dist(a, res)) - ((b.task.type === 'idle' ? 0 : 40) + dist(b, res)));
     const go = peas.slice(0, n); for (const u of go) this.gather(u, res); return go.length;
   }
-  /** Town bell: peasants near a Town Hall hide inside it (more arrows); ring again for all clear. */
+  /** Town bell: peasants near the Town Hall hide inside it (more arrows) and stay there until it rings again for the all clear. */
   ringBell(team) {
-    const halls = this.blds.filter(b => b.alive && b.built && b.team === team && b.type === 'hall'); if (!halls.length) return 0;
-    if (halls.some(h => h.cargo?.length)) { for (const h of halls) this.ungarrison(h); return -1; }
+    const T = this.T[team], halls = this.blds.filter(b => b.alive && b.built && b.team === team && b.type === 'hall'); if (!halls.length) return 0;
+    if (T.bell && this.units.some(u => u.alive && u.team === team && u.task.type === 'garrison')) { for (const h of halls) this.ungarrison(h); return -1; }
     let n = 0;
-    for (const u of this.units) if (u.alive && u.team === team && u.type === 'peasant' && !u.boarded) {
+    for (const u of this.units) if (u.alive && u.team === team && u.type === 'peasant' && !u.possessed) {
+      if (u.task.type === 'garrison') { n++; continue; } if (u.boarded) continue; // (some have run for it already; those at sea stay aboard)
       let h = halls[0], bd = 1e9; for (const o of halls) { const d = dist(o, u); if (d < bd) { bd = d; h = o; } }
-      if (bd < 45) { u.bellTask = u.task; this.setTask(u, { type: 'garrison', b: h }); n++; }
+      if (bd < 45) { this.shelter(u, h); n++; }
     }
-    return n;
+    T.bell = n > 0; return n;
   }
+  /** A peasant runs for the Town Hall and remembers what he was doing (any new order on the way makes him forget it). */
+  shelter(u, h) { if (u.task.type === 'garrison') return; const t = u.task; this.setTask(u, { type: 'garrison', b: h }); u.bellTask = t; }
+  /** In through the door; what he carries goes into the store. His task stays 'garrison' while he is inside. */
+  enterHall(u, h) {
+    if (u.carry) { const got = Math.floor(u.carry.amt + .001); if (got) { this.T[u.team][u.carry.rt] += got; this.onDeposit?.(u, h, u.carry.rt, got); } u.carry = null; }
+    u.path = null; u.selected = false; u.boarded = h; h.cargo.push(u); h.calm = 0;
+  }
+  /** All clear: everybody comes out and goes back to work, also those who were still running or found the hall full. */
   ungarrison(b) {
-    (b.cargo || []).forEach((u, i) => {
-      const a = i / Math.max(1, b.cargo.length) * Math.PI * 2, p = nearestWalkable(b.x + Math.cos(a) * (b.size / 2 + 1), b.z + Math.sin(a) * (b.size / 2 + 1), 6) || { x: b.x, z: b.z + b.size };
-      u.x = p.x; u.z = p.z; u.boarded = null;
-      const bt = u.bellTask; u.bellTask = null;
-      if (bt && bt.type === 'gather' && bt.res.alive) this.gather(u, bt.res); else if (bt && bt.type === 'build' && bt.b.alive && !bt.b.built) this.build(u, bt.b); else this.setTask(u, { type: 'idle' });
+    const out = b.cargo || []; b.cargo = []; this.T[b.team].bell = false;
+    out.forEach((u, i) => {
+      const a = i / Math.max(1, out.length) * TAU, p = nearestWalkable(b.x + Math.cos(a) * (b.size / 2 + 1), b.z + Math.sin(a) * (b.size / 2 + 1), 6) || { x: b.x, z: b.z + b.size };
+      u.x = p.x; u.z = p.z; u.boarded = null; this.resumeWork(u);
     });
-    b.cargo = [];
+    for (const u of this.units) if (u.alive && u.task.type === 'garrison' && u.task.b === b) this.resumeWork(u);
+  }
+  /** Back to what a sheltering peasant was doing before. */
+  resumeWork(u) {
+    let t = u.bellTask; if (t?.type === 'return' && !u.carry) t = t.back; // (his goods are in the store)
+    this.setTask(u, { type: 'idle' }); if (!t || t.type === 'garrison' || t.type === 'attack') return;
+    if (t.type !== 'farm') this.setTask(u, t); // (a felled tree, a finished or a lost building: those tasks look for the next one themselves)
+    else if (!t.b.alive || !this.farm(u, t.b)) { const r = this.nearestRes(t.b.x, t.b.z, 'f', 20); if (r) this.gather(u, r); } // his field is gone or taken
   }
 
   // ---------------- spawning ----------------
@@ -207,7 +221,7 @@ export class Game {
     };
     this.units.push(u); return u;
   }
-  canPlace(type, cx, cz) {
+  canPlace(type, cx, cz, team = 0) {
     const s = BD[type].size; let lo = 1e9, hi = -1e9;
     if (BD[type].dock) { // docks sit on the shoreline: part on the bank, part over the water, with boat-deep water alongside
       let w = 0, l = 0;
@@ -229,16 +243,23 @@ export class Game {
       const h = heightAt(x + .5, z + .5); lo = Math.min(lo, h); hi = Math.max(hi, h);
     }
     if (hi - lo > 1.3) return false;
-    for (const u of this.units) if (u.alive && !BD[type].walk && u.x > cx - .3 && u.x < cx + s + .3 && u.z > cz - .3 && u.z < cz + s + .3 && u.team !== 0) return false;
+    for (const u of this.units) if (u.alive && !BD[type].walk && u.x > cx - .3 && u.x < cx + s + .3 && u.z > cz - .3 && u.z < cz + s + .3 && u.team !== team) return false; // (your own people step aside)
     return true;
   }
+  /** How much stronger than the plain one a side's new building is: its people, Masonry, and the wall, tower and Town Hall upgrades it has researched. */
+  bldMul(team, type) {
+    const T = this.T[team], up = (k, v) => (T.techs.has(k) ? v : 1);
+    return (this.civ[team].bld || 1) * T.bldHp * (BD[type].wall ? up('stonewalls', 2.5) * up('fortresswalls', 2) : type === 'tower' ? up('guardtower', 1.6) * up('keeps', 1.6) : type === 'hall' ? up('fortify', 1.5) : 1);
+  }
+  /** How much food a freshly sown field holds. */
+  farmFood(team) { return BD.farm.food * (this.civ[team].farm || 1) * this.T[team].farm; }
   placeBuilding(team, type, cx, cz, built = false) {
-    const d = BD[type], s = d.size, x = cx + s / 2, z = cz + s / 2;
+    const d = BD[type], s = d.size, maxHp = Math.round(d.hp * this.bldMul(team, type)), x = cx + s / 2, z = cz + s / 2;
     let y = 1e9; for (let k = 0; k <= s; k++) y = Math.min(y, heightAt(cx + k, cz), heightAt(cx + k, cz + s), heightAt(cx, cz + k), heightAt(cx + s, cz + k));
     if (d.dock) y = WL + .02;
     const mesh = buildingMesh(type, team, this.Q.shadow > 0, this.look(team)); mesh.position.set(x, y + .05, z);
     mesh.rotation.y = team === 0 || d.wall ? 0 : Math.PI; this.scene.add(mesh);
-    const b = { id: nextId++, kind: 'bld', type, team, d, x, z, y, cx, cz, size: s, hp: built ? d.hp * (this.civ[team].bld || 1) * this.T[team].bldHp * (d.wall ? this.T[team].wallHp || 1 : 1) : 1, maxHp: d.hp * (this.civ[team].bld || 1) * this.T[team].bldHp * (d.wall ? this.T[team].wallHp || 1 : 1), built, progress: built ? 1 : 0, queue: [], rally: null, mesh, alive: true, atkCd: 1, food: (d.food || 0) * (this.civ[team].farm || 1) * this.T[team].farm, farmer: null, cargo: type === 'hall' ? [] : null, selected: false };
+    const b = { id: nextId++, kind: 'bld', type, team, d, x, z, y, cx, cz, size: s, hp: built ? maxHp : 1, maxHp, built, progress: built ? 1 : 0, queue: [], rally: null, mesh, alive: true, atkCd: 1, food: d.food ? this.farmFood(team) : 0, farmer: null, cargo: type === 'hall' ? [] : null, selected: false };
     b.prev = [];
     for (let zz = cz; zz < cz + s; zz++) for (let xx = cx; xx < cx + s; xx++) { const i = zz * N + xx; b.prev.push([i, blocked[i]]); blocked[i] = d.walk ? 7 : d.gate ? 8 : 4; bldAt[i] = b; if (d.dock) navBlock[i] = 1; }
     // push units out of the footprint
@@ -293,8 +314,9 @@ export class Game {
     for (const u of this.units) if (u.alive) this.T[u.team].pop++;
     for (const b of this.blds) if (b.alive && b.built && b.d.pop) this.T[b.team].cap += b.d.pop;
     for (const t of this.T) t.cap = Math.min(MAX_POP, t.cap);
-    for (const t of this.T) t.cap = Math.min(t.cap, 100);
   }
+  /** No room for one more person? */
+  full(team) { const T = this.T[team]; return T.pop >= T.cap && !this.cheatOn(team, 'pop'); }
   afford(team, cost) { const t = this.T[team]; return (t.f >= (cost.f || 0)) && (t.w >= (cost.w || 0)) && (t.g >= (cost.g || 0)) && ((t.s || 0) >= (cost.s || 0)); }
   pay(team, cost, sign = 1) { const t = this.T[team]; t.f -= sign * (cost.f || 0); t.w -= sign * (cost.w || 0); t.g -= sign * (cost.g || 0); t.s = (t.s || 0) - sign * (cost.s || 0); }
   /** Market: buy or sell 100 food, wood or stone for gold. Prices move with every trade. */
@@ -309,7 +331,10 @@ export class Game {
   has(team, type) { return this.blds.some(b => b.alive && b.built && b.team === team && b.type === type); }
 
   // ---------------- orders ----------------
-  setTask(u, task) { if (task.type !== 'idle') u.faceYaw = null; u.task = task; u.path = null; u.repath = 0; }
+  setTask(u, task) {
+    if (u.task.type === 'garrison') { if (!u.boarded) u.bellTask = null; else { if (task.type !== 'idle') u.bellTask = task; return; } } // inside the Town Hall: he'll do it when he comes out
+    if (task.type !== 'idle') u.faceYaw = null; u.task = task; u.path = null; u.repath = 0;
+  }
   moveTo(u, x, z) { this.setTask(u, { type: 'move', x, z }); }
   attack(u, t, resume) { this.setTask(u, { type: 'attack', t, resume }); }
   amove(u, x, z) { this.setTask(u, { type: 'amove', x, z }); }
@@ -404,9 +429,11 @@ export class Game {
   startBuilding(team, type, cx, cz, builders) {
     const d = BD[type];
     if (d.one && this.blds.some(b => b.alive && b.team === team && b.type === type)) return null; // only one Castle each
-    if (type === 'gate' || type === 'walltower') { const w = this.gateSpot(team, cx, cz); if (w && this.afford(team, d.cost)) { this.unplace(w); this.blds.splice(this.blds.indexOf(w), 1); } } if (!this.afford(team, d.cost) || !this.canPlace(type, cx, cz) || !this.ageOK(team, d)) return null;
-    if (d.req && !this.has(team, d.req)) return null;
-    this.pay(team, d.cost); const b = this.placeBuilding(team, type, cx, cz, false);
+    if (type === 'house' && this.T[team].cap >= MAX_POP) return null; // one more would be wasted wood
+    if (!this.afford(team, d.cost) || !this.ageOK(team, d) || (d.req && !this.has(team, d.req))) return null;
+    const w = type === 'gate' || type === 'walltower' ? this.gateSpot(team, cx, cz) : null; // takes the place of this piece of your own wall (nobody can stand in it, so an enemy beside it doesn't matter)
+    if (w) { this.unplace(w); this.blds.splice(this.blds.indexOf(w), 1); } else if (!this.canPlace(type, cx, cz, this.pvp ? team : 0)) return null; // (the computer looks for its spots the way it always has: ai.js findSpot)
+    this.pay(team, d.cost); const b = this.placeBuilding(team, type, cx, cz, false); if (w) b.hp = Math.min(b.maxHp, w.hp); // no weak spot while it's being built: it starts as strong as the wall was
     for (const u of builders) if (u.type === 'peasant') this.build(u, b);
     return b;
   }
@@ -461,7 +488,7 @@ export class Game {
   }
   // ---------------- damage ----------------
   damage(t, dmg, src) {
-    if (!t.alive) return;
+    if (!t.alive || t.boarded) return; // (whoever is inside a building or a ship is safe until it falls)
     if (t.d?.hero && this.cheatOn(t.team, 'hero')) return; // God mode: invincible Commander
     let m = 1; if (src?.d?.vsHorse && t.d.horse) m = 3;
     if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || .3;
@@ -487,11 +514,26 @@ export class Game {
     if (t.team === 0 && t.kind === 'unit' && t.type !== 'peasant' && this.time - (this.lastArmyPing || 0) > 6) { this.lastArmyPing = this.time; this.onAlert?.(t.x, t.z); }
     if (t.kind === 'unit' && src && src.alive && !t.possessed) {
       const busy = t.task.type === 'attack' && t.task.t.alive && t.task.t.kind === 'unit';
-      if (t.d.acq && !busy && t.task.type !== 'move' && !(t.stance === 'hold' && this.reachDist(t, src) > t.d.rng)) this.attack(t, src, t.task.type === 'attack' ? null : t.task);
+      if (t.d.acq && !busy && (t.task.type !== 'move' || t.task.post) && !(t.stance === 'hold' && this.reachDist(t, src) > t.d.rng)) { if (t.task.type === 'idle' || t.task.post) this.joinIn(t, src); else this.attack(t, src, t.task.type === 'attack' ? null : t.task); }
       if (t.type === 'peasant' && src.kind === 'unit' && t.team === 0 && this.time - (this.lastWarn || 0) > 10) { this.lastWarn = this.time; this.toast('Your peasants are under attack!'); this.onAlert?.(t.x, t.z); }
     }
+    if (src?.alive && src.d && src.team !== t.team && this.time - (t.helpT ?? -9) > 1) { t.helpT = this.time; this.callHelp(t, src); }
     if (t.kind === 'bld' && t.team === 0 && this.time - (this.lastBWarn || 0) > 12) { this.lastBWarn = this.time; this.toast(`Your ${t.d.name} is under attack!`); this.onAlert?.(t.x, t.z); }
     if (t.hp <= 0) { if (src?.kind === 'unit' && src.alive && t.kind === 'unit' && t.team !== src.team) { src.kills = (src.kills || 0) + 1; this.promote(src); } this.kill(t); }
+  }
+  /** An idle soldier (or one on the way back to his post) takes on an enemy without being told; his place is remembered. */
+  joinIn(u, e) { const k = u.task; this.setTask(u, { type: 'attack', t: e, auto: true, home: k.post ? { x: k.x, z: k.z } : { x: u.x, z: u.z } }); }
+  /** Somebody has been hit: idle soldiers close by join in (not those told to hold their ground), and villagers at work run for the Town Hall. */
+  callHelp(t, src) {
+    const r = t.kind === 'bld' ? 11 + t.size / 2 : 14;
+    this.unitsNear(t.x, t.z, r, o => { // (unitsNear hands over whole 8 m squares, so the distance is checked here)
+      const k = o.task; if (o.team !== t.team || o === t || !o.d.acq || o.possessed || o.routed || o.stance === 'hold' || (k.type !== 'idle' && !k.post) || dist(o, t) > r) return;
+      if (!o.d.ranged && (src.d.ship || t.d.wall)) return; // no swimming after ships, no running out through the gate
+      this.joinIn(o, src);
+    });
+    if (t.type !== 'peasant' || src.kind !== 'unit') return;
+    const h = this.blds.find(b => b.alive && b.built && b.team === t.team && b.type === 'hall'); if (!h || dist(h, t) > 32) return;
+    this.unitsNear(t.x, t.z, 6, o => { const k = o.task.type; if (o.team === t.team && o.type === 'peasant' && !o.possessed && (k === 'gather' || k === 'farm' || k === 'return' || k === 'idle') && dist(o, t) < 6) this.shelter(o, h); });
   }
   /** Veteran ranks: 3 kills Veteran, 7 Elite, 15 Champion; each rank +10% damage and hit points. */
   promote(u) {
@@ -577,7 +619,7 @@ export class Game {
       if (t === this.hero) { this.heroRespawn = this.mode === 'battle' ? 0 : 30; const n = t.d.name === 'Wizard' ? 'Wizard' : 'Commander'; if (!t.possessed) this.toast(this.heroRespawn ? `Your ${n} has fallen! Back in 30s.` : `Your ${n} has fallen!`); }
       this.onUnitDeath?.(t); this.onDeath2?.(t);
     } else {
-      if (t.cargo?.length) this.ungarrison(t);
+      if (t.cargo) this.ungarrison(t);
       this.onDestroyed?.(t);
       t.mesh.removeFromParent(); t.scaffold?.removeFromParent(); t.selected = false; if (t.ring) { t.ring.removeFromParent(); t.ring = null; }
       for (const [i, v] of t.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; }
@@ -592,6 +634,8 @@ export class Game {
     for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(new THREE.DodecahedronGeometry(.2 + Math.random() * .3, 0), new THREE.MeshLambertMaterial({ color: 0x4a4540 })); m.position.set(b.x + (Math.random() - .5) * b.size, b.y + .1, b.z + (Math.random() - .5) * b.size); g.add(m); }
     this.scene.add(g); setTimeout(() => g.removeFromParent(), 30000);
   }
+  /** Who is left of a side: everybody except empty, unarmed boats. */
+  remnant(t) { return this.units.filter(u => u.alive && u.team === t && (u.d.dmg > 0 || !u.d.ship)); }
   checkEnd() {
     if (this.over) return;
     const alive = t => this.units.some(u => u.alive && u.team === t);
@@ -602,7 +646,7 @@ export class Game {
       if (!alive(1) || this.field?.broken === 1) res = 'win'; else if (!alive(0) || this.field?.broken === 0) res = 'lose';
     }
     else if (this.mode === 'castle') { // Castle mode: hold a Castle for 5 minutes, or wipe the other side out
-      const gone = t => !this.units.some(u => u.alive && u.team === t) && !this.blds.some(b => b.alive && b.team === t && !b.d.wall);
+      const gone = t => !this.remnant(t).length && !this.blds.some(b => b.alive && b.built && b.team === t && b.d.trains); // (no need to hunt for its last farm or fishing boat)
       if (gone(1) || this.castleHold?.[0] >= CASTLE_HOLD) res = 'win'; else if (gone(0) || this.castleHold?.[1] >= CASTLE_HOLD) res = 'lose';
     }
     else {
@@ -683,6 +727,8 @@ export class Game {
     if (ok(u.x, nz)) { u.z = nz; return true; }
     u.repath = Math.min(u.repath || 0, .2); return false;
   }
+  /** The fight is over: a soldier who left his place without being told walks back to it, so one rider can't draw an army away (the computer places its own). */
+  toPost(u, t) { const h = t.home; this.setTask(u, h && (u.team === 0 || this.pvp) && Math.hypot(u.x - h.x, u.z - h.z) > 3 ? { type: 'move', x: h.x, z: h.z, post: true } : { type: 'idle' }); }
   /** In reach of the enemy: the first blow of a fight needs a moment to be raised (after that, blows follow at the weapon's own pace, even while chasing). */
   engage(u) { if (this.time - (u.engT ?? -9) > 1.5) u.cd = Math.max(u.cd, u.d.ranged ? WINDUP_BOW : WINDUP); u.engT = this.time; u.spec = u.cast ? u.spec : null; }
   face(u, a, dt) { u.yaw += angDiff(u.yaw, a) * Math.min(1, dt * 10); }
@@ -710,7 +756,7 @@ export class Game {
         if (u.faceYaw != null) { this.face(u, u.faceYaw, dt); if (Math.abs(angDiff(u.yaw, u.faceYaw)) < .05) u.faceYaw = null; }
         if (u.d.acq && u.think <= 0 && !u.routed) {
           u.think = .4; const st = u.stance || 'aggressive', e = this.nearestEnemy(u, st === 'hold' ? u.d.rng + 1 : u.d.acq);
-          if (e) this.setTask(u, { type: 'attack', t: e, auto: true, home: { x: u.x, z: u.z } });
+          if (e) this.joinIn(u, e);
         }
         break;
       case 'move': if (this.goTo(u, t.x, t.z, 0, dt)) { this.setTask(u, { type: 'idle' }); u.faceYaw = t.face; } break;
@@ -734,7 +780,7 @@ export class Game {
           } else { u.repath = Math.min(u.repath || 0, .6); this.goTo(u, e.x, e.z, Math.max(u.d.rng * .8, .9), dt); }
           break;
         }
-        if (!e.alive) { if (t.resume) this.setTask(u, t.resume); else { const n = u.d.acq && !u.routed && u.stance !== 'hold' ? this.nearestEnemy(u, u.d.acq + 4) : null; if (n) this.setTask(u, { type: 'attack', t: n, auto: true, home: t.home || { x: u.x, z: u.z } }); else this.setTask(u, { type: 'idle' }); } u.think = 0; break; } // target down: take on the next enemy nearby
+        if (!e.alive || e.boarded) { if (t.resume) this.setTask(u, t.resume); else { const n = u.d.acq && !u.routed && u.stance !== 'hold' ? this.nearestEnemy(u, u.d.acq + 4) : null; if (n) this.setTask(u, { type: 'attack', t: n, auto: true, home: t.home || { x: u.x, z: u.z } }); else this.toPost(u, t); } u.think = 0; break; } // target down (or gone inside a building or a ship): take on the next enemy nearby
         const rng = u.d.rng;
         if (u.stance === 'hold' && this.reachDist(u, e) > rng) { this.setTask(u, { type: 'idle' }); break; } // hold ground: never chase
         if (u.stance === 'defensive' && t.auto && t.home && Math.hypot(u.x - t.home.x, u.z - t.home.z) > 9) { this.moveTo(u, t.home.x, t.home.z); break; }
@@ -749,8 +795,8 @@ export class Game {
             }
           }
         } else {
-          // chase; ranged units give up chasing far targets when idle-acquired
-          if (e.kind === 'unit' && !t.resume && dist(u, e) > (u.d.acq || 8) * 2.2 && t.auto) { this.setTask(u, { type: 'idle' }); break; }
+          // chase; whoever took this enemy on by himself gives up when it gets away or leads him too far from his post
+          if (e.kind === 'unit' && !t.resume && t.auto && (dist(u, e) > (u.d.acq || 8) * 2.2 || (t.home && Math.hypot(u.x - t.home.x, u.z - t.home.z) > Math.max(16, e.d.rng + 5)))) { this.toPost(u, t); break; }
           const reach = e.kind === 'bld' ? e.size / 2 + rng * .8 : Math.max(rng * .8, .9);
           u.repath = Math.min(u.repath || 0, e.kind === 'unit' ? .8 : 99);
           if (this.goTo(u, e.x, e.z, reach, dt)) { if (e.d?.ship && !u.d.ranged) this.setTask(u, { type: 'idle' }); /* can't reach a boat on foot */ else if (this.reachDist(u, e) > rng + 1.5) this.breach(u, e.x, e.z); }
@@ -763,9 +809,10 @@ export class Game {
         break;
       }
       case 'garrison': {
-        const h = t.b; if (!h.alive || !h.cargo || h.cargo.length >= 15) { this.setTask(u, { type: 'idle' }); break; }
-        if (this.edgeDist(u, h) <= 1.2) { u.boarded = h; h.cargo.push(u); u.selected = false; u.carry = null; this.setTask(u, { type: 'idle' }); break; }
-        if (this.goTo(u, h.x, h.z, h.size / 2 + .8, dt) && this.edgeDist(u, h) < 3.2) { u.boarded = h; h.cargo.push(u); u.selected = false; this.setTask(u, { type: 'idle' }); }
+        const h = t.b; if (!h.alive || !h.cargo) { this.resumeWork(u); break; }
+        const d = this.edgeDist(u, h);
+        if (h.cargo.length >= 15) { if (d < 4) u.path = null; else this.goTo(u, h.x, h.z, h.size / 2 + 2, dt); break; } // full: wait by the wall, under its arrows, until there's room or the all clear
+        if (d <= 1.2 || (this.goTo(u, h.x, h.z, h.size / 2 + .8, dt) && d < 3.2)) this.enterHall(u, h);
         break;
       }
       case 'repair': {
@@ -812,12 +859,15 @@ export class Game {
         break;
       }
       case 'farm': {
-        const b = t.b; if (!b.alive) { this.setTask(u, { type: 'idle' }); break; }
+        const b = t.b; if (!b.alive) { this.setTask(u, { type: u.carry ? 'return' : 'idle' }); break; }
         if (u.carry && (u.carry.rt !== 'f' || u.carry.amt >= this.T[u.team].carry)) { this.setTask(u, { type: 'return', back: t }); break; }
         if (Math.hypot(u.x - b.x, u.z - b.z) < 1.3) {
-          const got = Math.min(b.food, RATE.f * .85 * dt * this.gatherMul(u.team)); b.food -= got;
+          const got = Math.min(b.food, RATE.f * .85 * dt * this.gatherMul(u.team) * (this.civ[u.team].gather?.f || 1) * this.T[u.team].gm.f); b.food -= got;
           u.carry = u.carry || { rt: 'f', amt: 0 }; u.carry.amt += got; if (u.swingT > WORK_BEAT) { u.swingT = 0; this.onWork?.(u, 'dig'); }
-          if (b.food <= 0) { this.kill(b); if (u.team === 0) this.toast('A farm is exhausted. Build a new one.'); }
+          if (b.food <= 0) { // the field is worked out: sow it again for the price of a new one, or give it up if there's no wood
+            if (this.afford(u.team, b.d.cost)) { this.pay(u.team, b.d.cost); b.food = this.farmFood(u.team); if (u.team === 0 && this.time - (this.lastSow ?? -99) > 60) { this.lastSow = this.time; this.toast(`A field was worked out and sown again (${b.d.cost.w} wood).`, 2.5); } }
+            else { this.kill(b); if (u.team === 0) this.toast(`A farm is worked out, and there is no wood (${b.d.cost.w}) to sow it again.`); }
+          }
         } else this.goTo(u, b.x + .3, b.z + .3, .4, dt);
         break;
       }
@@ -837,7 +887,7 @@ export class Game {
           if (b.type === 'farm' && this.farm(u, b)) break;
           let next = null, nd = 16; for (const o of this.blds) if (o.alive && !o.built && o.team === u.team) { const dd = dist(o, u); if (dd < nd) { nd = dd; next = o; } }
           if (next) this.build(u, next);
-          else if (b.d.drop) { const r = this.nearestRes(u.x, u.z, 'w', 12) || this.nearestRes(u.x, u.z, 'f', 12); if (r) this.gather(u, r); else this.setTask(u, { type: 'idle' }); }
+          else if (b.d.drop) { const r = this.workAt(b); if (r?.kind === 'bld') this.farm(u, r); else if (r) this.gather(u, r); else this.setTask(u, { type: 'idle' }); }
           else this.setTask(u, { type: 'idle' });
           break;
         }
@@ -852,7 +902,13 @@ export class Game {
       }
     }
   }
-  gatherMul(team) { return team === 1 && (this.mode === 'skirmish' || this.mode === 'castle') ? this.diffD.gather : 1; }
+  /** The next job for whoever built a drop-off: the nearest thing it stores (a Mining Camp: gold or stone, a Mill: food or a free field, a Storehouse: anything). */
+  workAt(b) {
+    const D = b.d.dock ? 'wf' : b.d.drop === 1 ? 'wgsf' : b.d.drop; let best = null, bd = 14;
+    for (const k of D) { const r = this.nearestRes(b.x, b.z, k, bd); if (r && !(D.length > 2 && r.animal && r.hp > 0)) { bd = dist(r, b); best = r; } } // (a Storehouse's builder doesn't run after a passing deer)
+    return best || (D.includes('f') && this.blds.find(o => o.alive && o.built && o.team === b.team && o.type === 'farm' && dist(o, b) < 20 && !(o.farmer?.alive && o.farmer.task.b === o))) || null;
+  }
+  gatherMul(team) { return team === 1 && !this.pvp && (this.mode === 'skirmish' || this.mode === 'castle') ? this.diffD.gather : 1; }
 
   updateBuilding(b, dt) {
     if (!b.built) return;
@@ -871,15 +927,25 @@ export class Game {
         for (let i = 0; i < arrows; i++) this.shoot(b, e, b.d.atk.dmg + bonus, new THREE.Vector3(b.x + (i - arrows / 2) * .4, b.y + (b.type === 'tower' ? (keep ? 6.6 : guard ? 5.6 : 4.6) : b.d.wtower ? 2.8 : 3), b.z));
       }
     }
-    const q = b.queue[0];
+    if (b.cargo && this.time >= (b.lookT || 0)) {
+      b.lookT = this.time + 1; const T = this.T[b.team];
+      if (T.bell && !this.units.some(u => u.alive && u.team === b.team && u.task.type === 'garrison')) T.bell = false; // nobody left who heeds it
+      if (b.cargo.length && (!T.bell || (b.team === 1 && !this.pvp))) { // whoever ran inside by himself comes out when it has been quiet for a while (your own bell waits for your all clear)
+        let foe = false; this.unitsNear(b.x, b.z, 22, u => { if (u.team !== b.team && u.d.acq) foe = true; });
+        if ((b.calm = foe ? 0 : (b.calm || 0) + 1) > 4) this.ungarrison(b);
+      }
+    }
+    let q = b.queue[0];
     if (q) {
       const fast = this.cheatOn(b.team, 'build') ? 40 : 1;
-      if (q.tech) { q.t += dt / TECH[q.tech].time * fast; if (q.t >= 1) { b.queue.shift(); this.applyTech(b.team, q.tech); } return; }
+      if (!q.tech && q.t >= 1 && this.full(b.team)) { // ready, but there is no room for one more: he waits, and research queued behind him goes ahead
+        if (!q.told) { q.told = 1; if (b.team === 0) this.toast(this.T[0].cap >= MAX_POP ? `Your people can't grow beyond ${MAX_POP}: the next ${this.stat(0, q.type).name} is waiting.` : `The next ${this.stat(0, q.type).name} is waiting for a place to live: build a House.`, 4); }
+        if (!(q = b.queue.find(o => o.tech))) return;
+      }
+      if (q.tech) { q.t += dt / TECH[q.tech].time * fast; if (q.t >= 1) { b.queue.splice(b.queue.indexOf(q), 1); this.applyTech(b.team, q.tech); } return; }
       if (q.t < 1) q.t += dt / this.stat(b.team, q.type).time * fast;
       if (q.t >= 1) {
-        const T = this.T[b.team];
-        if (T.pop >= T.cap && !this.cheatOn(b.team, 'pop')) { if (b.team === 0 && this.time - (this.lastPopWarn || 0) > 8) { this.lastPopWarn = this.time; this.toast('Population limit reached — build more Houses.'); } }
-        else {
+        if (!this.full(b.team)) {
           b.queue.shift();
           const side = b.team === 0 ? 1 : -1;
           const u = this.spawnUnit(b.team, q.type, b.x + side * (b.size / 2 + .8), b.z + side * (b.size / 2 + .8));
@@ -888,7 +954,7 @@ export class Game {
           if (b.rally) {
             if (b.rally.res && u.type === 'peasant' && b.rally.res.alive) this.gather(u, b.rally.res);
             else this.moveTo(u, b.rally.x, b.rally.z);
-          } else if (u.type === 'peasant' && b.team === 0) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }
+          } else if (u.type === 'peasant' && (b.team === 0 || this.pvp)) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }
           this.onTrained?.(u, b); this.onTrained2?.(u, b);
         }
       }
@@ -941,11 +1007,11 @@ export class Game {
       this.heroRespawn -= dt;
       if (this.heroRespawn <= 0) { const hall = this.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); if (hall) { this.hero = this.spawnUnit(0, this.heroType(0), hall.x + 3.5, hall.z + 3.5); this.recount(); this.toast(`Your ${this.hero.d.name} has returned.`); this.onHero?.(this.hero); } }
     }
-    // the enemy Commander returns too (45 s after falling), as long as their Town Hall stands
+    // the enemy Commander returns too (45 s after falling; a friend's as fast as yours), as long as their Town Hall stands
     if (this.mode === 'skirmish' || this.mode === 'castle') { // (online, this brings back the friend's Commander)
       const eh = this.units.find(u => u.alive && u.team === 1 && u.d.hero);
       if (eh) { this.eHeroSeen = true; this.eHeroT = 0; }
-      else if (this.eHeroSeen && (this.eHeroT = (this.eHeroT || 0) + dt) > 45) { const h = this.blds.find(b => b.alive && b.team === 1 && b.type === 'hall'); if (h) { this.spawnUnit(1, this.heroType(1), h.x - 3.5, h.z - 3.5); this.recount(); if (this.time > 60) this.toast(`The enemy ${UD[this.heroType(1)].name} has returned.`, 2.5); } this.eHeroT = 0; }
+      else if (this.eHeroSeen && (this.eHeroT = (this.eHeroT || 0) + dt) > (this.pvp ? 30 : 45)) { const h = this.blds.find(b => b.alive && b.team === 1 && b.type === 'hall'); if (h) { this.spawnUnit(1, this.heroType(1), h.x - 3.5, h.z - 3.5); this.recount(); if (this.time > 60) this.toast(`The enemy ${UD[this.heroType(1)].name} has returned.`, 2.5); } this.eHeroT = 0; }
     }
     // Castle mode: each side's castle clock
     if (this.mode === 'castle' && !this.over) {
@@ -955,7 +1021,10 @@ export class Game {
         if (c) { if (this.castleHold[t] === 0) { this.toast(t === 0 ? 'Your Castle stands! Keep it standing for 5:00 to win.' : 'The enemy has built a Castle! Destroy it within 5:00 or you lose!', 5); this.onAlert?.(c.x, c.z); } this.castleHold[t] += dt; }
         else if (this.castleHold[t] > 0) { this.toast(t === 0 ? 'Your Castle has fallen! The clock is reset.' : 'The enemy Castle has fallen!', 4); this.castleHold[t] = 0; }
       }
-      if ((this.castleCheck = (this.castleCheck || 0) + dt) > .5) { this.castleCheck = 0; this.checkEnd(); }
+      if ((this.castleCheck = (this.castleCheck || 0) + dt) > .5) {
+        this.castleCheck = 0; this.checkEnd(); const left = this.over || this.blds.some(b => b.alive && b.built && b.team === 1 && b.d.trains) ? 0 : this.remnant(1).length, was = this.lastFoes; this.lastFoes = left > 0 && left < 5; // the last few have nowhere left to hide
+        if (this.lastFoes && !was) this.toast(left > 1 ? `Only ${left} enemies are left. They are marked on your map: hunt them down!` : 'Only one enemy is left, marked on your map: hunt him down!', 5);
+      }
     }
     // dead unit cleanup
     for (let i = this.units.length - 1; i >= 0; i--) { const u = this.units[i]; if (u.dead && (u.deathT += dt) > (u.d.ship ? 4 : 40)) { u.batch.release(u.slot); this.units.splice(i, 1); } } // the fallen stay on the field for a while
@@ -990,7 +1059,7 @@ export class Game {
         u.drawK = clamp(1 - u.cd / u.d.cd, 0, 1);
       }
       const T = this.time, held = u.frozenT > T, tk = u.task, o = POSE, job = u.type !== 'peasant' ? null : tk.type === 'gather' ? (tk.res?.animal ? (tk.res.hp > 0 ? 'hunt' : 'butcher') : JOB[tk.res?.rt]) : tk.type === 'farm' ? 'farm' : tk.type === 'build' || tk.type === 'repair' ? 'build' : null;
-      o.x = u.x; o.y = y; o.z = u.z; o.yaw = u.yaw; o.scale = u.scale; o.s = Math.sin(u.phase) * .7 * k; o.swing = sw; o.tilt = tilt; o.roll = roll; if (u.d.cls === 'siege') o.odo = u.odo = (u.odo || 0) + (held ? 0 : u.speedNow) * dt; o.hidden = u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.fow.see(u.x, u.z));
+      o.x = u.x; o.y = y; o.z = u.z; o.yaw = u.yaw; o.scale = u.scale; o.s = Math.sin(u.phase) * .7 * k; o.swing = sw; o.tilt = tilt; o.roll = roll; if (u.d.cls === 'siege') o.odo = u.odo = (u.odo || 0) + (held ? 0 : u.speedNow) * dt; o.hidden = u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.lastFoes && !this.fow.see(u.x, u.z));
       o.aim = u.aimK || 0; o.draw = u.drawK || 0; o.fl = u.d.fly ? T * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0; o.dt = held ? 0 : dt; o.spd = held ? 0 : u.speedNow; // frozen by Frost Nova: held still
       o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && !u.d.ranged ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
       o.fight = T - (u.engT ?? -99) < 2.5 || T - (u.hitT ?? -99) < 3; o.job = job; o.work = !!job && job !== 'hunt' && u.speedNow === 0; o.beat = WORK_BEAT; o.load = tk.type === 'return' ? u.carry?.rt : null;

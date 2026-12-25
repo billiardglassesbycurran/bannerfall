@@ -650,10 +650,11 @@ class FigureBatch {
   }
   /** Tint the weapons and armour (Stone Age bone-and-flint, Bronze, Iron, polished Castle Age steel). */
   setTint(hex) { this.tint = new THREE.Color(hex); for (const m of this.metal) { for (let i = 0; i < this.cap; i++) m.setColorAt(i, this.tint); m.instanceColor.needsUpdate = true; } }
-  /** More units than expected: twice the room. */
+  /** More of one kind than there were places for: the same meshes with twice the room. */
   grow() {
-    const n = this.cap * 2, more = (a, k) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k).setUsage(THREE.DynamicDrawUsage); b.array.set(a.array); return b; };
-    for (const m of this.meshes) { m.dispose(); m.instanceMatrix = more(m.instanceMatrix, 16); if (m.instanceColor) m.instanceColor = more(m.instanceColor, 3); } this.cap = n; if (this.tint) this.setTint(this.tint);
+    const n = this.cap * 2, more = (a, size) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); b.array.set(a.array); return b.setUsage(a.usage); };
+    for (const m of this.meshes) { m.dispose(); m.instanceMatrix = more(m.instanceMatrix, 16); if (m.instanceColor) m.instanceColor = more(m.instanceColor, 3); }
+    this.cap = n; if (this.tint) this.setTint(this.tint);
   }
   alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) this.grow(); for (const m of this.meshes) m.count = Math.max(m.count, i + 1); return i; }
   release(i) { for (const m of this.meshes) { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; } this.free.push(i); }

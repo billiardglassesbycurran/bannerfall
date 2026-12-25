@@ -40,15 +40,16 @@ export const UD = {
   herohorse: { name: 'Commander', plural: 'Commanders', cls: 'hero', hp: 620, spd: 5.6, dmg: 28, rng: 1.9, cd: .85, arm: 4, cost: null, time: 0, rad: .7, acq: 10, hero: 1, melee: 1, horse: 1, scale: 1.1, desc: 'Your Commander on horseback' },
 };
 
+export const MAX_POP = 150; // people a side can have, however many Houses it builds
 export const BD = {
   hall:     { name: 'Town Hall', hp: 1800, size: 8, cost: {}, time: 60, trains: ['peasant'], pop: 15, drop: 1, atk: { dmg: 7, rng: 9, cd: 2 }, arm: 3, one: 1, desc: 'Trains villagers, stores everything, +15 population. Only one per side' },
-  house:    { name: 'House', hp: 320, size: 4, cost: { w: 30 }, time: 12, pop: 10, arm: 1, desc: '+10 population (up to 200)' },
+  house:    { name: 'House', hp: 320, size: 4, cost: { w: 30 }, time: 12, pop: 10, arm: 1, desc: `+10 population (up to ${MAX_POP})` },
   mill:     { name: 'Mill', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'f', arm: 1, desc: 'Drop-off for food. Build it by berry bushes and farms' },
   lumber:   { name: 'Lumber Camp', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'w', arm: 1, desc: 'Drop-off for wood. Build it at the edge of a forest' },
   mining:   { name: 'Mining Camp', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'gs', arm: 1, desc: 'Drop-off for gold and stone. Build it by a mine or quarry' },
   market:   { age: 1, name: 'Market', hp: 800, size: 6, cost: { w: 175 }, time: 26, arm: 2, market: 1, desc: 'Trade: buy and sell food, wood and stone for gold' },
   temple:   { age: 1, name: 'Temple', hp: 700, size: 5, cost: { w: 120, s: 60 }, time: 24, trains: ['healer'], arm: 2, desc: 'Trains healers, who mend your wounded troops' },
-  farm:     { name: 'Farm', hp: 200, size: 4, cost: { w: 60 }, time: 12, walk: 1, food: 300, arm: 0, desc: 'A peasant farms food from it' },
+  farm:     { name: 'Farm', hp: 200, size: 4, cost: { w: 60 }, time: 12, walk: 1, food: 300, arm: 0, desc: 'One peasant grows food on it. When the soil is worked out he sows it again for another 60 wood' },
   store:    { name: 'Storehouse', hp: 450, size: 5, cost: { w: 100 }, time: 18, drop: 1, arm: 1, desc: 'Drop-off for food, wood and gold' },
   barracks: { name: 'Barracks', hp: 850, size: 6, cost: { w: 150 }, time: 24, trains: ['sword', 'spear'], arm: 2, desc: 'Trains swordsmen and spearmen' },
   range:    { age: 1, name: 'Archery Range', hp: 750, size: 6, cost: { w: 150 }, time: 24, trains: ['archer', 'crossbow'], arm: 2, desc: 'Trains archers and crossbowmen' },
@@ -135,7 +136,7 @@ export const CIVS = {
   },
   mongols: {
     name: 'Mongols', motto: 'Lords of the steppe, born in the saddle.', unique: { type: 'khanguard', at: 'stable' },
-    pros: ['Cavalry 15% faster', 'Horse archers −20% cost', 'Hunters: berries gathered +20%'], cons: ['Buildings −20% hit points', 'Infantry −10% damage'],
+    pros: ['Cavalry 15% faster', 'Horse archers −20% cost', 'Food gathered 20% faster'], cons: ['Buildings −20% hit points', 'Infantry −10% damage'],
     mods: { cav: { spd: 1.15 }, inf: { dmg: .9 } }, unitCost: { horsearcher: .8, khanguard: .8 }, bld: .8, gather: { f: 1.2 }, style: 'mongols',
   },
 };
