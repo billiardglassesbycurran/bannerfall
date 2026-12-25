@@ -612,7 +612,7 @@ app.useAbility = (u, k, mark) => {
 onBtn('bPause', () => setPause(true));
 onBtn('bMap', () => { app.settings.mapOff = !app.settings.mapOff; applySettings(); });
 $('miniw').addEventListener('pointerdown', e => e.stopPropagation());
-onBtn('bResume', () => setPause(false));
+onBtn('bResume', () => { goFullscreen(); setPause(false); });
 session.sure('bRestart', () => { if (app.slot === 'online') session.replace('solo', () => reloadTo(playHash())); else reloadTo(playHash()); });
 onBtn('bQuit', () => session.toMenu());
 onBtn('bReplay', () => reloadTo(playHash()));

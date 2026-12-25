@@ -400,6 +400,6 @@ body.battle #toasts { top:calc(72px + var(--st)); }
 /* hero view: messages sit under the button row, narrow enough to leave the fight in sight */
 body.povon #toasts { top:calc(66px + var(--st)); width:min(430px, 46vw); } body.povon .toast { white-space:normal; text-align:center; font-size:12.5px; }
 /* a question in the middle of the screen (session.js: saved games, leaving) */
-#ask { z-index:26; } .askp { width:min(430px, 94vw); align-items:stretch; text-align:center; padding:16px; box-shadow:0 12px 40px rgba(0,0,0,.6); }
+#ask { z-index:26; } .askp { width:min(430px, 94vw); background:rgba(26,18,10,.98); align-items:stretch; text-align:center; padding:16px; box-shadow:0 12px 40px rgba(0,0,0,.6); }
 .askp h3 { margin:0; color:var(--gold2); font-family:'Cinzel',Georgia,'Noto Serif',serif; font-size:19px; letter-spacing:.04em; } .askp p { margin:0; font-size:14px; line-height:1.4; } #askS:empty { display:none; }
 #askB { display:flex; flex-direction:column; gap:8px; margin-top:4px; } #askB .btn { min-height:48px; font-size:15px; }

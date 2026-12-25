@@ -56,7 +56,7 @@ export function initSession(app, ui) {
   const open = (slot, paused) => {
     try {
       tab.set('try', slot); const d = loadSave(slot), S = app.settings, was = [S.fog, S.cycle]; app.opening = true; S.fog = d.fog ?? !!d.fow; app.missionId = d.mission ?? 0; app.cfg = cleanCfg({ ...app.cfg, map: MAP.id, civ: d.civs[0], diff: d.diff });
-      try { ui.setupGame(slot === 'tut' ? 'tutorial' : slot === 'mission' ? 'campaign' : d.mode, d.diff, d.civs[0], d.civs[1], !!d.god, d.heroKind); } finally { [S.fog, S.cycle] = was; app.opening = false; }
+      try { ui.setupGame(slot === 'tut' ? 'tutorial' : slot === 'mission' ? 'campaign' : d.mode, d.diff, d.civs[0], d.civs[1], !!d.god, d.heroKind); } finally { [S.fog, S.cycle] = was; app.opening = false; $('toasts').replaceChildren(); } // (without the words that open a new game)
       applySave(app, d); ui.godShow?.(d.god); // (nothing is written over the save until it has been read well)
       app.game.update(.05); app.ai.update(.05); app.game.syncVisuals(.05, -1); // a trial step: whatever is wrong with it shows now
       begun(slot); if (paused) ui.setPause(true); app.toast('Welcome back! Your game has been restored.', 3);
