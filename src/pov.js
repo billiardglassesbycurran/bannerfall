@@ -9,6 +9,7 @@ import { SHIP_LEN, TEAM } from './models.js';
 import { ENTERABLE } from './rooms.js';
 import { clamp, angDiff, dist } from './util.js';
 import { setBlock, DODGE } from './duel.js';
+import { aground, toHull } from './fleet.js';
 import { LiveFigure, canLive } from './live.js';
 import { HeldWeapon } from './held.js';
 import { FOW } from './fow.js';
@@ -73,15 +74,15 @@ export class POVView {
     const u = this.unit, g = this.g; if (!u || !u.alive) return null; if (this.room) return this.room.ready ? { label: 'Go outside', sub: 'or use the door', run: () => this.exitRoom(true) } : null;
     if (u.onShip) return { label: 'Go ashore', sub: this.landNear(u.onShip) ? 'step off' : 'sail closer', run: () => this.disembark() };
     if (u.d.ship) return null; let best = null, bd = 1e9;
-    for (const s of g.units) if (s.alive && s.team === u.team && s.d.ship && !s.possessed) { const d = Math.hypot(s.x - u.x, s.z - u.z) - s.d.rad; if (d < 3.2 && d < bd) { bd = d; best = s; } }
+    for (const s of g.units) if (s.alive && s.team === u.team && s.d.ship && !s.possessed) { const d = toHull(s, u.x, u.z); if (d < 3.2 && d < bd) { bd = d; best = s; } }
     if (best) return { label: 'Board', sub: best.d.name.replace(' Ship', ''), run: () => this.board(best) };
     if (u.d.horse || u.d.cls === 'siege' || u.d.cls === 'monster' || g.time - (u.hitT ?? -9) < 4) return null;
     for (const b of g.blds) if (b.alive && b.built && b.team === u.team && ENTERABLE[b.type] && g.edgeDist(u, b) < 1.6 && !b.d.wall) { this.a.rooms.prepare(b); return { label: 'Go inside', sub: b.d.name, run: () => this.enterRoom(b) }; }
     return null;
   }
-  landNear(sh) { const p = nearestWalkable(sh.x, sh.z, 6); return p && Math.hypot(p.x - sh.x, p.z - sh.z) < 6.5 ? p : null; }
+  landNear(sh) { const r = Math.max(6.5, (SHIP_LEN[sh.type] || 4) / 2 + 2.6), p = nearestWalkable(sh.x, sh.z, Math.ceil(r)); return p && Math.hypot(p.x - sh.x, p.z - sh.z) < r ? p : null; }
   board(sh) {
-    const u = this.unit; u.onShip = sh; sh.possessed = true; this.g.setTask(sh, { type: 'idle' }); sh.path = null;
+    const u = this.unit; u.onShip = sh; sh.possessed = true; this.g.setTask(sh, { type: 'idle' }); sh.path = null; this.yaw = u.yaw = sh.yaw; this.pitch = Math.min(this.pitch, -.12); this.snap = true; // (he looks out over the bow)
     this.camDist0 = this.camDist; this.camDist = Math.max(this.camDist, 6.5); this.a.toast(`You steer the ${sh.d.name}: ${this.a.isTouch ? 'push the stick forward to sail, sideways to turn' : 'W and S to sail, A and D to turn, G to go ashore'}.`, 4); this.a.sfx?.('knock');
   }
   getOff(sh) { const u = this.unit; u.onShip = null; u.yOver = null; sh.possessed = false; sh.speedNow = 0; if (this.camDist0) { this.camDist = this.camDist0; this.camDist0 = 0; } }
@@ -246,8 +247,8 @@ export class POVView {
     let pace = u.blocking ? .45 : u.blow || u.cast ? .55 : this.running ? 1.45 : 1; if (stance && !u.blow && !u.blocking) { const a = len > .1 ? Math.abs(angDiff(Math.atan2(t.x - u.x, t.z - u.z), Math.atan2(wx, wz))) : 0; pace *= a > 2.2 ? .7 : a > .9 ? .85 : 1; }
     const sp = u.d.spd * pace * len * (u.stunT > T ? 0 : 1) * (u.alive ? 1 : 0); let moved = false; // (ice slows him in Game.step, like everybody)
     if (sh?.alive) { // steering a ship, from its deck or as the ship itself
-      const L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4); sh.yaw += turn; this.yaw += turn;
-      const ok = v && g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0; if (sh !== u) { u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14; u.speedNow = 0;
+      const L = SHIP_LEN[sh.type] || 4, v = sh.d.spd * (my > 0 ? my : my * .4) * dt, dry = aground(sh, sh.x, sh.z, sh.yaw); let turn = -mx * dt * .9 * (my < 0 ? -1 : 1); if (turn && aground(sh, sh.x, sh.z, sh.yaw + turn) > dry) turn = 0; sh.yaw += turn; this.yaw += turn;
+      const sx = Math.sin(sh.yaw) * v, sz = Math.cos(sh.yaw) * v, ok = v && aground(sh, sh.x + sx, sh.z + sz, sh.yaw) <= dry && g.step(sh, sx, sz); sh.speedNow = ok ? Math.abs(v) / (dt || 1) : 0; if (sh !== u) { u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14; u.speedNow = 0;
       u.yOver = deckY(sh) + Math.sin(T * 1.6 + sh.id) * .04; }
     } else {
       // a body has weight: it takes a moment to get going and a shorter one to stop

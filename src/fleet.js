@@ -13,6 +13,10 @@ const lie = (u, x, z, a) => ({ x, z, a, s: Math.sin(a), c: Math.cos(a), h: (SHIP
 const afloat = (p, m) => ALONG.every(k => navCell((p.x + p.s * p.h * k * m) | 0, (p.z + p.c * p.h * k * m) | 0));
 const off = (x, z, q) => { x -= q.x; z -= q.z; const t = clamp(x * q.s + z * q.c, -q.h, q.h); return Math.hypot(x - q.s * t, z - q.c * t) - q.w; }; // from a point to a hull
 const touch = (p, q) => Math.hypot(p.x - q.x, p.z - q.z) < p.h + q.h + p.w + q.w && ALONG.some(k => off(p.x + p.s * p.h * k, p.z + p.c * p.h * k, q) < p.w);
+/** How much of her keel would lie on land there (0: all of her afloat)? Steering her by hand never makes it more, so she can't be run up a beach. */
+export const aground = (u, x, z, a) => { const p = lie(u, x, z, a); return ALONG.reduce((n, k) => n + (navCell((p.x + p.s * p.h * k) | 0, (p.z + p.c * p.h * k) | 0) ? 0 : 1), 0); };
+/** From a point to a ship's side (not to her middle: a great ship is 12 m long). */
+export const toHull = (u, x, z) => off(x, z, lie(u, u.x, u.z, u.yaw));
 /** The free berth nearest to (x, z), its heading as near to a as the water allows (in a river she lies along it, not across). B: the berths already taken (the new one is added). ok: only places that pass this. */
 export function berth(u, x, z, a, B, ok) {
   const sea = pieceAt(navCell, u.x, u.z), w = u.d.rad * .95;
