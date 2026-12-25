@@ -64,10 +64,10 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   `fow.js` `S` must equal `SIZE`.
 - `scenery.js` draws trees, rocks, grass, ferns, heaps: 8 m squares, only what the camera (or its shadow, or the mirror) sees, light models further off. Use
   `plant` for anything repeated map-wide. `meadow.js` = single blades of grass near the camera in hero view. `nature.js` = photo-scanned rocks (gold veins:
-  an instance tint with blue below zero). `bridge.js`, `peaks.js` (mountains round the world; from above the edge of the map fades into mist: `FOW_RIM` in fow.js), `textures.js` (painted fallbacks), `assets.js` (photo textures).
+  an instance tint with blue below zero). `bridge.js`, `peaks.js` (mountains round the world; from above the land ends in old map paper: `FOW_RIM` in fow.js), `textures.js` (painted fallbacks), `assets.js` (photo textures).
 - `sky.js`: day and night (10-minute day), weather; the clock lives in `game.env`. Night and mist shrink sight, rain weakens archers. `U` in geo.js = shared
   shader values (sun, wind, `glow` 0 day .. 1 night, `depth` of the water).
-- `fow.js`: fog of war, patched into three's fog shader for every material, so it must be imported first in main.js. Unexplored land is drifting mist.
+- `fow.js`: fog of war, patched into three's fog shader for every material, so it must be imported first in main.js. Land nobody has seen, and all beyond the edge of the world (`FOW_RIM`), is one flat sheet of old map: `oldmap.js` draws the ink drawings once into a 4 x 4 picture, the shader strews them (`fowDraw`), `veil` in sky.js is the paper's colour by hour. Things standing on a spot appear once it is half uncovered (`SHOW`); small ground cover at the world's edge goes through `rimmed()` (world.js); `PAPER` tells passes that only know the depth (contact shadows) where the paper is. In hero view unknown land is haze instead.
   `FOW.cut` = the see-through hole round the hero (its last number must be 0 when nothing is cut). Defines `FOW_LAND`, `FOW_RELIEF`, `FOW_FADE`, `FOW_RIM`; anything that must show over unexplored land needs `fog: false`. Enemies out of sight get `fowHidden`.
 
 **Drawing and speed**
