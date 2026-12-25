@@ -78,18 +78,19 @@ export class AI {
 
   // ---------- the enemy Commander uses Whirlwind, Earthshaker and Spear Throw too ----------
   heroTactics() {
-    const g = this.g; if (g.diff === 0) return; // Easy: no abilities
+    const g = this.g, D = this.D; if (!D.feat) return; // Easy: no abilities
     for (const h of this.my(u => u.d.hero)) {
+      if (g.time < (h.featT || 0)) continue; const use = k => g.time >= (h.featT || 0) && g.useAbility(h, k) && (h.featT = g.time + D.feat); // (one at a time, and not all the time)
       let close = 0, near = 1e9;
       g.unitsNear(h.x, h.z, 16, o => { if (!o.alive || o.team === this.team || o.d.ship) return; const d = dist(o, h); if (d < 3.2) close++; if (o.d.acq || o.d.hero) near = Math.min(near, d); });
       if (h.d.magic) { // the Wizard: freeze whoever gets close, otherwise burn and shock from range
-        if (close >= 2) g.useAbility(h, 'frost');
-        if (near < 17 && h.task.type === 'attack') { g.useAbility(h, 'fireball'); g.useAbility(h, 'chain'); }
+        if (close >= 2) use('frost');
+        if (near < 17 && h.task.type === 'attack') { use('fireball'); use('chain'); }
         continue;
       }
-      if (close >= 3) g.useAbility(h, 'spin');
-      else if (close >= 1 && h.task.type === 'attack') g.useAbility(h, 'slam');
-      if (near > 5 && near < 14 && h.task.type === 'attack') g.useAbility(h, 'spear');
+      if (close >= 3) use('spin');
+      else if (close >= 1 && h.task.type === 'attack') use('slam');
+      if (near > 5 && near < 14 && h.task.type === 'attack') use('spear');
     }
   }
 

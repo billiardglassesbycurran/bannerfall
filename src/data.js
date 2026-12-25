@@ -2,7 +2,7 @@
 // cls: unit class used by civilization bonuses — civ (peasant), inf, arch, cav, siege, ship, hero.
 export const UD = {
   peasant:   { name: 'Peasant', plural: 'Peasants', cls: 'civ', hp: 45, spd: 3.1, dmg: 4, rng: 1.2, cd: 1.3, arm: 0, cost: { f: 50 }, time: 9, rad: .38, acq: 0, desc: 'Gathers food, wood, gold and stone. Builds.' },
-  sword:     { name: 'Swordsman', plural: 'Swordsmen', cls: 'inf', hp: 125, spd: 2.9, dmg: 12, rng: 1.35, cd: 1.0, arm: 2, cost: { f: 60, g: 20 }, time: 13, rad: .42, acq: 9, melee: 1, desc: 'Sturdy all-rounder' },
+  sword:     { name: 'Swordsman', plural: 'Swordsmen', cls: 'inf', hp: 125, spd: 2.9, dmg: 12, rng: 1.35, cd: 1.0, arm: 2, cost: { f: 60, g: 20 }, time: 13, rad: .42, acq: 9, melee: 1, desc: 'Sturdy all-rounder. Breaks buildings faster than spears and arrows do' },
   spear:     { name: 'Spearman', plural: 'Spearmen', cls: 'inf', hp: 105, spd: 3.0, dmg: 9, rng: 1.95, cd: 1.1, arm: 1, cost: { f: 35, w: 25 }, time: 11, rad: .42, acq: 9, vsHorse: 3, melee: 1, desc: '3× damage vs cavalry. Standing still, they brace and blunt charges' },
   archer:    { age: 1, name: 'Archer', plural: 'Archers', cls: 'arch', hp: 65, spd: 3.0, dmg: 11, rng: 9.5, cd: 1.6, arm: 0, pierce: 1, cost: { w: 25, g: 45 }, time: 13, rad: .4, acq: 11, ranged: 1, desc: 'Shoots from range. Weak up close' },
   crossbow:  { age: 2, name: 'Crossbowman', plural: 'Crossbowmen', cls: 'arch', hp: 75, spd: 2.7, dmg: 18, rng: 9, cd: 2.3, arm: 1, pierce: 3, cost: { w: 35, g: 50 }, time: 15, rad: .4, acq: 10, ranged: 1, bolt: 1, desc: 'Slow, hard-hitting bolts that punch through armour' },
@@ -146,14 +146,15 @@ export const CIV_LIST = Object.keys(CIVS);
 // army = soldiers it keeps: [from the start, one more every … s, at most]; bar = first Barracks (s); a1-a3 = when it saves up for the Bronze, Iron and Castle Age;
 // first / every = earliest first attack and the pause between attacks (s); bold = how strong it wants to be, compared with you, before it attacks;
 // share = how much of the army goes along; nerve = it falls back when its attackers are weaker than this share of the defenders; press = how many of its soldiers go for you at once in hero view;
+// feat = shortest time between two special attacks of its hero (s, 0 = never); back = how long he stays away when he has fallen (s);
 // mix = the army it aims for; waveMul = size of Survival waves; desc / field / quest = what the setup page says about it (field: in Battle mode, quest: in the campaign).
 export const DIFF = [
-  { name: 'Squire', gather: .9, peas: [7, 40, 22], army: [3, 130, 20], bar: 190, a1: 330, a2: 840, a3: 1700, first: 450, every: 230, bold: 1, share: .6, nerve: .5, towers: 1, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .45,
+  { name: 'Squire', gather: .9, peas: [7, 40, 22], army: [3, 130, 20], bar: 190, a1: 330, a2: 840, a3: 1700, first: 450, every: 230, bold: 1, share: .6, nerve: .5, towers: 1, feat: 0, back: 90, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .45,
     desc: 'Grows at your pace; small war parties from about minute 8.', field: 'Far fewer fresh men than you get; its riders simply charge.', quest: 'Smaller bands and weaker leaders: the right place to start.' },
-  { name: 'Knight', gather: 1, peas: [9, 31, 33], army: [1, 31, 46], bar: 155, a1: 270, a2: 600, a3: 1200, first: 420, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: .95,
-    desc: 'Your equal. A new war plan every match; attacks from minute 6.', field: 'As many fresh men as you get; its riders hunt your archers.', quest: 'The missions as they are meant to be.' },
-  { name: 'Warlord', gather: 1.1, peas: [11, 21, 40], army: [4, 14, 76], bar: 125, a1: 210, a2: 450, a3: 900, first: 300, every: 120, bold: 1.05, share: .9, nerve: .6, towers: 2, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.35,
-    desc: 'Works faster than you; strikes again and again from minute 5.', field: 'More fresh men than you get; its riders hunt your archers.', quest: 'Bigger bands, stronger towers and tougher leaders.' },
+  { name: 'Knight', gather: .95, peas: [8, 40, 26], army: [1, 50, 30], bar: 155, a1: 270, a2: 600, a3: 1200, first: 420, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, feat: 15, back: 90, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: .95,
+    desc: 'A real rival. A new war plan every match; attacks from minute 6.', field: 'As many fresh men as you get; its riders hunt your archers.', quest: 'The missions as they are meant to be.' },
+  { name: 'Warlord', gather: 1, peas: [10, 26, 36], army: [3, 24, 56], bar: 125, a1: 210, a2: 450, a3: 900, first: 300, every: 120, bold: 1.05, share: .9, nerve: .6, towers: 2, feat: 8, back: 60, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.35,
+    desc: 'Never rests: strikes again and again, from minute 5.', field: 'More fresh men than you get; its riders hunt your archers.', quest: 'Bigger bands, stronger towers and tougher leaders.' },
 ];
 /** Soldiers in the n-th of the ten Survival waves (they grow the way the defender's army does: slowly at first, then faster). */
 export const waveSize = (diff, n) => Math.round((3 + n * 1.6 + n * n * .35) * DIFF[diff].waveMul);
