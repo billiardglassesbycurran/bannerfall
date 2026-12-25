@@ -364,7 +364,7 @@ export class Game {
   /** Still can't get at it after a while: something else of the kind near by, or stop. */
   otherRes(u, r) { const q = this.nearestRes(u.x, u.z, r.rt, 25, !!r.fish, u, r); if (q) this.gather(u, q); else this.setTask(u, { type: 'idle' }); }
   cantReach(u, x, z) { if (u.team === 0) this.farT = this.time; if (u.team === 0 && !u.d.ship && this.time - (this.lastFar ?? -9) > 5) { this.lastFar = this.time; const past = ok => freeWay((cx, cz) => { const b = bldAt[cz * N + cx]; return cellWalk(cx, cz) || !!b && ok(b); }, u.x, u.z, x, z), mine = b => b.team === u.team;
-    this.toast(past(b => mine(b) && b.d.wall) ? 'Your own walls are in the way. Build a Gate so your people can get through.' : past(mine) ? 'One of your own buildings blocks the way there.' : past(b => b.d.wall) ? 'Walls are in the way. Attack them to break through.' : overWater(this.walkFor(u), x, z) ? 'They can\'t walk there. Build a Dock and take them over the water in a Transport Ship.' : 'They can\'t get there: something is in the way.', 4); } }
+    this.toast(past(() => false) ? 'They can\'t get close enough to it: there is no room to stand beside it.' : past(b => mine(b) && b.d.wall) ? 'Your own walls are in the way. Build a Gate so your people can get through.' : past(mine) ? 'One of your own buildings blocks the way there.' : past(b => b.d.wall) ? 'Walls are in the way. Attack them to break through.' : overWater(this.walkFor(u), x, z) ? 'They can\'t walk there. Build a Dock and take them over the water in a Transport Ship.' : 'They can\'t get there: something is in the way.', 4); } }
   /** A free place to work at, round a mine, a bush or a tree: the nearest one nobody else has taken (null = all taken). */
   seat(u, r) {
     const R = r.r + .75, n = Math.max(6, Math.round(R * 6.6)), S = r.seats || (r.seats = []), wk = this.walkFor(u); let best = null, bi = 0, bd = 1e9;
@@ -404,7 +404,7 @@ export class Game {
     sel = sel.filter(u => u.alive && !u.possessed);
     if (sel.some(u => u.routed) && sel[0].team === 0) { if (sel.every(u => u.routed)) this.toast('They are fleeing and won\'t listen!' + this.rallyHint()); sel = sel.filter(u => !u.routed); }
     if (!sel.length) return;
-    if (tgt && tgt.team !== undefined && tgt.team !== sel[0].team) { for (const u of sel) this.attack(u, tgt); return 'attack'; }
+    if (tgt && tgt.team !== undefined && tgt.team !== sel[0].team) { const pace = this.pace(sel); for (const u of sel) { this.attack(u, tgt); if (pace) u.task.pace = pace; } return 'attack'; }
     // God-mode creatures and machines attack whatever they're pointed at, even your own side
     const gods = sel.filter(u => u.d.god && u !== tgt);
     if (tgt && tgt.team === sel[0].team && (tgt.kind === 'unit' || tgt.kind === 'bld') && gods.length && gods.length === sel.length) { for (const u of gods) this.attack(u, tgt); return 'attack'; }
@@ -440,13 +440,15 @@ export class Game {
     }
     if (to && off > 4 && cellWalk(x | 0, z | 0)) this.cantReach(lead, x, z); return to && off > .8 ? to : { x, z };
   }
+  /** An army on its way to attack goes at the pace of its slowest man (until about 25 m from the goal, or an enemy shows up), so the riders don't get there alone. Ships, dragons and siege engines keep their own. */
+  pace(sel) { let p = 1e9, n = 0; for (const u of sel) if (!u.d.ship && !u.d.fly && !u.d.stone && !u.d.cannon) { n++; if (u.d.spd < p) p = u.d.spd; } return n > 3 ? p : 0; }
   formation(sel, x, z, fight) { // fight: attack whatever they meet on the way
     if (!sel.length) return;
     ({ x, z } = this.asNear(sel, x, z)); const taken = new Set();
     const cx = sel.reduce((s, u) => s + u.x, 0) / sel.length, cz = sel.reduce((s, u) => s + u.z, 0) / sel.length;
     const a = Math.atan2(x - cx, z - cz), fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
     const ships = sel.filter(u => u.d.ship); if (ships.length) { sailTo(this, ships, x, z, a, fight); if (!(sel = sel.filter(u => !u.d.ship)).length) return; } // (a hull needs more room than a man)
-    const cols = Math.ceil(Math.sqrt(sel.length * 1.6)), sp = 1.15;
+    const sp = 1.15;
     sel.sort((p, q) => ((p.x - cx) * rx + (p.z - cz) * rz) - ((q.x - cx) * rx + (q.z - cz) * rz));
     // battle line: infantry in front, archers behind, siege at the back, cavalry out on the wings; all face the march direction
     const cav = sel.filter(u => u.d.horse && !u.d.hero && !u.d.ship), foot = sel.filter(u => !cav.includes(u));
@@ -454,12 +456,12 @@ export class Game {
     const fcols = Math.max(1, Math.min(ordered.length, cav.length ? Math.ceil(Math.sqrt(ordered.length * 3)) : Math.ceil(Math.sqrt(ordered.length * 2.2))));
     const slots = ordered.map((u, i) => [u, i % fcols - (fcols - 1) / 2, Math.floor(i / fcols)]);
     cav.forEach((u, i) => slots.push([u, (i % 2 ? -1 : 1) * ((fcols - 1) / 2 + 1.6 + Math.floor(i / 2) % 3 * 1.3), Math.floor(i / 6) * 1.2]));
-    void cols;
+    const pace = fight ? this.pace(sel) : 0;
     slots.forEach(([u, c, r]) => {
       const csp = u.d.horse ? 1 : sp;
       let tx = x + rx * c * csp - fx * r * sp, tz = z + rz * c * csp - fz * r * sp;
       if (!u.d.fly) ({ x: tx, z: tz } = reachable(this.walkFor(u), u.x, u.z, tx, tz, taken));
-      this.moveTo(u, tx, tz); u.task.face = a; if (fight) u.task.type = 'amove';
+      this.moveTo(u, tx, tz); u.task.face = a; if (fight) { u.task.type = 'amove'; if (pace) u.task.pace = pace; }
     });
   }
   train(b, type) {
@@ -757,7 +759,7 @@ export class Game {
       u.x = Math.max(1, Math.min(SIZE - 1, u.x)); u.z = Math.max(1, Math.min(SIZE - 1, u.z));
       u.speedNow = u.d.spd; this.face(u, Math.atan2(dx, dz), dt); return false;
     }
-    const sp = u.d.spd, wk = this.walkFor(u), T = this.time; if (T - (u.mvT ?? -9) > dt * 1.5) u.vx = u.vz = 0; u.mvT = T; // (setting off from standing)
+    const pace = u.task.pace, sp = pace < u.d.spd && Math.hypot(x - u.x, z - u.z) > 25 ? pace : u.d.spd, wk = this.walkFor(u), T = this.time; if (T - (u.mvT ?? -9) > dt * 1.5) u.vx = u.vz = 0; u.mvT = T; // (setting off from standing)
     if (!u.path) u.there = false; // (a new order)
     if (u.there || (reach && Math.hypot(x - u.x, z - u.z) <= reach)) return this.arrive(u, x, z);
     if (u.out && Math.hypot(u.out.x - u.x, u.out.z - u.z) < .3) u.out = null;
@@ -902,7 +904,7 @@ export class Game {
         if (!b.alive || b.hp >= b.maxHp) { this.setTask(u, { type: 'idle' }); break; }
         if (this.edgeDist(u, b) <= (b.d.dock ? 2.4 : 1.0) || (u.near === b && this.edgeDist(u, b) < 3.2)) {
           u.path = null; this.face(u, Math.atan2(b.x - u.x, b.z - u.z), dt); if (u.swingT > WORK_BEAT) { u.swingT = 0; this.onWork?.(u, 'knock'); }
-          const add = Math.min(b.maxHp - b.hp, b.maxHp / (b.d.time * 3) * dt), cost = add * .08;
+          const add = Math.min(b.maxHp - b.hp, b.maxHp / (b.d.time * 3) * dt / (1 + .25 * Math.max(0, (b.nb || 1) - 1))), cost = add * .08; // (many hands get in each other's way: a crowd of peasants can't outdo an army)
           if (T.w < cost) { if (u.team === 0 && this.time - (this.lastRepWarn || 0) > 8) { this.lastRepWarn = this.time; this.toast('Not enough wood to repair.', 2); } this.setTask(u, { type: 'idle' }); break; }
           T.w -= cost; b.hp += add; b.nbNow = (b.nbNow || 0) + 1;
         } else if (this.goTo(u, b.x, b.z, b.size / 2 + (b.d.dock ? 1.8 : .6), dt)) { if (this.edgeDist(u, b) < 3.2) u.near = b; else { this.setTask(u, { type: 'idle' }); this.cantReach(u, b.x, b.z); } }
@@ -978,7 +980,7 @@ export class Game {
           if (b.type === 'farm' && this.farm(u, b)) break;
           let next = null, nd = 16; for (const o of this.blds) if (o.alive && !o.built && o.team === u.team) { const dd = dist(o, u); if (dd < nd) { nd = dd; next = o; } }
           if (next) this.build(u, next);
-          else if (b.d.drop) { const r = this.workAt(b); if (r?.kind === 'bld') this.farm(u, r); else if (r) this.gather(u, r); else this.setTask(u, { type: 'idle' }); }
+          else if (b.d.drop) { const r = this.workAt(b, u); if (r?.kind === 'bld') this.farm(u, r); else if (r) this.gather(u, r); else this.setTask(u, { type: 'idle' }); }
           else this.setTask(u, { type: 'idle' });
           break;
         }
@@ -994,9 +996,9 @@ export class Game {
     }
   }
   /** The next job for whoever built a drop-off: the nearest thing it stores (a Mining Camp: gold or stone, a Mill: food or a free field, a Storehouse: anything). */
-  workAt(b) {
+  workAt(b, by = null) {
     const D = b.d.dock ? 'wf' : b.d.drop === 1 ? 'wgsf' : b.d.drop; let best = null, bd = 14;
-    for (const k of D) { const r = this.nearestRes(b.x, b.z, k, bd); if (r && !(D.length > 2 && r.animal && r.hp > 0)) { bd = dist(r, b); best = r; } } // (a Storehouse's builder doesn't run after a passing deer)
+    for (const k of D) { const r = this.nearestRes(b.x, b.z, k, bd, false, by); if (r && !(D.length > 2 && r.animal && r.hp > 0)) { bd = dist(r, b); best = r; } } // (a Storehouse's builder doesn't run after a passing deer)
     return best || (D.includes('f') && this.blds.find(o => o.alive && o.built && o.team === b.team && o.type === 'farm' && dist(o, b) < 20 && !(o.farmer?.alive && o.farmer.task.b === o))) || null;
   }
   gatherMul(team) { return team === 1 && !this.pvp && (this.mode === 'skirmish' || this.mode === 'castle') ? this.diffD.gather : 1; }
@@ -1030,7 +1032,7 @@ export class Game {
     if (q) {
       const fast = this.cheatOn(b.team, 'build') ? 40 : 1;
       if (!q.tech && q.t >= 1 && this.full(b.team)) { // ready, but there is no room for one more: he waits, and research queued behind him goes ahead
-        if (!q.told) { q.told = 1; if (b.team === 0) this.toast(this.T[0].cap >= MAX_POP ? `Your people can't grow beyond ${MAX_POP}: the next ${this.stat(0, q.type).name} is waiting.` : `The next ${this.stat(0, q.type).name} is waiting for a place to live: build a House.`, 4); }
+        if (!q.told) { q.told = 1; if (b.team === 0 && this.time - (this.fullT ?? -99) > (this.T[0].cap >= MAX_POP ? 60 : 15)) this.fullT = this.time, this.toast(this.T[0].cap >= MAX_POP ? `Your people can't grow beyond ${MAX_POP}: the next ${this.stat(0, q.type).name} is waiting.` : `The next ${this.stat(0, q.type).name} is waiting for a place to live: build a House.`, 4); }
         if (!(q = b.queue.find(o => o.tech))) return;
       }
       if (q.tech) { q.t += dt / TECH[q.tech].time * fast; if (q.t >= 1) { b.queue.splice(b.queue.indexOf(q), 1); this.applyTech(b.team, q.tech); } return; }

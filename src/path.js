@@ -124,7 +124,7 @@ export function route(walk, sx, sz, tx, tz, reach = 0, own = false) {
   const G = gridOf(walk), p = G.p, d0 = Math.hypot(tx - sx, tz - sz); if (d0 <= Math.max(reach, .04)) return null;
   let s = cellOf(sx, sz); if (!p[s]) { const f = nearestWalkable(sx, sz, 5, walk); if (!f) return null; s = cellOf(f.x, f.z); }
   const R = { G, v: G.v, x: tx, z: tz, reach, c: NONE, j: -1, ex: tx, ez: tz, ax: tx, az: tz, short: 0, tight: false, best: 1e9, t: 0 }, pc = G.piece[s];
-  { const k = (d0 - Math.max(0, reach - .05)) / d0, ex = sx + (tx - sx) * k, ez = sz + (tz - sz) * k; if (p[cellOf(ex, ez)] && clear(p, sx, sz, ex, ez)) return R; } // in plain sight: straight there
+  { const k = (d0 - Math.max(0, reach - .05)) / d0, ex = sx + (tx - sx) * k, ez = sz + (tz - sz) * k; if (p[cellOf(ex, ez)] && clear(p, sx, sz, ex, ez)) { if (reach && !clear(p, ex, ez, tx, tz)) { R.ex = R.ax = ex; R.ez = R.az = ez; } return R; } } // in plain sight: straight there (to the edge of a building, not into it)
   let end = cellOf(tx, tz); if (G.piece[end] !== pc) end = -1;
   const M = G.map(tx, tz, reach, pc, end, own ? 0 : d0); if (!M || (M.d[s] > M.at && left <= 0)) return false; if (!M.grow(s)) { M.start(G, tx, tz, reach, pc); if (!M.grow(s)) return null; } // (standing where a tree was felled after the map was made)
   const c = M.down(s); if (!c) { G.v++; return false; } left -= 100 + c.length;
