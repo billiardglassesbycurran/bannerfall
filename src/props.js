@@ -47,7 +47,7 @@ export class Clutter {
     const P = NAT.props || {}; this.on = !!NAT.props;
     this.pieces = { ...P }; if (NAT.stump) this.pieces.stump = [NAT.stump];
     const tm = (map, nor, o) => { const m = pbr ? new THREE.MeshStandardMaterial({ map, normalMap: nor || null, roughness: .95, metalness: 0, envMapIntensity: .4, ...o }) : new THREE.MeshLambertMaterial({ map, ...o }); return m; };
-    if (A.furrows) this.pieces.furrow = [{ geo: new THREE.PlaneGeometry(2.84, 2.84).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), mat: tm(A.furrows, A.furrowsN, { color: 0xffffff }) }]; this.pieces.furrow[0].mat.color.setScalar(1.5); // the photo is of dark wet soil
+    if (A.furrows) { this.pieces.furrow = [{ geo: new THREE.PlaneGeometry(2.84, 2.84).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), mat: tm(A.furrows, A.furrowsN, { color: 0xffffff }) }]; this.pieces.furrow[0].mat.color.setScalar(1.5); } // the photo is of dark wet soil (it is optional: the game must start without it)
     this.yardMat = A.cobble ? tm(A.cobble, A.cobbleN, { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) : null;
     if (this.pieces.stump) { const g = this.pieces.stump[0].geo; g.computeBoundingBox(); this.stumpH = g.boundingBox.max.y; }
   }

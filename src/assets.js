@@ -6,8 +6,9 @@ import { mulberry32 } from './util.js';
 
 const V = window.BF_VERSION || 'dev';
 const url = n => `assets/tex/${n}.jpg?v=${V}`;
-function loadImage(n) {
-  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('Could not load ' + n)); im.src = url(n); });
+/** One dropped request on a weak signal must not cost the game its photos: a picture that fails is asked for once more. */
+function loadImage(n, again = true) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => (again ? setTimeout(() => loadImage(n, false).then(res, rej), 1000) : rej(new Error('Could not load ' + n))); im.src = url(n); });
 }
 function tex(img, aniso, repeat = true) {
   const t = new THREE.Texture(img); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, aniso);
