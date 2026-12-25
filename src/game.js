@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { UD, BD, DIFF, CIVS, TECH, AGES, MAX_POP } from './data.js';
 import { N, SIZE, WL, heightAt, groundY, blocked, resCell, cellWalk, navCell, navBlock, water, resources, takeRes, BASES, updateAnimals, hurtAnimal, animals, BEASTS, packJoin } from './world.js';
-import { route, look, regrid, pathTick, nearestWalkable, reachable, pieceAt, canReach, overWater, wayOut } from './path.js';
+import { route, look, regrid, pathTick, nearestWalkable, reachable, pieceAt, canReach, overWater, freeWay, wayOut } from './path.js';
 import { crowd } from './crowd.js';
 import { helm, sailTo, launch, afresh } from './fleet.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
@@ -362,7 +362,8 @@ export class Game {
   reaches(u, r) { return !!(u.boarded || (r.animal && r.hp > 0)) || canReach(this.walkFor(u), u.x, u.z, r.x, r.z, r.r + (u.d.ship ? 1.6 : .95)); }
   /** Still can't get at it after a while: something else of the kind near by, or stop. */
   otherRes(u, r) { const q = this.nearestRes(u.x, u.z, r.rt, 25, !!r.fish, u, r); if (q) this.gather(u, q); else this.setTask(u, { type: 'idle' }); }
-  cantReach(u, x, z) { if (u.team === 0) this.farT = this.time; if (u.team === 0 && !u.d.ship && this.time - (this.lastFar ?? -9) > 5) { this.lastFar = this.time; this.toast(overWater(this.walkFor(u), x, z) ? 'They can\'t walk there. Build a Dock and take them over the water in a Transport Ship.' : 'They can\'t get there: something is in the way.', 4); } }
+  cantReach(u, x, z) { if (u.team === 0) this.farT = this.time; if (u.team === 0 && !u.d.ship && this.time - (this.lastFar ?? -9) > 5) { this.lastFar = this.time; const past = t => freeWay((cx, cz) => cellWalk(cx, cz) || (b => b && (t === undefined || b.team === t))(bldAt[cz * N + cx]), u.x, u.z, x, z);
+    this.toast(past(u.team) ? 'Your own walls are in the way. Build a Gate so your people can get through.' : past() ? 'Walls are in the way. Attack them to break through.' : overWater(this.walkFor(u), x, z) ? 'They can\'t walk there. Build a Dock and take them over the water in a Transport Ship.' : 'They can\'t get there: something is in the way.', 4); } }
   /** A free place to work at, round a mine, a bush or a tree: the nearest one nobody else has taken (null = all taken). */
   seat(u, r) {
     const R = r.r + .75, n = Math.max(6, Math.round(R * 6.6)), S = r.seats || (r.seats = []), wk = this.walkFor(u); let best = null, bi = 0, bd = 1e9;
@@ -395,6 +396,8 @@ export class Game {
   }
   build(u, b) { if (u.type !== 'peasant') return; this.setTask(u, { type: 'build', b }); }
   farm(u, b) { if (b.farmer && b.farmer !== u && b.farmer.alive && b.farmer.task.b === b) return false; b.farmer = u; this.setTask(u, { type: 'farm', b }); return true; }
+  /** The nearest field to b that has no farmer yet. */
+  freeFarm(u, b) { let best = null, bd = 32; for (const f of this.blds) if (f.alive && f.built && f.type === 'farm' && f.team === u.team && !(f.farmer && f.farmer !== u && f.farmer.alive && f.farmer.task.b === f)) { const d = dist(f, b); if (d < bd && this.reaches(u, { x: f.x, z: f.z, r: f.size / 2 })) { bd = d; best = f; } } return best; }
   /** Right-click / tap command for a group. tgt is a unit, building, resource or null (ground). */
   command(sel, tgt, x, z) {
     sel = sel.filter(u => u.alive && !u.possessed);
@@ -419,7 +422,7 @@ export class Game {
       for (const u of peas) {
         if (!tgt.built) this.build(u, tgt);
         else if (tgt.hp < tgt.maxHp && tgt.type !== 'farm') this.setTask(u, { type: 'repair', b: tgt });
-        else if (tgt.type === 'farm') { if (!this.farm(u, tgt)) this.moveTo(u, x, z); }
+        else if (tgt.type === 'farm') { if (!this.farm(u, tgt)) { const f = this.freeFarm(u, tgt); if (f) this.farm(u, f); else { this.moveTo(u, x, z); if (u.team === 0 && this.time - (this.lastFull ?? -9) > 6) { this.lastFull = this.time; this.toast('Each field feeds one farmer. Build more Farms for the others.', 3); } } } }
         else if (tgt.d.drop && u.carry) this.setTask(u, { type: 'return', drop: tgt, back: u.task.type === 'gather' || u.task.type === 'farm' ? u.task : u.task.back }); // (then back to the same work)
         else this.moveTo(u, x, z);
       }
