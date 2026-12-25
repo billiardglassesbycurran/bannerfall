@@ -12,6 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
 import { horseGeo, horseMap } from './horse.js';
 import { capeGeo } from './cape.js';
+import { clamp, smooth } from './util.js';
 
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
 // Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
@@ -35,8 +36,8 @@ const MODELS = {
   horse: { file: 'animal_horse.glb', animal: true, height: 2.3 },
   deer: { file: 'animal_elk.glb', animal: true, height: 2.1 }, // realistic elk (WildMesh 3D, Sketchfab, CC BY) with its own texture and clips
   eagle: { file: 'animal_eagle.glb', animal: true, height: .9 }, // "White Eagle Animation Fast Fly" by GremorySaiyan (Sketchfab, CC BY)
-  cow: { file: 'animal_cow.glb', animal: true, height: 1.5, rot: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] },   // "Animated-cow" by emptypen2477 (Sketchfab, CC BY)
-  sheep: { file: 'animal_sheep.glb', animal: true, height: .95 }, // "Sheep anim" by blam (Sketchfab, CC BY)
+  cow: { file: 'animal_cow.glb', animal: true, height: 1.5, fit: 1, rot: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] },   // "Animated-cow" by emptypen2477 (Sketchfab, CC BY)
+  sheep: { file: 'animal_sheep.glb', animal: true, height: .95, fit: 1, graze: ['kopf_017', 'maul_018'] }, // "Sheep anim" by blam (Sketchfab, CC BY)
   // licensed wild animals (Animal Variety Pack, Fab): in the private assets/paid folder, so `optional` (skipped if missing)
   wolf: { file: '../paid/animal_wolf.glb', animal: true, height: .9, optional: 1 },
   boar: { file: '../paid/animal_boar.glb', animal: true, height: .85, optional: 1 },
@@ -227,8 +228,17 @@ function bakeMixamo(gltf, all, names, M, clipHips) {
   }
   return rigOf(gltf, parts, skel, table, half, rows, { sk, sc, mixamo: true, hips: 'mixamorigHips', nmap: parts[0].material.normalMap || null });
 }
+/** The sheep's grazing is one single pose: let it nibble, and look up now and then (its head as in the walk). bones = head and muzzle. */
+function graze(clips, bones) {
+  const D = 10, step = 1 / 6, T = Array.from({ length: D / step + 1 }, (_, i) => i * step), at = (c, b) => { const t = c.tracks.find(t => t.name === b + '.quaternion'); return t && new THREE.Quaternion().fromArray(t.values); }, q = new THREE.Quaternion(), S = (a, b, t) => smooth(clamp((t - a) / (b - a), 0, 1));
+  return new THREE.AnimationClip('Eat', D, clips.Eat.tracks.map(t => {
+    const b = bones.find(b => t.name === b + '.quaternion'), a = b && at(clips.Eat, b), w = b && at(clips.Walk, b); if (!w) return t; const v = [];
+    for (const s of T) { const up = S(5.6, 6.5, s) - S(8.2, 9.2, s); q.slerpQuaternions(a, w, up + (1 - up) * .1 * Math.sin(s * 2 * Math.PI) * (.55 + .45 * Math.sin(s * .4 * Math.PI))).toArray(v, v.length); }
+    return new THREE.QuaternionKeyframeTrack(t.name, T, v);
+  }));
+}
 function bakeAnimal(gltf, names, M) {
-  const root = gltf.scene; root.updateMatrixWorld(true); const parts = skinned(root), skel = parts[0].skeleton, bones = skel.bones, nB = bones.length, B = nB * 12, all = {}; for (const c of gltf.animations) all[c.name] = c;
+  const root = gltf.scene; root.updateMatrixWorld(true); const parts = skinned(root), skel = parts[0].skeleton, bones = skel.bones, nB = bones.length, B = nB * 12, all = {}; for (const c of gltf.animations) all[c.name] = c; if (M.graze) all.Eat = graze(all, M.graze);
   names = names.filter(n => all[n]); const table = {}; let rows = 0;
   for (const n of names) { const k = Math.max(2, Math.round(all[n].duration * FPS) + 1); table[n] = { name: n, start: rows, n: k, dur: (k - 1) / FPS, loop: !/death|attack/i.test(n), pace: 0, phase: 0 }; rows += k; }
   const data = new Float32Array(rows * B), mixer = new THREE.AnimationMixer(root), m = new THREE.Matrix4(), R = M.rot && new THREE.Matrix4().makeBasis(...M.rot.map(a => new THREE.Vector3(...a))); // models exported lying on their side: rot = where the model's x, y and z axes should point
@@ -241,6 +251,12 @@ function bakeAnimal(gltf, names, M) {
   const idle = table[names.find(n => /^Idle/.test(n)) || names.find(n => /idle/i.test(n)) || names[0]]; let lo = 1e9, hi = -1e9, back = -1e9, wide = 0;
   measure(parts, data, idle.start * B, (x, y, z) => { lo = Math.min(lo, y); hi = Math.max(hi, y); if (z > -.2 && z < .6) { if (Math.abs(x) < .3) back = Math.max(back, y); wide = Math.max(wide, Math.abs(x)); } }); // (and where a saddle sits)
   const sc = (M.height || 1.74) / (hi - lo); for (let i = 0; i < data.length; i++) data[i] *= sc; for (let i = 7; i < data.length; i += 12) data[i] -= lo * sc;
+  // `fit`: a file whose clips stand metres beside their own middle, sink or hop. Each is put over the spot where the game has the animal, with its feet on the ground (a gallop may leave it).
+  if (M.fit) for (const n of names) {
+    const t = table[n], low = []; let mx, mz, f = 0;
+    for (; f < t.n; f++) { if (f && M.graze && n === 'Eat') { low.push(low[0]); continue; } let a = 1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; measure(parts, data, (t.start + f) * B, (x, y, z) => { a = Math.min(a, y); if (f) return; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }, f ? 7 : 1); low.push(a); if (!f) { mx = (x0 + x1) / 2; mz = (z0 + z1) / 2 - .08 * M.height; } }
+    const least = Math.min(...low); for (f = 0; f < t.n; f++) for (let b = 0; b < nB; b++) { const o = (t.start + f) * B + b * 12; data[o + 3] -= mx; data[o + 7] -= /run/i.test(n) ? least : low[f]; data[o + 11] -= mz; }
+  }
   // some walk/run clips travel forward (then jump back when they loop): take the travel out, and measure the stride
   const pb = bones.findIndex(b => /pelvis|hips/i.test(b.name)), bi = Math.max(0, pb);
   for (const n of names) {
@@ -501,7 +517,6 @@ const WIND = .3; // a blow starts this long before it lands
 const TOOL = { chop: 1, mine: 2, build: 3, farm: 4, hunt: 1 }, LOAD = { w: 5, g: 6, s: 6, f: 7 }; // villagers: which of KINDS.peasant.tools is in use, by job and by what is being carried home
 const FADE = { blow: .1, hurt: .07, dead: .16, rest: .28, move: .17 }; // seconds to blend into each kind of move
 let _c = null, _t = 0, _f = .1; // pick()'s answer: the clip, the moment in it, how long to blend into it
-const smooth = k => k * k * (3 - 2 * k);
 
 /** All units of one kind on one side: one instanced, animated mesh (two with the light model). Same interface as the built-in FigureBatch in models.js. */
 export class AnimBatch {

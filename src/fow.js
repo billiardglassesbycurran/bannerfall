@@ -24,7 +24,7 @@ function billows(n = 128) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 /** k = (glide between the two looks 0..1, hero view 0..1, seconds, brightness of remembered land); veil = the mist's colour and how strongly it billows (sky.js sets both by time of day). */
-export const FOW = { map: { value: tex }, puff: { value: billows() }, on: { value: 0 }, cam: { value: new THREE.Matrix4() }, mist: { value: 0 }, mistTop: { value: 1.6 }, k: { value: new THREE.Vector4(1, 0, 0, .5) }, veil: { value: new THREE.Vector4(.3, .28, .23, .45) }, cut: { value: new THREE.Vector4() } }; // cut: hero view, where you stand and how wide a gap is thinned in the leaves between you and the camera
+export const FOW = { map: { value: tex }, puff: { value: billows() }, on: { value: 0 }, cam: { value: new THREE.Matrix4() }, mist: { value: 0 }, mistTop: { value: 1.6 }, k: { value: new THREE.Vector4(1, 0, 0, .5) }, veil: { value: new THREE.Vector4(.3, .28, .23, .45) }, cut: { value: new THREE.Vector4(0, 0, 0, 0) } }; // cut: hero view, where you stand and how wide a gap is thinned in the leaves between you and the camera
 
 // --- shader patch: every material that uses scene fog also gets fog of war ---
 // FOW_LAND marks the big sheets (terrain, water, far mountains): they are veiled spot by spot. Everything else is veiled as a whole, by

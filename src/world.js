@@ -991,7 +991,7 @@ export function buildResources(scene, Q) {
       t.inst = { in: pair[0], i };
     }
     for (const pair of new Set(kinds)) take('trees', pair, 'tree', pair.lod);
-    const bpair = GM.bush ? mkGM('bush', berries.length) : mk({ ...cardBush(), barkMat: M.vcI, leafMat: M.leaves }, berries.length); seeThrough(M.leaves);
+    const bpair = GM.bush ? mkGM('bush', berries.length) : mk({ ...cardBush(), barkMat: M.vcI, leafMat: M.leaves }, berries.length); seeThrough(M.leaves); seeThrough(M.vcI);
     berries.forEach((b, i) => { _q.setFromAxisAngle(UP, i * 2.1); _m.compose(_v.set(b.x, b.y - .05, b.z), _q, _s.set(1, 1, 1)); for (const m of bpair) { m.setMatrixAt(i, _m); m.count = berries.length; } b.inst = { in: bpair[0], i }; });
     take('bushes', bpair, 'low', bpair.lod);
   } else {
