@@ -61,7 +61,7 @@ const KINDS = {
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
-  hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: { idle: 'idle%low', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%low', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
+  hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%side', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
     // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
     hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
   wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'm_idle*idle', guard: 'm_idle', walk: 'm_walk*ss_walk|idle', jog: JOG + '*ss_run|idle', run: 'm_run*ss_run|idle', block: 'm_guard_idle' },

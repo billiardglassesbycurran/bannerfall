@@ -572,7 +572,7 @@ export class Game {
       if (t.d.acq) this.unitsNear(t.x, t.z, 9, o => { if (o.alive && o !== t && o.morale !== undefined) { if (o.team === t.team) this.shake(o, t.d.hero ? 30 : 7); else o.morale = Math.min(100, o.morale + 3); } });
       if (t.d.hero) for (const o of this.units) if (o.alive && o.team === t.team && o !== t) this.shake(o, 14);
       t.dead = true; t.deathT = 0; t.selected = false; if (t.ring) { t.ring.removeFromParent(); t.ring = null; }
-      if (t === this.hero) { this.heroRespawn = this.mode === 'battle' ? 0 : 30; const n = t.d.name === 'Wizard' ? 'Wizard' : 'Commander'; this.toast(this.heroRespawn ? `Your ${n} has fallen! Back in 30s.` : `Your ${n} has fallen!`); }
+      if (t === this.hero) { this.heroRespawn = this.mode === 'battle' ? 0 : 30; const n = t.d.name === 'Wizard' ? 'Wizard' : 'Commander'; if (!t.possessed) this.toast(this.heroRespawn ? `Your ${n} has fallen! Back in 30s.` : `Your ${n} has fallen!`); }
       this.onUnitDeath?.(t); this.onDeath2?.(t);
     } else {
       if (t.cargo?.length) this.ungarrison(t);

@@ -16,7 +16,7 @@ const BLOW = /slash|over|leap|plant|kick|spin|atk|attack|bolt|fire|nova|chain|th
 const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // bones a rider's fighting clip drives; the rest stay seated
 const ARMS = /Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // 'a*b' mixes: only the arms come from b (its back is often hunched over the weapon)
 
-const CARRY = { low: [-.16, -.36, .92] }; // the weapon's direction (x = to his left, y = up, z = ahead)
+const CARRY = { low: [-.3, -.58, .76], side: [-.68, -.48, .55] }; // the weapon's direction (x = to his left, y = up, z = ahead)
 /** 'seat+a>b@pace*arms|left%carry' → its parts. */
 export function parseClip(n) {
   const m = /^(?:([^+*|>@%]+)\+)?([^+*|>@%]+)(?:>([^+*|>@%]+)@([\d.]+))?(?:\*([^+*|%]+))?(?:\|([^+*|%]+))?(?:%(\w+))?$/.exec(n) || [];

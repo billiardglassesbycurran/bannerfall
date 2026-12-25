@@ -16,9 +16,10 @@ C.fog_vertex += '\n#ifdef USE_FOG\n vec4 fowWP = fowCam * vec4(mvPosition.xyz, 1
 C.fog_pars_fragment += '\n#ifdef USE_FOG\n varying vec2 vFowW; varying float vFowY; uniform sampler2D fowMap; uniform float fowOn, fowMist, fowMistTop; uniform vec4 fowCut;\n#endif\n';
 C.fog_fragment += `
 #ifdef USE_FOG
-#ifdef USE_ALPHATEST
+#ifdef SEE_THROUGH
   if (fowCut.w > 0.0) { vec3 cp = vec3(vFowW.x, vFowY, vFowW.y) - cameraPosition, ax = fowCut.xyz - cameraPosition; float L = length(ax), at = dot(cp, ax) / L;
-    if (at < L - 0.8) { float gone = 1.0 - smoothstep(fowCut.w * 0.55, fowCut.w, length(cp - ax * (max(at, 0.0) / L))); if (gone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; } }
+    float gone = 1.0 - smoothstep(1.7, 3.6, length(cp)); if (at < L + 0.5) gone = max(gone, 1.0 - smoothstep(fowCut.w * 0.55, fowCut.w, length(cp - ax * (clamp(at, 0.0, L) / L))));
+    if (gone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; }
 #endif
   // valley mist: a soft white layer lying in the low ground (rivers, hollows), thickest at dawn and in misty weather
   if (fowMist > 0.001) { float mh = 1.0 - smoothstep(-0.8, fowMistTop, vFowY); float wob = 0.75 + 0.25 * sin(vFowW.x * 0.21 + vFowW.y * 0.17) * sin(vFowW.y * 0.13 - vFowW.x * 0.07);

@@ -771,6 +771,8 @@ function tuftGeo(blades, seed, flowers = 0) {
   return g;
 }
 
+/** Trees thin out between you and the camera in hero view (fow.js, FOW.cut), so a wood never hides your own hero. */
+const seeThrough = m => { if (m.defines?.SEE_THROUGH === undefined) { m.defines = { ...m.defines, SEE_THROUGH: '' }; m.needsUpdate = true; } };
 // ---- photo-leaf trees: bark trunk + "cards" (flat quads textured with leafy branches) ----
 const _mm = new THREE.Matrix4(), _qq = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _vv = new THREE.Vector3(), _ss = new THREE.Vector3();
 function uvScale(g, su, sv) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); return g; }
@@ -963,6 +965,7 @@ export function buildResources(scene, Q) {
     const pineA = GM.tree_pine ? mkGM('tree_pine', trees.length) : null, oakA = GM.tree_oak ? mkGM('tree_oak', trees.length) : null;
     const kinds = [pineA || mk({ ...cardPine(1), leafMat: M.needles }, trees.length), pineA || mk({ ...cardPine(2), leafMat: M.needles }, trees.length),
       oakA || mk({ ...cardOak(3), leafMat: M.leaves }, trees.length), oakA || mk({ ...cardOak(4), leafMat: M.leaves }, trees.length)];
+    kinds.flat().forEach(m => seeThrough(m.material));
     for (const t of trees) {
       const h = hash2(t.x * 3.1, t.z * 1.7), oak = t.y < 4.5 && h < .45, pair = kinds[(oak ? 2 : 0) + (hash2(t.z, t.x * 2) < .5 ? 0 : 1)];
       const i = pair[0].count; for (const m of pair) m.count = i + 1;
@@ -972,10 +975,11 @@ export function buildResources(scene, Q) {
       for (const m of pair) { m.setMatrixAt(i, _m); m.setColorAt(i, _c); }
       t.inst = { meshes: pair, i };
     }
-    const bpair = GM.bush ? mkGM('bush', berries.length) : mk({ ...cardBush(), barkMat: M.vc, leafMat: M.leaves }, berries.length);
+    const bpair = GM.bush ? mkGM('bush', berries.length) : mk({ ...cardBush(), barkMat: M.vc, leafMat: M.leaves }, berries.length); seeThrough(M.leaves);
     berries.forEach((b, i) => { _q.setFromAxisAngle(UP, i * 2.1); _m.compose(_v.set(b.x, b.y - .05, b.z), _q, _s.set(1, 1, 1)); for (const m of bpair) { m.setMatrixAt(i, _m); m.count = berries.length; } b.inst = { meshes: bpair, i }; });
   } else {
   // two shapes of each species so forests don't look copy-pasted
+    seeThrough(M.foliage);
     const hi = Q.grass > 5000, kinds = [pineGeo(1, hi), pineGeo(2, hi), oakGeo(3, hi), oakGeo(4, hi)].map(g => { const m = new THREE.InstancedMesh(g, M.foliage, trees.length); m.count = 0; return m; });
     for (const t of trees) {
       const h = hash2(t.x * 3.1, t.z * 1.7), oak = t.y < 4.5 && h < .45, mesh = kinds[(oak ? 2 : 0) + (hash2(t.z, t.x * 2) < .5 ? 0 : 1)];

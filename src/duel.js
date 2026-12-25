@@ -23,10 +23,10 @@ export const PARRY = .26;  // a block raised this shortly before the blow turns 
 export const comboOf = u => (u.d.hero ? 5 : 3);
 /** The move a tap on Strike means right now (null = he can't). */
 export function moveFor(u, kind) {
-  if (u.d.heal) return 'heal'; if (!(u.d.dmg > 0)) return null; if (u.d.ranged) return 'shot';
+  if (u.d.heal) return 'heal'; if (!(u.d.dmg > 0)) return null; if (u.d.ranged || u.d.ship) return 'shot';
   return (kind === 'leap' || kind === 'kick') && !u.d.horse ? kind : 'cut';
 }
-const canAct = (g, u) => !!u?.alive && u.possessed && !u.d.ship && !u.cast && !(u.stunT > g.time);
+const canAct = (g, u) => !!u?.alive && u.possessed && !u.cast && !(u.stunT > g.time);
 
 /** Begin a blow. mark = the enemy, animal or building aimed at (or null). Returns the move's name, or false. */
 export function strike(g, u, kind, mark) {

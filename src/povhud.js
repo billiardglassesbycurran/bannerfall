@@ -14,6 +14,9 @@ const SHORT = { spin: 'Whirl', slam: 'Quake', spear: 'Spear', fireball: 'Fire', 
 const ABTN = ['bSpin', 'bSlam', 'bSpear'], WARN = .62; // a warning spark shows this long before a blow would land
 const _v = new THREE.Vector3();
 
+/** Hints shown only the first few times: how often has this one been seen (and count it)? */
+const seen = k => { try { const m = JSON.parse(localStorage.getItem('bf.hints') || '{}'), n = m[k] | 0; m[k] = n + 1; localStorage.setItem('bf.hints', JSON.stringify(m)); return n; } catch { return 0; } };
+
 export class PovHud {
   constructor(app, pov) {
     this.a = app; this.p = pov; const touch = this.touch = app.isTouch, key = (k, t = '') => (touch ? '' : `<i class="k">${k}</i>`) + t;
@@ -35,7 +38,7 @@ export class PovHud {
     for (const b of document.querySelectorAll('[data-ord]')) b.addEventListener('click', e => { e.stopPropagation(); pov.order(b.dataset.ord); this.orders(false); });
     this.nums = Array.from({ length: 10 }, () => { const e = document.createElement('span'); e.className = 'dmg'; $('pov').append(e); return { e, t: 9 }; }); this.ni = 0;
     this.warns = Array.from({ length: 3 }, () => { const e = document.createElement('div'); e.className = 'warn hide'; $('pov').append(e); return e; });
-    tap('bAgain', () => { const s = this.heir; if (s?.alive) { app.exitPOV(); app.enterPOV(s); } }); tap('bLeave', () => app.exitPOV());
+    tap('bHeir', () => { const s = this.heir; if (s?.alive) { app.exitPOV(); app.enterPOV(s); } }); tap('bLeave', () => app.exitPOV());
     $('miniw').addEventListener('pointerdown', e => { if (app.mode !== 'pov') return; e.stopPropagation(); e.preventDefault(); $('miniw').classList.toggle('wide'); }, true); // in hero view a tap makes the map bigger or smaller
   }
   who(w) { this.p.who = w; for (const b of document.querySelectorAll('[data-who]')) b.classList.toggle('on', b.dataset.who === w); }
@@ -45,16 +48,16 @@ export class PovHud {
   /** You take over a unit. */
   enter(u) {
     const a = this.a, d = u.d; this.u = u; this.type = ''; $('hud').classList.add('hide'); $('pov').classList.remove('hide'); $('povfall').classList.add('hide'); $('pov').append($('miniw')); $('miniw').classList.remove('wide'); document.body.classList.add('povon'); $('joyIdle').classList.toggle('hide', !this.touch);
-    $('pvn').textContent = d.name; const pic = portrait('u:' + u.type, u.team, a.game.civKeys[u.team]), img = $('pvpic'); if (pic) img.src = pic; img.classList.toggle('hide', !pic); this.lag = u.hp / u.maxHp; this.hurtK = 0; this.warnMsg = this.warnMsg || 0;
-    const help = $('povhelp'), n = this.seen = (this.seen || 0) + 1; help.innerHTML = this.touch ? '<b>Left thumb</b> move &nbsp; <b>Right thumb</b> look &nbsp; <b>Two fingers</b> zoom' : '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Mouse</b> look (click the picture first, Esc lets go)<br><b>Click</b> strike &nbsp; <b>Right click / C</b> block &nbsp; <b>Space</b> dodge' + (d.hero ? ' &nbsp; <b>R T Y</b> special attacks' : '') + '<br><b>O</b> orders &nbsp; <b>F</b> follow me &nbsp; <b>G</b> enter or board &nbsp; <b>V</b> 1st / 3rd person &nbsp; <b>Tab</b> back';
-    help.classList.remove('hide'); clearTimeout(this.helpT); this.helpT = setTimeout(() => help.classList.add('hide'), n > 2 ? 3500 : 9000);
+    $('pvn').textContent = d.name; const pic = portrait('u:' + u.type, u.team, a.game.civKeys[u.team]), img = $('pvpic'); if (pic) img.src = pic; img.classList.toggle('hide', !pic); this.lag = u.hp / u.maxHp; this.hp0 = null; this.hurtK = 0; $('pov').classList.remove('fell');
+    const help = $('povhelp'), n = seen('hero'); help.innerHTML = this.touch ? '<b>Left thumb</b> move &nbsp; <b>Right thumb</b> look &nbsp; <b>Two fingers</b> zoom' : '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Mouse</b> look (click the picture first, Esc lets go)<br><b>Click</b> strike &nbsp; <b>Right click / C</b> block &nbsp; <b>Space</b> dodge' + (d.hero ? ' &nbsp; <b>R T Y</b> special attacks' : '') + '<br><b>O</b> orders &nbsp; <b>F</b> follow me &nbsp; <b>G</b> enter or board &nbsp; <b>V</b> 1st / 3rd person &nbsp; <b>Tab</b> back';
+    help.classList.toggle('hide', n > 3); clearTimeout(this.helpT); this.helpT = setTimeout(() => help.classList.add('hide'), 9000);
   }
-  leave() { this.u = null; $('pov').classList.add('hide'); $('hud').classList.remove('hide'); const w = $('miniw'); w.classList.remove('wide'); $('hud').append(w); document.body.classList.remove('povon'); this.orders(false); $('hurtfx').style.opacity = 0; for (const w of this.warns) w.classList.add('hide'); $('pvtgt').classList.add('hide'); }
+  leave() { this.u = null; this.tOn = this.aim = this.actKey = undefined; this.tKey = ''; $('pov').classList.add('hide'); $('hud').classList.remove('hide'); const w = $('miniw'); w.classList.remove('wide'); $('hud').append(w); document.body.classList.remove('povon'); this.orders(false); $('hurtfx').style.opacity = 0; for (const w of this.warns) w.classList.add('hide'); $('pvtgt').classList.add('hide'); }
   /** The buttons that fit this unit. */
   buttons(u) {
-    const d = u.d, key = u.type + (u.onShip ? 's' : '') + (this.p.room ? 'r' : ''); if (key === this.type) return; this.type = key; const out = u.onShip || this.p.room, fight = !out && !d.ship && (d.dmg > 0 || d.heal);
-    $('bStrike').classList.toggle('hide', !fight); $('bStrike').innerHTML = sym(d.heal ? 'heart' : d.magic ? 'bolt' : d.ranged ? 'bow' : 'sword') + `<small>${d.heal ? 'Heal' : d.magic ? 'Cast' : d.ranged ? 'Shoot' : 'Strike'}</small>` + (this.touch ? '' : '<i class="k">Click</i>');
-    $('bBlock').classList.toggle('hide', !fight || d.ranged || d.fly || d.heal || !(d.dmg > 0)); $('bDodge').classList.toggle('hide', !fight || d.horse || d.fly || d.cls === 'siege'); $('povabil').classList.toggle('hide', !d.hero || !!out);
+    const d = u.d, key = u.type + (u.onShip?.type || '') + (this.p.room ? 'r' : ''); if (key === this.type) return; this.type = key; const out = u.onShip || this.p.room, f = this.p.room ? null : this.p.fighter, sh = f?.d.ship ? f.d : null, fight = !!f && (f.d.dmg > 0 || !!f.d.heal);
+    $('bStrike').classList.toggle('hide', !fight); $('bStrike').innerHTML = sym(sh ? (sh.cannon || sh.fire ? 'fire' : 'bow') : d.heal ? 'heart' : d.magic ? 'bolt' : d.cls === 'siege' ? 'stone' : d.ranged ? 'bow' : 'sword') + `<small>${sh ? 'Fire' : d.heal ? 'Heal' : d.magic ? 'Cast' : d.ranged ? 'Shoot' : 'Strike'}</small>` + (this.touch ? '' : '<i class="k">Click</i>');
+    $('bBlock').classList.toggle('hide', !fight || !!sh || d.ranged || d.fly || d.heal || !(d.dmg > 0)); $('bDodge').classList.toggle('hide', !fight || !!sh || d.horse || d.fly || d.cls === 'siege'); $('povabil').classList.toggle('hide', !d.hero || !!out);
     if (d.hero) abilsOf(u).forEach((k, i) => { $(ABTN[i]).innerHTML = `${sym(SYM[k])}<small>${SHORT[k]}</small><b></b>` + (this.touch ? '' : `<i class="k">${ABIL[k].key}</i>`); $(ABTN[i]).setAttribute('aria-label', ABIL[k].name); });
     const mk = d.hero && !d.magic && !out; $('bMount').classList.toggle('hide', !mk); if (mk) $('bMount').innerHTML = sym('horse') + `<small>${d.horse ? 'Dismount' : 'Mount'}</small>` + (this.touch ? '' : '<i class="k">M</i>');
   }
@@ -73,12 +76,12 @@ export class PovHud {
     // who you are aiming at, over his head
     { const t = u.alive ? p.target : null, el = $('pvtgt'), at = t && this.at(t.x, this.top(t), t.z), on = !!at && at[1] > -30; if (on !== this.tOn) { this.tOn = on; el.classList.toggle('hide', !on); $('xhair').classList.toggle('on', !!t); }
       if (on) { this.put(el, [Math.min(innerWidth - 70, Math.max(70, at[0])), Math.max(this.touch ? 40 : 46, at[1])]); const k = Math.max(0, t.hp / t.maxHp); if (t.id + ':' + k !== this.tKey) { this.tKey = t.id + ':' + k; $('pvtn').textContent = t.animal ? NAME(t) : t.d.name; $('pvth').style.width = k * 100 + '%'; } } }
-    const aim = p.first || !!u.d.ranged; if (aim !== this.aim) { this.aim = aim; $('xhair').classList.toggle('hide', !aim); }
+    const aim = p.first || !!p.fighter?.d.ranged || !!p.fighter?.d.ship; if (aim !== this.aim) { this.aim = aim; $('xhair').classList.toggle('hide', !aim); }
     // a spark over an enemy who is about to strike you: amber = here it comes, white = block now and you turn it aside
-    { let n = 0; if (u.alive && !u.onShip && !p.room) g.unitsNear(u.x, u.z, 6, e => { if (n >= 3 || !e.alive || e.team === u.team || e.d.ranged || !(e.engT > T - .3) || !(e.cd > 0 && e.cd < WARN) || dist(e, u) > e.d.rng + e.d.rad + 1.1 || Math.abs(angDiff(e.yaw, Math.atan2(u.x - e.x, u.z - e.z))) > .7) return; const at = this.at(e.x, this.top(e) + .12, e.z); if (!at) return; const w = this.warns[n++], now = e.cd < PARRY; w.classList.remove('hide'); w.classList.toggle('now', now); w.style.transform = `translate3d(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px,0) scale(${(now ? 1.15 : .55 + .6 * (1 - (e.cd - PARRY) / (WARN - PARRY))).toFixed(2)})`; });
-      if (n && !this.warnMsg && u.d.dmg > 0 && !u.d.ranged) { this.warnMsg = 1; this.a.toast('A spark over an enemy: his blow is coming. Block as it turns white and you turn it aside, then strike back twice as hard!', 6); }
+    { let n = 0; if (u.alive && !u.onShip && !p.room) g.unitsNear(u.x, u.z, 6, e => { if (n >= 3 || !e.alive || e.team === u.team || e.d.ranged || !(e.engT > T - .3) || !(e.cd > 0 && e.cd < WARN) || dist(e, u) > e.d.rng + e.d.rad + 1.1 || Math.abs(angDiff(e.yaw, Math.atan2(u.x - e.x, u.z - e.z))) > .7) return; const at = this.at(e.x, e.y + 1.62 * e.scale * (e.d.horse ? 1.5 : 1), e.z); if (!at) return; const w = this.warns[n++], now = e.cd < PARRY; w.classList.remove('hide'); w.classList.toggle('now', now); w.style.transform = `translate3d(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px,0) scale(${(now ? 1.15 : .55 + .6 * (1 - (e.cd - PARRY) / (WARN - PARRY))).toFixed(2)})`; });
+      if (n && !this.warned && u.d.dmg > 0 && !u.d.ranged) { this.warned = 1; if (seen('spark') < 3) this.a.toast('A spark on an enemy: his blow is coming. Press Block as it turns white to parry it!', 5); }
       for (let i = n; i < (this.wn || 0); i++) this.warns[i].classList.add('hide'); this.wn = n; }
-    for (const s of this.nums) if (s.t < .8) { s.t += dt; if (s.t >= .8) { s.e.style.opacity = 0; continue; } const at = this.at(s.x, s.y + s.t * 1.1, s.z); if (at) { this.put(s.e, at); s.e.style.opacity = Math.min(1, (0.8 - s.t) * 4).toFixed(2); } else s.e.style.opacity = 0; }
+    for (const s of this.nums) if (s.t < .8) { s.t += dt; if (s.t >= .8) { s.e.style.opacity = 0; continue; } const at = this.at(s.x, s.y, s.z); if (at) { at[0] += s.side * (26 + s.t * 34); at[1] -= s.t * 46; this.put(s.e, at); s.e.style.opacity = Math.min(1, (0.8 - s.t) * 4).toFixed(2); } else s.e.style.opacity = 0; }
     if ((this.t2 = (this.t2 || 0) - dt) <= 0) { // the slower things, eight times a second
       this.t2 = .12; if (u.d.hero) abilsOf(u).forEach((k, i) => { const b = $(ABTN[i]), left = g.abilityLeft(u, k), part = left / ABIL[k].cd; b.style.setProperty('--cd', (part * 360).toFixed(0) + 'deg'); b.classList.toggle('cool', left > 0); b.querySelector('b').textContent = left > 0 ? Math.ceil(left) : ''; const was = this['l' + i]; if (was > 0 && left <= 0) { b.classList.remove('ready'); void b.offsetWidth; b.classList.add('ready'); this.a.sfx?.('ready'); } this['l' + i] = left; });
       const dw = Math.max(0, (u.dodgeT || -9) - .3 + 1.1 - T) / 1.1, db = $('bDodge'); db.style.setProperty('--cd', (Math.min(1, dw) * 360).toFixed(0) + 'deg'); $('bBlock').classList.toggle('on', !!u.blocking); $('bStrike').classList.toggle('rip', u.ripT > T);
@@ -87,7 +90,7 @@ export class PovHud {
     }
   }
   /** Your blow landed: a number over whoever it hit (gold for the heavy ones). */
-  number(t, amt, big) { if (this.a.settings.dmgNum === false || amt < 1) return; const s = this.nums[this.ni = (this.ni + 1) % this.nums.length]; s.x = t.x + (Math.random() - .5) * .5; s.y = this.top(t) - .25; s.z = t.z + (Math.random() - .5) * .5; s.t = 0; s.e.textContent = Math.round(amt); s.e.className = 'dmg' + (big ? ' big' : ''); }
+  number(t, amt, big) { if (this.a.settings.dmgNum === false || amt < 1) return; const s = this.nums[this.ni = (this.ni + 1) % this.nums.length]; s.x = t.x; s.y = this.top(t) - .85; s.z = t.z; s.side = this.side = -(this.side || 1); s.t = 0; s.e.textContent = Math.round(amt); s.e.className = 'dmg' + (big ? ' big' : ''); }
   tick() { const x = $('xhair'); x.classList.remove('tick'); void x.offsetWidth; x.classList.add('tick'); }
   /** Online guest: the host decides what a blow did, so watch the life of whoever it caught for a moment. */
   watch(hits, big) { const T = this.a.game.time; this.eyes = hits.map(t => ({ t, hp: t.hp, big, T: T + .7 })); }
@@ -97,7 +100,7 @@ export class PovHud {
   /** You have fallen: fight on as the nearest soldier, or go back to the command view. */
   fallen(u) {
     const g = this.a.game, pick = g.units.filter(e => e.alive && e.team === u.team && e !== u && !e.boarded && !e.d.ship && e.d.dmg > 0 && e.type !== 'peasant' && e.d.cls !== 'siege' && dist(e, u) < 60).sort((a, b) => dist(a, u) - dist(b, u))[0]; this.heir = pick;
-    $('fallsub').textContent = u.d.hero ? `Your ${u.d.name} will return to your town soon.` : `The ${u.d.name} is dead. The fight goes on.`; $('bAgain').classList.toggle('hide', !pick); if (pick) $('bAgain').innerHTML = `Fight on<small>as ${/^[AEIOU]/.test(pick.d.name) ? 'an' : 'a'} ${pick.d.name}</small>`; $('povfall').classList.remove('hide');
+    $('pov').classList.add('fell'); $('fallsub').textContent = u.d.hero ? (g.heroRespawn > 0 ? `Your ${u.d.magic ? 'Wizard' : 'Commander'} will be back in your town in ${Math.ceil(g.heroRespawn)} seconds.` : 'Your army fights on without you.') : `The ${u.d.name} is dead. The fight goes on.`; $('bHeir').classList.toggle('hide', !pick); if (pick) $('bHeir').innerHTML = `Fight on<small>as ${/^[AEIOU]/.test(pick.d.name) ? 'an' : 'a'} ${pick.d.name}</small>`; $('povfall').classList.remove('hide');
     clearTimeout(this.fallT); this.fallT = setTimeout(() => { if (this.u === u && !u.alive) this.a.exitPOV(); }, pick ? 7000 : 3200);
   }
 }

@@ -30,6 +30,8 @@ export class POVView {
   }
   get g() { return this.a.game; }
   get heldKind() { return this.held.kind; }
+  /** Who does the fighting: you, or the ship you are steering when it carries weapons. */
+  get fighter() { const u = this.unit, s = u?.onShip; return s ? (s.alive && s.d.dmg > 0 ? s : null) : u; }
   enter(unit) {
     this.unit = unit; unit.possessed = true; this.g.setTask(unit, { type: 'idle' }); this.yaw = unit.yaw; this.pitch = -.16; this.snap = true; this.followers = []; this.vx = this.vz = 0; this.fell = 0; this.queued = 0; this.turnTo = this.lunge = null;
     this.body(); this.setFirst(this.first); this.updateFollowBtn();
@@ -69,7 +71,7 @@ export class POVView {
   landNear(sh) { const p = nearestWalkable(sh.x, sh.z, 6); return p && Math.hypot(p.x - sh.x, p.z - sh.z) < 6.5 ? p : null; }
   board(sh) {
     const u = this.unit; u.onShip = sh; sh.possessed = true; this.g.setTask(sh, { type: 'idle' }); sh.path = null;
-    this.camDist0 = this.camDist; this.camDist = Math.max(this.camDist, 6.5); this.a.toast(`Aboard the ${sh.d.name}: W/S sail, A/D steer. Act button to go ashore.`, 4); this.a.sfx?.('knock');
+    this.camDist0 = this.camDist; this.camDist = Math.max(this.camDist, 6.5); this.a.toast(`You steer the ${sh.d.name}: ${this.a.isTouch ? 'push the stick forward to sail, sideways to turn' : 'W and S to sail, A and D to turn, G to go ashore'}.`, 4); this.a.sfx?.('knock');
   }
   getOff(sh) { const u = this.unit; u.onShip = null; u.yOver = null; sh.possessed = false; sh.speedNow = 0; if (this.camDist0) this.camDist = this.camDist0; }
   disembark(quiet) {
@@ -94,7 +96,7 @@ export class POVView {
     for (const [x, y, z] of it.lights) { const l = new THREE.PointLight(0xffc890, 3.2, 8, 1.6); l.position.set(x, y, z); grp.add(l); }
     grp.position.copy(b.mesh.position); grp.rotation.y = b.mesh.rotation.y; this.a.scene.add(grp);
     for (const x of this.ghosts) this.ghost(x, false); this.ghosts.clear(); b.mesh.visible = false; this.room = { b, grp, it, ry: b.mesh.rotation.y };
-    this.setLocal(0, it.D / 2 - .7); u.yaw = this.room.ry + Math.PI; this.yaw = u.yaw; this.pitch = -.1; this.snap = true;
+    this.setLocal(0, it.D / 2 - 2); u.yaw = this.room.ry + Math.PI; this.yaw = u.yaw; this.pitch = -.1; this.snap = true;
     this.a.sfx?.('knock'); this.a.toast(`Inside the ${ENTERABLE[b.type]}.`, 2);
   }
   exitRoom(walkOut) {
@@ -128,9 +130,9 @@ export class POVView {
   // ---------- fighting ----------
   /** The enemy your next blow or shot will hit (marked with a red ring). yaw = the way you mean: where you look, or where you push the stick. */
   findTarget(yaw = this.yaw) {
-    const u = this.unit, g = this.g; if (!u || !u.alive || u.d.ship) return null;
-    const fx = Math.sin(yaw), fz = Math.cos(yaw), ranged = u.d.ranged, maxD = ranged ? u.d.rng + 4 : u.d.rng + (this.running ? 4.6 : 1.9), first = this.first && yaw === this.yaw;
-    const eye = (u.yOver ?? groundY(u.x, u.z)) + 1.62 * u.scale * (u.d.horse ? 1.55 : 1), tp = Math.tan(this.pitch); let best = null, bs = -1e9;
+    const u = this.fighter, g = this.g; if (!u || !u.alive || (u.d.ship && !(u.d.dmg > 0))) return null;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), ranged = u.d.ranged || u.d.ship, maxD = ranged ? u.d.rng + 4 : u.d.rng + (this.running ? 4.6 : 1.9), first = this.first && yaw === this.yaw;
+    const eye = u.d.ship ? this.piv.y : (u.yOver ?? groundY(u.x, u.z)) + 1.62 * u.scale * (u.d.horse ? 1.55 : 1), tp = Math.tan(this.pitch); let best = null, bs = -1e9;
     // 3rd person: whoever is nearest to straight ahead. 1st person: what the crosshair is on (its body is a foot-to-top line),
     // so you hit what you look at, and looking down picks the sheep at your feet, not the soldier behind it
     const see = (e, rad, y, h, bias) => {
@@ -147,10 +149,10 @@ export class POVView {
   }
   /** A blow: the next one of the combo, a leap when running at an enemy, a kick out of the block. A tap that comes a little early is remembered. */
   strike(kind) {
-    const u = this.unit, g = this.g, t = this.target; if (!u || !u.alive || u.onShip || this.room) return; this.queued = 0;
-    if (u.d.ranged && !t) { if (g.time - (this.noAimT ?? -9) > 4) { this.noAimT = g.time; this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); } return; }
+    const u = this.fighter, g = this.g, t = this.target; if (!u || !u.alive || this.room) return; this.queued = 0; const ship = !!u.d.ship;
+    if ((u.d.ranged || ship) && !t) { if (g.time - (this.noAimT ?? -9) > 4) { this.noAimT = g.time; this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); } return; }
     const far = !t ? 99 : t.kind === 'bld' ? g.edgeDist(u, t) : dist(t, u) - (t.d?.rad ?? t.r ?? .5); if (!kind) kind = u.blocking ? 'kick' : this.running && t && t.kind !== 'bld' && far > u.d.rng + .9 && far < 6 ? 'leap' : null;
-    const m = g.povStrike(u, kind, t); if (!m) { this.queued = performance.now(); return; }
+    const m = g.povStrike(u, kind, t); if (!m) { this.queued = performance.now(); return; } if (ship) return;
     this.faceT = .7; const wind = u.blow ? u.blow.at - g.time : .2;
     if (t && m !== 'shot' && m !== 'heal') { // step into the blow, and turn to face the one aimed at (in 1st person the view stays where you aim it)
       const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz) || 1, gap = Math.min(far - u.d.rng * .75, m === 'leap' ? 4.6 : 1.1);
@@ -218,7 +220,7 @@ export class POVView {
 
   // ---------- every frame ----------
   update(dt) {
-    const u = this.unit, g = this.g, keys = this.a.keys; if (!u) return; const T = g.time, turnK = dt * 2.4, yaw0 = this.yaw, pitch0 = this.pitch;
+    const u = this.unit, g = this.g, keys = this.a.keys; if (!u) return; const T = g.time, sh = u.onShip || (u.d.ship ? u : null), turnK = dt * 2.4, yaw0 = this.yaw, pitch0 = this.pitch;
     if (keys.ArrowLeft || keys.KeyQ) this.yaw += turnK; if (keys.ArrowRight || keys.KeyE) this.yaw -= turnK;
     if (keys.KeyZ || keys.PageUp) this.pitch = clamp(this.pitch + dt * 1.2, -1.2, .9); if (keys.KeyX || keys.PageDown) this.pitch = clamp(this.pitch - dt * 1.2, -1.2, .9);
     const { x: mx, y: my } = this.wish(), len = Math.hypot(mx, my), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), wx = fx * my - fz * mx, wz = fz * my + fx * mx; // (wx, wz: the way you want to go)
@@ -227,10 +229,10 @@ export class POVView {
     const t = this.target, foe = t && t.kind === 'unit' && t.alive && dist(t, u) < 6.5 && !u.d.ranged && !u.d.horse, stance = foe && !this.running && (u.blocking || T - (u.hitT ?? -9) < 4 || T - (u.blowT ?? -9) < 4 || dist(t, u) < 4); // squared up to an enemy: you circle him instead of turning your back
     let pace = u.blocking ? .45 : u.blow || u.cast ? .55 : this.running ? 1.45 : 1; if (stance && !u.blow && !u.blocking) { const a = len > .1 ? Math.abs(angDiff(Math.atan2(t.x - u.x, t.z - u.z), Math.atan2(wx, wz))) : 0; pace *= a > 2.2 ? .7 : a > .9 ? .85 : 1; }
     const sp = u.d.spd * pace * len * (u.stunT > T ? 0 : 1) * (u.chillT > T ? .5 : 1) * (u.alive ? 1 : 0); let moved = false;
-    if (u.onShip && u.onShip.alive) { // steering a ship from its deck
-      const sh = u.onShip, L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4); sh.yaw += turn; this.yaw += turn;
-      const ok = v && g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0; u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14;
-      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .03 }[sh.type] ?? .02) + Math.sin(T * 1.6 + sh.id) * .04; u.speedNow = 0;
+    if (sh?.alive) { // steering a ship, from its deck or as the ship itself
+      const L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4); sh.yaw += turn; this.yaw += turn;
+      const ok = v && g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0; if (sh !== u) { u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14; u.speedNow = 0;
+      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .03 }[sh.type] ?? .02) + Math.sin(T * 1.6 + sh.id) * .04; }
     } else {
       // a body has weight: it takes a moment to get going and a shorter one to stop
       const ux = len > .01 ? wx / len * sp : 0, uz = len > .01 ? wz / len * sp : 0, k = 1 - Math.exp(-dt * (len > .01 ? 11 : 15)); this.vx += (ux - this.vx) * k; this.vz += (uz - this.vz) * k; let vx = this.vx, vz = this.vz;
@@ -249,18 +251,18 @@ export class POVView {
     // which way he faces: where you look (1st person, aiming, right after a blow), at the enemy he is squared up to, or simply where he walks
     this.faceT = Math.max(0, (this.faceT || 0) - dt);
     if (this.turnTo) { u.yaw += angDiff(u.yaw, this.turnTo.yaw) * Math.min(1, dt * 18); if ((this.turnTo.t -= dt) <= 0) this.turnTo = null; }
-    else if (u.alive && !(u.dodgeT > T)) { const want = this.first || u.onShip || (u.d.ranged && this.target) ? this.yaw : stance ? Math.atan2(t.x - u.x, t.z - u.z) : u.blocking || this.faceT > 0 ? this.yaw : moved && len > .1 ? Math.atan2(wx, wz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * (stance ? 14 : 11)); }
+    else if (u.alive && !(u.dodgeT > T) && sh !== u) { const want = this.first || u.onShip || (u.d.ranged && this.target) ? this.yaw : stance ? Math.atan2(t.x - u.x, t.z - u.z) : u.blocking || this.faceT > 0 ? this.yaw : moved && len > .1 ? Math.atan2(wx, wz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * (stance ? 14 : 11)); }
     // on a phone the view helps along: it swings gently toward the way you run, and keeps an enemy you are fighting in the picture
-    if (this.a.isTouch && !this.look && !this.first && u.alive && !u.onShip && !this.room) { if (stance) this.yaw += clamp(angDiff(this.yaw, Math.atan2(t.x - u.x, t.z - u.z)), -1, 1) * dt * 1.9; else if (len > .3 && my > -.5) this.yaw -= mx * dt * .75; }
+    if (this.a.isTouch && !this.look && !this.first && u.alive && !sh && !this.room) { if (stance) this.yaw += clamp(angDiff(this.yaw, Math.atan2(t.x - u.x, t.z - u.z)), -1, 1) * dt * 1.9; else if (len > .3 && my > -.5) this.yaw -= mx * dt * .75; }
     this.camera(dt); this.view.yaw = this.yaw; this.view.pitch = this.pitch; this.view.first = this.first;
     const aim = !this.first && !u.d.ranged && len > .4 ? Math.atan2(wx, wz) : this.yaw; this.target = this.findTarget(aim) || (aim !== this.yaw ? this.findTarget() : null);
     { const o = this.target; if (o && !this.first) { const r = o.kind === 'bld' ? o.size * .75 : (o.d?.rad ?? o.r ?? .5) * 1.6 + .2; this.mark.position.set(o.x, heightAt(o.x, o.z) + .07, o.z); this.mark.scale.setScalar(r / .6); this.mark.visible = true; } else this.mark.visible = false; }
-    if (u.alive && u.cd <= 0 && !u.blow && !u.cast && (this.holding || (this.queued && performance.now() - this.queued < 350))) this.strike();
+    const f = this.fighter; if (f?.alive && f.cd <= 0 && !f.blow && !f.cast && (this.holding || (this.queued && performance.now() - this.queued < 350))) this.strike();
     if (this.room && !this.room.b.alive) this.exitRoom(true);
-    this.held.update(dt, u, this.first, angDiff(yaw0, this.yaw), this.pitch - pitch0); this.a.pvh?.update(dt);
+    this.held.update(dt, u, this.first && !sh, angDiff(yaw0, this.yaw), this.pitch - pitch0); this.a.pvh?.update(dt);
   }
   camera(dt) {
-    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, base = u.yOver ?? groundY(u.x, u.z), sh = u.onShip;
+    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, sh = u.onShip || (u.d.ship ? u : null), base = u.d.ship ? WL + .6 : u.yOver ?? groundY(u.x, u.z);
     if (!u.alive) { this.fell += dt; this.yaw += dt * .22; this.pitch += (-.5 - this.pitch) * Math.min(1, dt * 1.2); } // fallen: the camera draws back and circles slowly
     const cp = Math.cos(this.pitch); _d.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); const duck = u.dodgeT > this.g.time ? .22 : 0;
     _h.set(u.x, base + (u.alive ? 1.62 * sc - (first ? duck : 0) : .7), u.z); // the pivot follows him softly, the view turns at once
@@ -270,7 +272,7 @@ export class POVView {
     const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.horse ? 1.25 : 1)) * (this.room ? .5 : 1) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
     // over his right shoulder, so that he never covers what he is fighting
     const side = this.room || sh ? 0 : .5 * Math.min(1, L / 4) * sc; _w.copy(this.piv).addScaledVector(_d, -L); _w.x -= Math.cos(this.yaw) * side; _w.z += Math.sin(this.yaw) * side; _w.y += .32 + L * .045; _w.y = Math.max(_w.y, heightAt(_w.x, _w.z) + .45, sh ? WL + 1.2 : -99);
-    if (this.room) { const r = this.room, c = Math.cos(r.ry), sn = Math.sin(r.ry), dx = _w.x - r.b.x, dz = _w.z - r.b.z, lx = clamp(dx * c - dz * sn, -r.it.W / 2 + .2, r.it.W / 2 - .2), lz = clamp(dx * sn + dz * c, -r.it.D / 2 + .2, r.it.D / 2 - .25); _w.x = r.b.x + lx * c + lz * sn; _w.z = r.b.z - lx * sn + lz * c; _w.y = clamp(_w.y, r.b.mesh.position.y + .5, r.b.mesh.position.y + r.it.H - .2); } // keep it inside the room
+    if (this.room) { const r = this.room, c = Math.cos(r.ry), sn = Math.sin(r.ry), dx = _w.x - r.b.x, dz = _w.z - r.b.z, lx = clamp(dx * c - dz * sn, -r.it.W / 2 + .2, r.it.W / 2 - .2), lz = clamp(dx * sn + dz * c, -r.it.D / 2 + .2, r.it.D / 2 - .25); _w.x = r.b.x + lx * c + lz * sn; _w.z = r.b.z - lx * sn + lz * c; const near = Math.hypot(_w.x - this.piv.x, _w.z - this.piv.z); if (near < 1.5) _w.y += (1.5 - near) * .7; _w.y = clamp(_w.y, r.b.mesh.position.y + .5, r.b.mesh.position.y + r.it.H - .2); } // keep it inside the room
     cam.position.copy(_w); const gap = _w.distanceTo(this.piv); _h.copy(this.piv); _h.x -= Math.cos(this.yaw) * side; _h.z += Math.sin(this.yaw) * side; _h.y += .2; cam.lookAt(_h.addScaledVector(_d, 6));
     this.seeThrough(this.piv, cam.position); const C = FOW.cut.value; C.set(this.piv.x, this.piv.y - .3, this.piv.z, this.room ? 0 : Math.min(1.5, gap * .28)); // leaves in between are thinned out
   }

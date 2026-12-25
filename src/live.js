@@ -140,7 +140,7 @@ export class LiveFigure {
   }
   /** Both ends of the cutting edge in the world. */
   blade(base, tip) {
-    const sk = this.sk, i = sk.id.mixamorigRightHand, [a, b] = BLADE[this.weapon], q = _q.fromArray(sk.wq, i * 4); _p.fromArray(sk.wp, i * 3); _n.set(1, 0, 0).applyQuaternion(q); _o.set(0, .085, .035).applyQuaternion(q).add(_p);
+    const sk = this.sk, i = sk.id.mixamorigRightHand, [a0, b] = BLADE[this.weapon], a = a0 + (b - a0) * .3, q = _q.fromArray(sk.wq, i * 4); _p.fromArray(sk.wp, i * 3); _n.set(1, 0, 0).applyQuaternion(q); _o.set(0, .085, .035).applyQuaternion(q).add(_p);
     base.copy(_o).addScaledVector(_n, a).applyMatrix4(this.mesh.matrixWorld); tip.copy(_o).addScaledVector(_n, b).applyMatrix4(this.mesh.matrixWorld);
   }
   /** A blow has landed on someone: the weapon hangs for a blink, which is what makes a hit feel heavy. */
@@ -161,8 +161,8 @@ class Trail {
     const L = this.L; for (const e of L) e.t += dt; while (L.length && L[L.length - 1].t > .17) L.pop(); this.m.visible = L.length > 2; if (!this.m.visible) return;
     const P = this.P.array, C = this.C.array, last = L.length - 1, cr = (p0, p1, p2, p3, t) => .5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t), col = this.strong ? [1, .82, .5] : [.82, .9, 1]; let k = 0;
     for (let i = 0; i < last; i++) for (let j = 0; j < (i === last - 1 ? SUB + 1 : SUB); j++, k++) { // a smooth curve through the places the blade has been
-      const t = j / SUB, e0 = L[Math.max(0, i - 1)], e1 = L[i], e2 = L[i + 1], e3 = L[Math.min(last, i + 2)], age = 1 - (e1.t + (e2.t - e1.t) * t) / .17, al = Math.max(0, age) ** 1.6 * (this.strong ? .5 : .34);
-      for (const [o, key] of [[0, 'a'], [1, 'b']]) { const w = (k * 2 + o) * 3; P[w] = cr(e0[key].x, e1[key].x, e2[key].x, e3[key].x, t); P[w + 1] = cr(e0[key].y, e1[key].y, e2[key].y, e3[key].y, t); P[w + 2] = cr(e0[key].z, e1[key].z, e2[key].z, e3[key].z, t); const c = (k * 2 + o) * 4; C[c] = col[0]; C[c + 1] = col[1]; C[c + 2] = col[2]; C[c + 3] = al * (o ? 1 : .15); }
+      const t = j / SUB, tail = 1 - (i + t) / last, e0 = L[Math.max(0, i - 1)], e1 = L[i], e2 = L[i + 1], e3 = L[Math.min(last, i + 2)], age = 1 - (e1.t + (e2.t - e1.t) * t) / .17, al = Math.max(0, age) ** 1.4 * tail * (this.strong ? .55 : .36);
+      for (const [o, key] of [[0, 'a'], [1, 'b']]) { const w = (k * 2 + o) * 3; P[w] = cr(e0[key].x, e1[key].x, e2[key].x, e3[key].x, t); P[w + 1] = cr(e0[key].y, e1[key].y, e2[key].y, e3[key].y, t); P[w + 2] = cr(e0[key].z, e1[key].z, e2[key].z, e3[key].z, t); const c = (k * 2 + o) * 4; C[c] = col[0]; C[c + 1] = col[1]; C[c + 2] = col[2]; C[c + 3] = o ? al : 0; }
     }
     this.g.setDrawRange(0, (k - 1) * 6); this.P.needsUpdate = this.C.needsUpdate = true;
   }
