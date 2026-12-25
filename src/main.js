@@ -24,6 +24,7 @@ import { AI } from './ai.js';
 import { RTSView } from './rts.js';
 import { POVView } from './pov.js';
 import { PovHud } from './povhud.js';
+import { Rooms } from './rooms.js';
 import { HUD } from './hud.js';
 import { initMaterials, U, M } from './geo.js';
 import { runestone } from './looks.js';
@@ -112,7 +113,7 @@ canvas.addEventListener('webglcontextlost', () => {
   glLost = true; if (!app.multi) app.hold = true; try { session.keep(); } catch { /* still loading */ } app.toast?.('Restoring the picture…', 4);
   setTimeout(() => { if (glLost) app.toast?.('The picture did not come back. Reload the page: your game is saved.', 60); }, 6000);
 });
-canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { glLost = false; if (!app.multi) app.hold = false; try { buildEnv(); renderer.shadowMap.needsUpdate = true; } catch (e) { oops(e); } }, 0));
+canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { glLost = false; if (!app.multi) app.hold = false; try { buildEnv(); app.rooms?.env(); renderer.shadowMap.needsUpdate = true; } catch (e) { oops(e); } }, 0));
 const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6a5838, qLevel === 'low' ? 1.2 : .58); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffecd0, qLevel === 'low' ? 2.8 : 3.3);
 const SUN_DIR = new THREE.Vector3(-.5, .62, .35).normalize();
@@ -984,6 +985,9 @@ function drawLand(f, real) {
   aimSun(sun, f.x, f.z, SUN_DIR, 2 * (Q.box || 45) / Q.shadow); shadeScenery(); town.shade(); renderer.shadowMap.needsUpdate = true;
 }
 
+// The rooms you can step into in hero view: a small world of their own (rooms.js). land: draws the view out of their door.
+app.rooms = new Rooms(app, { shadow: Q.shadow, hi: HI, low: qLevel === 'low', sun, sky: hemi, sunFull: sun.intensity, skyFull: hemi.intensity, sunDir: SUN_DIR, target: () => (composer ? composer.readBuffer : null), land: (rd, rt) => { drawLand(pov.unit, 0); rd.setRenderTarget(rt); rd.clear(); rd.render(scene, camera); } });
+
 // ---------------- loop ----------------
 const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
 let menuYaw = 0, stage = null;
@@ -1051,9 +1055,9 @@ function frame() {
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);
   try { hud.update(real); } catch (e) { oops(e); }
-  camera.updateMatrixWorld(); drawLand(f, real);
+  camera.updateMatrixWorld(); const room = app.mode === 'pov' ? pov.room : null, inRoom = room?.ready, dark = room && !inRoom && room.dark; app.rooms.first(); if (!inRoom && !dark) drawLand(f, real); // (dark: on the threshold the picture is black for a blink, while the room is being put together)
   FOW.cam.value.copy(camera.matrixWorld); { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
-  if (composer) composer.render(real); else renderer.render(scene, camera);
+  if (inRoom) app.rooms.draw(composer, real); else if (dark) ; else if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff); drawn = true;
 }
 
@@ -1071,7 +1075,6 @@ function emitEffects(dt, g) {
     const c = b.type === 'smith' ? .35 : b.type === 'house' || b.type === 'hall' ? .14 : 0;
     if (c && Math.random() < c) { const p = chimneyOf(b, g.civKeys?.[b.team]); if (p) fx.chimney(b.x + p[0], b.y + p[1], b.z + p[2]); }
   }
-  if (pov.room) { const r = pov.room, c = Math.cos(r.ry), sn = Math.sin(r.ry); for (const [x, y, z] of r.it.fires) fx.fire(r.b.x + x * c + z * sn, r.b.mesh.position.y + y, r.b.z - x * sn + z * c, .45); }
   for (const u of g.units) if (u.alive && u.d.ship && u.speedNow > 0 && Math.random() < .5) { const fxx = Math.sin(u.yaw), fz = Math.cos(u.yaw), L = (SHIP_LEN[u.type] || 3.2) / 2; fx.splash(u.x + fxx * L, WL, u.z + fz * L, 2); }
   for (const u of g.units) if (u.dead && u.d.cls === 'siege' && u.deathT < 14 && !u.fowHidden && Math.random() < .5 * (1 - u.deathT / 14)) { fx.smoke(u.x, u.y + .9, u.z, .16, .8); if (u.deathT < 6 && Math.random() < .5) fx.fire(u.x, u.y + .5, u.z, .5); } // a wreck smoulders
   for (const u of g.units) if (u.type === 'fireship' && u.alive && !u.fowHidden && Math.random() < .35) fx.fire(u.x + Math.sin(u.yaw) * 1.55, WL + .75, u.z + Math.cos(u.yaw) * 1.55, .45); // the bow brazier burns
@@ -1100,8 +1103,8 @@ session.notes();
 $('loading').remove();
 /** Have the shaders for everything that is not on screen yet built in the background (warm.js). more: only for the models that came after the start. */
 function warmUp(more) {
-  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
-  return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, { list: cast, scene: dark, camera, target }]);
+  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (cast.length && !more) cast.push(app.rooms.shade()); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
+  return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, ...(more ? [] : [{ list: app.rooms.list(), scene: app.rooms.scene, camera, target }]), { list: cast, scene: dark, camera, target }]);
 }
 const shaders = warmUp(false);
 if (!app.game && !app.bootSetup) { // the castle town behind the title: built bit by bit while the menu is already there, and shown once it is complete

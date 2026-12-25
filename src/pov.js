@@ -5,9 +5,8 @@ import * as THREE from 'three';
 import { heightAt, groundY, N, WL, animals } from './world.js';
 import { nearestWalkable } from './path.js';
 import { bldAt } from './game.js';
-import { ENTERABLE, interiorGeo, SHIP_LEN, TEAM } from './models.js';
-import { NAT } from './nature.js';
-import { M } from './geo.js';
+import { SHIP_LEN, TEAM } from './models.js';
+import { ENTERABLE } from './rooms.js';
 import { clamp, angDiff, dist } from './util.js';
 import { setBlock, DODGE } from './duel.js';
 import { LiveFigure, canLive } from './live.js';
@@ -71,13 +70,13 @@ export class POVView {
   // ---------- ships, buildings, horses ----------
   /** What the Act button (G) would do right now: { label, sub, run } or null. */
   action() {
-    const u = this.unit, g = this.g; if (!u || !u.alive || this.room) return null; // (a room: walk out through the door)
+    const u = this.unit, g = this.g; if (!u || !u.alive) return null; if (this.room) return this.room.ready ? { label: 'Go outside', sub: 'or use the door', run: () => this.exitRoom(true) } : null;
     if (u.onShip) return { label: 'Go ashore', sub: this.landNear(u.onShip) ? 'step off' : 'sail closer', run: () => this.disembark() };
     if (u.d.ship) return null; let best = null, bd = 1e9;
     for (const s of g.units) if (s.alive && s.team === u.team && s.d.ship && !s.possessed) { const d = Math.hypot(s.x - u.x, s.z - u.z) - s.d.rad; if (d < 3.2 && d < bd) { bd = d; best = s; } }
     if (best) return { label: 'Board', sub: best.d.name.replace(' Ship', ''), run: () => this.board(best) };
     if (u.d.horse || u.d.cls === 'siege' || u.d.cls === 'monster' || g.time - (u.hitT ?? -9) < 4) return null;
-    for (const b of g.blds) if (b.alive && b.built && b.team === u.team && ENTERABLE[b.type] && g.edgeDist(u, b) < 1.6 && !b.d.wall) return { label: 'Go inside', sub: b.d.name, run: () => this.enterRoom(b) };
+    for (const b of g.blds) if (b.alive && b.built && b.team === u.team && ENTERABLE[b.type] && g.edgeDist(u, b) < 1.6 && !b.d.wall) { this.a.rooms.prepare(b); return { label: 'Go inside', sub: b.d.name, run: () => this.enterRoom(b) }; }
     return null;
   }
   landNear(sh) { const p = nearestWalkable(sh.x, sh.z, 6); return p && Math.hypot(p.x - sh.x, p.z - sh.z) < 6.5 ? p : null; }
@@ -100,24 +99,17 @@ export class POVView {
       if (Math.hypot(u.x - (b.x + fx * s), u.z - (b.z + fz * s)) < 1.5) { this.enterRoom(b); return; }
     }
   }
-  /** Step through the door into a lit, furnished room. */
+  /** Step through the door into a lit, furnished room (rooms.js). It opens once it is built, a blink later. */
   enterRoom(b) {
-    const u = this.unit, it = interiorGeo(b.type, b.team), grp = new THREE.Group();
-    const m = new THREE.Mesh(it.geo, M.stone); m.receiveShadow = true; grp.add(m);
-    for (const [name, x, y, z, yaw, sx, sy = sx] of it.props) for (const pc of NAT.props?.[name] || []) { const o = new THREE.Mesh(pc.geo, pc.mat); o.position.set(x, y, z); o.rotation.y = yaw; o.scale.set(sx, sy, sx); o.receiveShadow = true; grp.add(o); }
-    for (const [x, y, z] of it.lights) { const l = new THREE.PointLight(0xffc890, 3.2, 8, 1.6); l.position.set(x, y, z); grp.add(l); }
-    grp.position.copy(b.mesh.position); grp.rotation.y = b.mesh.rotation.y; this.a.scene.add(grp);
-    for (const x of this.ghosts) this.ghost(x, false); this.ghosts.clear(); b.mesh.visible = false; this.room = { b, grp, it, ry: b.mesh.rotation.y };
-    this.setLocal(0, it.D / 2 - 2); u.yaw = this.room.ry + Math.PI; this.yaw = u.yaw; this.pitch = -.1; this.snap = true;
-    this.a.sfx?.('knock'); this.a.toast(`Inside the ${ENTERABLE[b.type]}.`, 2);
+    if (this.room) return; for (const x of this.ghosts) this.ghost(x, false); this.ghosts.clear(); this.vx = this.vz = 0; this.lunge = this.target = null; this.queued = 0; this.mark.visible = false;
+    this.room = this.a.rooms.enter(b); this.a.sfx?.('knock'); this.roomsSeen = (this.roomsSeen || 0) + 1; this.a.toast(`Inside the ${ENTERABLE[b.type]}.` + (this.roomsSeen < 3 ? ` ${this.a.isTouch ? 'Tap Go outside' : 'Press G'} or walk through the door to leave.` : ''), this.roomsSeen < 3 ? 3 : 2);
   }
-  exitRoom(walkOut) {
+  /** Out again, in front of the door. thrown: the house is coming down or no longer yours; he looks back at it. */
+  exitRoom(walkOut, thrown) {
     const r = this.room; if (!r) return; const u = this.unit;
-    r.grp.removeFromParent(); r.b.mesh.visible = true; this.room = null; u.yOver = null; this.noEnterT = this.g.time + 1.2;
-    if (u && walkOut !== false) { const s = r.b.size / 2 + .9, wx = r.b.x + Math.sin(r.ry) * s, wz = r.b.z + Math.cos(r.ry) * s, p = nearestWalkable(wx, wz, 6) || { x: wx, z: wz }; u.x = p.x; u.z = p.z; u.yaw = r.ry; this.yaw = r.ry; this.snap = true; }
+    this.a.rooms.leave(this, thrown); this.room = null; if (u) { u.yOver = null; u.indoors = false; } this.noEnterT = this.g.time + 1.2;
+    if (u && walkOut !== false) { const s = r.b.size / 2 + (thrown ? 3.2 : .9), wx = r.b.x + Math.sin(r.ry) * s, wz = r.b.z + Math.cos(r.ry) * s, p = nearestWalkable(wx, wz, 6) || { x: wx, z: wz }; u.x = p.x; u.z = p.z; u.yaw = this.yaw = thrown ? Math.atan2(r.b.x - p.x, r.b.z - p.z) : r.ry; this.pitch = thrown ? .06 : -.12; this.vx = this.vz = 0; this.snap = true; }
   }
-  local() { const r = this.room, u = this.unit, dx = u.x - r.b.x, dz = u.z - r.b.z, c = Math.cos(r.ry), s = Math.sin(r.ry); return [dx * c - dz * s, dx * s + dz * c]; }
-  setLocal(lx, lz) { const r = this.room, u = this.unit, c = Math.cos(r.ry), s = Math.sin(r.ry); u.x = r.b.x + lx * c + lz * s; u.z = r.b.z - lx * s + lz * c; }
   toggleMount() {
     const u = this.unit; if (!u || !u.d.hero || u.onShip || this.room || u.blow || u.cast) return;
     if (this.g.setMount(u, !u.d.horse)) { this.a.fx?.dust(u.x, u.y, u.z, 10, 1.2); this.a.sfx?.('thud'); this.a.toast(u.d.horse ? 'Mounted! Faster, and you strike from the saddle.' : 'Dismounted.', 2); }
@@ -244,7 +236,7 @@ export class POVView {
 
   // ---------- every frame ----------
   update(dt) {
-    const u = this.unit, g = this.g, keys = this.a.keys; if (!u) return; const T = g.time, sh = u.onShip || (u.d.ship ? u : null), turnK = dt * 2.4, yaw0 = this.yaw, pitch0 = this.pitch;
+    const u = this.unit, g = this.g, keys = this.a.keys; if (!u) return; { const r = this.room, b = r?.b; if (r && (!b.alive || b.team !== u.team)) { this.exitRoom(true, true); this.a.toast(b.alive ? `The ${ENTERABLE[b.type]} is no longer yours: you are outside again.` : `The ${ENTERABLE[b.type]} came down! You got out just in time.`, 4); } this.a.rooms.step(this, dt); } const T = g.time, sh = u.onShip || (u.d.ship ? u : null), turnK = dt * 2.4, yaw0 = this.yaw, pitch0 = this.pitch;
     if (keys.ArrowLeft || keys.KeyQ) this.yaw += turnK; if (keys.ArrowRight || keys.KeyE) this.yaw -= turnK;
     if (keys.KeyZ || keys.PageUp) this.pitch = clamp(this.pitch + dt * 1.2, -1.2, .9); if (keys.KeyX || keys.PageDown) this.pitch = clamp(this.pitch - dt * 1.2, -1.2, .9);
     const { x: mx, y: my } = this.wish(), len = Math.hypot(mx, my), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), wx = fx * my - fz * mx, wz = fz * my + fx * mx; // (wx, wz: the way you want to go)
@@ -268,11 +260,9 @@ export class POVView {
       }
       const v = Math.hypot(vx, vz), x0 = u.x, z0 = u.z;
       if (this.room) { // walking around inside a building
-        const r = this.room, [lx, lz] = this.local(); if (v > .05) { const c = Math.cos(r.ry), sn = Math.sin(r.ry), ax = vx * .7 * dt, az = vz * .7 * dt, nx = lx + ax * c - az * sn, nz = lz + ax * sn + az * c;
-          if (nz > r.it.D / 2 - .5 && nz > lz && Math.abs(nx) < .8) this.exitRoom(true); else this.setLocal(clamp(nx, -r.it.W / 2 + .3, r.it.W / 2 - .3), clamp(nz, -r.it.D / 2 + .3, r.it.D / 2 - .35)); moved = true; }
-        if (this.room) u.yOver = r.b.mesh.position.y;
+        const r = this.room; if (v > .05 && r.ready) { moved = r.walk(vx * .7 * dt, vz * .7 * dt); if (moved === 'out') this.exitRoom(true); else r.put(u); }
       } else if (v > .05 && u.alive) { moved = u.d.fly ? (u.x = clamp(u.x + vx * dt, 2, N - 2), u.z = clamp(u.z + vz * dt, 2, N - 2), true) : g.step(u, vx * dt, vz * dt); if (!moved) this.vx = this.vz = 0; if (!u.d.ship && len > .3) this.autoEnter(wx / len, wz / len); }
-      u.speedNow = moved ? Math.min(v, Math.hypot(u.x - x0, u.z - z0) / (dt || 1)) : 0; // (the legs go as fast as he really gets along: pushing against a wall he stands)
+      u.speedNow = !moved ? 0 : this.room ? v * .7 : Math.min(v, Math.hypot(u.x - x0, u.z - z0) / (dt || 1)); // (the legs go as fast as he really gets along: pushing against a wall he stands)
     }
     if (u.onShip && !u.onShip.alive) this.getOff(u.onShip); if (this.camDist0 && !u.onShip) { this.camDist = this.camDist0; this.camDist0 = 0; } // his ship is gone (Game.kill lets him go): the view comes in again
     u.aimHold = !!(u.d.ranged && this.target);
@@ -282,15 +272,14 @@ export class POVView {
     else if (u.alive && !(u.dodgeT > T) && sh !== u) { const want = this.first || u.onShip || (u.d.ranged && this.target) ? this.yaw : stance ? Math.atan2(t.x - u.x, t.z - u.z) : u.blocking || this.faceT > 0 ? this.yaw : moved && len > .1 ? Math.atan2(wx, wz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * (stance ? 14 : 11)); }
     // on a phone the view helps along: it swings gently toward the way you run, and keeps an enemy you are fighting in the picture
     if (this.a.isTouch && !this.look && !this.first && u.alive && !sh && !this.room) { if (stance) this.yaw += clamp(angDiff(this.yaw, Math.atan2(t.x - u.x, t.z - u.z)), -1, 1) * dt * 1.9; else if (len > .3 && my > -.5) this.yaw -= mx * dt * .75; }
-    this.camera(dt); this.view.yaw = this.yaw; this.view.pitch = this.pitch; this.view.first = this.first;
-    const aim = !this.first && !u.d.ranged && len > .4 ? Math.atan2(wx, wz) : this.yaw; this.target = this.findTarget(aim) || (aim !== this.yaw ? this.findTarget() : null);
+    this.camera(dt); if (this.room?.ready) this.a.rooms.update(this, dt); this.view.yaw = this.yaw; this.view.pitch = this.pitch; this.view.first = this.first;
+    const aim = !this.first && !u.d.ranged && len > .4 ? Math.atan2(wx, wz) : this.yaw; this.target = this.room ? null : this.findTarget(aim) || (aim !== this.yaw ? this.findTarget() : null);
     { const o = this.target; if (o && !this.first) { const r = o.kind === 'bld' ? o.size * .75 : (o.d?.rad ?? o.r ?? .5) * 1.6 + .2; this.mark.position.set(o.x, heightAt(o.x, o.z) + .07, o.z); this.mark.scale.setScalar(r / .6); this.mark.visible = true; } else this.mark.visible = false; }
     const f = this.fighter; if (f?.alive && f.cd <= 0 && !f.blow && !f.cast && (this.holding || (this.queued && performance.now() - this.queued < 350))) this.strike();
-    if (this.room?.b.alive && u.alive && T - (u.hitT ?? -9) < .25) { this.a.toast('Enemies at the door: out you go!', 2); this.exitRoom(true); } // (blows and arrows reach him through the walls, and in here he can't strike back)
-    if (this.room && !this.room.b.alive) this.exitRoom(true);
     this.held.update(dt, u, this.first && !sh, angDiff(yaw0, this.yaw), this.pitch - pitch0); this.a.pvh?.update(dt);
   }
   camera(dt) {
+    if (this.room?.ready) return this.room.look(this, dt);
     const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, sh = u.onShip || (u.d.ship ? u : null), base = u.d.ship ? WL + .6 * u.scale : u.d.fly ? u.y + 4.4 : u.yOver ?? groundY(u.x, u.z);
     if (!u.alive) { this.fell += dt; this.yaw += dt * .22; this.pitch += (-.5 - this.pitch) * Math.min(1, dt * 1.2); } // fallen: the camera draws back and circles slowly
     const cp = Math.cos(this.pitch); _d.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); const duck = u.dodgeT > this.g.time ? .22 : 0;
@@ -299,12 +288,11 @@ export class POVView {
     if (this.snap) { this.piv.copy(_h); this.snap = false; } else { const k = 1 - Math.exp(-dt * (first ? 45 : 14)), ky = 1 - Math.exp(-dt * (first ? 22 : 9)); this.piv.x += (_h.x - this.piv.x) * k; this.piv.z += (_h.z - this.piv.z) * k; this.piv.y += (_h.y - this.piv.y) * ky; }
     this.fovK = (this.fovK || 0) + ((this.running && Math.hypot(this.vx, this.vz) > u.d.spd ? 1 : 0) - (this.fovK || 0)) * Math.min(1, dt * 4); this.a.setFov?.((first ? FOV.first : FOV.third) + this.fovK * 5);
     if (first) { this.bob = (this.bob || 0) + (u.speedNow || 0) * dt * 2.1; const b = Math.min(1, (u.speedNow || 0) / 5); _w.copy(this.piv).addScaledVector(_d, .22); _w.y += -Math.abs(Math.cos(this.bob)) * .035 * b; cam.position.copy(_w); cam.lookAt(_w.add(_d)); FOW.cut.value.w = 0; this.seeThrough(this.piv, cam.position); return; }
-    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.fly ? 2.7 : u.d.cls === 'siege' ? 1.35 : u.d.horse ? 1.25 : Math.max(1, u.scale * .85))) * (this.room ? .5 : 1) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
+    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.fly ? 2.7 : u.d.cls === 'siege' ? 1.35 : u.d.horse ? 1.25 : Math.max(1, u.scale * .85))) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
     // over his right shoulder, so that he never covers what he is fighting
-    const side = this.room || sh ? 0 : .5 * Math.min(1, L / 4) * sc; _w.copy(this.piv).addScaledVector(_d, -L); _w.x -= Math.cos(this.yaw) * side; _w.z += Math.sin(this.yaw) * side; _w.y += .32 + L * .045; _w.y = Math.max(_w.y, heightAt(_w.x, _w.z) + .45, sh ? WL + 1.2 : -99);
-    if (this.room) { const r = this.room, c = Math.cos(r.ry), sn = Math.sin(r.ry), dx = _w.x - r.b.x, dz = _w.z - r.b.z, lx = clamp(dx * c - dz * sn, -r.it.W / 2 + .2, r.it.W / 2 - .2), lz = clamp(dx * sn + dz * c, -r.it.D / 2 + .2, r.it.D / 2 - .25); _w.x = r.b.x + lx * c + lz * sn; _w.z = r.b.z - lx * sn + lz * c; const near = Math.hypot(_w.x - this.piv.x, _w.z - this.piv.z); if (near < 1.5) _w.y += (1.5 - near) * .7; _w.y = clamp(_w.y, r.b.mesh.position.y + .5, r.b.mesh.position.y + r.it.H - .2); } // keep it inside the room
+    const side = sh ? 0 : .5 * Math.min(1, L / 4) * sc; _w.copy(this.piv).addScaledVector(_d, -L); _w.x -= Math.cos(this.yaw) * side; _w.z += Math.sin(this.yaw) * side; _w.y += .32 + L * .045; _w.y = Math.max(_w.y, heightAt(_w.x, _w.z) + .45, sh ? WL + 1.2 : -99);
     cam.position.copy(_w); const gap = _w.distanceTo(this.piv); _h.copy(this.piv); _h.x -= Math.cos(this.yaw) * side; _h.z += Math.sin(this.yaw) * side; _h.y += .2; cam.lookAt(_h.addScaledVector(_d, 6));
-    this.seeThrough(this.piv, cam.position); const C = FOW.cut.value; C.set(this.piv.x, this.piv.y - .3, this.piv.z, this.room ? 0 : Math.min(1.5, gap * .28)); // leaves in between are thinned out
+    this.seeThrough(this.piv, cam.position); const C = FOW.cut.value; C.set(this.piv.x, this.piv.y - .3, this.piv.z, Math.min(1.5, gap * .28)); // leaves in between are thinned out
   }
   act() { const a = this.action(); if (a) a.run(); }
   turn(dxPx, dyPx, k) { k *= this.a.settings?.look || 1; if (this.a.isTouch) k *= Math.min(1.3, Math.max(.7, 900 / innerWidth)); this.yaw -= dxPx * k; this.pitch = clamp(this.pitch - dyPx * k * .8, -1.2, .9); }

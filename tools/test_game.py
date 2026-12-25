@@ -243,12 +243,12 @@ def main():
           const h = g.blds.find(b => b.team === 0 && b.type === 'hall'), built = [];
           for (const t of ['store', 'farm', 'lumber', 'barracks', 'gate']) search: for (let dz = -12; dz <= 12; dz += 2) for (let dx = -12; dx <= 12; dx += 2) if (g.canPlace(t, h.cx + dx, h.cz + dz)) { g.placeBuilding(0, t, h.cx + dx, h.cz + dz, true); built.push(t); break search; }
           a.clutter.sync(g);
-          const room = (await import(new URL('src/models.js', location.href).href)).interiorGeo('barracks', 0).props.map(p => p[0]);
+          const FU = await import(new URL('src/furnish.js', location.href).href), room = {}; for (const civ of ['franks', 'romans', 'chinese', 'norse', 'mongols']) for (const kind of Object.keys((await import(new URL('src/rooms.js', location.href).href)).ENTERABLE)) { const K = new FU.Kit(7), it = FU.sizeOf(kind, civ); for (const _ of FU.furnish(K, kind, civ, 0x2f6fd8, it)); room[kind + ' ' + civ] = [(K.shell.i.length + K.things.i.length) / 3 | 0, K.lights.length]; }
           return { built: built.length, props: Object.keys(N.props || {}).length, cliffs: Object.keys(N.cliffs || {}).length, sets: [...a.clutter.sets.keys()], yards: a.clutter.yards.size, fires: a.clutter.fires.length,
             tex: !!(A.leaves && A.furrows && A.cobble), room, outcrops: a.scene.children.filter(o => o.isInstancedMesh && [N.cliffs?.face?.[0].mat, N.cliffs?.cliff?.[0].mat].includes(o.material)).reduce((n, o) => n + o.instanceMatrix.count, 0) }; }""")
         check(r['props'] >= 9 and r['cliffs'] == 3 and r['tex'], f'photo props, cliffs and ground textures loaded {r}')
         check(r['built'] == 5 and all(k in r['sets'] for k in ['barrel', 'crate', 'bucket', 'firepit', 'stump', 'hatchet', 'shield', 'furrow', 'leaf']) and r['yards'] >= 1 and r['fires'] >= 1, 'buildings get barrels, a camp fire, chopping block, gate door, ploughed field and a cobbled yard')
-        check('shield' in r['room'] and 'leaf' in r['room'] and r['outcrops'] > 20, 'shields hang indoors and rock outcrops line the mountain ridge')
+        check(len(r['room']) == 65 and all(3000 < t < 32000 and n > 2 for t, n in r['room'].values()) and r['outcrops'] > 20, 'every people has its own 13 lit and furnished rooms, and rock outcrops line the mountain ridge')
         page.wait_for_timeout(1200); page.screenshot(path=str(OUT / 'props.png'))
         check(not err_box(page) and not errors, 'props: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()

@@ -76,6 +76,9 @@ const KINDS = {
   crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: { ...XB, load: '~xb_load' }, hurts: GHURT },
   repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow', 'magazine'], ranged: 'xbow', clips: XB, hurts: GHURT },
   healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
+  // people you meet in the rooms (rooms.js): a palace guard at ease with his halberd upright, townsfolk with empty hands, a priest leaning on his staff
+  watch: { model: 'cguard1', look: 'steel', gear: ['pole', 'tallcrest'], clips: { idle: 'idle' }, size: 1.06 },
+  folk: { model: 'mxpeasant', clips: { idle: 'idle' } }, priest: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle' } },
   // villagers: a tool and a move for every job (tools = pieces shown only while they are in use: see TOOL)
   peasant: { model: 'brute', hide: ['Weapon'], tools: ['axe', 'pick', 'hammer', 'hoe', 'logs', 'sack', 'basket'],
     clips: { idle: 'idle', guard: 'gs_idle', walk: 'ss_walk*idle&LR', jog: JOG + '*idle&LR', run: 'ss_run*idle&LR', carry: JOG + '*xb_walk', berries: 'f_pull', butcher: 'f_dig' },
@@ -399,6 +402,7 @@ const GEAR = {
   halberd: () => [['handslotr', new THREE.CylinderGeometry(.027, .032, 2.4, 6), WOOD, T(0, .5, 0)], ['handslotr', new THREE.ConeGeometry(.045, .38, 6), STEEL, T(0, 1.88, 0)],
     ['handslotr', new THREE.CylinderGeometry(.21, .21, .028, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), STEEL, T(0, 1.5, .03)],
     ['handslotr', new THREE.BoxGeometry(.03, .05, .2), STEEL, T(0, 1.56, -.12, -.35, 0, 0)], ['handslotr', new THREE.BoxGeometry(.05, .34, .05), DARK, T(0, 1.42, 0)]],
+  pole: () => GEAR.halberd().map(([, ...r]) => ['stafl', ...r]), // the same, held upright at his side
   crest: (y = .14, r = .19) => [0, 1].map(k => ['head', brush(r, r + .17, .03, -1.3, 1.0, 11, k), k ? 'team-' : 'team', T(0, y, 0)]).concat([['head', brush(r - .01, r + .015, .036, -1.25, .95, 1), DARK, T(0, y, 0)]]),
   tallcrest: () => GEAR.crest(.21, .17), // for the flat top of a great helm
   plume: () => [0, 1].map(k => ['head', brush(.105, .225, .026, -1.95, 1.0, 13, k), k ? 'team-' : 'team', T(0, .085, .01)]).concat([['head', brush(.1, .122, .032, -1.9, .95, 4), DARK, T(0, .085, .01)]]), // on the soldiers' closed helmets: whose man he is, seen from above

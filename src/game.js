@@ -310,7 +310,7 @@ export class Game {
   enemiesOf(t) { return t === 0 ? 1 : 0; }
   rebuildHash() {
     for (const l of this.hash.values()) l.length = 0; // (the lists are used again: no garbage)
-    for (const u of this.units) if (u.alive && !u.boarded) { const k = ((u.x / 8) | 0) + ((u.z / 8) | 0) * 32; let l = this.hash.get(k); if (!l) this.hash.set(k, l = []); l.push(u); }
+    for (const u of this.units) if (u.alive && !u.boarded && !u.indoors) { const k = ((u.x / 8) | 0) + ((u.z / 8) | 0) * 32; let l = this.hash.get(k); if (!l) this.hash.set(k, l = []); l.push(u); }
   }
   unitsNear(x, z, r, fn) {
     const G = SIZE / 8 - 1, x0 = Math.max(0, ((x - r) / 8) | 0), x1 = Math.min(G, ((x + r) / 8) | 0), z0 = Math.max(0, ((z - r) / 8) | 0), z1 = Math.min(G, ((z + r) / 8) | 0); // 8 m cells over the whole map
@@ -569,7 +569,7 @@ export class Game {
   }
   // ---------------- damage ----------------
   damage(t, dmg, src) {
-    if (!t.alive || t.boarded) return; // (whoever is inside a building or a ship is safe until it falls)
+    if (!t.alive || t.boarded || t.indoors) return; // (whoever is inside a building or a ship is safe until it falls)
     if (t.d?.hero && this.cheatOn(t.team, 'hero')) return; // God mode: invincible Commander
     let m = 1; if (src?.d?.vsHorse && t.d.horse) m = 3;
     if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || .3;
@@ -889,7 +889,7 @@ export class Game {
           } else { u.repath = Math.min(u.repath || 0, .6); this.goTo(u, e.x, e.z, Math.max(u.d.rng * .8, .9), dt); }
           break;
         }
-        if (!e.alive || e.boarded) { if (t.resume) this.setTask(u, t.resume); else { const n = u.d.acq && !u.routed && u.stance !== 'hold' ? this.nearestEnemy(u, u.d.acq + 4) : null; if (n) this.setTask(u, { type: 'attack', t: n, auto: true, home: t.home || { x: u.x, z: u.z } }); else this.toPost(u, t); } u.think = 0; break; } // target down (or gone inside a building or a ship): take on the next enemy nearby
+        if (!e.alive || e.boarded || e.indoors) { if (t.resume) this.setTask(u, t.resume); else { const n = u.d.acq && !u.routed && u.stance !== 'hold' ? this.nearestEnemy(u, u.d.acq + 4) : null; if (n) this.setTask(u, { type: 'attack', t: n, auto: true, home: t.home || { x: u.x, z: u.z } }); else this.toPost(u, t); } u.think = 0; break; } // target down (or gone inside a building or a ship): take on the next enemy nearby
         if (t.resume && e.d?.ship && u.d.melee && !u.d.ship && !u.d.fly) { this.setTask(u, t.resume); break; } // on the march: no stopping for ships that can't be reached on foot
         const rng = u.d.rng;
         if (e.kind === 'bld' && u.think <= 0 && u.d.acq && !u.d.vsBld && u.stance !== 'hold') { // (whoever was sent to this very building looks up only when soldiers are close)
