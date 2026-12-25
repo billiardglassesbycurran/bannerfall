@@ -8,6 +8,7 @@ import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
 import { Guide } from './guide.js';
 import { Summary } from './summary.js';
+import { missionCards, showMissions } from './missions.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Online } from './online.js';
@@ -745,12 +746,12 @@ function refreshMenu() {
   $('mapDesc').textContent = MAP_LIST[app.cfg.map || 'riverlands'].desc;
   const onl = app.cfg.mode === 'online'; $('online').classList.toggle('hide', !onl); $('bStart').classList.toggle('hide', onl); $('diffSec').classList.toggle('hide', onl);
   const camp = app.cfg.mode === 'campaign'; $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
-  if (camp) { const pr = progress(); app.cfg.mission = Math.min(app.cfg.mission ?? pr, pr, MISSIONS.length - 1); for (const b of document.querySelectorAll('[data-mis]')) { b.classList.toggle('on', +b.dataset.mis === app.cfg.mission); b.classList.toggle('locked', +b.dataset.mis > pr); } const m = MISSIONS[app.cfg.mission]; $('modeDesc').textContent = m.brief + ' Goals: ' + m.goals.map(x => x.t).join(' · ') + '.'; }
+  document.querySelector('.setup').classList.toggle('camp', camp); if (camp) { const pr = progress(); app.cfg.mission = Math.min(app.cfg.mission ?? pr, pr, MISSIONS.length - 1); showMissions(app.cfg.mission); $('modeDesc').textContent = MISSIONS[app.cfg.mission].brief; }
   const hero = app.cfg.mode === 'tutorial' ? null : UD[app.cfg.hero === 'wizard' ? 'wizard' : 'hero'].name; // one line under the choices: what you're about to play
   $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, CIVS[app.cfg.civ].name, hero, onl ? null : ['Squire', 'Knight', 'Warlord'][app.cfg.diff] + ' enemy'].filter(Boolean).join(' · ');
 }
 try { app.cfg = cleanCfg(JSON.parse(localStorage.getItem('bf.cfg') || 'null')); } catch { /* unreadable: the usual choices */ }
-MISSIONS.forEach((m, i) => { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mis = i; b.textContent = m.name.split('. ')[0]; b.title = m.name; $('missions').appendChild(b); b.addEventListener('click', () => { if (i > progress()) { app.toast?.('Finish the previous mission first.', 2); return; } app.cfg.mission = i; refreshMenu(); }); });
+missionCards(app, MAP_ART, i => { app.cfg.mission = i; refreshMenu(); });
 for (const [k, m] of Object.entries(MAP_LIST)) { const b = document.createElement('button'); b.className = 'btn mapb'; b.dataset.map = k; b.innerHTML = `<span class="mthumb">${MAP_ART[k] || ''}</span><span></span>`; b.lastChild.textContent = m.name; $('maps').appendChild(b); b.addEventListener('click', () => { app.cfg.map = k; refreshMenu(); }); }
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { app.cfg.mode = b.dataset.mode; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click', () => { app.cfg.diff = +b.dataset.d; refreshMenu(); });
