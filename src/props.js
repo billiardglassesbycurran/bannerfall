@@ -105,7 +105,7 @@ export class Clutter {
         const L = g.look(b.team), ph = L.castle ? 3.2 : L.stone ? 2.5 : 2.3;
         place('leaf', 0, 0, gateAlongX(g.wallConn(b)) ? 0 : Math.PI / 2, .6, (ph - .3) / 2.79, 0, 0, false); continue;
       }
-      if (b.type === 'farm') { const k = growOf('farm'); place('furrow', 0, 0, 0, k, 1, 0, .085 * k, false); continue; }
+      if (b.type === 'farm') { const k = growOf('farm'); _m.compose(_v.set(0, .085 * k, 0).applyQuaternion(b.mesh.quaternion).add(b.mesh.position), b.mesh.quaternion, _s.set(k, 1, k)); put('furrow'); continue; }
       if (b.type === 'mill') { const k = growOf('mill'); this.mills.push([b.x + .88 * k * s, b.y + 2.7 * k, b.z + .88 * k * c, ry, k]); }
       if (b.type === 'smith') { const k = growOf('smith'), lz = .17 * k; this.fires.push([b.x - .05 * k * c + lz * s, b.y + .62 * k, b.z + .05 * k * s + lz * c, .2]); } // the hearth
       const slots = b.type === 'house' ? HOUSE[b.id % HOUSE.length] : LAYOUT[b.type]; if (!slots) continue;

@@ -12,6 +12,13 @@ import { angDiff, clamp, dist, oops } from './util.js';
 import { strike, stepBlow, dodge, guard } from './duel.js';
 
 const CARRY = 10, RATE = { f: .9, w: .75, g: .65, s: .6 };
+/** A thin line on the ground round a building's plot. */
+function plotLine(b) {
+  const a = b.size / 2 + .18, n = b.size * 2, P = [], I = [], m = 4 * n, w = .1 + b.size * .012;
+  for (let s = 0; s < 4; s++) for (let i = 0; i < n; i++) for (const r of [a, a + w]) { const u = (-1 + 2 * i / n) * r, [x, z] = [[u, -r], [r, u], [-u, r], [-r, -u]][s]; P.push(b.x + x, Math.max(WL, heightAt(b.x + x, b.z + z)) + .16, b.z + z); }
+  for (let i = 0; i < m; i++) { const p = i * 2, q = (i + 1) % m * 2; I.push(p, q, p + 1, p + 1, q, q + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
+}
 const ringMats = [0x8dff7a, 0xff6a5a].map(c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
 export const bldAt = new Array(N * N).fill(null);
 const wakeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -262,6 +269,11 @@ export class Game {
     if (d.dock) y = WL + .02;
     const mesh = buildingMesh(type, team, this.Q.shadow > 0, this.look(team)); mesh.position.set(x, y + .05, z);
     mesh.rotation.y = (team === 0) !== !!this.puppet || d.wall ? 0 : Math.PI; this.scene.add(mesh); // (an online guest looks from the other side: the same fronts for both players)
+    if (type === 'farm') { // a field lies on the slope as the land does
+      const q = s / 2, f = Math.cos(mesh.rotation.y), gx = (heightAt(x + q, z) - heightAt(x - q, z)) / s, gz = (heightAt(x, z + q) - heightAt(x, z - q)) / s; let up = -1e9;
+      for (let j = 0; j <= s; j++) for (let i = 0; i <= s; i++) up = Math.max(up, heightAt(cx + i, cz + j) - gx * (cx + i - x) - gz * (cz + j - z));
+      y = up - .06; mesh.rotation.set(-Math.atan(gz) * f, mesh.rotation.y, Math.atan(gx) * f, 'YXZ'); mesh.position.y = y + .05;
+    }
     const b = { id: nextId++, kind: 'bld', type, team, d, x, z, y, cx, cz, size: s, hp: built ? maxHp : 1, maxHp, built, progress: built ? 1 : 0, queue: [], rally: null, mesh, alive: true, atkCd: 1, food: d.food ? this.farmFood(team) : 0, farmer: null, cargo: type === 'hall' ? [] : null, selected: false };
     b.prev = [];
     for (let zz = cz; zz < cz + s; zz++) for (let xx = cx; xx < cx + s; xx++) { const i = zz * N + xx; b.prev.push([i, blocked[i]]); blocked[i] = d.walk ? 7 : d.gate ? 8 : 4; bldAt[i] = b; if (d.dock) navBlock[i] = 1; }
@@ -280,7 +292,9 @@ export class Game {
   }
   setBuildVisual(b) {
     b.mesh.scale.set(1, b.built ? 1 : .12 + .88 * b.progress, 1);
-    if (!b.built && !b.scaffold) { b.scaffold = new THREE.Mesh(scaffoldGeo(b.size, b.type === 'tower' ? 5 : b.size > 3 ? 3.2 : 2.2), M.vc); b.scaffold.position.copy(b.mesh.position); b.scaffold.castShadow = true; this.scene.add(b.scaffold); }
+    if (!b.built && !b.scaffold && b.type !== 'farm' && (!b.d.wall || b.d.wtower)) { // (fields and walls are too low to need one)
+      const box = new THREE.Box3().setFromObject(b.mesh), h = Math.round(Math.min(9, Math.max(2.2, (box.max.y - box.min.y) / b.mesh.scale.y * .72)) * 2) / 2;
+      b.scaffold = new THREE.Mesh(scaffoldGeo(b.size, h), M.vc); b.scaffold.position.copy(b.mesh.position); b.scaffold.castShadow = true; this.scene.add(b.scaffold); }
     if (b.built && b.scaffold) { b.scaffold.removeFromParent(); b.scaffold = null; }
   }
 
@@ -1170,7 +1184,7 @@ export class Game {
     } catch (e) { oops(e); }
     for (const b of this.blds) {
       if (b.selected) {
-        if (!b.ring) { b.ring = new THREE.Mesh(ringGeo, ringMats[b.team]); this.scene.add(b.ring); b.ring.scale.setScalar(b.size * .95); b.ring.position.set(b.x, b.y + .12, b.z); }
+        if (!b.ring) { b.ring = new THREE.Mesh(b.plot || (b.plot = plotLine(b)), ringMats[b.team]); this.scene.add(b.ring); }
       } else if (b.ring) { b.ring.removeFromParent(); b.ring = null; }
     }
     this.rings?.update(this.units);

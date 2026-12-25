@@ -156,14 +156,14 @@ export function peopleShape(b, kind, civ, look, tc, t) {
       base(2.9, .4, C.dstone); const n = age >= 2 ? 4 : 3; let y = .3;
       for (let i = 0; i < n; i++) { const s = 1.75 - i * .3, h = i ? .62 : 1.0; box(b, C.plaster, 0, y + h / 2, 0, s, h, s); for (const x of [-1, 1]) for (const z of [-1, 1]) b.add(P.cyl(.055, .055, h, 7), L.timber, x * s / 2, y + h / 2, z * s / 2); box(b, L.timber, 0, y + h, 0, s + .16, .08, s + .16); if (i) for (const x of [-.22, .22]) win(x * s, y + h * .5, s / 2, .16, .26); y += h; b.add(sweep4(s + .95, .5, .26), C.tile, 0, y, 0); y += .3; }
       b.add(P.cyl(.02, .09, .9, 7), 0xd6a533, 0, y + .55, 0); for (let i = 0; i < 3; i++) b.add(P.cyl(.13 - i * .03, .13 - i * .03, .05, 9), 0xd6a533, 0, y + .42 + i * .16, 0);
-      door(0, .3, .88, .5, .82); lamp(b, -.62, 1.05, 1.08); lamp(b, .62, 1.05, 1.08); flag(b, tc, -1.3, .35, 1.3, 2.2); return true;
+      door(0, .3, .88, .5, .82); lamp(b, -.62, 1.05, 1.08); lamp(b, .62, 1.05, 1.08); flag(b, tc, -1.5, 0, 1.55, 2.8); return true; // (the banners stand clear of the roof corners)
     }
     base(4.85, .4); box(b, C.stone, 0, .55, 0, 4.5, .3, 4.0); steps(1.7); // the governor's hall: red columns under two sweeping roofs
     box(b, C.plaster, 0, 1.55, -.1, 3.5, 1.7, 2.3); posts(1.95, 1.5, .7, 1.75, 6, .1); box(b, L.timber, 0, 2.45, 0, 4.2, .16, 3.3); roof(b, 4.6, 1.35, 4.1, C.tile, 0, 2.5, 0);
     const y2 = 3.35; box(b, C.plaster, 0, y2 + .45, 0, 2.5, .95, 1.5); box(b, L.timber, 0, y2 + .95, 0, 2.75, .12, 1.75); roof(b, 3.3, 1.2, 2.6, C.tile, 0, y2 + .98, 0); for (const x of [-.8, 0, .8]) win(x, y2 + .5, .76, .34, .42);
     if (age >= 2) for (const s of [-1, 1]) { b.add(P.ball(.2, 8, 6), 0xd6a533, s * 1.15, .95, 2.05); box(b, C.stone, s * 1.15, .7, 2.05, .4, .3, .4); } // gilt guardians by the steps
     door(0, .7, 1.06, .8, 1.35); for (const x of [-1.2, 1.2]) win(x, 1.6, 1.06, .5, .6); for (const s of [-1, 1]) { side(s * 1.76, 1.6, -.1, .6, .6); box(b, tc, s * .72, 1.55, 1.62, .3, 1.2, .02); lamp(b, s * 1.95, 1.95, 1.68); }
-    flag(b, tc, -2.15, .3, 2.15, 3.2); flag(b, tc, 2.15, .3, 2.15, 3.2); turrets(2.15, 1.95, 3.0); return true;
+    flag(b, tc, -2.3, 0, 2.5, 3.6); flag(b, tc, 2.0, 0, 2.5, 3.6); turrets(2.15, 1.95, 3.0); return true;
   }
   if (civ === 'norse') {
     const shields = (n, X, y, z, r) => { for (let i = 0; i < n; i++) { const x = -X + i * 2 * X / (n - 1); b.add(P.cyl(r, r, .04, 12), i % 2 ? L.trim : tc, x, y, z, Math.PI / 2, 0, 0); b.add(P.ball(r * .28, 6, 4), 0xb8bcc2, x, y, z + .03); } };
@@ -185,7 +185,9 @@ export function peopleShape(b, kind, civ, look, tc, t) {
     if (kind === 'house') { ger(b, L, .88, .78, .62, 0, .02, 0, tc); box(b, 0x8a6a44, .95, .12, .55, .3, .24, .3); b.add(P.cyl(.02, .02, .9, 5), L.timber, -.95, .45, .5); b.add(P.cone(.09, .3, 7, 1, true), 0x1d1712, -.95, .85, .5); return true; }
     if (kind === 'temple') { // a white shrine tent with a gilt crown, prayer flags round it
       b.add(P.cyl(1.42, 1.5, .4, 20), C.stone, 0, .1, 0); ger(b, L, 1.05, 1.05, .85, 0, .3, 0, tc); b.add(P.cyl(.24, .3, .4, 10), FELT, 0, 2.4, 0); b.add(P.ball(.26, 10, 7), 0xd6a533, 0, 2.72, 0); b.add(P.cone(.09, .55, 8), 0xd6a533, 0, 3.15, 0);
-      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .785, X = Math.sin(a) * 1.75, Z = Math.cos(a) * 1.75; b.add(P.cyl(.03, .04, 2.0, 5), L.timber, X, 1.0, Z); for (let k = 1; k < 7; k++) { const q = k / 7; box(b, [L.trim, MARBLE, RED][k % 3], X * (1 - q), 1.95 + q * .75 - Math.sin(q * 3.14) * .22, Z * (1 - q), .14, .16, .02, 0, a, 0); } } flag(b, tc, -1.3, .35, 1.3, 2.2); return true;
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .785, X = Math.sin(a) * 1.75, Z = Math.cos(a) * 1.75; b.add(P.cyl(.03, .04, 2.0, 5), L.timber, X, 1.0, Z); for (let k = 1; k < 7; k++) { const q = k / 7; box(b, [L.trim, MARBLE, RED][k % 3], X * (1 - q), 1.95 + q * .75 - Math.sin(q * 3.14) * .22, Z * (1 - q), .14, .16, .02, 0, a, 0); }
+        const at = q => [1.75 * (1 - q), 2.03 + q * .75 - Math.sin(q * 3.14) * .22]; for (let k = 0; k < 7; k++) { const [r0, y0] = at(k / 7), [r1, y1] = at((k + 1) / 7); b.addBaked(bake(P.box, L.timber, 0, (y0 + y1) / 2, (r0 + r1) / 2, Math.atan2(y1 - y0, r0 - r1), 0, 0, .016, .016, Math.hypot(r0 - r1, y1 - y0) + .01).rotateY(a)); } } // the cord they hang on
+      flag(b, tc, -1.3, .35, 1.3, 2.2); return true;
     }
     box(b, C.wood, 0, .12, 0, 4.8, .5, 4.6); for (let i = 0; i < 9; i++) box(b, i % 2 ? C.dwood : C.wood, -2.13 + i * .533, .39, 0, .5, .04, 4.6); box(b, C.wood, 0, .15, 2.45, 1.4, .24, .4); // the khan's great tent on a timber deck, two smaller tents beside it
     ger(b, L, 1.62, 1.45, 1.25, 0, .4, -.35, tc); b.add(P.cyl(.4, .46, .34, 12), FELT, 0, 3.2, -.35); b.add(P.ball(.2, 8, 6), 0xd6a533, 0, 3.5, -.35); b.add(P.cone(.07, .5, 6), 0xd6a533, 0, 3.85, -.35);

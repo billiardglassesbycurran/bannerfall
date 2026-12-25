@@ -615,7 +615,7 @@ export function scaffoldGeo(size, h) {
   const k = size + ':' + h; let g = scaffoldCache.get(k); if (g) return g;
   const b = new Builder(), r = size / 2 + .25;
   for (let i = 0; i <= 2; i++) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) if (i === 0) b.add(P.cyl(.04, .05, h, 5), 0x8a6a42, sx * r, h / 2, sz * r);
-  for (let lv = 1; lv <= 3; lv++) { const y = h * lv / 3.2; for (const s of [-1, 1]) { b.add(P.box, 0x9a7a4a, 0, y, s * r, 0, 0, 0, size + .6, .05, .22); b.add(P.box, 0x9a7a4a, s * r, y, 0, 0, 0, 0, .22, .05, size + .6); } }
+  const L = Math.max(3, Math.round(h / 1.2)); for (let lv = 1; lv <= L; lv++) { const y = h * lv / (L + .2); for (const s of [-1, 1]) { b.add(P.box, 0x9a7a4a, 0, y, s * r, 0, 0, 0, size + .6, .05, .22); b.add(P.box, 0x9a7a4a, s * r, y, 0, 0, 0, 0, .22, .05, size + .6); } }
   for (const s of [-1, 1]) { b.add(P.box, 0x7a5a32, 0, h / 2, s * r, 0, 0, Math.atan2(h, size) * s, Math.hypot(h, size) * .95, .04, .04); }
   g = b.build(); scaffoldCache.set(k, g); return g;
 }
@@ -697,7 +697,7 @@ class FigureBatch {
  * hA/hB, cat) is its own child object with its pivot at the joint, so it can be animated in another program.
  */
 export function figureGroup(team, kind, style = 'franks') {
-  if (ANIM.on && ((ANIM.kinds[kind] && ANIM.rigs[ANIM.kinds[kind].model]) || ANIM.mounts[kind])) return animFigure(kind, TEAM[team]);
+  if (ANIM.on && ((ANIM.kinds[kind] && ANIM.rigs[ANIM.kinds[kind].model]) || ANIM.mounts[kind])) return animFigure(kind, TEAM[team] ?? team);
   const root = new THREE.Group(); root.name = kind;
   figureParts(team, kind, style).forEach((p, n) => {
     const node = p.anim ? new THREE.Group() : root;

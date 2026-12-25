@@ -19,7 +19,7 @@ export const ANIM_DEFAULT = true; // used when the player has never touched the 
 const DYED = [.78, .88, .45, 1, 1]; // the magenta that tools/blender/mixamo.py --dress paints on cloth meant for the team colour
 const MODELS = {
   // realistic characters from Mixamo (Adobe; free for use inside games): realistic proportions, motion-captured clips (mx_clips.glb)
-  paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.1, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
+  paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.7, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
   mxarcher: { file: 'mx_archer.glb', mixamo: 1, team: [DYED] }, // leather tunic and boots; hood, tabard and sash dyed
   mxpeasant: { file: 'mx_peasant.glb', mixamo: 1, team: [[.03, .1, .35, .62, .85]] },              // striped trousers
   // God mode only: loaded when a God-mode game starts (lazy), so ordinary players never download them
@@ -39,9 +39,9 @@ const MODELS = {
   cow: { file: 'animal_cow.glb', animal: true, height: 1.5, fit: 1, rot: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] },   // "Animated-cow" by emptypen2477 (Sketchfab, CC BY)
   sheep: { file: 'animal_sheep.glb', animal: true, height: .95, fit: 1, graze: ['kopf_017', 'maul_018'] }, // "Sheep anim" by blam (Sketchfab, CC BY)
   // licensed wild animals (Animal Variety Pack, Fab): in the private assets/paid folder, so `optional` (skipped if missing)
-  wolf: { file: '../paid/animal_wolf.glb', animal: true, height: .9, optional: 1 },
-  boar: { file: '../paid/animal_boar.glb', animal: true, height: .85, optional: 1 },
-  fox: { file: '../paid/animal_fox.glb', animal: true, height: .55, optional: 1 },
+  wolf: { file: '../paid/animal_wolf.glb', animal: true, height: .9, optional: 1, coat: 2.9 }, // coat: how much lighter than its (very dark) photo
+  boar: { file: '../paid/animal_boar.glb', animal: true, height: .85, optional: 1, coat: 1.6 },
+  fox: { file: '../paid/animal_fox.glb', animal: true, height: .55, optional: 1, coat: 2.6 },
   bear: { file: 'animal_bear.glb', animal: true, height: 1.5, bright: .82 }, // realistic brown bear (WildMesh 3D, Sketchfab, CC BY)
 };
 // Every Mixamo character shares one skeleton, so they share these clips (mx_magic: spell casting; mx_combat: guards, blows, flinches, falls, sidesteps: tools/combat_clips.py)
@@ -60,22 +60,22 @@ const SS = { idle: 'idle|ss_idle%low', guard: 'ss_idle', walk: 'ss_walk', jog: J
 const BOW = { idle: 'idle+bow_idle', guard: 'bow_idle', walk: 'ss_walk*bow_run&R', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'bow_draw', shoot: 'bow_draw' }, XB = { idle: 'idle+xb_idle', guard: 'xb_idle', walk: 'xb_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'xb_fire', shoot: 'xb_fire' };
 const quick = (hits, r) => hits.map(h => [h[0], h[1], h[2], r]);
 const KINDS = {
-  sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword'], clips: SS, hits: [CUT, WHIRL, CHOP, LOW], hurts: SHURT },
-  spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
-  legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
+  sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword', 'plume'], clips: SS, hits: [CUT, WHIRL, CHOP, LOW], hurts: SHURT },
+  spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear', 'plume'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
+  legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius', 'plume'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
   hero: { model: 'uriel', look: 'regal', cape: 1, gear: ['greatsword'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%side&L', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
     // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
     hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
-  wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'm_idle*idle', guard: 'm_idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R', run: 'm_run*idle&R', block: 'm_guard_idle' },
+  wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'idle', guard: 'm_idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R', run: 'm_run*idle&R', block: 'm_guard_idle' },
     hits: [['m_bolt', .93, 1.7, 1.45], ['m_bolt2', .85, 1.6, 1.45], ['m_bolt3', .95, 1.75, 1.45]], inTurn: 1, hurts: [['h_front', .05, .7], ['h_left', .05, .7]], spec: { fireball: ['m_fire', .9, 2, 1.5], frost: ['m_nova', .9, 2, 1.5], chain: ['m_chain', .9, 2, 1.5] }, size: 1.02 },
-  guard: { model: 'cguard1', look: 'steel', gear: ['greatsword', 'crest'], clips: GS, hits: [G1, G2, GO, G3], hurts: GHURT, size: 1.06 },
+  guard: { model: 'cguard1', look: 'steel', gear: ['greatsword', 'tallcrest'], clips: GS, hits: [G1, G2, GO, G3], hurts: GHURT, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', gear: ['halberd', 'crest'], clips: GS, hits: [GO, G1, G2], hurts: GHURT },
   berserker: { model: 'brute', clips: GS, hits: quick([G2, G3, G4, G1, GO], 1.45), hurts: GHURT },
   archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: BOW, hurts: GHURT },
   crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
   repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow', 'magazine'], ranged: 'xbow', clips: XB, hurts: GHURT },
-  healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'm_idle*idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
+  healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
   // villagers: a tool and a move for every job (tools = pieces shown only while they are in use: see TOOL)
   peasant: { model: 'brute', hide: ['Weapon'], tools: ['axe', 'pick', 'hammer', 'hoe', 'logs', 'sack', 'basket'],
     clips: { idle: 'idle', guard: 'gs_idle', walk: 'ss_walk*idle&LR', jog: JOG + '*idle&LR', run: 'ss_run*idle&LR', carry: JOG + '*xb_walk', berries: 'f_pull', butcher: 'f_dig' },
@@ -291,12 +291,13 @@ function teamMap(rig, teamColor, look) {
   if (rig.id === 'horse') return rig.teamMaps[teamColor] || (rig.teamMaps[teamColor] = horseMap(teamColor));
   if (!rig.map?.image) return rig.map;
   const key = teamColor + (look || ''); if (rig.teamMaps[key]) return rig.teamMaps[key];
-  const S = MODELS[rig.id]?.animal ? Math.min(1024, rig.map.image.width) : rig.map.image.width >= 1024 ? 512 : 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d', { willReadFrequently: true });
+  const S = MODELS[rig.id]?.animal ? Math.min(1024, rig.map.image.width) : rig.map.image.width >= 1024 ? 512 : 256, coat = MODELS[rig.id]?.coat, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d', { willReadFrequently: true });
   cx.drawImage(rig.map.image, 0, 0, S, S); const img = cx.getImageData(0, 0, S, S), d = img.data;
   const th = {}; new THREE.Color(teamColor).getHSL(th, THREE.SRGBColorSpace); const c = new THREE.Color(), hsl = {}, rules = MODELS[rig.id]?.team || [];
-  for (let i = 0; i < d.length; i += 4) {
+  if (coat) { for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 * (1 - (1 - d[i] / 255) ** coat) * .8; } // (lifts the dark fur, keeps its pattern)
+  else for (let i = 0; i < d.length; i += 4) {
     c.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace).getHSL(hsl, THREE.SRGBColorSpace);
-    let hit = false;
+    let hit = false, made = false; // made: already as light as it should be
     for (const [h0, h1, smin, lmax, shade, minL = 0] of rules) {
       if (!((hsl.h >= h0 && hsl.h < h1) || (hsl.h + 1 >= h0 && hsl.h + 1 < h1)) || hsl.s < smin || hsl.l > lmax) continue;
       c.setHSL(th.h, Math.min(1, (shade === 1 ? hsl.s * (.55 + th.s * .6) : th.s * (minL ? .62 : .85))), Math.max(minL + hsl.l * .6, hsl.l * (.6 + th.l) * (shade === 1 ? 1 : shade)), THREE.SRGBColorSpace); hit = true; break;
@@ -304,10 +305,10 @@ function teamMap(rig, teamColor, look) {
     if (!hit && look === 'gold' && hsl.s < .25 && hsl.l > (rig.mixamo ? .05 : .22) && hsl.l < .85) { c.setHSL(.115, .62, Math.min(.78, rig.mixamo ? hsl.l * 1.7 + .08 : hsl.l * 1.05), THREE.SRGBColorSpace); hit = true; } // the Commander's gilded armour
     if (!hit && look === 'steel' && hsl.s < .2 && hsl.l > .06 && hsl.l < .85) { c.setHSL(.6, .05, Math.min(.86, hsl.l * 1.55 + .14), THREE.SRGBColorSpace); hit = true; } // the Royal Guard's polished plate
     if (!hit && look === 'black' && hsl.s < .2 && hsl.l > .1) { c.setHSL(.62, .08, hsl.l * .42 + .03, THREE.SRGBColorSpace); hit = true; } // blackened steel
-    if (!hit && look === 'bronze' && hsl.s < .22 && hsl.l > .12 && hsl.l < .8) { c.setHSL(.075, .5, Math.min(.62, hsl.l * 1.15 + .04), THREE.SRGBColorSpace); hit = true; } // Roman bronze
+    if (!hit && look === 'bronze' && hsl.s < .3 && hsl.l > .035 && hsl.l < .85) { c.setHSL(.082, .46, Math.min(.6, hsl.l * 1.75 + .07), THREE.SRGBColorSpace); hit = made = true; } // Roman bronze
     if (!hit && look === 'lacquer' && hsl.l < .3 && hsl.s < .5) { c.setHSL(.01, .55, hsl.l * .9 + .04, THREE.SRGBColorSpace); hit = true; } // red-lacquered leather
     if (!hit && look === 'raider' && hsl.s < .25 && hsl.l > .5) { c.setHSL(.07, .35, hsl.l * .55, THREE.SRGBColorSpace); hit = true; } // weathered: no pale cloth, darker hair
-    const br = MODELS[rig.id]?.bright; if (br && hsl.s < .3) { if (!hit) c.setHSL(hsl.h, hsl.s, Math.min(.9, hsl.l * br), THREE.SRGBColorSpace); else { const k = {}; c.getHSL(k, THREE.SRGBColorSpace); c.setHSL(k.h, k.s, Math.min(.9, k.l * br), THREE.SRGBColorSpace); } hit = true; } // lift very dark textures
+    const br = MODELS[rig.id]?.bright; if (br && hsl.s < .3 && !made) { if (!hit) c.setHSL(hsl.h, hsl.s, Math.min(.9, hsl.l * br), THREE.SRGBColorSpace); else { const k = {}; c.getHSL(k, THREE.SRGBColorSpace); c.setHSL(k.h, k.s, Math.min(.9, k.l * br), THREE.SRGBColorSpace); } hit = true; } // lift very dark textures
     if (hit) { c.getRGB(hsl, THREE.SRGBColorSpace); d[i] = hsl.r * 255; d[i + 1] = hsl.g * 255; d[i + 2] = hsl.b * 255; }
   }
   cx.putImageData(img, 0, 0);
@@ -349,6 +350,16 @@ function blade(y, len, w, th, tip = .16) {
 }
 /** A curved axe blade: a wedge that widens to its edge. */
 function axeHead(h, d, th) { const g = new THREE.BoxGeometry(th, h * .5, d, 1, 2, 1), P = g.attributes.position; for (let i = 0; i < P.count; i++) if (P.getZ(i) > 0) { P.setX(i, P.getX(i) * .15); P.setY(i, P.getY(i) * 2); if (Math.abs(P.getY(i)) < .01) P.setZ(i, d * .62); } g.computeVertexNormals(); return g; }
+/** A helmet's crest: n tufts of horsehair fanned out over the head, from r0 out to r1, w thick, from the neck (angle a0) to the brow (a1). half: only every other tuft (they have two shades). */
+function brush(r0, r1, w, a0, a1, n, half = -1) {
+  const pos = [], at = (a, r, x) => [x, Math.cos(a) * r, Math.sin(a) * r], quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+  for (let i = 0; i < n; i++) if (half < 0 || i % 2 === half) {
+    const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n, t = (i + .5) / n, R = r0 + (r1 - r0) * (.5 + .5 * Math.sin(Math.PI * Math.min(1, .16 + t * .8))) * (n > 1 && i % 2 ? .9 : 1), v = w * .6;
+    const A = at(a, r0, -w), B = at(b, r0, -w), C = at(b, R, -v), D = at(a, R, -v), A2 = at(a, r0, w), B2 = at(b, r0, w), C2 = at(b, R, v), D2 = at(a, R, v);
+    quad(A, B, C, D); quad(A2, D2, C2, B2); quad(D, C, C2, D2); quad(A, D, D2, A2); quad(B, B2, C2, C);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.setIndex([...Array(pos.length / 3).keys()]); return g;
+}
 const GEAR = {
   staff: () => [['stafl', new THREE.CylinderGeometry(.026, .034, 1.9, 6), WOOD, T(0, .35, 0)], ['stafl', new THREE.TorusGeometry(.07, .018, 4, 8), DARK, T(0, 1.32, 0)], ['stafl', new THREE.OctahedronGeometry(.085), 0x8fd6ff, T(0, 1.42, 0)]], // the Wizard's staff with a glowing crystal
   spear: () => [['handslotr', new THREE.CylinderGeometry(.026, .03, 2.2, 6), WOOD, T(0, .1, 0)], ['handslotr', blade(1.2, .36, .1, .035, .5), STEEL, T(0, 0, 0)], ['handslotr', new THREE.CylinderGeometry(.034, .04, .14, 6), STEEL, T(0, 1.15, 0)], ['handslotr', new THREE.ConeGeometry(.032, .12, 6).rotateX(Math.PI), STEEL, T(0, -1.05, 0)]],
@@ -387,8 +398,9 @@ const GEAR = {
   halberd: () => [['handslotr', new THREE.CylinderGeometry(.027, .032, 2.4, 6), WOOD, T(0, .5, 0)], ['handslotr', new THREE.ConeGeometry(.045, .38, 6), STEEL, T(0, 1.88, 0)],
     ['handslotr', new THREE.CylinderGeometry(.21, .21, .028, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), STEEL, T(0, 1.5, .03)],
     ['handslotr', new THREE.BoxGeometry(.03, .05, .2), STEEL, T(0, 1.56, -.12, -.35, 0, 0)], ['handslotr', new THREE.BoxGeometry(.05, .34, .05), DARK, T(0, 1.42, 0)]],
-  crest: () => [['head', new THREE.BoxGeometry(.04, .13, .32), 'team', T(0, .37, -.02)], ['head', new THREE.BoxGeometry(.035, .1, .16), 'team', T(0, .33, -.22, .5, 0, 0)]], // on top of a great helm
-  plume: () => [['head', new THREE.BoxGeometry(.035, .1, .3), 'team', T(0, .29, -.04)], ['head', new THREE.BoxGeometry(.03, .08, .14), 'team', T(0, .26, -.22, .5, 0, 0)]],
+  crest: (y = .14, r = .19) => [0, 1].map(k => ['head', brush(r, r + .17, .03, -1.3, 1.0, 11, k), k ? 'team-' : 'team', T(0, y, 0)]).concat([['head', brush(r - .01, r + .015, .036, -1.25, .95, 1), DARK, T(0, y, 0)]]),
+  tallcrest: () => GEAR.crest(.21, .17), // for the flat top of a great helm
+  plume: () => [0, 1].map(k => ['head', brush(.105, .225, .026, -1.95, 1.0, 13, k), k ? 'team-' : 'team', T(0, .085, .01)]).concat([['head', brush(.1, .122, .032, -1.9, .95, 4), DARK, T(0, .085, .01)]]), // on the soldiers' closed helmets: whose man he is, seen from above
   cloak: () => { const g = new THREE.PlaneGeometry(1, 1, 6, 6), P = g.attributes.position; g.userData.cloth = 1; // a short riding cloak over the shoulders, blown back a little
     for (let i = 0; i < P.count; i++) { const u = P.getX(i) * 2, v = .5 - P.getY(i), w = .2 + .15 * v; P.setXYZ(i, -u * w, .33 - .05 * u * u * (1 - v) - .56 * v, -.17 - .1 * (1 - u * u) * (1 - v * .5) - .3 * v * v + .02 * Math.sin(u * 7) * v); }
     g.computeVertexNormals(); const back = g.clone(), I = back.index.array, N = back.attributes.normal; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } for (let i = 0; i < N.count * 3; i++) N.array[i] *= -1; return [['chest', g, 'team', T(0, 0, 0)], ['chest', back, 0x4a3a30, T(0, 0, 0)]]; },
@@ -415,20 +427,38 @@ const MXG = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE
 // a staff held loosely in the left hand: it runs along the fingers, the top past the wrist (so it rises overhead when the arm is raised)
 const MXS = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1)).setPosition(0, .07, .045);
 const MX_SLOT = { stafl: ['mixamorigLeftHand', MXS], handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
+/** The packs' hands came open and flat. Where a fist would close, in the hand bone's own space (fingers along +Y, the palm faces +Z): k = the knuckles, R = its half width. */
+function handOf(rig, bone) {
+  const all = rig.hands || (rig.hands = {}), bi = rig.boneIdx[bone]; if (bone in all || bi === undefined) return all[bone];
+  const inv = rig.bind[bi].clone().invert(), v = new THREE.Vector3(), P = [];
+  for (const m of rig.parts) if (!/^(Weapon|Sword|Shield|Bow)/.test(m.name)) { const { position: p, skinIndex: I, skinWeight: W } = m.geometry.attributes; for (let i = 0; i < p.count; i++) for (let j = 0; j < 4; j++) if (I.getComponent(i, j) === bi && W.getComponent(i, j) > .8) P.push(v.fromBufferAttribute(p, i).applyMatrix4(m.bindMatrix).applyMatrix4(inv).toArray()); }
+  const L = Math.max(0, ...P.map(p => p[1])), F = P.filter(p => p[1] > L * .7).map(p => p[2]).sort((a, b) => a - b);
+  return all[bone] = F.length ? { bi, inv, z: F[F.length >> 1], k: L * .46, R: L * .54 / 3.7 } : null;
+}
+/** Winds the fingers of a hand round what it holds. */
+function fist(g, h) {
+  const { position: p, normal: N, skinIndex: I, skinWeight: W } = g.attributes, v = new THREE.Vector3(), back = h.inv.clone().invert(), ax = new THREE.Vector3().setFromMatrixColumn(back, 0).normalize();
+  for (let i = 0; i < p.count; i++) {
+    let w = 0; for (let j = 0; j < 4; j++) if (I.getComponent(i, j) === h.bi) w += W.getComponent(i, j); v.fromBufferAttribute(p, i).applyMatrix4(h.inv); if (w < .8 || v.y <= h.k) continue;
+    const a = (v.y - h.k) / h.R, r = h.R - Math.min(v.z - h.z, h.R * .5); v.set(v.x, h.k + r * Math.sin(a), h.z + h.R - r * Math.cos(a)).applyMatrix4(back); p.setXYZ(i, v.x, v.y, v.z);
+    if (N) { v.fromBufferAttribute(N, i).applyAxisAngle(ax, a); N.setXYZ(i, v.x, v.y, v.z); }
+  }
+}
 /** light = the light model; bare = without the cloak (live.js hangs a real one on him). */
 export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = false) {
   if (def.tack) return mergeGeometries(horseGeo(rig, def, teamColor, light, withAttrs), false);
-  const list = [], is = (m, names) => names.some(n => m.name.startsWith(n));
+  const list = [], is = (m, names) => names.some(n => m.name.startsWith(n)), grip = {};
+  if (rig.mixamo && (def.tools || (def.gear || []).some(n => /sword|spear|gladius|halberd|axe/.test(n)))) for (const b of ['mixamorigRightHand', 'mixamorigLeftHand']) grip[b] = handOf(rig, b); // (staffs and crossbows lie along open fingers)
   for (const m of light ? rig.lod : rig.parts) {
     if ((def.parts && !is(m, def.parts)) || (def.hide && is(m, def.hide))) continue;
-    const g = m.geometry.clone(); g.applyMatrix4(m.bindMatrix);
+    const g = m.geometry.clone(); g.applyMatrix4(m.bindMatrix); for (const b in grip) if (grip[b]) fist(g, grip[b]);
     list.push(withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, rig.map ? null : m.material.color.clone()));
   }
   const add = (name, tool) => {
     for (const [bone, geo, color, mat] of GEAR[name]()) {
       const slot = rig.mixamo && MX_SLOT[bone], bi = rig.boneIdx[slot ? slot[0] : bone]; if (bi === undefined) continue; geo.applyMatrix4(mat);
-      if (slot) { const s = new THREE.Vector3().setFromMatrixScale(rig.bind[bi]).x; geo.applyMatrix4(slot[1]).applyMatrix4(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s)); }
-      list.push(withAttrs(geo.applyMatrix4(rig.bind[bi]), bi, 1, color === 'team' ? teamColor : color, tool));
+      if (slot) { const s = new THREE.Vector3().setFromMatrixScale(rig.bind[bi]).x; const h = grip[slot[0]]; geo.applyMatrix4(h ? slot[1].clone().setPosition(0, h.k * s, (h.z + h.R) * s) : slot[1]).applyMatrix4(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s)); }
+      list.push(withAttrs(geo.applyMatrix4(rig.bind[bi]), bi, 1, color === 'team' ? teamColor : color === 'team-' ? new THREE.Color(teamColor).multiplyScalar(.62) : color, tool));
     }
   };
   if (def.cape && !bare) { const b = rig.bind[rig.boneIdx.mixamorigSpine2], s = 1 / new THREE.Vector3().setFromMatrixScale(b).x; list.push(...capeGeo(b.clone().multiply(new THREE.Matrix4().makeScale(s, s, s)), rig.boneIdx, teamColor, def.cape === 2, light)); }

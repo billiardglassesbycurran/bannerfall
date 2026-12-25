@@ -149,6 +149,7 @@ export function sample(sk, all, name) {
     if (seat) { for (let i = 0; i < nB; i++) if (!sk.up[i]) for (let j = i * 4; j < i * 4 + 4; j++) Q[j] = seatQ[j]; H.set(seatH); }
     else if (!loop && BLOW.test(P.main)) { H[0] = h0[0] + (H[0] - h0[0]) * KEEP; H[2] = h0[2] + (H[2] - h0[2]) * KEEP; }
     if (arms) arms.pose(mate(arms, P.arms, u), Q, sk.arm); if (left) left.pose(mate(left, P.left, u), Q, sk.larm);
+    if (loop && !S && !(seat && P.seat !== 'idle')) upright(sk, Q, H, pace ? .07 + .055 * pace : seat ? .07 : .2);
     if (P.main === 'sit') astride(sk, Q, H);
     if (P.reach) { sk.solve(Q, H); reach(sk, seat ? 0 : .3); for (const i of sk.order) sk.local(i, Q); }
     else if (P.free) { sk.solve(Q, H); const g = Math.min(1, Math.max(0, (pace - 1.3) / 2.8)), s = Math.cos((u - A.phase + .25) * 6.28319); for (const side of P.free) swingArm(sk, side, side === 'Left' ? -s : s, g); for (const i of sk.order) if (sk.arm[i]) sk.local(i, Q); }
@@ -157,6 +158,11 @@ export function sample(sk, all, name) {
     q.set(Q, f * nB * 4); h.set(H, f * 3);
   }
   return { name, n, dur: D, loop: loop || !!seat && LOOP.test(P.main), q, h, pace, phase: A ? A.phase : 0 };
+}
+/** The packs' people walk, run and stand bent double over their weapons: raise the back to a natural lean (radians), the eyes still ahead. */
+function upright(sk, q, h, want) {
+  sk.solve(q, h); const V = () => new THREE.Vector3(), n = sk.at('mixamorigNeck', V()).sub(sk.at('mixamorigSpine', V())), d = Math.atan2(n.z, n.y) - want; if (d < .02) return;
+  for (const [b, k] of [['Spine', -.6], ['Spine1', -.4], ['Head', 1]]) { sk.spin(sk.below('mixamorig' + b), sk.at('mixamorig' + b, V()), _qc.setFromAxisAngle(_ve.set(1, 0, 0), d * k).clone()); sk.local(sk.id['mixamorig' + b], q); }
 }
 /** The packs only have a chair pose: spread the thighs round a horse and let the boots hang by its sides. */
 function astride(sk, q, h) {

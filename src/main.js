@@ -796,7 +796,7 @@ function setupPictures() {
   const jobs = [];
   for (const b of document.querySelectorAll('[data-hero]')) jobs.push([b.querySelector('img'), 'u:' + b.dataset.hero, app.cfg.civ || 'franks', { age: 1 }]);
   for (const b of document.querySelectorAll('#civs [data-civ]')) jobs.push([b.querySelector('img'), 'u:' + CIVS[b.dataset.civ].unique.type, b.dataset.civ, { age: 2 }]);
-  for (const [img, key, civ, look] of jobs) if (img && !img.src) picture(img, key, 0, civ, look);
+  for (const [img, key, civ, look] of jobs) if (img && !img.src) picture(img, key, ANIM.on ? COLORS[CIV_COLOR[civ]].c : 0, civ, look); // (each in his own people's colour)
 }
 function showSetup(mode) {
   if (mode) app.cfg.mode = mode;

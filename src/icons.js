@@ -20,7 +20,7 @@ export function initIcons(renderer) {
 export const newPortrait = key => { for (const k of [...cache.keys()]) if (k.startsWith(key + '|')) cache.delete(k); };
 export const iconStage = () => ({ scene, cam, rt });
 // a building's picture changes with its upgrades only if it is one of the built-in shapes (the 3D models and the people always look the same)
-const name = (key, team, style, look) => `${key}|${style}|${key[0] === 'b' && !modelFor(key.slice(2), look.civ || style) ? Object.values(look).join('.') : ''}|${TEAM[team]}`;
+const name = (key, team, style, look) => `${key}|${style}|${key[0] === 'b' && !modelFor(key.slice(2), look.civ || style) ? Object.values(look).join('.') : ''}|${TEAM[team] ?? team}`; // team: 0, 1 or a colour
 // The 3D models' photos are 1000 pixels wide: far too much for a button, and sending them to the graphics card makes the game stop for a
 // moment. So the small pictures use plain materials with photos of 128 pixels, shrunk in the background.
 const tiny = new Map(), small = new Map(), T = 128;
@@ -174,7 +174,7 @@ export function techSymbol(key, t) {
 export function actionSymbol(label, sub = '') {
   const L = label.replace(/<[^>]*>|&#\d+;/g, '').trim(), S = sub.replace(/<[^>]*>/g, '');
   const m = [[/^Attack/, 'attack'], [/^Patrol/, 'patrol'], [/^Stop/, 'stop'], [/^(Aggressive|Defensive|Hold)/, 'stance'], [/^Food/, 'wheat'], [/^Hunt/, 'hunt'], [/^Wood/, 'wood'], [/^Gold/, 'coin'], [/^Stone/, 'stone'],
-    [/^Build/, /econ/.test(S) ? 'house' : /milit/.test(S) ? 'sword' : 'wall'], [/^Economy/, 'house'], [/^Military/, 'sword'], [/^Defences/, 'wall'], [/^Repair/, 'hammer'], [/^Return/, 'unload'], [/^(Mount|Dismount)/, 'horse'], [/^Whirlwind/, 'swords'], [/^Earthshaker/, 'stone'], [/^Spear Throw/, 'attack'], [/^Charge/, 'horse'],
+    [/^Build/, /econ/.test(S) ? 'house' : /milit/.test(S) ? 'sword' : 'wall'], [/^Economy/, 'house'], [/^Military/, 'sword'], [/^Defences/, 'wall'], [/^Repair/, 'hammer'], [/^Return/, 'unload'], [/^(Mount|Dismount)/, 'horse'], [/^Whirlwind/, 'spin'], [/^Earthshaker/, 'quake'], [/^Spear Throw/, 'throw'], [/^Fireball/, 'fire'], [/^Frost Nova/, 'frost'], [/^Chain Lightning/, 'bolt'], [/^Charge/, 'horse'],
     [/^Rally$/, /point/.test(S) ? 'flag' : 'heart'], [/^Rally/, 'flag'], [/^Follow/, 'flag'], [/Bell|All Clear/, 'bell'], [/^(Demolish|Sure)/, 'demolish'], [/^Buy/, 'coin'], [/^Sell/, 'scales'], [/^Fish/, 'fish'],
     [/^Unload/, 'unload'], [/^Board/, 'ship'], [/^\+\d/, 'people'], [/^Peasant ×/, 'people']];
   for (const [re, k] of m) if (re.test(L)) return k;

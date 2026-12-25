@@ -741,7 +741,7 @@ function quarryGeo(seed) { // big pale blocks of building stone, some already cu
 }
 function blocksGeo(seed) { // five squared blocks round the foot of a quarry
   const b = new Builder(), r = mulberry32(seed * 13 + 5);
-  for (let i = 0; i < 5; i++) { const a = r() * TAU, d = .75 + r() * .6; b.add(P.box, 0xb4ae9f, Math.cos(a) * d, .16, Math.sin(a) * d, 0, r() * 3, 0, .42, .3, .3); }
+  for (let i = 0; i < 5; i++) { const a = r() * TAU, d = .75 + r() * .6; b.add(P.box, 0x8a8375, Math.cos(a) * d, .16, Math.sin(a) * d, 0, r() * 3, 0, .42, .3, .3); }
   return b.build();
 }
 function mineGeo(seed) {

@@ -249,7 +249,7 @@ const SHAPES = {
   },
   /** Wheat in the ear and a strip of cabbages on the ridges of the ploughed field (props.js lays the photo of the soil), rails round it, a scarecrow. */
   farm(b, k, { C, tc, flag, look }) {
-    const { box, post } = k; box(C.dirt, 0, .02, 0, 2.9, .1, 2.9); if (look.plain) for (let i = 0; i < 7; i++) box(0x4a3621, -1.22 + i * .405, .08, 0, .2, .05, 2.7);
+    const { box, post } = k; box(C.dirt, 0, -.18, 0, 2.9, .5, 2.9); if (look.plain) for (let i = 0; i < 7; i++) box(0x4a3621, -1.22 + i * .405, .08, 0, .2, .05, 2.7);
     const xs = [-.43, -.285, -.14, 0, .13, .275, .425].map(x => x * 2.84); b.addBaked(crops(xs.slice(0, 5), xs.slice(5)));
     for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) { post(-1.45 + i * .58, 0, s * 1.45, .52 + (i * 7 % 3) * .03, .035, C.wood); post(s * 1.45, 0, -1.45 + i * .58, .52 + (i * 5 % 3) * .03, .035, C.wood); } for (const y of [.24, .43]) { box(C.dwood, 0, y, s * 1.45, 2.92, .045, .035); if (s > 0) box(C.dwood, 1.45, y, 0, .035, .045, 2.92); else for (const z of [-.92, .92]) box(C.dwood, -1.45, y, z, .035, .045, 1.08); } }
     post(.62, 0, -.2, 1.12, .025, C.wood); box(C.wood, .62, .82, -.2, .72, .035, .035); box(tc, .62, .7, -.2, .3, .36, .1); for (const s of [-1, 1]) { box(tc, .62 + s * .23, .8, -.2, .2, .11, .08); b.add(P.cone(.05, .13, 6), HAY, .62 + s * .37, .81, -.2, 0, 0, s * PI / 2); } b.add(P.ball(.095, 8, 6), JUTE, .62, 1.0, -.2); b.add(P.cone(.17, .16, 9), HAY, .62, 1.13, -.2, .08, 0, .1); // the scarecrow
