@@ -36,7 +36,7 @@ const WINDUP = .28, WINDUP_BOW = .45; // a soldier who has just come into reach 
 export const RANKS = ['', 'Veteran', 'Elite', 'Champion'];
 const CASTLE_HOLD = 300; // seconds a Castle must stand to win Castle mode
 const PACE = .5, TAU = Math.PI * 2;
-const RAZE = .65; // swords and spears against buildings (not walls): a town must not be gone before its owner has turned round; siege engines are made for it
+const RAZE = .34; // blades do little to timber and stone (a hero's, your own in hero view and any against a wall: .6): a town must not be gone before its owner has turned round, and siege engines are made for it
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
 const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }) }; // the Wizard's bolts and fireballs glow
@@ -526,7 +526,7 @@ export class Game {
     if (!t.alive || t.boarded) return; // (whoever is inside a building or a ship is safe until it falls)
     if (t.d?.hero && this.cheatOn(t.team, 'hero')) return; // God mode: invincible Commander
     let m = 1; if (src?.d?.vsHorse && t.d.horse) m = 3;
-    if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || .3; else if (t.kind === 'bld' && src?.kind === 'unit' && !t.d.wall && !src.possessed) m = RAZE;
+    if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || .3;
     if (t.kind === 'unit' && src?.d?.vsBld) m = .7; // catapults are clumsy against single soldiers
     if (t.possessed && src && src !== t) { const k = guard(this, t, src); if (!k) return; m *= k; } // hero view: dodged, parried or caught on the guard
     let rear = false;
@@ -542,7 +542,7 @@ export class Game {
       if (t.routed) m *= 1.3; if (src.inspired) m *= 1.12; if (src.cryT > this.time) m *= 1.25; if (src.vet) m *= 1 + .1 * src.vet; if (t.braced && src.d.horse && !src.d.ranged) m *= .6;
     }
     const arm = Math.max(0, (t.d.arm || 0) - (src?.d?.pierce || 0));
-    const amt = Math.max(1, (dmg * m - arm) * (t.kind === 'bld' && src?.kind === 'unit' && !src.d.ranged && !src.d.god ? src.d.hero || t.d.wall ? .6 : .4 : 1)); // blades do little to timber and stone: that is what siege engines are for
+    const amt = Math.max(1, (dmg * m - arm) * (t.kind === 'bld' && src?.kind === 'unit' && !src.d.ranged && !src.d.god ? src.d.hero || src.possessed || t.d.wall ? .6 : RAZE : 1));
     if (t.kind === 'unit' && t.morale !== undefined) this.shake(t, amt / t.maxHp * 55 + (rear ? 6 : 0));
     t.hp -= amt; t.hitT = this.time; this.onHit?.(t, src, amt);
     if (t.kind === 'unit') { t.fell = sideOf(t, src); if (amt > t.maxHp * .03 && this.time - (t.flinchAt ?? -9) > 1.1) { t.flinchAt = this.time; t.flinchN = Math.random() * 8 | 0; } } // reel from a real blow now and then; fall away from the last one
