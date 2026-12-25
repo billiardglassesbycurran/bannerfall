@@ -3,7 +3,7 @@ import { START, setHash } from './start.js'; // must come first: it says which m
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
 import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, SKY, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
-import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
+import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES, waveSize } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Ruins } from './ruins.js';
 import { Tutorial } from './tutorial.js';
@@ -768,6 +768,7 @@ function refreshMenu() {
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === app.cfg.mode);
   $('godRow').classList.toggle('hide', app.cfg.mode === 'campaign' || app.cfg.mode === 'tutorial'); $('godOn').checked = !!app.cfg.god;
   for (const b of document.querySelectorAll('[data-d]')) b.classList.toggle('on', +b.dataset.d === app.cfg.diff);
+  const dk = app.cfg.diff, dm = app.cfg.mode; $('diffDesc').textContent = dm === 'survival' ? `The first wave has ${waveSize(dk, 1)} soldiers, the tenth and last ${waveSize(dk, 10)}.` : DIFF[dk][{ battle: 'field', campaign: 'quest' }[dm] || 'desc'];
   for (const b of document.querySelectorAll('[data-hero]')) b.classList.toggle('on', b.dataset.hero === (app.cfg.hero || 'hero'));
   $('heroes').classList.toggle('hide', app.cfg.mode === 'tutorial');
   for (const b of document.querySelectorAll('[data-q]')) b.classList.toggle('on', b.dataset.q === qLevel);
@@ -778,7 +779,7 @@ function refreshMenu() {
   const camp = app.cfg.mode === 'campaign'; $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
   if (camp) { const pr = progress(); app.cfg.mission = Math.min(app.cfg.mission ?? pr, pr, MISSIONS.length - 1); for (const b of document.querySelectorAll('[data-mis]')) { b.classList.toggle('on', +b.dataset.mis === app.cfg.mission); b.classList.toggle('locked', +b.dataset.mis > pr); } const m = MISSIONS[app.cfg.mission]; $('modeDesc').textContent = m.brief + ' Goals: ' + m.goals.map(x => x.t).join(' · ') + '.'; }
   const hero = app.cfg.mode === 'tutorial' ? null : UD[app.cfg.hero === 'wizard' ? 'wizard' : 'hero'].name; // one line under the choices: what you're about to play
-  $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, CIVS[app.cfg.civ].name, hero, onl ? null : ['Squire', 'Knight', 'Warlord'][app.cfg.diff] + ' enemy'].filter(Boolean).join(' · ');
+  $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, CIVS[app.cfg.civ].name, hero, onl ? null : DIFF[dk].name + ' enemy'].filter(Boolean).join(' · ');
 }
 try { app.cfg = cleanCfg(JSON.parse(localStorage.getItem('bf.cfg') || 'null')); } catch { /* unreadable: the usual choices */ }
 MISSIONS.forEach((m, i) => { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mis = i; b.textContent = m.name.split('. ')[0]; b.title = m.name; $('missions').appendChild(b); b.addEventListener('click', () => { if (i > progress()) { app.toast?.('Finish the previous mission first.', 2); return; } app.cfg.mission = i; refreshMenu(); }); });

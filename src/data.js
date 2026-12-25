@@ -146,16 +146,21 @@ export const CIV_LIST = Object.keys(CIVS);
 // army = soldiers it keeps: [from the start, one more every … s, at most]; bar = first Barracks (s); a1-a3 = when it saves up for the Bronze, Iron and Castle Age;
 // first / every = earliest first attack and the pause between attacks (s); bold = how strong it wants to be, compared with you, before it attacks;
 // share = how much of the army goes along; nerve = it falls back when its attackers are weaker than this share of the defenders; press = how many of its soldiers go for you at once in hero view;
-// mix = the army it aims for; waveMul = size of Survival waves.
+// mix = the army it aims for; waveMul = size of Survival waves; desc / field / quest = what the setup page says about it (field: in Battle mode, quest: in the campaign).
 export const DIFF = [
-  { name: 'Squire', gather: 1, peas: [7, 40, 24], army: [0, 130, 24], bar: 190, a1: 330, a2: 840, a3: 1700, first: 450, every: 230, bold: 1, share: .6, nerve: .5, towers: 1, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .7 },
-  { name: 'Knight', gather: 1, peas: [7, 33, 30], army: [1, 32, 40], bar: 170, a1: 270, a2: 600, a3: 1200, first: 420, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: 1 },
-  { name: 'Warlord', gather: 1.15, peas: [13, 18, 42], army: [4, 12, 75], bar: 125, a1: 210, a2: 450, a3: 900, first: 300, every: 110, bold: 1.05, share: .9, nerve: .6, towers: 2, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.4 },
+  { name: 'Squire', gather: .9, peas: [7, 40, 22], army: [3, 130, 20], bar: 190, a1: 330, a2: 840, a3: 1700, first: 450, every: 230, bold: 1, share: .6, nerve: .5, towers: 1, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .7,
+    desc: 'Grows at your pace; small war parties from about minute 8.', field: 'Far fewer fresh men than you get; its riders simply charge.', quest: 'Smaller bands and weaker leaders: the right place to start.' },
+  { name: 'Knight', gather: 1, peas: [9, 27, 37], army: [1, 25, 58], bar: 155, a1: 270, a2: 600, a3: 1200, first: 420, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: 1,
+    desc: 'Your equal. A new war plan every match; attacks from minute 6.', field: 'As many fresh men as you get; its riders hunt your archers.', quest: 'The missions as they are meant to be.' },
+  { name: 'Warlord', gather: 1.2, peas: [13, 18, 46], army: [4, 11, 90], bar: 125, a1: 210, a2: 450, a3: 900, first: 300, every: 110, bold: 1.05, share: .9, nerve: .6, towers: 2, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.4,
+    desc: 'Works a fifth faster; strikes again and again from minute 5.', field: 'More fresh men than you get; its riders hunt your archers.', quest: 'Bigger bands, stronger towers and tougher leaders.' },
 ];
+/** Soldiers in the n-th of the ten Survival waves. */
+export const waveSize = (diff, n) => Math.round((3 + n * 2.2) * DIFF[diff].waveMul);
 
 export const MODES = {
   tutorial: { name: 'Tutorial', desc: 'New to Bannerfall? A guided first game: gather, build, train, fight, and ride into battle. The enemy waits until you are ready.' },
-  castle:   { name: 'Castle', desc: 'Race to the Castle Age and build a Castle, then keep it standing for 5 minutes to win. Or wipe the enemy out. You start in the Bronze Age with extra resources.' },
+  castle:   { name: 'Castle', desc: 'Reach the Castle Age and hold a Castle for 5 minutes, or wipe the enemy out. You start in the Bronze Age with extra resources.' },
   campaign: { name: 'Campaign', desc: 'Seven missions, one after another. Each teaches a new part of the game, from your first farms to the last battle.' },
   online: { name: 'Online', desc: 'Play against a friend over the internet: one of you hosts and gets a code, the other joins with it. Skirmish rules.' },
   skirmish: { name: 'Skirmish', desc: 'Build a town, gather food, wood and gold, raise an army and burn down the enemy Town Hall.' },
