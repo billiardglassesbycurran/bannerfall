@@ -43,7 +43,7 @@ const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE
 export function counterMul(a, t) {
   let m = 1;
   if (a.horse && !a.ranged && t.cls === 'arch') m *= a.vsArch || 1.6;              // cavalry run down archers
-  if (a.ranged && (a.cls === 'arch' || a.cls === 'cav')) m *= t.cls === 'inf' ? (t.vsHorse ? 1.6 : 1.9) : t.horse && !t.ranged ? (a.bolt ? 1.2 : 1.4) : 1; // arrows and bolts bite deep into men on foot, less into armoured riders
+  if (a.ranged && (a.cls === 'arch' || a.cls === 'cav')) m *= t.cls === 'inf' ? (t.vsHorse ? 2.1 : 1.9) : t.horse && !t.ranged ? (a.bolt ? 1.2 : 1.4) : 1; // arrows and bolts bite deep into men on foot, less into armoured riders
   if (a.cls === 'inf' && !a.vsHorse && t.vsHorse) m *= 1.3;                        // swordsmen get inside the spears
   if (a.vsShip && t.ship) m *= a.vsShip;                                           // fire ships burn other ships
   if (a.cannon && t.ship) m *= 1.4;                                                // cannonballs hole hulls
@@ -397,7 +397,7 @@ export class Game {
   /** Right-click / tap command for a group. tgt is a unit, building, resource or null (ground). */
   command(sel, tgt, x, z) {
     sel = sel.filter(u => u.alive && !u.possessed);
-    if (sel.some(u => u.routed) && sel[0].team === 0) { if (sel.every(u => u.routed)) this.toast('They are fleeing and won\'t listen! Bring your Commander close to rally them.'); sel = sel.filter(u => !u.routed); }
+    if (sel.some(u => u.routed) && sel[0].team === 0) { if (sel.every(u => u.routed)) this.toast('They are fleeing and won\'t listen!' + this.rallyHint()); sel = sel.filter(u => !u.routed); }
     if (!sel.length) return;
     if (tgt && tgt.team !== undefined && tgt.team !== sel[0].team) { for (const u of sel) this.attack(u, tgt); return 'attack'; }
     // God-mode creatures and machines attack whatever they're pointed at, even your own side
@@ -496,6 +496,8 @@ export class Game {
     this.wasNight = n; this.wasW = w;
   }
   // ---------------- morale ----------------
+  /** What brings fleeing men back: the hero close by, or (when he has fallen) a few seconds' rest. */
+  rallyHint() { return this.hero?.alive ? ` Bring your ${UD[this.heroType(0)].name} close to rally them.` : ' They turn back once they have caught their breath.'; }
   /** Lower a soldier's morale; at zero they break and flee. Commanders, peasants, ships and siege never rout. */
   shake(u, amt) {
     if (!u.alive || u.d.hero || !u.d.acq || u.d.ship || u.d.stone || u.possessed || u.routed) return;
@@ -506,7 +508,7 @@ export class Game {
       let ax = home.x - u.x, az = home.z - u.z; if (e) { ax = u.x - e.x + ax * .02; az = u.z - e.z + az * .02; }
       const l = Math.hypot(ax, az) || 1, p = nearestWalkable(u.x + ax / l * 14, u.z + az / l * 14, 8) || home;
       this.setTask(u, { type: 'move', x: p.x, z: p.z }); this.onRout?.(u);
-      if (u.team === 0 && this.time - (this.lastRoutWarn || 0) > 8) { this.lastRoutWarn = this.time; this.onAlert?.(u.x, u.z, 'danger', `Your ${u.d.plural} are fleeing! Bring your Commander close to rally them.`, 2); }
+      if (u.team === 0 && this.time - (this.lastRoutWarn || 0) > 8) { this.lastRoutWarn = this.time; this.onAlert?.(u.x, u.z, 'danger', `Your ${u.d.plural} are fleeing!` + this.rallyHint(), 2); }
     }
   }
   homeOf(team) { const h = this.blds.find(b => b.alive && b.team === team && b.type === 'hall'); return h ? { x: h.x, z: h.z } : this.field ? this.field.spawn[team] : BASES[team]; }

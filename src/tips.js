@@ -17,7 +17,7 @@ export function versus(type) {
   if (d.ship) bad.push(...['fireship', 'galleon'].filter(t => t !== type).map(t => UD[t].plural));
   if (d.vsBld > 1) good.push('buildings'); else if (d.ranged && !d.ship) bad.push('buildings');
   if (d.cls === 'siege') { good.push('packed troops'); bad.push('anyone who gets close'); }
-  return { good, bad };
+  return { good: good.filter(n => !bad.includes(n)), bad }; // (arrows do hurt riders, but a charge hurts archers far more)
 }
 
 // ---- what the plain buttons do ----

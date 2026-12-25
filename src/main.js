@@ -470,8 +470,8 @@ app.infoText = () => {
 };
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');
 app.hint = () => {
-  const g = app.game;
-  if (g.mode === 'battle') return isTouch ? 'Tap <b>Army</b>, then an enemy or the ground. <b>Play as Commander</b> puts you in the fight.' : 'Ctrl+A selects your army; right-click enemies to attack. H = play as your Commander.';
+  const g = app.game, hero = UD[g.heroType(0)].name;
+  if (g.mode === 'battle') return isTouch ? `Tap <b>Army</b>, then an enemy or the ground. <b>Play as ${hero}</b> puts you in the fight.` : `Ctrl+A selects your army; right-click enemies to attack. H = play as your ${hero}.`;
   return isTouch ? 'Tap a villager, then a tree, bush or gold mine. Tap a building to train people.' : 'Click a villager to gather and build, or a building to train people. Right-click gives orders.';
 };
 
