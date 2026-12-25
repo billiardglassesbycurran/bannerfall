@@ -33,7 +33,7 @@ class Cloud {
     this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
   }
   add(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, grav = 0, drag = 0) {
-    if (this.n >= MAX) return; const i = this.n++;
+    if (this.n >= MAX || this.hide?.(x, z)) return; const i = this.n++;
     this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = 0; this.max[i] = life; this.s0[i] = s0; this.s1[i] = s1;
     this.base.set([r, g, b, a], i * 4); this.grav[i] = grav; this.drag[i] = drag;
   }
@@ -84,6 +84,8 @@ export class BloodPools {
 
 export class FX {
   constructor(scene) { const t = spriteTex(); this.scene = scene; this.soft = new Cloud(scene, false, t); this.glow = new Cloud(scene, true, t); this.wind = [.25, .1]; }
+  /** hide(x, z): true where nothing may show (the fog of war). */
+  setHide(f) { this.soft.hide = this.glow.hide = f; }
   setScale(px) { this.soft.mat.uniforms.uScale.value = px; this.glow.mat.uniforms.uScale.value = px; }
   smoke(x, y, z, dark = .3, big = 1) { const v = dark + R(-.05, .05); this.soft.add(x + R(-.2, .2), y, z + R(-.2, .2), R(-.1, .1), R(.6, 1.0), R(-.1, .1), R(2.5, 4), .5 * big, 2.6 * big, v, v, v * 1.02, .55, 0, .3); }
   chimney(x, y, z) { this.soft.add(x, y, z, R(-.05, .05), R(.4, .6), R(-.05, .05), R(2.5, 3.5), .25, 1.4, .75, .74, .72, .35, 0, .2); }
@@ -103,6 +105,10 @@ export class FX {
   ember(x, y, z) { this.glow.add(x, y, z, R(-.5, .5), R(1, 2.5), R(-.5, .5), R(.8, 1.4), .12, .05, 1, .6, .2, 1, .5, .5); }
   sparks(x, y, z, n = 6) { for (let i = 0; i < n; i++) this.glow.add(x, y, z, R(-2, 2), R(.5, 3), R(-2, 2), R(.15, .35), .14, .04, 1, R(.75, .95), .4, 1, 9, 2); }
   dust(x, y, z, n = 10, spread = 1.5, tint = [.55, .48, .38]) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), s = R(.5, 1) * spread; this.soft.add(x + Math.cos(a) * .3, y + .2, z + Math.sin(a) * .3, Math.cos(a) * s, R(.2, .9), Math.sin(a) * s, R(1, 2), .6, 2.2, tint[0], tint[1], tint[2], .5, -.1, 1.5); } }
+  /** Specks knocked off by a blow: dust, splinters or grit. */
+  puff(x, y, z, n = 3, tint = [.5, .42, .32]) { for (let i = 0; i < n; i++) this.soft.add(x + R(-.12, .12), y + R(-.15, .15), z + R(-.12, .12), R(-1, 1), R(.1, 1.1), R(-1, 1), R(.3, .55), R(.12, .2), R(.4, .6), tint[0], tint[1], tint[2], .6, 2, 2); }
+  /** Little lights rising around someone: healed, or just trained. */
+  glints(x, y, z, n = 5, tint = [1, .85, .4]) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), r = R(.25, .55); this.glow.add(x + Math.cos(a) * r, y + R(.1, .9), z + Math.sin(a) * r, 0, R(.7, 1.4), 0, R(.7, 1.2), .2, .06, tint[0], tint[1], tint[2], .9, -.3, .4); } }
   splash(x, y, z, n = 10) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), s = R(.3, 1.4); this.soft.add(x, y + .05, z, Math.cos(a) * s, R(1.5, 3.2), Math.sin(a) * s, R(.5, .9), .25, .6, .85, .92, .95, .8, 7, .5); } }
   /** Blood & gore setting: a spray of blood from a hit, thrown away from the attacker (dx, dz). */
   blood(x, y, z, dx = 0, dz = 0, n = 6) { for (let i = 0; i < n; i++) { const s = R(.6, 1.8); this.soft.add(x + R(-.1, .1), y + R(-.15, .15), z + R(-.1, .1), dx * s + R(-.7, .7), R(.4, 2.2), dz * s + R(-.7, .7), R(.35, .7), R(.07, .14), R(.03, .08), R(.32, .45), .02, .02, .95, 9, 1.2); } }

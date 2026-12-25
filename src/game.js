@@ -492,7 +492,7 @@ export class Game {
       let ax = home.x - u.x, az = home.z - u.z; if (e) { ax = u.x - e.x + ax * .02; az = u.z - e.z + az * .02; }
       const l = Math.hypot(ax, az) || 1, p = nearestWalkable(u.x + ax / l * 14, u.z + az / l * 14, 8) || home;
       this.setTask(u, { type: 'move', x: p.x, z: p.z }); this.onRout?.(u);
-      if (u.team === 0 && this.time - (this.lastRoutWarn || 0) > 8) { this.lastRoutWarn = this.time; this.toast(`Your ${u.d.plural} are fleeing! Bring your Commander close to rally them.`); this.onAlert?.(u.x, u.z); }
+      if (u.team === 0 && this.time - (this.lastRoutWarn || 0) > 8) { this.lastRoutWarn = this.time; this.onAlert?.(u.x, u.z, 'danger', `Your ${u.d.plural} are fleeing! Bring your Commander close to rally them.`, 2); }
     }
   }
   homeOf(team) { const h = this.blds.find(b => b.alive && b.team === team && b.type === 'hall'); return h ? { x: h.x, z: h.z } : this.field ? this.field.spawn[team] : BASES[team]; }
@@ -533,15 +533,20 @@ export class Game {
     if (t.kind === 'unit' && t.morale !== undefined) this.shake(t, amt / t.maxHp * 55 + (rear ? 6 : 0));
     t.hp -= amt; t.hitT = this.time; this.onHit?.(t, src, amt);
     if (t.kind === 'unit') { t.fell = sideOf(t, src); if (amt > t.maxHp * .03 && this.time - (t.flinchAt ?? -9) > 1.1) { t.flinchAt = this.time; t.flinchN = Math.random() * 8 | 0; } } // reel from a real blow now and then; fall away from the last one
-    if (t.team === 0 && t.kind === 'unit' && t.type !== 'peasant' && this.time - (this.lastArmyPing || 0) > 6) { this.lastArmyPing = this.time; this.onAlert?.(t.x, t.z); }
+    if (t.team === 0 && src?.team !== 0 && (t.type !== 'peasant' || src?.kind === 'unit')) this.warn(t); // (wild animals: onBear)
     if (t.kind === 'unit' && src && src.alive && !t.possessed) {
       const busy = t.task.type === 'attack' && t.task.t.alive && t.task.t.kind === 'unit';
       if (t.d.acq && !busy && (t.task.type !== 'move' || t.task.post) && !(t.stance === 'hold' && this.reachDist(t, src) > t.d.rng)) { if (t.task.type === 'idle' || t.task.post) this.joinIn(t, src); else this.attack(t, src, t.task.type === 'attack' ? null : t.task); }
-      if (t.type === 'peasant' && src.kind === 'unit' && t.team === 0 && this.time - (this.lastWarn || 0) > 10) { this.lastWarn = this.time; this.toast('Your peasants are under attack!'); this.onAlert?.(t.x, t.z); }
     }
     if (src?.alive && src.d && src.team !== t.team && this.time - (t.helpT ?? -9) > 1) { t.helpT = this.time; this.callHelp(t, src); }
-    if (t.kind === 'bld' && t.team === 0 && this.time - (this.lastBWarn || 0) > 12) { this.lastBWarn = this.time; this.toast(`Your ${t.d.name} is under attack!`); this.onAlert?.(t.x, t.z); }
     if (t.hp <= 0) { if (src?.kind === 'unit' && src.alive && t.kind === 'unit' && t.team !== src.team) { src.kills = (src.kills || 0) + 1; this.promote(src); } this.kill(t); }
+  }
+  /** Something of yours is under attack: tell the player where, but not at every blow. Buildings, villagers and soldiers have a clock each,
+   *  and something more important breaks in at once (a fence that is hit must not hide an attack on the Town Hall). */
+  warn(t) {
+    const b = t.kind === 'bld', k = b ? 2 : t.type === 'peasant' ? 1 : 0, pri = b ? (t.d.one ? 3 : t.d.wall ? 1 : 2) : k === 1 ? 2 : 0, W = this.warned || (this.warned = []), w = W[k];
+    if (t.possessed || (w && this.time - w.t < (b ? 12 : k ? 10 : 6) && pri <= w.pri)) return; W[k] = { t: this.time, pri };
+    this.onAlert?.(t.x, t.z, 'danger', k === 1 ? 'Your peasants are under attack!' : `Your ${b || t.d.hero ? t.d.name + ' is' : t.d.ship ? 'ships are' : 'soldiers are'} under attack!`, pri);
   }
   /** An idle soldier (or one on the way back to his post) takes on an enemy without being told; his place is remembered. */
   joinIn(u, e) { const k = u.task; this.setTask(u, { type: 'attack', t: e, auto: true, home: k.post ? { x: k.x, z: k.z } : { x: u.x, z: u.z } }); }
@@ -638,7 +643,7 @@ export class Game {
       if (t.d.acq) this.unitsNear(t.x, t.z, 9, o => { if (o.alive && o !== t && o.morale !== undefined) { if (o.team === t.team) this.shake(o, t.d.hero ? 30 : 7); else o.morale = Math.min(100, o.morale + 3); } });
       if (t.d.hero) for (const o of this.units) if (o.alive && o.team === t.team && o !== t) this.shake(o, 14);
       t.dead = true; t.deathT = 0; t.selected = false; if (t.ring) { t.ring.removeFromParent(); t.ring = null; }
-      if (t === this.hero) { this.heroRespawn = this.mode === 'battle' ? 0 : 30; const n = t.d.name === 'Wizard' ? 'Wizard' : 'Commander'; if (!t.possessed) this.toast(this.heroRespawn ? `Your ${n} has fallen! Back in 30s.` : `Your ${n} has fallen!`); }
+      if (t === this.hero) { this.heroRespawn = this.mode === 'battle' ? 0 : 30; const n = t.d.name === 'Wizard' ? 'Wizard' : 'Commander'; if (!t.possessed) this.toast(this.heroRespawn ? `Your ${n} has fallen! Back in 30s.` : `Your ${n} has fallen!`, undefined, { x: t.x, z: t.z, kind: 'danger', pri: 2 }); }
       this.onUnitDeath?.(t); this.onDeath2?.(t);
     } else {
       if (t.cargo) this.ungarrison(t);
@@ -647,7 +652,7 @@ export class Game {
       for (const [i, v] of t.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; } regrid(t.prev);
       if (t.d.wall) { this.joinWalls(t); for (const u of this.units) if (u.alive) u.path = null; } // a breach: everyone re-plans
       if (!t.d.wall) this.rubble(t);
-      if (t.type === 'hall') { const more = this.blds.some(b => b.alive && b.team === t.team && b.type === 'hall'); if (!more) this.T[t.team].hallLost = true; this.toast(t.team === 0 ? (more ? 'One of your Town Halls has fallen!' : 'Your Town Hall has fallen!') : (more ? 'An enemy Town Hall burns!' : 'The enemy Town Hall burns!')); }
+      if (t.type === 'hall') { const more = this.blds.some(b => b.alive && b.team === t.team && b.type === 'hall'); if (!more) this.T[t.team].hallLost = true; this.toast(t.team === 0 ? (more ? 'One of your Town Halls has fallen!' : 'Your Town Hall has fallen!') : (more ? 'An enemy Town Hall burns!' : 'The enemy Town Hall burns!'), undefined, { x: t.x, z: t.z, kind: t.team === 0 ? 'danger' : 'good', pri: 3 }); }
     }
     this.recount(); this.checkEnd();
   }
@@ -1040,7 +1045,7 @@ export class Game {
     this.updateShots(dt);
     if (this.hero && !this.hero.alive && this.heroRespawn > 0 && !this.over) {
       this.heroRespawn -= dt;
-      if (this.heroRespawn <= 0) { const hall = this.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); if (hall) { this.hero = this.spawnUnit(0, this.heroType(0), hall.x + 3.5, hall.z + 3.5); this.recount(); this.toast(`Your ${this.hero.d.name} has returned.`); this.onHero?.(this.hero); } }
+      if (this.heroRespawn <= 0) { const hall = this.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); if (hall) { this.hero = this.spawnUnit(0, this.heroType(0), hall.x + 3.5, hall.z + 3.5); this.recount(); this.toast(`Your ${this.hero.d.name} has returned.`, undefined, { x: this.hero.x, z: this.hero.z, kind: 'good', pri: 2 }); this.onHero?.(this.hero); } }
     }
     // the enemy Commander returns too (45 s after falling; a friend's as fast as yours), as long as their Town Hall stands
     if (this.mode === 'skirmish' || this.mode === 'castle') { // (online, this brings back the friend's Commander)
@@ -1053,7 +1058,7 @@ export class Game {
       this.castleHold = this.castleHold || [0, 0];
       for (const t of [0, 1]) {
         const c = this.blds.find(b => b.alive && b.built && b.team === t && b.type === 'castle');
-        if (c) { if (this.castleHold[t] === 0) { this.toast(t === 0 ? 'Your Castle stands! Keep it standing for 5:00 to win.' : 'The enemy has built a Castle! Destroy it within 5:00 or you lose!', 5); this.onAlert?.(c.x, c.z); } this.castleHold[t] += dt; }
+        if (c) { if (this.castleHold[t] === 0) this.onAlert?.(c.x, c.z, t === 0 ? 'good' : 'danger', t === 0 ? 'Your Castle stands! Keep it standing for 5:00 to win.' : 'The enemy has built a Castle! Destroy it within 5:00 or you lose!', 3, 5); this.castleHold[t] += dt; }
         else if (this.castleHold[t] > 0) { this.toast(t === 0 ? 'Your Castle has fallen! The clock is reset.' : 'The enemy Castle has fallen!', 4); this.castleHold[t] = 0; }
       }
       if ((this.castleCheck = (this.castleCheck || 0) + dt) > .5) {

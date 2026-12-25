@@ -12,6 +12,7 @@ import { initIcons, symbolHtml, portrait } from './icons.js';
 import { MISSIONS, progress, saveProgress } from './campaign.js';
 import { saveGame, loadSave, applySave, saveInfo, clearSave } from './save.js';
 import { Sound } from './audio.js';
+import { Feel } from './feel.js';
 import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN } from './models.js';
 import { Game, ABIL, abilsOf, HERO_KINDS } from './game.js';
 import { AI } from './ai.js';
@@ -222,12 +223,14 @@ function animalCalls(dt) {
   }
   if (eagleBatch && ok('eagle')) { const et = app.eagleT || 0; for (const e of EAGLES) { const an = e.ph + et * e.w, x = e.cx + Math.cos(an) * e.R, z = e.cz + Math.sin(an) * e.R; if (earDist(x, z) < R && Math.random() < .25 / 25) { last.eagle = now; app.call('eagle', x, z, .8); break; } } }
 }
-app.sfx = (name, x, z, vol = 1) => sound.play(name, x === undefined ? vol : vol * Math.max(0, 1 - earDist(x, z) / (app.mode === 'pov' ? 45 : 30 + rts.dist)));
-addEventListener('pointerdown', () => sound.init(), { capture: true });
-addEventListener('keydown', () => sound.init(), { capture: true });
+/** Any other sound: without a place it is heard everywhere, else softer with distance and from its own side, left or right. */
+app.sfx = (name, x, z, vol = 1) => { if (x === undefined) { sound.play(name, vol); return; } const k = 1 - earDist(x, z) / (app.mode === 'pov' ? 45 : 30 + rts.dist); if (k > 0) sound.play(name, vol * k * k, earPan(x, z) * .7); };
+for (const e of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(e, () => sound.init(), { capture: true }); // (a phone allows music only once the finger lifts)
+document.addEventListener('visibilitychange', () => document.hidden ? sound.sleep() : sound.wake()); addEventListener('pagehide', () => sound.sleep()); addEventListener('pageshow', () => { if (!document.hidden) sound.wake(); }); // no music in your pocket
 const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app); const rally = app.rally = new RallyFlag(app);
 Object.assign(app, { rts, pov, hud });
 app.toast = (m, s, at) => hud.toast(m, s, at);
+const feel = app.feel = new Feel(app); // warnings, music mood, vibration, the sound of blows and deaths (feel.js)
 
 // destination marker
 // a ring that closes in on the spot you tapped (bigger when zoomed out), or locks onto the enemy, tree or animal you picked, sized to it
@@ -382,16 +385,16 @@ function confirmPlace(keep) {
     if (!p.a) { p.a = { cx: p.cx, cz: p.cz }; showWallLine(p); return; }
     const cells = p.cells || [[p.cx, p.cz]], made = [];
     for (const [cx, cz] of cells) { const b = app.game.startBuilding(0, p.btype, cx, cz, []); if (b) made.push(b); }
-    if (!made.length) { app.toast(app.game.afford(0, d.cost) ? `Can't build a ${p.btype} there.` : 'Not enough wood.', 2); clearLineGhosts(); p.a = null; p.cells = null; if (ghost) ghost.visible = true; return; }
+    if (!made.length) { app.toast(app.game.afford(0, d.cost) ? `Can't build a ${p.btype} there.` : 'Not enough wood.', 2); app.refuse(); clearLineGhosts(); p.a = null; p.cells = null; if (ghost) ghost.visible = true; return; }
     builders.forEach((u, i) => app.game.build(u, made[Math.min(made.length - 1, Math.floor(i * made.length / Math.max(1, builders.length)))]));
     app.toast(`${made.length} ${p.btype} piece${made.length > 1 ? 's' : ''} placed${made.length < cells.length ? ` (${cells.length - made.length} skipped: blocked or not enough wood)` : ''}.`, 3);
-    clearLineGhosts(); p.a = null; p.cells = null; if (!keep) app.cancelPending(); else { ghost.visible = true; app.setPending(p); }
+    feel.placed(made[0]); clearLineGhosts(); p.a = null; p.cells = null; if (!keep) app.cancelPending(); else { ghost.visible = true; app.setPending(p); }
     return;
   }
   if (isTouch && !inView(ghost.position.x, ghost.position.z, 0)) { ghostHome(); return; } // never build where you are not looking
-  placeSays(); if (p.bad) { const t = $('ptxt'); t.classList.remove('nudge'); void t.offsetWidth; t.classList.add('nudge'); return; } // the red line says why
+  placeSays(); if (p.bad) { const t = $('ptxt'); t.classList.remove('nudge'); void t.offsetWidth; t.classList.add('nudge'); app.refuse(); return; } // the red line says why
   const b = app.game.startBuilding(0, p.btype, p.cx, p.cz, builders);
-  if (!b) { app.toast("Can't build there.", 2); return; }
+  if (!b) { app.toast("Can't build there.", 2); app.refuse(); return; } feel.placed(b);
   if (!keep) app.cancelPending(); if (isTouch && AGAIN[p.btype]) offerAnother(p.btype);
 }
 app.pendingAt = (x, z, ent, shift) => {
@@ -463,26 +466,24 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   { const mine = CIV_COLOR[civ] || 'blue', theirs = CIV_COLOR[enemyCiv] === mine ? 'purple' : CIV_COLOR[enemyCiv] || 'red';
     if (setTeamColors(mine, theirs)) figures.reset(); } // each people fights under its own colour: banners, shields, tabards, rings, minimap
   const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] });
-  app.game = g; g.toast = (m, s, at) => hud.toast(m, s, at);
+  app.game = g; g.toast = (m, s, at) => hud.toast(m, s, at); feel.reset();
   g.god.on = !!god; godReset();
   { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
   if (god) loadLazy().then(() => app.game?.refreshFigures()); // dragon, troll, demon and skeleton models (only God-mode games download them)
-  g.onEnd = res => setTimeout(() => showEnd(res), 1600);
+  g.onEnd = res => { feel.ended(res); setTimeout(() => showEnd(res), 1600); };
   g.onUnitDeath = u => {
+    feel.death(u);
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }
-    if (u.d.cls === 'siege') { fx.dust(u.x, u.y, u.z, 14, 1.6, [.42, .38, .34]); for (let i = 0; i < 4; i++) fx.smoke(u.x, u.y + .8, u.z, .2, 1); app.sfx('collapse', u.x, u.z, .7); app.shake(.2, u.x, u.z); } // a machine breaks up
+    if (u.d.cls === 'siege') { for (let i = 0; i < 4; i++) fx.smoke(u.x, u.y + .8, u.z, .2, 1); app.shake(.2, u.x, u.z); } // a machine breaks up (its crash and dust: feel.js)
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
     if (pov.unit === u) { app.slow(.7, .3); app.pvh.fallen(u); }
   };
-  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); app.toast(a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 3, { x: a.x, z: a.z }); sound.voice('troll', 'attack'); } };
-  g.onAlert = (x, z) => { hud.ping(x, z); if (performance.now() - (app.lastHorn || 0) > 15000) { app.lastHorn = performance.now(); app.sfx('horn'); } };
+  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); feel.alert(a.x, a.z, 'danger', a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 2, 3, false); sound.voice('troll', 'attack'); } };
+  g.onAlert = (...a) => feel.alert(...a); // (x, z, kind, text, importance, seconds)
   g.onHit = (t, src, amt) => {
-    if (t.kind === 'unit' && src?.kind === 'unit' && (t.team === 0 || src.team === 0)) app.lastFight = g.time;
-    const melee = src?.d?.melee, y = t.kind === 'bld' ? t.y + 1.2 : t.y + 1.1;
-    if (melee) { const metal = (t.d.arm || 0) >= 2; if (metal && Math.random() < .6) fx.sparks(t.x, y, t.z, 5); app.sfx(metal ? 'clang' : 'thud', t.x, t.z, .7); }
-    else if (t.kind === 'bld') fx.dust(t.x, t.y + .5, t.z, 3, .8);
+    feel.hit(t, src); const y = t.y + 1.1;
     if (app.mode === 'pov' && pov.unit) { // you feel it when you are hit (the red edges: povhud.js), and see what your own blows do
       if (src === pov.unit && t.kind) app.pvh.number(t, amt, src.lastMove === 'last' || src.lastMove === 'leap' || amt > src.d.dmg * 2.2);
       if (t === pov.unit) { app.shake(Math.min(.5, .2 + amt / 60)); app.pvh.src = src; app.buzz?.(amt > 14 ? 45 : 25); }
@@ -490,6 +491,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (app.settings.gore && t.kind === 'unit' && bleeds(t)) { const dx = t.x - (src?.x ?? t.x), dz = t.z - (src?.z ?? t.z), l = Math.hypot(dx, dz) || 1; fx.blood(t.x, y, t.z, dx / l, dz / l, Math.min(14, 3 + amt / 3 | 0)); if (amt > 12 && Math.random() < .5) fx.pools.add(t.x + dx / l * .6, t.y, t.z + dz / l * .6, .3); }
   };
   g.onShoot = (src, kind, f, t) => {
+    if (src.team && t?.team !== 0 && feel.unseen(src.x, src.z)) return; // (nobody hears what the fog of war hides)
     if (kind === 'fire' && f && t) { fx.breath(f.x, f.y, f.z, t.x, (t.y ?? f.y - 6) + 1, t.z); app.sfx('breath', src.x, src.z, .6); if (src.type === 'dragon' && src.team === 0 && Math.random() < .5) sound.voice('dragon', 'attack'); return; } // dragon / fire-ship fire (and a roar)
     if (kind === 'cannon') app.shake(.2, src.x, src.z);
     if (kind === 'cannon' && f && !src.d.ship) { fx.muzzle(f.x, f.y, f.z, Math.sin(src.yaw), Math.cos(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // bombard: flash and smoke from the muzzle
@@ -499,17 +501,17 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   };
   g.onTrail = (kind, p) => fx.trail(p.x, p.y, p.z, kind === 'fireball');
   g.onSplash = (x, z, kind) => { app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
-  g.onDestroyed = b => { fx.dust(b.x, b.y, b.z, 30, b.size * .9, [.42, .38, .34]); for (let i = 0; i < 8; i++) fx.smoke(b.x, b.y + 1, b.z, .25, 1.5); app.sfx('collapse', b.x, b.z); app.shake(.5, b.x, b.z); };
+  g.onDestroyed = b => { fx.dust(b.x, b.y, b.z, 30, b.size * .9, [.42, .38, .34]); for (let i = 0; i < 8; i++) fx.smoke(b.x, b.y + 1, b.z, .25, 1.5); feel.down(b); app.shake(.5, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
-  g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) app.sfx('chime'); };
-  g.onWork = (u, kind) => { if (kind && kind !== 'dig') app.sfx(kind, u.x, u.z, .45); };
-  g.onTrained = (u, b) => { if (u.team === 0 && app.sel.includes(b)) app.sfx('chime', b.x, b.z, .5); };
+  g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) { if (b.d.wall && !b.d.gate) app.sfx('knock', b.x, b.z); else app.sfx('chime'); } };
+  g.onWork = (u, kind) => { if (kind && kind !== 'dig' && !feel.unseen(u.x, u.z)) app.sfx(kind, u.x, u.z, .45); };
+  g.onTrained = u => feel.trained(u); g.onHeal = u => feel.healed(u); g.onRefuse = () => feel.refuse();
   g.onTech = (team, key) => {
     const t = TECH[key];
     if (team === 0) { if (t.toAge) { app.toast(`Your people enter the ${AGES[t.toAge]}! New buildings, units and upgrades unlocked.`, 5); app.sfx('fanfare'); for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
     else if (t.toAge) app.toast(`The enemy has reached the ${AGES[t.toAge]}.`, 3);
   };
-  g.onZone = z => fx.zone(z);
+  g.onZone = z => { if (!feel.unseen(z.x, z.z)) fx.zone(z); };
   g.onBlock = t => { t.blockHitT = g.time; if (g.time - (t.blockFx ?? -9) < .25) return; t.blockFx = g.time; if (t === pov.unit) { app.shake(.18); app.buzz?.(18); } fx.sparks(t.x + Math.sin(t.yaw) * .5, t.y + 1.2, t.z + Math.cos(t.yaw) * .5, 7); app.sfx('clang', t.x, t.z, .9); };
   // fighting by hand (duel.js): the sound of the swing, the weight of the hit, and a word when you dodge or parry
   g.onPose = (u, o, dt) => pov.pose(u, o, dt); g.muzzle = u => pov.muzzle(u);
@@ -533,8 +535,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   };
   g.onPromote = u => { if (u.team === 0) app.sfx('chime', u.x, u.z, .7); };
   g.onCharge = (u, e) => { fx.dust(e.x, e.y, e.z, 8, .8); app.sfx('thud', e.x, e.z, 1); };
-  g.onCapture = (f, side) => app.sfx(side === 0 ? 'fanfare' : 'horn');
-  g.onHero = h => hud.ping(h.x, h.z, 'good'); // your hero is back: the view stays where you are working, the message leads to him
+  g.onHero = h => feel.alert(h.x, h.z, 'good', '', 3); // your hero is back (the view stays where you are working; the message leads to him)
   const [B0] = BASES;
   if (mode === 'battle') {
     const army = (team, cx, cz, mul) => {
@@ -667,7 +668,7 @@ onBtn('bLook', () => $('end').classList.add('hide'));
 onBtn('bFs', goFullscreen);
 onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' : 'Sound: off'; });
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
-function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; $('pause').classList.toggle('hide', !v); if (v) saveGame(app); }
+function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; sound.setPaused(v); $('pause').classList.toggle('hide', !v); if (v) saveGame(app); }
 function goFullscreen() {
   const d = document;
   if (d.fullscreenElement) { d.exitFullscreen?.(); return; }
@@ -762,13 +763,13 @@ onBtn('hTut', () => { app.cfg.mode = 'tutorial'; try { localStorage.setItem('bf.
 onBtn('bBack', showHome);
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
-  for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
+  for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_buzz').checked = S.buzz !== false; $('rowBuzz').classList.toggle('hide', !isTouch || !navigator.vibrate); $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
   $('settings').classList.remove('hide');
 };
 onBtn('bSettings', openSettings); onBtn('bSettings2', openSettings);
 onBtn('bSetBack', () => { $('settings').classList.add('hide'); });
 for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol', 'vol', 1], ['sMusic', 'music'], ['sVoice', 'voice'], ['sBig', 'big'], ['sAuto', 'auto'], ['sFog', 'fog'], ['sMapBot', 'mapBot'], ['sCycle', 'cycle'], ['sAnim', 'animOn'],
-  ['s_bright', 'bright', 1], ['s_sat', 'sat', 1], ['s_haze', 'haze', 1], ['s_bloom', 'bloom', 1], ['s_mist', 'mist', 1], ['s_film', 'film'], ['s_ao', 'ao'], ['s_rings', 'rings'], ['s_gore', 'gore'], ['s_shake', 'shake']])
+  ['s_bright', 'bright', 1], ['s_sat', 'sat', 1], ['s_haze', 'haze', 1], ['s_bloom', 'bloom', 1], ['s_mist', 'mist', 1], ['s_film', 'film'], ['s_ao', 'ao'], ['s_rings', 'rings'], ['s_gore', 'gore'], ['s_shake', 'shake'], ['s_buzz', 'buzz']])
   $(id).addEventListener('input', e => { app.settings[key] = num ? +e.target.value : e.target.checked; applySettings(); });
 $('sAnim').addEventListener('change', () => { if (!app.game) location.reload(); else app.toast('Animated soldiers: applies after you return to the main menu.', 3); }); // models load at start-up
 onBtn('s_reset', () => { Object.assign(app.settings, { bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch }); applySettings(); openSettings(); });
@@ -989,7 +990,7 @@ renderer.setAnimationLoop(() => {
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, Q.ultra ? 240 : HI ? 170 : 130, Q.ultra ? 110 : HI ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
-  { const k = g && g.time - (app.lastFight ?? -99) < 9 ? 1 : 0; if (k !== app.musicK) { app.musicK = k; sound.setIntensity?.(k); } sound.setScene?.(g && app.mode !== 'menu' ? 'game' : 'menu'); }
+  feel.update(real);
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   sun.target.position.set(f.x, 0, f.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 110);
   if (marker.visible) {

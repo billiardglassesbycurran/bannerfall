@@ -272,7 +272,7 @@ export class HUD {
   }
   press(b) {
     const a = this.a;
-    if (b.dis) { const T = this.a.game.T[0], need = b.cost && missing(T, b.cost); a.toast(b.why || (b.sub && b.sub.startsWith('needs') ? `Requires a ${b.sub.slice(6)}.` : need ? `Need ${need}.` : 'Not enough resources.'), 2.2); return; }
+    if (b.dis) { const T = this.a.game.T[0], need = b.cost && missing(T, b.cost); a.refuse?.(); a.toast(b.why || (b.sub && b.sub.startsWith('needs') ? `Requires a ${b.sub.slice(6)}.` : need ? `Need ${need}.` : 'Not enough resources.'), 2.2); return; }
     a.sfx?.('click'); b.on(); this.updateCard();
   }
   hotkey(code) { const i = HK.indexOf(code); const b = this.buttons[i]; if (!b) return false; this.press(b); return true; }
@@ -343,7 +343,7 @@ export class HUD {
       const f = u.hp / u.maxHp; bar(p[0], p[1], 24 * zoomK * (u.d.hero ? 1.5 : 1), f, u.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a');
     }
     for (const b of g.blds) {
-      if (!b.alive) continue;
+      if (!b.alive || (b.team && this.a.feel.unseen(b.x, b.z))) continue; // (how an enemy house is doing is hidden by the fog, too)
       if (!b.selected && b.hp >= b.maxHp && b.built && !(b.team === 0 && b.queue.length)) continue;
       const p = scr(b.x, b.y + (b.type === 'tower' ? 6.5 : b.size * .9 + 1), b.z); if (!p) continue; p[1] = Math.max(p[1], 64); // keep labels clear of the top bar
       const w = 50 * zoomK;
@@ -357,7 +357,7 @@ export class HUD {
           c.fillStyle = nb ? '#ffe9a8' : '#ff9a7a'; c.fillText(txt, p[0], p[1] - 4);
         }
       }
-      else bar(p[0], p[1], w, b.hp / b.maxHp, b.team ? '#e04a3a' : '#5ad24a');
+      else { const f = b.hp / b.maxHp; bar(p[0], p[1], w, f, b.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a'); }
       if (b.team === 0 && b.queue.length) { const q = b.queue[0], r = (q.t >= 1 && b.queue.find(o => o.tech)) || q; bar(p[0], p[1] + 6, w, Math.min(1, r.t), '#8ab4ff'); } // (while somebody waits for a House, the research behind him runs)
     }
     const now = performance.now(), RC = { f: '#ffd27a', w: '#e8b07c', g: '#ffe24a', s: '#e2ded4' }, RW = { f: 'food', w: 'wood', g: 'gold', s: 'stone' };
