@@ -36,6 +36,7 @@ export class HUD {
     const small = document.createElement('canvas'); small.width = small.height = N; small.getContext('2d').putImageData(new ImageData(base, N, N), 0, 0);
     this.bg = document.createElement('canvas'); this.bg.width = this.bg.height = N * 2;
     const bctx = this.bg.getContext('2d'); bctx.imageSmoothingEnabled = true; bctx.drawImage(small, 0, 0, N * 2, N * 2);
+    this.msgs = []; this.said = this.lastAt = null; { const T = $('toasts'); T.addEventListener('pointerdown', e => e.stopPropagation()); T.addEventListener('click', e => { const el = e.target.closest('.toast.go'), m = this.msgs.find(o => o.el === el); if (m) { this.goTo(m.at); this.unsay(m); } }); }
     this.pings = []; this.floats = []; // "+10 wood" pop-ups over drop-off buildings
     this.cardT = 0; this.miniT = 0; this.selT = 0; this.buttons = []; this.els = [];
     this.v = new THREE.Vector3();
@@ -49,10 +50,30 @@ export class HUD {
     this.resize();
   }
   resize() { this.ov.width = innerWidth; this.ov.height = innerHeight; }
-  toast(msg, secs = 3.5) {
-    const box = $('toasts'); const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; box.appendChild(d);
-    while (box.children.length > 3) box.firstChild.remove();
-    setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 500); }, secs * 1000);
+  /** A message at the top. Said again while it still stands there, it stays longer and counts up instead of filling the screen
+   *  (pressing a button twice only nudges it). With a place, at = {x, z, kind: 'danger' | 'good' | 'info'}, it is a button that takes you there. */
+  toast(msg, secs = 3.5, at = null) {
+    const L = this.msgs, now = performance.now(); let m = L.find(o => o.msg === msg && o.el.isConnected);
+    if (m) { if (now - m.t > 900) m.el.querySelector('i').textContent = `×${++m.n}`; m.el.classList.remove('again'); void m.el.offsetWidth; m.el.classList.add('again'); }
+    else {
+      const el = document.createElement('div'); el.className = 'toast'; el.append(Object.assign(document.createElement('span'), { textContent: msg }), document.createElement('i')); $('toasts').appendChild(el); L.push(m = { msg, el, n: 1 });
+      while (this.msgs.length > (innerHeight < 480 ? 2 : 3)) this.unsay(this.msgs.find(o => !o.at && o !== m) || this.msgs[0]); // ordinary messages make room first
+    }
+    m.t = now; if (at) this.lead(m, at); clearTimeout(m.timer); m.timer = setTimeout(() => this.unsay(m, true), Math.max(secs, m.at ? 6 : 0) * 1000); this.said = m; this.seat();
+  }
+  unsay(m, fade) { this.msgs = this.msgs.filter(o => o !== m); clearTimeout(m.timer); if (fade) { m.el.style.opacity = 0; m.el.style.pointerEvents = 'none'; } setTimeout(() => m.el.remove(), fade ? 500 : 0); }
+  /** This message is about a place: it becomes a button. */
+  lead(m, at) { if (!m.at) m.el.insertAdjacentHTML('beforeend', `<small>${symbolHtml('eye')}${this.a.isTouch ? 'tap' : 'click'} to look</small>`); m.at = at; m.el.classList.add('go'); m.el.classList.toggle('danger', (at.kind || 'danger') === 'danger'); }
+  /** Look at a place something happened (a tap on its message, or Space for the latest). */
+  goTo(at) { const a = this.a; if (a.mode !== 'rts' || !at) return; a.rts.lookAt(at.x, at.z); a.showMarker(at.x, at.z, (at.kind || 'danger') === 'danger' ? 0xff6a4a : 0xffd75a); a.sfx?.('click'); }
+  /** Where messages fit: under the bars at the top, and between the map and whatever stands at the right. */
+  seat() {
+    const s = $('toasts').style; if (this.a.mode !== 'rts') { s.left = s.top = s.width = ''; return; }
+    const box = id => { const r = $(id)?.getBoundingClientRect(); return r?.width ? r : null; }, mid = innerWidth / 2; let top = 0, l = 8, r = innerWidth - 8;
+    for (const id of ['top', 'battlebar', 'tutor']) { const b = box(id); if (b) top = Math.max(top, b.bottom + 6); }
+    for (const id of ['miniw', 'goals', 'quick', 'groups']) { const b = box(id); if (!b || b.top > top + 96 || b.bottom < top) continue; if (b.left + b.right < innerWidth) l = Math.max(l, b.right + 8); else r = Math.min(r, b.left - 8); }
+    const w = 2 * Math.min(mid - l, r - mid), free = w < 300; // in the middle if there is room for it, else in the gap
+    s.top = Math.round(top) + 'px'; s.left = Math.round(free ? (l + r) / 2 : mid) + 'px'; s.width = Math.round(Math.min(440, free ? r - l : w)) + 'px';
   }
 
   // ---------------- per frame ----------------
@@ -63,7 +84,7 @@ export class HUD {
     $('rp').textContent = g.mode === 'battle' ? `${T.pop}` : `${T.pop}/${T.cap}`; $('rp').style.color = T.pop >= T.cap && g.mode !== 'battle' ? '#ff8a6a' : '';
     const s = g.time | 0; $('clock').textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
     $('info').textContent = this.a.infoText();
-    if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); this.a.tips?.check(); }
+    if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); this.a.tips?.check(); if (this.msgs.length) this.seat(); }
     if ((this.cardT -= dt) <= 0) { this.cardT = .5; this.updateCard(); }
     if ((this.miniT -= dt) <= 0) { this.miniT = .25; this.drawMini(); }
     this.a.rally?.update(dt); this.drawBars();
@@ -261,7 +282,11 @@ export class HUD {
     if (f) { f.g[rt] = (f.g[rt] || 0) + n; return; }
     this.floats.push({ x, y, z, key, t: now, g: { [rt]: n } }); if (this.floats.length > 24) this.floats.shift();
   }
-  ping(x, z) { this.pings.push({ x, z, t: performance.now() }); if (this.pings.length > 6) this.pings.shift(); }
+  /** A pulsing ring on the minimap: red = danger, gold = good news, pale = look here. A message said in the same moment leads to this place. */
+  ping(x, z, kind = 'danger') {
+    const now = performance.now(), m = this.said; this.pings.push({ x, z, kind, t: now }); if (this.pings.length > 6) this.pings.shift();
+    if (kind !== 'info') this.lastAt = { x, z, kind }; if (m && now - m.t < 30 && this.msgs.includes(m)) { this.lead(m, { x, z, kind }); clearTimeout(m.timer); m.timer = setTimeout(() => this.unsay(m, true), 6000); }
+  }
   drawMini() {
     const c = this.mctx, g = this.a.game, K = this.mini.width / N; c.drawImage(this.bg, 0, 0, N * K, N * K);
     for (const r of resources) if (r.alive && (r.rt === 'g' || r.rt === 's' || r.fish || r.animal)) { c.fillStyle = r.fish ? '#cfefff' : r.bear ? '#5a3418' : r.animal ? '#c08a50' : r.rt === 's' ? '#d8d4ca' : '#ffd84a'; c.beginPath(); c.arc(r.x * K, r.z * K, r.fish || r.animal ? 2.6 : 4, 0, 6.3); c.fill(); }
@@ -295,9 +320,9 @@ export class HUD {
       c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(ax + fx * 10, az + fz * 10); c.lineTo(ax + rx * 7, az + rz * 7); c.lineTo(ax - rx * 7, az - rz * 7); c.closePath(); c.fill();
       c.restore();
     }
-    // red pulses where you're under attack
+    // pulses where something happens: red where you're under attack
     const now = performance.now(); this.pings = this.pings.filter(p => now - p.t < 3000);
-    for (const p of this.pings) { const k = ((now - p.t) % 1000) / 1000; c.strokeStyle = `rgba(255,70,50,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(p.x * K, p.z * K, 4 + k * 14, 0, 6.3); c.stroke(); }
+    for (const p of this.pings) { const k = ((now - p.t) % 1000) / 1000; c.strokeStyle = `rgba(${p.kind === 'good' ? '255,215,90' : p.kind === 'info' ? '205,228,255' : '255,70,50'},${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(p.x * K, p.z * K, 4 + k * 14, 0, 6.3); c.stroke(); }
   }
 
   // ---------------- health bars ----------------

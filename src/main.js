@@ -227,7 +227,7 @@ addEventListener('pointerdown', () => sound.init(), { capture: true });
 addEventListener('keydown', () => sound.init(), { capture: true });
 const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app); const rally = app.rally = new RallyFlag(app);
 Object.assign(app, { rts, pov, hud });
-app.toast = (m, s) => hud.toast(m, s);
+app.toast = (m, s, at) => hud.toast(m, s, at);
 
 // destination marker
 // a ring that closes in on the spot you tapped (bigger when zoomed out), or locks onto the enemy, tree or animal you picked, sized to it
@@ -463,7 +463,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   { const mine = CIV_COLOR[civ] || 'blue', theirs = CIV_COLOR[enemyCiv] === mine ? 'purple' : CIV_COLOR[enemyCiv] || 'red';
     if (setTeamColors(mine, theirs)) figures.reset(); } // each people fights under its own colour: banners, shields, tabards, rings, minimap
   const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] });
-  app.game = g; g.toast = (m, s) => hud.toast(m, s);
+  app.game = g; g.toast = (m, s, at) => hud.toast(m, s, at);
   g.god.on = !!god; godReset();
   { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
@@ -475,7 +475,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
     if (pov.unit === u) { app.slow(.7, .3); app.pvh.fallen(u); }
   };
-  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); app.toast(a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 3); sound.voice('troll', 'attack'); } };
+  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); app.toast(a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 3, { x: a.x, z: a.z }); sound.voice('troll', 'attack'); } };
   g.onAlert = (x, z) => { hud.ping(x, z); if (performance.now() - (app.lastHorn || 0) > 15000) { app.lastHorn = performance.now(); app.sfx('horn'); } };
   g.onHit = (t, src, amt) => {
     if (t.kind === 'unit' && src?.kind === 'unit' && (t.team === 0 || src.team === 0)) app.lastFight = g.time;
@@ -533,7 +533,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onPromote = u => { if (u.team === 0) app.sfx('chime', u.x, u.z, .7); };
   g.onCharge = (u, e) => { fx.dust(e.x, e.y, e.z, 8, .8); app.sfx('thud', e.x, e.z, 1); };
   g.onCapture = (f, side) => app.sfx(side === 0 ? 'fanfare' : 'horn');
-  g.onHero = h => { if (app.mode === 'rts') rts.lookAt(h.x, h.z); };
+  g.onHero = h => hud.ping(h.x, h.z, 'good'); // your hero is back: the view stays where you are working, the message leads to him
   const [B0] = BASES;
   if (mode === 'battle') {
     const army = (team, cx, cz, mul) => {
@@ -639,7 +639,7 @@ onBtn('bRotL', () => rts.rotateBy(Math.PI / 4));
 onBtn('bRotR', () => rts.rotateBy(-Math.PI / 4));
 onBtn('bNorth', () => rts.resetView());
 for (const id of ['bRotL', 'bRotR', 'bNorth']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
-onBtn('bBox', () => { rts.setBoxMode(!rts.boxMode); app.toast(rts.boxMode ? 'Drag a box around your troops. After that, dragging moves the map again. (Tip: hold a finger still for a moment, then drag, to box without this button.)' : 'Drag to move the map.', 3.5); });
+onBtn('bBox', () => { rts.setBoxMode(!rts.boxMode); app.toast(rts.boxMode ? 'Drag a box around your troops.' : 'Dragging moves the map again.', 2.5); });
 if (!isTouch) $('bBox').classList.add('hide');
 onBtn('bRide', () => { const u = rideTarget(); if (u) enterPOV(u); else app.toast('Select one of your units first.', 2); });
 onBtn('bLead', () => { if (app.game.hero?.alive) enterPOV(app.game.hero); else app.toast(`Your ${UD[app.game.heroType(0)].name} will return soon.`, 2); });
@@ -899,6 +899,7 @@ addEventListener('keydown', e => {
     if (e.code === 'Escape') { app.back(); return; }
     if ((e.code === 'KeyA' && (e.ctrlKey || e.metaKey)) || e.code === 'F2') { e.preventDefault(); $('bAll').click(); return; }
     if (e.code === 'KeyH') { $('bLead').click(); return; }
+    if (e.code === 'Space') { e.preventDefault(); const at = app.lastAlert || hud.lastAt; if (at) hud.goTo(at); else app.toast('Nothing to report yet.', 1.5); return; } // to where something last happened
     if (e.code === 'KeyI') { selectIdle(); return; }
     if (e.code === 'Home') { rts.resetView(); return; }
     const dig = /^Digit([1-9])$/.exec(e.code);
