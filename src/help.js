@@ -26,7 +26,7 @@ const pages = touch => ({
     ['up', 'Side, back and hill', 'Blows from the side or from behind hurt more, and so do blows from higher ground.'],
     ['heart', 'Courage', 'Troops who see too many friends fall will run. Keep your hero close: soldiers near him fight harder, and those who flee come back.'],
     ['bell', 'Alarm!', `A red message tells you where something happens: ${touch ? 'tap it' : 'click it or press the space bar'} to look there. The Bell in the Town Hall hides your peasants inside.`],
-    ['wall', 'Walls', 'Draw a wall in one stroke and add a Gate: only your own people can pass it. Towers shoot at whoever comes near.'],
+    ['wall', 'Walls', 'Draw a wall in one stroke and add a Gate only your people can pass. No sword reaches past a wall, but archers behind it shoot over it.'],
     ['hammer', 'Take a town', 'Arrows hardly scratch a building, and swords take their time. Catapults from the Siege Workshop, and later the Bombard, bring down walls and castles.'],
     ['people', 'Groups', touch ? 'Three buttons under the map keep groups. Select troops and tap an empty one to store them, tap it later to call them, once more to look at them. Hold it to change the group.' : 'Ctrl and a number keep the selected troops as a group. The number calls them, twice looks at them.'],
   ],

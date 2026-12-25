@@ -140,7 +140,7 @@ export class POVView {
     // 3rd person: whoever is nearest to straight ahead. 1st person: what the crosshair is on (its body is a foot-to-top line),
     // so you hit what you look at, and looking down picks the sheep at your feet, not the soldier behind it
     const see = (e, rad, y, h, bias) => {
-      const dx = e.x - u.x, dz = e.z - u.z, l = Math.hypot(dx, dz) || 1, d = l - rad; if (d > maxD) return;
+      const dx = e.x - u.x, dz = e.z - u.z, l = Math.hypot(dx, dz) || 1, d = l - rad; if (d > maxD || (!ranged && d < 3 && g.walled(u, e))) return; // (no sword reaches through a wall)
       const dot = (dx * fx + dz * fz) / l; if (dot < (ranged ? .9 : first ? .55 : d < 1.6 ? .1 : .5)) return;
       let sc = dot * 2 - d / maxD * (ranged ? 1 : 1.6) + bias; if (e === this.target) sc += .25; // don't flicker between two that are equally good
       if (first) { const ah = Math.max(0, Math.acos(Math.min(1, dot)) - Math.atan2(rad, l)), av = Math.atan2(clamp(eye + tp * l, y, y + h) - eye, l) - this.pitch; sc = -Math.hypot(ah, av) * 4 - d / maxD + bias * .3; }

@@ -39,7 +39,7 @@ export function strike(g, u, kind, mark) {
 /** Everything the blow catches where it lands: [who, damage factor], the one aimed at first. */
 function caught(g, u, b) {
   const M = MOVES[b.m], reach = (u.d.rng || 1.35) + M.reach, out = [], rad = o => o.d?.rad ?? o.r ?? .5;
-  const near = (o, arc) => { const dx = o.x - u.x, dz = o.z - u.z; return Math.hypot(dx, dz) - rad(o) <= reach && Math.abs(angDiff(u.yaw, Math.atan2(dx, dz))) < arc; };
+  const near = (o, arc) => { const dx = o.x - u.x, dz = o.z - u.z; return Math.hypot(dx, dz) - rad(o) <= reach && Math.abs(angDiff(u.yaw, Math.atan2(dx, dz))) < arc && !g.walled(u, o); };
   const t = b.t, live = t?.alive && (!t.animal || t.hp > 0); if (live && t.kind !== 'bld' && t.team !== u.team && near(t, 1.7)) out.push([t, M.dmg]);
   const most = u.d.hero ? (b.m === 'cut' ? 3 : 6) : b.m === 'last' ? 2 : 1; // the Commander's sword sweeps through several
   if (M.sweep || !out.length) g.unitsNear(u.x, u.z, reach + 1.5, e => { if (out.length < most && e.alive && e !== t && e.team !== u.team && !e.boarded && !e.d.fly && near(e, M.arc)) out.push([e, out.length ? M.sweep || .4 : M.dmg]); });

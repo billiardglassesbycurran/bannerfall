@@ -116,6 +116,7 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `game.js`: the simulation (runs without graphics). `PACE` = how long fights last, `counterMul` = what beats what, flanking, high ground, charge, braced spears, morale (`shake`, `moraleTick`), `warn(t)` = attack
   warnings, `ABIL` = the heroes' special attacks, `addZone` = burning or frozen ground. `Game.update(0)` runs while paused: never divide by `dt` without a guard.
 - With upgrades counted: `bldAtk(team, type)`, `bldName(b)`, `bldMul(team, type)` (tips.js uses the same). `usedUp` tells the player when a mine or a wood is empty. The gold line round a selected building is its plot (`plotLine`).
+- No blade reaches past a wall, a gate or a wall tower (`walled(a, b)`; arrows fly over, a fence is low): soldiers go round it or break it down (`breach`), and in hero view the wall itself is the target.
 - An army sent to attack keeps the pace of its slowest man (`pace()`). Men in flight obey nobody: every new order button must go through `heed(units)`. Only siege engines, walls' attackers and heroes do real damage to
   buildings (`RAZE`); a Town Hall takes no more from a hero than from a soldier, or he would win alone in the first minutes. Arrows bite into timber and thatch, hardly into castle and city walls (`damage`); at most 15 peasants
   find a window to shoot from in a Town Hall. `razeTold` = the one message that spears and arrows are the wrong tools for it.
