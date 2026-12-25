@@ -3,10 +3,14 @@
 // Missions unlock one after another; progress is kept on this device.
 import { BD } from './data.js';
 import { MAP, SIZE } from './world.js';
+// A goal: t = its words, done(g); and if it helps n(g) = [so many, of so many], timer(g) = seconds left, at(g) = where (a place, somebody, a building, or
+// a list: the nearest one that is left), glow = the button it is about, keep = a condition: nothing to tick off (goals.js, guide.js).
 /** A point given round the old 128-wide map's middle (64, 64) → the same spot round the middle of today's bigger map. */
 const C = (x, z) => [SIZE / 2 + x - 64, SIZE / 2 + z - 64];
 
 const hall = (g, t) => g.blds.find(b => b.alive && b.team === t && b.type === 'hall');
+/** How many of these have fallen, of how many. */
+const gone = L => [L.filter(e => !e.alive).length, L.length];
 const has = (g, t, type) => g.blds.some(b => b.alive && b.team === t && b.type === type && b.built);
 /** Remove a team's starting town (used by missions that set up their own enemy). */
 function clearTeam(g, t) {
@@ -30,8 +34,8 @@ export const MISSIONS = [
     goals: [
       { t: 'Build a Barracks', done: g => has(g, 0, 'barracks') },
       { t: 'Advance to the Bronze Age', done: g => g.T[0].age >= 1 },
-      { t: 'Train 5 soldiers', done: g => g.ms.trained >= 5 },
-      { t: 'Destroy the bandit camp', done: g => g.ms.camp.every(b => !b.alive) },
+      { t: 'Train 5 soldiers', done: g => g.ms.trained >= 5, n: g => [g.ms.trained, 5] },
+      { t: 'Destroy the bandit camp', done: g => g.ms.camp.every(b => !b.alive), n: g => gone(g.ms.camp), at: g => g.ms.camp },
     ],
     setup(g) {
       Object.assign(g.T[0], { f: 250, w: 320, g: 150 }); clearTeam(g, 1);
@@ -51,7 +55,7 @@ export const MISSIONS = [
     brief: 'The Warlord\'s raiders cross the river in waves. Build walls, gates and towers, and keep your Town Hall standing until the relief army arrives in 8 minutes.',
     goals: [
       { t: 'Survive until relief arrives', done: g => g.time >= 480, timer: g => Math.max(0, 480 - g.time) },
-      { t: 'Keep your Town Hall standing', done: g => !!hall(g, 0) },
+      { t: 'Keep your Town Hall standing', done: g => !!hall(g, 0), keep: 1 },
     ],
     setup(g) {
       Object.assign(g.T[0], { f: 400, w: 700, g: 350, s: 400 }); clearTeam(g, 1); ageTo(g, 0, 1);
@@ -79,10 +83,10 @@ export const MISSIONS = [
     name: 'III. The Commander\'s Road', map: 'forest', diff: 0, aiOff: true,
     brief: 'A bandit chief camps in the woods. This time you fight in person: press the Play as button with the crown and step into your hero, call your troops with Orders, use a special attack, and cut the chief down.',
     goals: [
-      { t: 'Play as your hero (the button with the crown)', done: g => g.ms.led },
-      { t: 'Give your troops an order from there (Orders)', done: g => g.ms.ord },
-      { t: 'Use one of your hero\'s special attacks', done: g => g.ms.abil },
-      { t: 'Defeat the bandit chief', done: g => g.ms.chief },
+      { t: 'Play as your hero (the button with the crown)', done: g => g.ms.led, glow: () => 'bLead' },
+      { t: 'Give your troops an order from there (Orders)', done: g => g.ms.ord, glow: (g, a) => a.mode === 'pov' ? 'bOrders' : 'bLead' },
+      { t: 'Use one of your hero\'s special attacks', done: g => g.ms.abil, at: g => g.ms.boss },
+      { t: 'Defeat the bandit chief', done: g => g.ms.chief, at: g => g.ms.boss },
     ],
     setup(g, app) {
       Object.assign(g.T[0], { f: 300, w: 300, g: 200 }); clearTeam(g, 1); ageTo(g, 0, 1);
@@ -106,16 +110,16 @@ export const MISSIONS = [
     name: 'IV. The Pirate Isle', map: 'sea', diff: 0, aiOff: true,
     brief: 'Pirates hold the island in the middle of the sea and their galleys sink our fishermen. Build a Dock on the shore and a fleet of Warships, sink the pirates, then land soldiers with a Transport Ship (or shoot from the water) and tear down their lookout.',
     goals: [
-      { t: 'Build a Dock on the shore', done: g => has(g, 0, 'dock') },
-      { t: 'Build 2 Warships', done: g => g.ms.ships >= 2 },
-      { t: 'Sink the pirate galleys', done: g => g.ms.fleet.every(u => !u.alive) },
-      { t: 'Destroy the pirate lookout on the island', done: g => g.ms.hold.every(b => !b.alive) },
+      { t: 'Build a Dock on the shore', done: g => has(g, 0, 'dock'), at: g => g.blds.find(b => b.alive && b.team === 0 && b.type === 'dock') || g.ms.shore },
+      { t: 'Build 2 Warships', done: g => g.ms.ships >= 2, n: g => [g.ms.ships, 2] },
+      { t: 'Sink the pirate galleys', done: g => g.ms.fleet.every(u => !u.alive), n: g => gone(g.ms.fleet), at: g => g.ms.fleet },
+      { t: 'Destroy the pirate lookout on the island', done: g => g.ms.hold.every(b => !b.alive), at: g => g.ms.hold },
     ],
-    setup(g) {
+    setup(g, app) {
       Object.assign(g.T[0], { f: 500, w: 900, g: 450, s: 100 }); clearTeam(g, 1); ageTo(g, 0, 1);
       const h = hall(g, 0), c = SIZE / 2; put(g, 0, 'barracks', h.x + 9, h.z - 6);
       for (let i = 0; i < 2; i++) g.spawnUnit(0, 'peasant', h.x + 5 + i, h.z + 6);
-      g.ms = { ships: 0, fleet: [], hold: [] };
+      const bay = app.ai.findDockSpot(h); g.ms = { ships: 0, fleet: [], hold: [], shore: bay && { x: bay[0] + BD.dock.size / 2, z: bay[1] + BD.dock.size / 2 } };
       const t = put(g, 1, 'outpost', c - 2, c + 2); if (t) g.ms.hold.push(t);
       for (let i = 0; i < 4; i++) g.spawnUnit(1, i < 3 ? 'sword' : 'archer', c + Math.cos(i * 1.3) * 3, c + Math.sin(i * 1.3) * 3);
       for (let i = 0; i < 2; i++) { const a = i * 3.1 + 2.2, u = g.spawnUnit(1, 'warship', c + Math.cos(a) * 27, c + Math.sin(a) * 27); if (u) { u.maxHp = u.hp = 170; g.ms.fleet.push(u); } } // out of the tower's reach, toward each town
@@ -127,8 +131,8 @@ export const MISSIONS = [
     name: 'V. The Highland Pass', map: 'highland', diff: 1,
     brief: 'Watchtowers guard the mountain passes. Build catapults at your Siege Workshop, smash the towers from range, then march on the Warlord\'s Town Hall.',
     goals: [
-      { t: 'Destroy the pass towers', done: g => g.ms.towers.every(b => !b.alive) },
-      { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1) },
+      { t: 'Destroy the pass towers', done: g => g.ms.towers.every(b => !b.alive), n: g => gone(g.ms.towers), at: g => g.ms.towers },
+      { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1), at: g => hall(g, 1) },
     ],
     setup(g, app) {
       Object.assign(g.T[0], { f: 600, w: 700, g: 550, s: 300 }); ageTo(g, 0, 2); ageTo(g, 1, 2);
@@ -149,8 +153,8 @@ export const MISSIONS = [
     goals: [
       { t: 'Advance to the Castle Age', done: g => g.T[0].age >= 3 },
       { t: 'Build a Castle', done: g => has(g, 0, 'castle') },
-      { t: 'Train 3 Royal Guards at the Castle', done: g => g.ms.guards >= 3 },
-      { t: 'Hold the Castle for 4 minutes', done: g => g.ms.held >= 240, timer: g => has(g, 0, 'castle') ? Math.max(0, 240 - g.ms.held) : 240 },
+      { t: 'Train 3 Royal Guards at the Castle', done: g => g.ms.guards >= 3, n: g => [g.ms.guards, 3] },
+      { t: 'Hold the Castle for 4 minutes', done: g => g.ms.held >= 240, timer: g => has(g, 0, 'castle') ? Math.max(0, 240 - g.ms.held) : 240, at: g => g.blds.find(b => b.alive && b.team === 0 && b.type === 'castle') },
     ],
     setup(g) {
       Object.assign(g.T[0], { f: 1600, w: 1100, g: 1300, s: 1100 }); clearTeam(g, 1); ageTo(g, 0, 2);
@@ -179,8 +183,8 @@ export const MISSIONS = [
     name: 'VII. Bannerfall', map: 'forest', diff: 2,
     brief: 'The final battle. The Warlord waits beyond the forest. Defeat him in battle and burn his Town Hall, and the valley is free.',
     goals: [
-      { t: 'Defeat the Warlord (the enemy Commander)', done: g => g.ms.warlord },
-      { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1) },
+      { t: 'Defeat the Warlord (the enemy Commander)', done: g => g.ms.warlord, at: g => g.units.find(u => u.alive && u.team === 1 && u.d.hero && !u.fowHidden) || hall(g, 1) },
+      { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1), at: g => hall(g, 1) },
     ],
     setup(g, app) { Object.assign(g.T[0], { f: 300, w: 300, g: 150 }); app.ai.setStyle('balanced'); g.ms = { warlord: false }; g.onDeath2 = u => { if (u.team === 1 && u.d.hero) { g.ms.warlord = true; g.toast('The Warlord has fallen!', 3); } }; },
   },

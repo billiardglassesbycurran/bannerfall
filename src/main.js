@@ -605,7 +605,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
   g.fow = new FogOfWar(g, mode !== 'battle' && (!!app.multi || app.settings.fog !== false), resources); // (online both players have fog, whatever their settings)
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
-  if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
+  if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); } // (its story and goals: goals.js)
   rts.yaw = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
   app.mode = 'rts'; app.select([]); groups.clear();
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
@@ -693,15 +693,6 @@ session.sure('bRestart', () => { if (app.slot === 'online') session.replace('sol
 session.sure('bQuit', () => (app.multi ? online.leave() : session.toMenu()), () => app.multi || !app.kept); // (a game that can't be kept is not left by a slip of the thumb)
 onBtn('bReplay', () => { if (app.multi) online.again(true); else reloadTo(playHash()); });
 onBtn('bNext', () => reloadTo(misHash(app.campaign.id + 1, app.game.civKeys[0])));
-// campaign goals, top-right; on a phone only the next one, and a tap shows them all
-let allGoals = false; onBtn('goals', () => { allGoals = !allGoals; showGoals(); });
-function showGoals() {
-  const g = app.game, m = g?.mission, el = $('goals'); el.classList.toggle('hide', !m || app.mode !== 'rts'); if (!m) return;
-  const fmt = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`, line = x => `<div class="${x.done(g) ? 'ok' : ''}">${x.t}${x.timer ? ' (' + fmt(x.timer(g)) + ')' : ''}</div>`;
-  const G = m.goals, done = G.filter(x => x.done(g)).length, few = innerHeight < 480 && !allGoals && G.length > 1, next = G.find(x => !x.done(g)) || G[G.length - 1];
-  const html = `<b>${m.name}</b>` + (few ? line(next) + `<small>${done} of ${G.length} done · tap for all</small>` : G.map(line).join('')); if (el.was !== html) { el.was = html; el.innerHTML = html; el.classList.toggle('all', allGoals); }
-}
-setInterval(showGoals, 500);
 onBtn('bMenu', () => reloadTo(''));
 onBtn('bLook', () => $('end').classList.add('hide'));
 onBtn('bFs', () => session.toggleFull());
