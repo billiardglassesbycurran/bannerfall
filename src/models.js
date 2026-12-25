@@ -49,7 +49,7 @@ export class TeamRings {
   update(units) {
     const n = [0, 0], m = this.m;
     if (RINGS.on) for (const u of units) {
-      if (u.dead || !u.alive || u.boarded || u.fowHidden || u.d.ship || u.team > 1) continue;
+      if (u.dead || !u.alive || u.boarded || u.fowHidden || u.d.ship || u.team > 1 || (u.possessed && u.team === 0)) continue;
       const k = n[u.team]; if (k >= this.cap) continue; n[u.team]++;
       const r = (u.d.horse ? 1.25 : u.d.siege || u.d.cls === 'siege' ? 1.5 : .78) * (u.d.hero ? 1.25 : 1) * (u.scale || 1);
       m.makeScale(r, 1, r).setPosition(u.x, (u.yOver ?? u.y) + .06, u.z); this.meshes[u.team].setMatrixAt(k, m);
