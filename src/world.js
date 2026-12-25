@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth, fbm, vnoise, hash2, mulberry32, segDist, TAU, angDiff } from './util.js';
 import { buildBridge as stoneBridge } from './bridge.js';
+import { buildPeaks } from './peaks.js';
 import { Builder, P, M, U, bake, jitter, shadeAO } from './geo.js';
 import { tileFbm, cloudTexture } from './textures.js';
 import { GM } from './gltfmodels.js';
@@ -535,11 +536,13 @@ export function buildWater(Q) {
         vec2 n2 = texture2D(tNormal, p * 0.13 + vec2(-uTime * 0.016, uTime * 0.012)).xy * 2.0 - 1.0;
         vec2 n3 = texture2D(tNormal, p * 0.41 + vec2(uTime * 0.03, -uTime * 0.022)).xy * 2.0 - 1.0;
         vec2 nxy = n1 * 0.5 + n2 * 0.35 + n3 * 0.22;
-        vec3 N = normalize(vec3(nxy.x * 0.55, 1.0, nxy.y * 0.55));
-        vec3 V = normalize(cameraPosition - vWP);
+        vec3 V = cameraPosition - vWP; float far = length(V); V /= far; far = smoothstep(8.0, 80.0, far);
+        float day = clamp(dot(mid, vec3(0.55)) + 0.12, 0.3, 1.0); // how light it is (the water has no colour of its own at night)
+        vec3 N = normalize(vec3(nxy.x, 1.0 / mix(0.5, 0.16, far), nxy.y)); // (far away the small waves blend into an even sheet)
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         vec3 R = reflect(-V, N); R.y = abs(R.y);
-        vec3 refl = sky(R);
+        float ry = R.y + 0.05 + (n2.x + n3.y) * 0.03; // the hills all round stand in the water as a dark band below the reflected sky
+        vec3 refl = mix(vec3(0.07, 0.1, 0.055) * day, sky(normalize(R + vec3(0.0, 0.1, 0.0))), smoothstep(0.0, 0.34, ry));
         if (uReflect > 0.5) { vec4 rp = vRefl; rp.xy += nxy * 0.03 * rp.w; refl = texture2DProj(tReflect, rp).rgb; }
         float sd = max(dot(R, sunDir), 0.0);
         vec3 glint = sunCol * (pow(sd, 700.0) * 8.0 + pow(sd, 80.0) * 0.3);
@@ -549,8 +552,13 @@ export function buildWater(Q) {
         glint += sunCol * pow(max(dot(reflect(-V, N2), sunDir), 0.0), 1400.0) * 26.0 * smoothstep(0.0, 0.15, sunDir.y);
         vec2 duv = vWP.xz / ${SIZE.toFixed(1)};
         float depth = (duv.x < 0.0 || duv.y < 0.0 || duv.x > 1.0 || duv.y > 1.0) ? 1.0 : texture2D(tDepth, duv).r;
-        vec3 shallow = vec3(0.1, 0.25, 0.2), deep = vec3(0.01, 0.035, 0.05);
-        vec3 body = mix(shallow, deep, smoothstep(0.0, 0.45, depth));
+        vec3 shallow = vec3(0.1, 0.27, 0.22), teal = vec3(0.018, 0.1, 0.115), deep = vec3(0.008, 0.045, 0.08);
+        float big = texture2D(tNormal, p * 0.011 + uTime * 0.0006).x - 0.5; // wide patches of greener and bluer water
+        vec3 body = mix(mix(shallow, teal, smoothstep(0.0, 0.34, depth)), deep, clamp(smoothstep(0.25, 1.0, depth) + big * 0.9, 0.0, 1.0));
+        // from above: the sides of the waves that face the sun are lighter, and here and there a crest breaks white
+        float lit = dot(n1 * 0.45 + n2 * 0.5 + n3 * 0.35, normalize(sunDir.xz + 1e-4)); body *= 1.0 + clamp(lit, -0.6, 0.9) * 0.9;
+        float crest = smoothstep(0.5, 0.78, n2.x * 0.5 + n1.y * 0.45 + n3.y * 0.3) * smoothstep(0.35, 0.9, depth) * (1.0 - far * 0.5); body += vec3(0.16, 0.2, 0.19) * crest;
+        body *= day;
         // clear shallows: rippling light on the bottom (caustics) where the water is only knee-deep
         vec2 cp = p * 0.9 + nxy * 0.6;
         float caus = (0.5 + 0.5 * sin(cp.x * 3.1 + sin(cp.y * 2.3 + uTime * 0.9) * 1.6 + uTime * 0.7)) * (0.5 + 0.5 * sin(cp.y * 2.9 + sin(cp.x * 2.1 - uTime * 0.8) * 1.6 - uTime * 0.6));
@@ -570,11 +578,11 @@ export function buildWater(Q) {
           wake = max(wake, (churn * 0.8 + arms * fade * 0.5) * k);
         }
         wake *= smoothstep(0.35, 0.85, 0.5 + 0.5 * n3.y + 0.3 * n2.x + 0.2 * n4.x); // broken up into patches of foam
-        col = mix(col, vec3(0.86, 0.9, 0.88), clamp(wake, 0.0, 1.0) * 0.85);
+        col = mix(col, vec3(0.86, 0.9, 0.88) * mix(0.35, 1.0, day), clamp(wake, 0.0, 1.0) * 0.85);
         // foam that laps at the shore
         float wave = sin(uTime * 1.3 - depth * 90.0 + nxy.x * 4.0) * 0.5 + 0.5;
         float foam = smoothstep(0.07, 0.0, depth) * smoothstep(0.35, 0.95, wave * (0.6 + 0.5 * n3.y + 0.4));
-        col = mix(col, vec3(0.78, 0.8, 0.78), clamp(foam, 0.0, 1.0) * 0.75);
+        col = mix(col, vec3(0.78, 0.8, 0.78) * mix(0.3, 1.0, day), clamp(foam, 0.0, 1.0) * 0.75);
         float alpha = mix(0.32, 0.97, smoothstep(0.0, 0.3, depth));
         alpha = max(alpha, fres * 0.95); alpha = max(alpha, foam * 0.8); alpha = max(alpha, wake * 0.9);
         gl_FragColor = vec4(col, alpha);
@@ -628,16 +636,25 @@ export function buildSky() {
     fragmentShader: `uniform vec3 top, mid, bot, sun, glow; uniform float dim; uniform sampler2D tCloud; uniform float uTime; varying vec3 vD;
       void main(){ vec3 d = normalize(vD); float y = d.y; vec3 c = y > 0.0 ? mix(mid, top, pow(clamp(y*1.6,0.0,1.0), .8)) : bot;
         c = mix(bot, c, smoothstep(-0.02, 0.18, y));
-        float s = max(dot(d, sun), 0.0); c += glow * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * .25);
+        float s = max(dot(d, sun), 0.0), night = 1.0 - smoothstep(0.08, 0.32, dot(mid, vec3(0.55))); c += glow * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * .25) * (1.0 - night * 0.85);
+        if (night > 0.01 && y > 0.0) { // stars and the moon
+          vec3 q = d * 85.0, k = floor(q), h = fract(k * vec3(0.1031, 0.1030, 0.0973)); h += dot(h, h.yxz + 33.33); float r = fract((h.x + h.y) * h.z), r2 = fract(r * 91.7);
+          c += vec3(0.8, 0.88, 1.0) * step(0.965, r) * smoothstep(0.2 + r2 * 0.12, 0.03, length(fract(q) - 0.5)) * (0.35 + 0.65 * r2) * (0.75 + 0.25 * sin(uTime * (1.0 + r2 * 3.0) + r * 60.0)) * night * smoothstep(0.02, 0.3, y);
+          float disc = smoothstep(0.99925, 0.99945, s); c = mix(c, vec3(0.95, 0.97, 1.0) * (0.82 + 0.18 * sin(d.x * 170.0) * sin(d.z * 140.0 + 1.0)), disc * night);
+        }
         // drifting clouds projected on a high dome, lit from the sun side
         if (y > 0.0) {
           vec2 uv = d.xz / (y + 0.12) * 0.32 + vec2(uTime * 0.0035, uTime * 0.0018);
           float n = texture2D(tCloud, uv).r * 0.65 + texture2D(tCloud, uv * 2.7 + 0.3).r * 0.35;
           float cl = smoothstep(0.48, 0.78, n) * smoothstep(0.0, 0.25, y);
           vec3 cc = mix(vec3(0.62, 0.66, 0.72), vec3(1.05, 1.02, 0.98), smoothstep(0.5, 0.95, n) * 0.6 + pow(s, 4.0) * 0.4);
+          cc *= mix(vec3(1.0), glow, 0.42) * mix(1.0, 0.16, night); cc += glow * pow(s, 9.0) * 0.4 * night; // (warm at dawn and dusk, dark at night with a silver edge round the moon)
           c = mix(c, cc * dim, cl * 0.9);
         }
-        gl_FragColor = vec4(c, 1.0); }`,
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(320, 24, 12), mat);
   m.frustumCulled = false; m.renderOrder = -1; m.position.set(SIZE / 2, 0, SIZE / 2); // the camera always stays inside the dome
@@ -645,24 +662,7 @@ export function buildSky() {
 }
 
 // ---------------- distant mountains (so the world doesn't end at the map edge) ----------------
-export function buildDistant(scene) {
-  const g = new THREE.Group(), r = mulberry32(31);
-  for (const [R0, H, hue, seg] of [[175, 26, .58, 120], [225, 44, .6, 140], [290, 70, .62, 160]]) {
-    const R = R0 + SIZE / 2 - 64; // rings stay just outside the map
-    const geo = new THREE.CylinderGeometry(R, R, 1, seg, 4, true), p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
-    const ph = r() * 10;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), t = p.getY(i) + .5; // 0 bottom .. 1 top
-      const ridge = .35 + .65 * Math.abs(Math.sin(a * 5 + ph) * .5 + Math.sin(a * 13 + ph * 2) * .3 + Math.sin(a * 31) * .2);
-      const y = -8 + t * H * ridge; p.setY(i, y);
-      const snow = t > .75 && ridge > .7 ? (t - .75) * 4 : 0;
-      c.setHSL(hue, .18, .28 + t * .2).lerp(new THREE.Color(0xe8eef4), Math.min(1, snow)); col.set([c.r, c.g, c.b], i * 3);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.BackSide })); m.material.defines = { FOW_LAND: '' }; m.position.set(SIZE / 2, 0, SIZE / 2); g.add(m);
-  }
-  scene.add(g); return g;
-}
+export const buildDistant = scene => buildPeaks(scene, SIZE, SKY, mulberry32(31));
 
 // ---------------- bridge & fish ----------------
 export const buildBridge = (scene, shadows) => stoneBridge(scene, shadows, { x: BRIDGE.x, z: BRIDGE.z, wl: WL, deck: u => bridgeAt(BRIDGE.x + u * Math.SQRT1_2, BRIDGE.z - u * Math.SQRT1_2) });

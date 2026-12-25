@@ -182,7 +182,9 @@ let composer = null, bloomPass = null, aoPass = null, fxaaPass = null;
 /** Contact shadows (screen-space ambient occlusion): soft darkening where things meet. High quality only; a Settings switch. */
 function setAO(on) {
   if (!composer || !HI) return;
-  if (on && !aoPass) try { aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight); aoPass.blendIntensity = .8; aoPass.updateGtaoMaterial?.({ radius: .5, distanceExponent: 1.5, thickness: 1, scale: 1 });
+  if (on && !aoPass) try { aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight); aoPass.blendIntensity = .8;
+    const far = 'vec3 viewNormal = getViewNormal(vUv);'; aoPass.gtaoMaterial.fragmentShader = aoPass.gtaoMaterial.fragmentShader.replace(far, 'if (viewPos.z < -90.0) { discard; return; }\n' + far); // far away the depth is too coarse: it drew a dotted pattern on the mountains
+    aoPass.updateGtaoMaterial?.({ radius: .5, distanceExponent: 1.5, thickness: 1, scale: 1 });
     // it reads the depth of the picture just drawn (instead of drawing the whole scene a second time, which cost half the frame and put animated figures in the wrong pose), at half size
     const draw = aoPass.render, size = aoPass.setSize; aoPass.normalRenderTarget.dispose(); aoPass.setGBuffer(composer.renderTarget1.depthTexture);
     aoPass.render = function (r, write, read, ...more) { this.gtaoMaterial.uniforms.tDepth.value = this.pdMaterial.uniforms.tDepth.value = read.depthTexture; draw.call(this, r, write, read, ...more); };
