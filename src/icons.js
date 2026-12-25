@@ -52,7 +52,7 @@ function draw(key, team, style, look) {
   scene.remove(obj); obj.traverse(o => { if (o.isMesh && o.geometry && kind === 'u') o.geometry.dispose(); });
 }
 function toCanvas(buf) {
-  const cv = document.createElement('canvas'); cv.width = cv.height = PX; const cx = cv.getContext('2d'), img = cx.createImageData(PX, PX);
+  const cv = document.createElement('canvas'); cv.width = cv.height = PX; const cx = cv.getContext('2d', { willReadFrequently: true }), img = cx.createImageData(PX, PX); // (in ordinary memory: from the graphics card toBlob would have to wait until it has drawn everything else)
   for (let y = 0; y < PX; y++) img.data.set(buf.subarray((PX - 1 - y) * PX * 4, (PX - y) * PX * 4), y * PX * 4); // WebGL rows are upside down
   cx.putImageData(img, 0, 0); return cv;
 }

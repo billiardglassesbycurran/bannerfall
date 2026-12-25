@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { file } from './util.js';
 import { paint, ownShape, SKIP } from './looks.js';
 
 const V = window.BF_VERSION || 'dev';
@@ -70,7 +71,7 @@ export async function loadModels(pbr, all) {
   }
   const loader = new GLTFLoader(), get = async ([slot, info]) => {
     try {
-      const gltf = await loader.loadAsync(`${info.dir}/${info.file}?v=${V}`);
+      const gltf = await loader.parseAsync(await file(`${info.dir}/${info.file}?v=${V}`), `${info.dir}/`);
       const parts = flatten(gltf.scene, pbr, Math.min(2, Math.max(.5, +info.bright || 1))), box = new THREE.Box3();
       for (const p of parts) { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox); }
       GM[slot] = { info, parts, box };

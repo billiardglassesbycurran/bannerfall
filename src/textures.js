@@ -105,8 +105,7 @@ export function planksTexture(size = 256) {
       const board = Math.floor(y / (size / 8)), tone = .85 + ((board * 37) % 7) / 30;
       for (let x = 0; x < size; x++) {
         const i = y * size + x, grain = Math.sin((x * .09 + n[i] * 6 + board * 3)) * .5 + .5;
-        const c = mixc([70, 46, 28], [128, 90, 56], (n[i] * .6 + grain * .4)).map(v => v * tone);
-        d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255;
+        const k = n[i] * .6 + grain * .4; d[i * 4] = (70 + 58 * k) * tone; d[i * 4 + 1] = (46 + 44 * k) * tone; d[i * 4 + 2] = (28 + 28 * k) * tone; d[i * 4 + 3] = 255; // (no arrays here: it runs while the game waits for its first catapult)
       }
     }
   });

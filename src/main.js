@@ -108,12 +108,15 @@ function buildEnv() {
 buildEnv();
 // Phones sometimes take the graphics memory away for a moment. three.js brings everything back by itself except this reflection map, which
 // was only ever painted on the graphics chip: without painting it again the world came back dark and yellowish.
-let glLost = false;
+let glGone = 0; // (a timer: says so when the picture doesn't come back)
 canvas.addEventListener('webglcontextlost', () => {
-  glLost = true; if (!app.multi) app.hold = true; try { session.keep(); } catch { /* still loading */ } app.toast?.('Restoring the picture…', 4);
-  setTimeout(() => { if (glLost) app.toast?.('The picture did not come back. Reload the page: your game is saved.', 60); }, 6000);
+  clearTimeout(glGone); glGone = setTimeout(() => { try { app.toast?.('The picture did not come back. Reload the page: your game is saved.', 60); } catch { /* still loading */ } }, 6000);
+  try { if (!app.multi) app.hold = true; session.keep(); app.toast?.('Restoring the picture…', 4); } catch { /* still loading */ }
 });
-canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { glLost = false; if (!app.multi) app.hold = false; try { buildEnv(); app.rooms?.env(); renderer.shadowMap.needsUpdate = true; } catch (e) { oops(e); } }, 0));
+canvas.addEventListener('webglcontextrestored', () => setTimeout(() => {
+  clearTimeout(glGone); let rooms = null; try { if (!app.multi) app.hold = false; rooms = app.rooms; } catch { /* still loading */ }
+  try { buildEnv(); rooms?.env(); renderer.shadowMap.needsUpdate = true; } catch (e) { oops(e); }
+}, 0));
 const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6a5838, qLevel === 'low' ? 1.2 : .58); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffecd0, qLevel === 'low' ? 2.8 : 3.3);
 const SUN_DIR = new THREE.Vector3(-.5, .62, .35).normalize();
@@ -787,9 +790,11 @@ for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('cl
 for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click', () => { app.cfg.diff = +b.dataset.d; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } app.toast?.(b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 3.5); });
 for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click', () => {
-  if (b.dataset.q === qLevel) return; if (app.multi) { b.parentElement.querySelector('.lbl').textContent = 'Graphics (can be changed after the match)'; return; } // (it reloads the page)
-  try { localStorage.setItem('bf.quality', b.dataset.q); localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
-  session.keep(); reloadTo(''); // (a running game comes back by itself, with the new graphics)
+  const no = why => app.ask('The graphics can\'t be changed now', why, [['OK', null, 'go']]), store = 'This browser stores nothing (a private window, or no space left), so ';
+  if (b.dataset.q === qLevel) return; if (app.multi) return no('It reloads the page. You can do it after the match.');
+  if (session.keep() === null) return no(store + 'your game would be lost.');
+  try { localStorage.setItem('bf.quality', b.dataset.q); localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { return no(store + 'it would forget the choice at once.'); }
+  reloadTo(''); // (a running game comes back by itself, with the new graphics)
 });
 onBtn('bTutSkip', () => app.tut?.skip());
 const help = new Help(app); onBtn('bHelp', () => help.open()); onBtn('bHelp2', () => help.open());
@@ -1103,7 +1108,7 @@ session.notes();
 $('loading').remove();
 /** Have the shaders for everything that is not on screen yet built in the background (warm.js). more: only for the models that came after the start. */
 function warmUp(more) {
-  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (cast.length && !more) cast.push(app.rooms.shade()); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
+  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (cast.length && !more) cast.push(app.rooms.shade()); if (!more) { if (!rally.g) rally.build(); rally.g.visible = false; seen.push(atmo.rain, ...rally.g.children); } dark.children = [hemi, sun]; // (the shadow picture knows no haze)
   return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, ...(more ? [] : [{ list: app.rooms.list(), scene: app.rooms.scene, camera, target }]), { list: cast, scene: dark, camera, target }]);
 }
 const shaders = warmUp(false);

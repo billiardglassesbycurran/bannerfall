@@ -3,6 +3,7 @@
 // world.js scatters them as instanced meshes; if they fail to load, the game keeps its simple built-in rocks.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { file } from './util.js';
 
 // v0.52: props.glb (barrel, crate, bucket, fire pit, hatchet, pickaxe, castle door, kite shield) and cliffs.glb (boulder, rock face,
 // cliff), slimmed by tools/blender/props.py. Both are optional: NAT.props / NAT.cliffs map a name to its pieces [{ geo, mat }].
@@ -31,7 +32,7 @@ export const NAT = { ok: false, rocks: [], stump: null, log: null, props: null, 
 export async function loadNature(pbr) {
   try {
     const loader = new GLTFLoader(), v = window.BF_VERSION || '', base = new URL('../assets/nature/', import.meta.url).href.split('?')[0];
-    const get = f => fetch(`${base}${f}?v=${v}`).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); }).then(b => loader.parseAsync(b, base));
+    const get = f => file(`${base}${f}?v=${v}`).then(b => loader.parseAsync(b, base));
     const [rocks, stump, log] = await Promise.all(['rocks.glb', 'stump.glb', 'log.glb'].map(get));
     const mats = new Map();
     const mat = m => {

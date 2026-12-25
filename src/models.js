@@ -490,7 +490,7 @@ function sailMat(team, style) {
   return m;
 }
 let planksMat = null;
-function hullMat() { if (!planksMat) { const t = planksTexture(256); planksMat = M.pbr ? new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: .8, side: THREE.DoubleSide }) : new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }); } return planksMat; }
+export function hullMat() { if (!planksMat) { const t = planksTexture(256); planksMat = M.pbr ? new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: .8, side: THREE.DoubleSide }) : new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide }); } return planksMat; }
 /** Square sail with UVs, bellied by the wind. */
 function squareSail(w, h, billow) {
   const g = new THREE.PlaneGeometry(w, h, 8, 6), p = g.attributes.position;

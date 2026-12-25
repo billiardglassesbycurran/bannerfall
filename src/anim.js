@@ -12,7 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
 import { horseGeo, horseMap } from './horse.js';
 import { capeGeo } from './cape.js';
-import { clamp, smooth } from './util.js';
+import { clamp, file, smooth } from './util.js';
 
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
 // Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
@@ -171,7 +171,7 @@ export async function loadAnim(pbr) {
   ANIM.pbr = pbr; if (!animWanted()) return;
   try {
     const loader = new GLTFLoader(), v = window.BF_VERSION || '', base = new URL('../assets/anim/', import.meta.url).href.split('?')[0];
-    const cache = {}, get = f => cache[f] || (cache[f] = fetch(`${base}${f}?v=${v}`).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); }).then(b => loader.parseAsync(b, base)));
+    const cache = {}, get = f => cache[f] || (cache[f] = file(`${base}${f}?v=${v}`).then(b => loader.parseAsync(b, base)));
     const need = [...new Set(Object.values(KINDS).map(k => k.model))].filter(id => !MODELS[id].lazy);
     const [clips, models, lows] = await Promise.all([Promise.all(MX_CLIPS.map(get)), Promise.all(need.map(id => get(MODELS[id].file).catch(e => { if (!MODELS[id].optional) throw e; console.info('Optional model not here:', id); return null; }))), Promise.all(need.map(id => loOf(get, id)))]);
     const hipsOf = f => f?.scene.getObjectByName('mixamorigHips')?.position.length() || 1, hips = hipsOf(clips[0]), all = {}; // hip height of the body the clips were made on
@@ -290,31 +290,40 @@ function rounded(parts) {
 }
 
 // ---------- team colours: repaint parts of the character's palette in the team colour ----------
+/** Repaints the pixels d in plain arithmetic: with three.js's Color objects the game stood still for a tenth of a second, half a second on a phone, for each new kind of soldier. */
+function recolour(d, th, rules, look, mixamo, bright, calm) {
+  const hue = (p, q, t) => { if (t < 0) t += 1; else if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * 6 * (2 / 3 - t) : p; };
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, e = hi - lo;
+    const s = e === 0 ? 0 : l <= .5 ? e / (hi + lo) : e / (2 - hi - lo), h = e === 0 ? 0 : (hi === r ? (g - b) / e + (g < b ? 6 : 0) : hi === g ? (b - r) / e + 2 : (r - g) / e + 4) / 6;
+    let H = -1, S = s, L = l, made = false; // what it becomes (H below 0: it stays as it is; made: already as light as it should be)
+    for (let k = 0; k < rules.length; k++) {
+      const R = rules[k], shade = R[4], minL = R[5] || 0; if (!((h >= R[0] && h < R[1]) || (h + 1 >= R[0] && h + 1 < R[1])) || s < R[2] || l > R[3]) continue;
+      H = th.h; S = shade === 1 ? s * (.55 + th.s * .6) : th.s * (minL ? .62 : .85); L = Math.max(minL + l * .6, l * (.6 + th.l) * shade); break;
+    }
+    if (H < 0 && look) {
+      if (look === 'gold') { if (s < .25 && l > (mixamo ? .05 : .22) && l < .85) { H = .115; S = .62; L = Math.min(.78, mixamo ? l * 1.7 + .08 : l * 1.05); } } // the Commander's gilded armour
+      else if (look === 'steel') { if (s < .2 && l > .06 && l < .85) { H = .6; S = .05; L = Math.min(.86, l * 1.55 + .14); } } // the Royal Guard's polished plate
+      else if (look === 'black') { if (s < .2 && l > .1) { H = .62; S = .08; L = l * .42 + .03; } } // blackened steel
+      else if (look === 'bronze') { if (s < .3 && l > .035 && l < .85) { H = .082; S = .46; L = Math.min(.6, l * 1.75 + .07); made = true; } } // Roman bronze
+      else if (look === 'lacquer') { if (l < .3 && s < .5) { H = .01; S = .55; L = l * .9 + .04; } } // red-lacquered leather
+      else if (look === 'raider') { if (s < .25 && l > .5) { H = .07; S = .35; L = l * .55; } } // weathered: no pale cloth, darker hair
+    }
+    if (bright && s < .3 && !made) { if (H < 0) H = h; L = Math.min(.9, Math.min(1, L) * bright); } // lift very dark textures
+    if (calm) { H = h; S = s * calm; L = l * .94; }
+    if (H < 0) continue;
+    S = Math.min(1, S); L = Math.min(1, L); const q = L <= .5 ? L * (1 + S) : L + S - L * S, p = 2 * L - q;
+    d[i] = hue(p, q, H + 1 / 3) * 255; d[i + 1] = hue(p, q, H) * 255; d[i + 2] = hue(p, q, H - 1 / 3) * 255;
+  }
+}
 function teamMap(rig, teamColor, look) {
   if (rig.id === 'horse') return rig.teamMaps[teamColor] || (rig.teamMaps[teamColor] = horseMap(teamColor));
   if (!rig.map?.image) return rig.map;
   const key = teamColor + (look || ''); if (rig.teamMaps[key]) return rig.teamMaps[key];
   const S = MODELS[rig.id]?.animal ? Math.min(1024, rig.map.image.width) : rig.map.image.width >= 1024 ? 512 : 256, coat = MODELS[rig.id]?.coat, calm = MODELS[rig.id]?.calm, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d', { willReadFrequently: true });
   cx.drawImage(rig.map.image, 0, 0, S, S); const img = cx.getImageData(0, 0, S, S), d = img.data;
-  const th = {}; new THREE.Color(teamColor).getHSL(th, THREE.SRGBColorSpace); const c = new THREE.Color(), hsl = {}, rules = MODELS[rig.id]?.team || [];
   if (coat) { for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 * (1 - (1 - d[i] / 255) ** coat) * .8; } // (lifts the dark fur, keeps its pattern)
-  else for (let i = 0; i < d.length; i += 4) {
-    c.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace).getHSL(hsl, THREE.SRGBColorSpace);
-    let hit = false, made = false; // made: already as light as it should be
-    for (const [h0, h1, smin, lmax, shade, minL = 0] of rules) {
-      if (!((hsl.h >= h0 && hsl.h < h1) || (hsl.h + 1 >= h0 && hsl.h + 1 < h1)) || hsl.s < smin || hsl.l > lmax) continue;
-      c.setHSL(th.h, Math.min(1, (shade === 1 ? hsl.s * (.55 + th.s * .6) : th.s * (minL ? .62 : .85))), Math.max(minL + hsl.l * .6, hsl.l * (.6 + th.l) * (shade === 1 ? 1 : shade)), THREE.SRGBColorSpace); hit = true; break;
-    }
-    if (!hit && look === 'gold' && hsl.s < .25 && hsl.l > (rig.mixamo ? .05 : .22) && hsl.l < .85) { c.setHSL(.115, .62, Math.min(.78, rig.mixamo ? hsl.l * 1.7 + .08 : hsl.l * 1.05), THREE.SRGBColorSpace); hit = true; } // the Commander's gilded armour
-    if (!hit && look === 'steel' && hsl.s < .2 && hsl.l > .06 && hsl.l < .85) { c.setHSL(.6, .05, Math.min(.86, hsl.l * 1.55 + .14), THREE.SRGBColorSpace); hit = true; } // the Royal Guard's polished plate
-    if (!hit && look === 'black' && hsl.s < .2 && hsl.l > .1) { c.setHSL(.62, .08, hsl.l * .42 + .03, THREE.SRGBColorSpace); hit = true; } // blackened steel
-    if (!hit && look === 'bronze' && hsl.s < .3 && hsl.l > .035 && hsl.l < .85) { c.setHSL(.082, .46, Math.min(.6, hsl.l * 1.75 + .07), THREE.SRGBColorSpace); hit = made = true; } // Roman bronze
-    if (!hit && look === 'lacquer' && hsl.l < .3 && hsl.s < .5) { c.setHSL(.01, .55, hsl.l * .9 + .04, THREE.SRGBColorSpace); hit = true; } // red-lacquered leather
-    if (!hit && look === 'raider' && hsl.s < .25 && hsl.l > .5) { c.setHSL(.07, .35, hsl.l * .55, THREE.SRGBColorSpace); hit = true; } // weathered: no pale cloth, darker hair
-    const br = MODELS[rig.id]?.bright; if (br && hsl.s < .3 && !made) { if (!hit) c.setHSL(hsl.h, hsl.s, Math.min(.9, hsl.l * br), THREE.SRGBColorSpace); else { const k = {}; c.getHSL(k, THREE.SRGBColorSpace); c.setHSL(k.h, k.s, Math.min(.9, k.l * br), THREE.SRGBColorSpace); } hit = true; } // lift very dark textures
-    if (calm) { c.setHSL(hsl.h, hsl.s * calm, hsl.l * .94, THREE.SRGBColorSpace); hit = true; }
-    if (hit) { c.getRGB(hsl, THREE.SRGBColorSpace); d[i] = hsl.r * 255; d[i + 1] = hsl.g * 255; d[i + 2] = hsl.b * 255; }
-  }
+  else recolour(d, new THREE.Color(teamColor).getHSL({}, THREE.SRGBColorSpace), MODELS[rig.id]?.team || [], look, rig.mixamo, MODELS[rig.id]?.bright, calm);
   cx.putImageData(img, 0, 0);
   cx.fillStyle = '#fff'; cx.fillRect(0, 0, 8, 8); // a white corner: extra gear (spear, bow...) samples it and is coloured per vertex instead
   const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
@@ -449,9 +458,10 @@ function fist(g, h) {
     if (N) { v.fromBufferAttribute(N, i).applyAxisAngle(ax, a); N.setXYZ(i, v.x, v.y, v.z); }
   }
 }
+const horses = new Map();
 /** light = the light model; bare = without the cloak (live.js hangs a real one on him). */
 export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = false) {
-  if (def.tack) return mergeGeometries(horseGeo(rig, def, teamColor, light, withAttrs), false);
+  if (def.tack) { const k = [def.tack, def.coat, teamColor, light].join(); let g = horses.get(k); if (!g) horses.set(k, g = mergeGeometries(horseGeo(rig, def, teamColor, light, withAttrs), false)); return g.clone(); } // (sewing one takes a while: once for the button's picture and the horse itself)
   const list = [], is = (m, names) => names.some(n => m.name.startsWith(n)), grip = {};
   if (rig.mixamo && (def.tools || (def.gear || []).some(n => /sword|spear|gladius|halberd|axe/.test(n)))) for (const b of ['mixamorigRightHand', 'mixamorigLeftHand']) grip[b] = handOf(rig, b); // (staffs and crossbows lie along open fingers)
   for (const m of light ? rig.lod : rig.parts) {
@@ -478,13 +488,14 @@ export function animFigure(kind, teamColor) {
     r.position.set(0, hr.seatY - rr.jointY(rr.hips, rr.table[KINDS[rk].clips.idle].start) + .1, .05); grp.add(h, r); grp.name = kind; return grp;
   }
   const def = KINDS[kind], rig = ANIM.rigs[def.model], g = unitGeo(rig, def, teamColor), P = g.attributes.position, Nn = g.attributes.normal, I = g.attributes.aSkinI, Wt = g.attributes.aSkinW;
-  const row = (rig.table[def.clips.portrait || def.clips.idle] || Object.values(rig.table)[0]).start, mats = Array.from({ length: rig.nB }, (_, b) => rig.mat(row, b, new THREE.Matrix4()));
-  const m = new THREE.Matrix4(), e = m.elements, v = new THREE.Vector3(), n = new THREE.Vector3(), n3 = new THREE.Matrix3();
-  for (let i = 0; i < P.count; i++) {
-    const tool = -Wt.getY(i); if (tool > .5) { if (tool > 1.5) { P.setXYZ(i, 0, 1, 0); continue; } } // villagers: the picture shows the axe
-    e.fill(0); for (let k = 0; k < 4; k++) { const w = Wt.getComponent(i, k); if (w > 0) { const M = mats[I.getComponent(i, k)].elements; for (let j = 0; j < 16; j++) e[j] += M[j] * w; } }
-    v.fromBufferAttribute(P, i).applyMatrix4(m); P.setXYZ(i, v.x, v.y, v.z);
-    n.fromBufferAttribute(Nn, i).applyMatrix3(n3.setFromMatrix4(m)).normalize(); Nn.setXYZ(i, n.x, n.y, n.z);
+  const row = (rig.table[def.clips.portrait || def.clips.idle] || Object.values(rig.table)[0]).start, M = new Float64Array(rig.nB * 16), one = new THREE.Matrix4(), W = Wt.array, J = I.array;
+  for (let b = 0; b < rig.nB; b++) M.set(rig.mat(row, b, one).elements, b * 16);
+  for (let i = 0; i < P.count; i++) { // (thousands of corners: in plain numbers, so the game does not stop for a picture)
+    if (W[i * 4 + 1] < -1.5) { P.setXYZ(i, 0, 1, 0); continue; } // villagers: the picture shows the axe
+    let a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g1 = 0, h = 0, j = 0, tx = 0, ty = 0, tz = 0;
+    for (let k = i * 4; k < i * 4 + 4; k++) { const w = W[k]; if (w > 0) { const o = J[k] * 16; a += M[o] * w; b += M[o + 1] * w; c += M[o + 2] * w; d += M[o + 4] * w; e += M[o + 5] * w; f += M[o + 6] * w; g1 += M[o + 8] * w; h += M[o + 9] * w; j += M[o + 10] * w; tx += M[o + 12] * w; ty += M[o + 13] * w; tz += M[o + 14] * w; } }
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = Nn.getX(i), ny = Nn.getY(i), nz = Nn.getZ(i), X = a * nx + d * ny + g1 * nz, Y = b * nx + e * ny + h * nz, Z = c * nx + f * ny + j * nz, l = Math.hypot(X, Y, Z) || 1;
+    P.setXYZ(i, a * x + d * y + g1 * z + tx, b * x + e * y + h * z + ty, c * x + f * y + j * z + tz); Nn.setXYZ(i, X / l, Y / l, Z / l);
   }
   g.deleteAttribute('aSkinI'); g.deleteAttribute('aSkinW'); g.computeBoundingBox();
   const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: teamMap(rig, teamColor, def.look), vertexColors: true, roughness: .62, metalness: .08, alphaTest: rig.alphaTest })); mesh.name = kind; return mesh;

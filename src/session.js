@@ -67,7 +67,7 @@ export function initSession(app, ui) {
       applySave(app, d); ui.godShow?.(d.god); // (nothing is written over the save until it has been read well)
       app.game.update(.05); app.ai.update(.05); app.game.syncVisuals(.05, -1); // a trial step: whatever is wrong with it shows now
       begun(slot); if (paused) ui.setPause(true); app.toast('Welcome back! Your game has been restored.', 3);
-      setTimeout(() => tab.set('try'), 6000); // it runs
+      const ran = () => tab.set('try'); setTimeout(ran, 6000); addEventListener('pagehide', ran, { once: true }); // it runs (and a page that is left in good order hasn't crashed)
     } catch (e) { broken(slot, e); }
   };
   /** Continue: at once when this page already shows the right map, otherwise by loading it. */

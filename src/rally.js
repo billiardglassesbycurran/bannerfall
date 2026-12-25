@@ -16,7 +16,7 @@ export class RallyFlag {
     // (every part is there twice: the second, faint one is only drawn where a roof or a tree hides the first)
     const g = this.g = new THREE.Group(), mat = (color, more) => new THREE.MeshLambertMaterial({ color, ...more }), add = (geo, m, y) => {
       const o = new THREE.Mesh(geo, m); o.position.y = y; o.castShadow = true; g.add(o);
-      const x = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: m.color, map: m.map, side: m.side, transparent: true, opacity: .5, depthFunc: THREE.GreaterDepth, depthWrite: false })); x.position.y = y; x.renderOrder = 6; g.add(x); return o;
+      const x = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: m.color, map: m.map, side: m.side, transparent: true, opacity: .5, depthFunc: THREE.GreaterDepth, depthWrite: false, forceSinglePass: true })); x.position.y = y; x.renderOrder = 6; g.add(x); return o;
     };
     add(new THREE.CylinderGeometry(.035, .05, 2.7, 6), mat(0x6b4a2a), 1.35); add(new THREE.SphereGeometry(.09, 8, 6), mat(0xe9c25a, { emissive: 0x4a3206 }), 2.74);
     const geo = new THREE.PlaneGeometry(W, H, 8, 2).translate(W / 2 + .04, 0, 0), p = geo.attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) > W && Math.abs(p.getY(i)) < .01) p.setX(i, W * .74); // swallow-tail
