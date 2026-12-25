@@ -87,7 +87,7 @@
     "faces": 6000,
     "yaw": 0,
     "source": "\"Gislinge Viking Boat\" by Opus Poly (Sketchfab), CC BY 4.0",
-    "sink": 0.35
+    "sink": -0.02
   },
   "cog": {
     "file": "cog.glb",
