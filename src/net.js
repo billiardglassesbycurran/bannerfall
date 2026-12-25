@@ -7,7 +7,7 @@
 // the teams are swapped, so they always play as "team 0". Nothing that arrives is trusted: kinds, types, ranges, sizes and rates are checked.
 import { resources, takeRes, animals, SIZE, heightAt, cellWalk } from './world.js';
 import { Game, ABIL, abilsOf, sideOf } from './game.js';
-import { UD, BD, TECH, BUILD_ECO, BUILD_MIL, BUILD_DEF } from './data.js';
+import { UD, BD, TECH, BUILD_ECO, BUILD_MIL, BUILD_DEF, MAX_POP } from './data.js';
 import { stepBlow, setBlock, MOVES } from './duel.js';
 import { nearestWalkable } from './path.js';
 import { oops, clamp, angDiff, dist, TAU } from './util.js';
@@ -193,6 +193,7 @@ export class HostSync {
     hook('onCharge', (u, e) => say('j', u.id, refOf(e))); hook('onHeal', u => say('q', u.id));
     hook('onDeposit', (u, b, rt, n) => { if (u.team === 1 && n > 0) say('g', b.id, RT.indexOf(rt), Math.round(n)); });
     hook('onBear', (a, u) => { if (u.team === 1) say('w', a.id, u.id); });
+    const far = g.cantReach; g.cantReach = (u, x, z) => { far.call(g, u, x, z); if (u.team === 1 && g.time - (this.farT ?? -9) > 5) { this.farT = g.time; say('f', u.id, cm(x), cm(z)); } };
     const shoot = g.shoot; g.shoot = (src, t, dmg, from, as) => { shoot.call(g, src, t, dmg, from, as); if (src && t) say('s', refOf(src), refOf(t), as === 'fireball' ? 1 : 0, ...(from && src.kind === 'bld' ? [cm(from.x), cm(from.y), cm(from.z)] : [])); };
     link.on('rpc', m => this.rpc(m)).on('pov', m => this.pov(m)).on('full', () => { if (now() - (this.fullT || 0) > 1000) { this.fullT = now(); this.full = true; } });
   }
@@ -215,7 +216,8 @@ export class HostSync {
   task(u, t) {
     if (!t || typeof t !== 'object') return null;
     switch (t.type) {
-      case 'idle': case 'return': return { type: t.type };
+      case 'idle': return { type: 'idle' };
+      case 'return': return { type: 'return', back: u.task.type === 'gather' || u.task.type === 'farm' ? u.task : u.task.back };
       case 'move': return spot(t.x, t.z) && { type: 'move', x: t.x, z: t.z };
       case 'unload': return u.d.ship && spot(t.x, t.z) && { type: 'unload', x: t.x, z: t.z };
       case 'patrol': return t.a && t.b && spot(t.a.x, t.a.z) && spot(t.b.x, t.b.z) && { type: 'patrol', a: { x: t.a.x, z: t.a.z }, b: { x: t.b.x, z: t.b.z }, leg: !!t.leg };
@@ -285,7 +287,7 @@ export class HostSync {
     const g = this.g, all = this.full, whole = all || this.n % 120 === 0, m = { k: 'snap', n: ++this.n, t: Math.round(g.time * TICK) }; this.full = false; if (all) m.all = 1;
     // the guest's purse, population and hero (and the enemy's age)
     { const T = g.T[1], P = T.price, h = g.units.find(u => u.alive && u.team === 1 && u.d.hero), ab = h ? abilsOf(h).map(k => Math.round((h.abil?.[k] || 0) * 10)) : [0, 0, 0];
-      const s = [Math.floor(T.f + .001), Math.floor(T.w + .001), Math.floor(T.g + .001), Math.floor((T.s || 0) + .001), T.age, T.pop, T.cap, P ? cm(P.f) : 10000, P ? cm(P.w) : 10000, P ? cm(P.s) : 10000, h || !g.eHeroSeen ? 0 : Math.max(1, Math.ceil(30 - (g.eHeroT || 0))), ...ab.slice(0, 3), g.T[0].age];
+      const s = [Math.floor(T.f + .001), Math.floor(T.w + .001), Math.floor(T.g + .001), Math.floor((T.s || 0) + .001), T.age, T.pop, T.cap, P ? cm(P.f) : 10000, P ? cm(P.w) : 10000, P ? cm(P.s) : 10000, h || !g.eHeroSeen ? 0 : Math.max(1, Math.ceil(30 - (g.eHeroT || 0))), ...ab.slice(0, 3), g.T[0].age, T.bell ? 1 : 0];
       if (all || s.some((v, i) => v !== this.side[i])) m.T = this.side = s; }
     if (all || g.T[1].techs.size !== this.techs[0] || g.T[0].techs.size !== this.techs[1]) { this.techs = [g.T[1].techs.size, g.T[0].techs.size]; m.K = [1, 0].map(t => [...g.T[t].techs].map(k => TI[k])); }
     if (all || this.n % 10 === 0) { const e = g.env; m.e = [Math.round(e.tod * 10), SKIES.indexOf(e.weather), ...[e.cloud, e.rain, e.mist].map(v => Math.round(v * 100))]; }
@@ -330,13 +332,16 @@ const farmed = (u, b) => b.farmer && b.farmer !== u && b.farmer.alive && b.farme
 // Orders that also start at once on the guest's own screen, instead of waiting for the next picture...
 const NOW = new Set(['povStrike', 'povDodge', 'useAbility', 'setMount', 'farm', 'setStance', 'setRally', 'cheat']);
 // ...and orders whose answer the buttons need ("not enough wood", "can't build there"): the same rules are tried here on a throw-away copy (ask)
-const ASK = new Set(['command', 'sendPeasants', 'ringBell', 'train', 'research', 'trade', 'startBuilding', 'unloadAt']), NO = new Set([undefined, null, false, 0, 'no', 'age', 'cost', 'full']);
-const nop = () => {}, DRY = { setTask: nop, moveTo: nop, attack: nop, amove: nop, formation: nop, gather: nop, hunt: nop, build: nop, fetch: nop, ungarrison: nop, kill: nop, recount: nop, farm: (u, b) => !farmed(u, b) };
+const ASK = new Set(['command', 'sendPeasants', 'ringBell', 'train', 'research', 'trade', 'startBuilding', 'unloadAt', 'gather', 'hunt', 'formation']), NO = new Set([undefined, null, false, 0, 'no', 'age', 'cost', 'full']);
+const nop = () => {}, DRY = { setTask: nop, moveTo: nop, attack: nop, amove: nop, build: nop, fetch: nop, ungarrison: nop, kill: nop, recount: nop, farm: (u, b) => !farmed(u, b),
+  gather(u, r) { if ((r.fish ? !u.d.fisher : u.type !== 'peasant') || this.reaches(u, r)) return true; this.cantReach(u, r.x, r.z); return false; }, hunt(u, a) { return this.gather(u, a); },
+  formation(l, x, z) { this.asNear(l, x, z); return true; }, // (only to say so when they can't get there)
+  cantReach(u, x, z) { Game.prototype.cantReach.call(Object.getPrototypeOf(this), u, x, z); } };
 
 export class GuestSync {
   constructor(app, link) {
     const g = app.game; Object.assign(this, { a: app, g, l: link, povT: 0, n: 0, started: false, ents: new Map(), jobs: [], fallen: [], q: [], purse: null, queues: new Map(), env: null, ab: [0, 0, 0], me: null, lagT: 0 });
-    g.puppet = true; g.checkEnd = () => {}; g._shoot = g.shoot.bind(g); this.wipe(); g.fow?.seen.fill(0); // start from an empty field and an unexplored map: everything arrives from the host
+    g.puppet = true; g.checkEnd = () => {}; g._shoot = g.shoot.bind(g); this.wipe(); g.fow?.load(btoa('\0'.repeat(g.fow.seen.length / 8))); // start from an empty field and an unexplored map: everything arrives from the host
     for (const fn of Object.keys(ORDERS)) g[fn] = (...args) => this.call(fn, args);
     link.on('snap', m => this.apply(m));
   }
@@ -364,7 +369,7 @@ export class GuestSync {
     d.placeBuilding = (team, type, cx, cz) => ({ kind: 'bld', type, team: 0, d: BD[type], pending: [cx, cz], cx, cz, alive: true, built: false }); // (my villagers can be sent to it before it has a number)
     if (fn === 'train' || fn === 'research') { const b = args[0]; if (!this.queues.has(b)) this.queues.set(b, [...b.queue]); args = [Object.assign(Object.create(b), { queue: this.queues.get(b) }), args[1]]; }
     if (fn === 'unloadAt') args = [Object.assign(Object.create(args[0]), { cargo: [] }), args[1], args[2]];
-    return Game.prototype[fn].apply(d, args);
+    return (DRY[fn] || Game.prototype[fn]).apply(d, args);
   }
   /** Tell the host where the unit I'm playing as is, and the ship I'm steering. */
   tell() {
@@ -384,7 +389,14 @@ export class GuestSync {
     }
     { const v = me?.onShip || me, far = v && v.nx !== undefined && Math.hypot(v.nx - v.x, v.nz - v.z) > 5 + v.d.spd * .3; this.lagT = far ? this.lagT + dt : 0; if (this.lagT > .8) { v.x = v.nx; v.z = v.nz; this.lagT = 0; } } // the host won't have me where I think I am
     for (const a of animals) if (a.nx !== undefined) { const q = Math.min(1, dt * 5); a.x += (a.nx - a.x) * q; a.z += (a.nz - a.z) * q; a.yaw += angDiff(a.yaw, a.nyaw) * q; a.y = heightAt(a.x, a.z); }
-    for (const b of g.blds) { const q = b.team === 0 && b.queue[0]; if (q && q.t < 1) q.t = Math.min(1, q.t + dt / (q.tech ? TECH[q.tech].time : g.stat(0, q.type).time)); else if (q && !q.tech && b.built && g.T[0].pop >= g.T[0].cap && this.once('pop', 8)) g.toast('Population limit reached — build more Houses.'); }
+    for (const b of g.blds) {
+      let q = b.team === 0 && b.queue[0]; if (!q) continue;
+      if (!q.tech && q.t >= 1 && g.full(0)) { // no room for him: he waits, and research queued behind him goes ahead
+        if (!q.told) { q.told = 1; g.toast(g.T[0].cap >= MAX_POP ? `Your people can't grow beyond ${MAX_POP}: the next ${g.stat(0, q.type).name} is waiting.` : `The next ${g.stat(0, q.type).name} is waiting for a place to live: build a House.`, 4); }
+        if (!(q = b.queue.find(o => o.tech))) continue;
+      }
+      q.t = Math.min(1, q.t + dt / (q.tech ? TECH[q.tech].time : g.stat(0, q.type).time));
+    }
     if (this.env) { const e = g.env, E = this.env, q = Math.min(1, dt); if (Math.abs(E.tod - e.tod) > 3) e.tod = E.tod; e.tod += dt; E.tod += dt; for (const c of ['cloud', 'rain', 'mist']) e[c] += (E[c] - e[c]) * q; }
     const h = g.hero; if (h?.alive && h.abil && T - (this.castT ?? -9) > 1.5) abilsOf(h).forEach((k, i) => { h.abil[k] = this.ab[i]; });
   }
@@ -398,7 +410,7 @@ export class GuestSync {
   apply(m) {
     const g = this.g, all = m.all === 1; if (!num(m.t) || m.t < 0 || m.t > 1e8 || !int(m.n)) return; if (!all && (!this.started || m.n !== this.n + 1)) { this.again(); if (!this.started) return; } this.n = m.n;
     const T = m.t / TICK, gap = T - g.time; g.time = !this.started || Math.abs(gap) > .4 ? T : g.time + gap * .15; const known = all ? new Set() : null; // (known: who is still there)
-    if (row(m.T, 20) && m.T.length === 15) this.purseRow(m.T); if (Array.isArray(m.K)) this.techs(m.K);
+    if (row(m.T, 20) && m.T.length === 16) this.purseRow(m.T); if (Array.isArray(m.K)) this.techs(m.K);
     if (row(m.e, 5) && m.e.length === 5) { const e = this.env = { tod: clamp(m.e[0] / 10, 0, 1e5), cloud: clamp(m.e[2] / 100, 0, 1), rain: clamp(m.e[3] / 100, 0, 1), mist: clamp(m.e[4] / 100, 0, 1) }; g.env.weather = SKIES[m.e[1]] || 'clear'; if (!this.started) Object.assign(g.env, e); }
     // buildings: first the ones that are gone (a gate may stand where a piece of wall was), then the rest
     const fresh = rows(m.b).filter(r => row(r, BF + 2)); for (const id of rows(m.bx)) this.lose(this.ents.get(id), fresh);
@@ -415,14 +427,14 @@ export class GuestSync {
     if (!this.framed) { const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); if (h) { this.framed = true; this.a.rts.yaw = Math.PI * .75; this.a.rts.lookAt(h.x - 6, h.z + 6); } } // look at my own village first
   }
   purseRow(v) {
-    const g = this.g, T = g.T[0], E = g.T[1]; RT.forEach((r, i) => { T[r] = v[i]; }); this.pop = [v[5], v[6]]; T.price = { f: v[7] / 100, w: v[8] / 100, s: v[9] / 100 }; g.heroRespawn = v[10]; for (let i = 0; i < 3; i++) this.ab[i] = v[11 + i] / 10;
+    const g = this.g, T = g.T[0], E = g.T[1]; RT.forEach((r, i) => { T[r] = v[i]; }); T.bell = v[15] === 1; this.pop = [v[5], v[6]]; T.price = { f: v[7] / 100, w: v[8] / 100, s: v[9] / 100 }; g.heroRespawn = v[10]; for (let i = 0; i < 3; i++) this.ab[i] = v[11 + i] / 10;
     for (const [t, S, a] of [[0, T, v[4]], [1, E, v[14]]]) if (int(a) && a >= 0 && a < 4 && S.age !== a) { S.age = a; g.refreshLooks(t); g.figures.setAge(t, a); }
   }
   /** Finished technologies: news for the player, and new numbers for every soldier. */
   techs(K) {
-    const g = this.g; for (const t of [0, 1]) {
+    const g = this.g, bare = Object.assign(Object.create(g), { units: [], blds: [], onTech: nop, refreshLooks: nop }); for (const t of [0, 1]) { // (bare: only the side's own numbers change here, those of its people and buildings come from the host)
       const T = g.T[t], got = rows(K[t], TT.length).map(i => TT[i]).filter(Boolean), neu = got.filter(k => !T.techs.has(k)); if (!neu.length && got.length === T.techs.size) continue; T.techs = new Set(got); if (!neu.length) continue;
-      g.statCache.clear(); for (const u of g.units) if (u.team === t) u.d = g.stat(t, u.type); g.refreshLooks(t); if (this.started) for (const k of neu) { const a = TECH[k].toAge; if (a) { T.age = a; g.figures.setAge(t, a); } g.onTech?.(t, k); }
+      for (const k of neu) Game.prototype.applyTech.call(bare, t, k); g.statCache.clear(); for (const u of g.units) if (u.team === t) u.d = g.stat(t, u.type); g.refreshLooks(t); if (this.started) for (const k of neu) { const a = TECH[k].toAge; if (a) { T.age = a; g.figures.setAge(t, a); } g.onTech?.(t, k); }
     }
   }
   building(r) {
@@ -432,15 +444,19 @@ export class GuestSync {
       b = g.placeBuilding(r[3] === 1 ? 1 : 0, type, r[4], r[5], r[6] === 1); b.id = id; b.nv = new Int32Array(BF); this.ents.set(id, b);
     } else if (b.kind !== 'bld') return;
     const v = b.nv, was = b.built; for (let f = 0; f < BF; f++) if (mask >> f & 1 && k < r.length) v[f] = r[k++];
-    b.built = v[4] === 1; b.progress = clamp(v[5] / 100, 0, 1); b.maxHp = Math.max(1, v[7]); b.hp = clamp(v[6], 1, b.maxHp); if (b.cargo) { const n = clamp(v[8], 0, 40); if (b.cargo.length !== n) b.cargo = Array(n).fill(null); } b.nb = v[9]; b.food = v[10];
+    b.built = v[4] === 1; b.progress = clamp(v[5] / 100, 0, 1); b.maxHp = Math.max(1, v[7]); b.hp = clamp(v[6], 1, b.maxHp); if (b.cargo) { const n = clamp(v[8], 0, 40); if (b.cargo.length !== n) b.cargo = Array(n).fill(null); } b.nb = v[9]; if (b.type === 'farm' && b.team === 0 && was && v[10] > b.food + 50 && b.food < 30 && this.once('sow', 60)) g.toast(`A field was worked out and sown again (${b.d.cost.w} wood).`, 2.5); b.food = v[10];
     if (b.built && (neu || !was)) { g.refreshLooks(b.team); if (!neu) { g.onBuilt?.(b); if (b.team === 0 && (!b.d.wall || b.d.gate)) g.toast(`${b.d.name} complete.`); } } if (neu || mask & 48) g.setBuildVisual(b);
   }
-  training(r) { const b = row(r, 8) && this.ents.get(r[0]); if (b?.kind !== 'bld') return; const old = b.queue[0], t = clamp(r[1] / 20, 0, 1); b.queue = r.slice(2).map(c => (c >= 1000 ? { tech: TT[c - 1000], t: 0 } : { type: UT[c], t: 0 })).filter(q => q.tech || q.type); const q = b.queue[0]; if (q) q.t = old && old.type === q.type && old.tech === q.tech && Math.abs(old.t - t) < .12 ? Math.max(old.t, t) : t; }
+  training(r) {
+    const b = row(r, 8) && this.ents.get(r[0]); if (b?.kind !== 'bld') return; const was = b.queue, old = was[0], t = clamp(r[1] / 20, 0, 1);
+    b.queue = r.slice(2).map(c => (c >= 1000 ? { tech: TT[c - 1000], t: was.find(o => o.tech && o.tech === TT[c - 1000])?.t || 0 } : { type: UT[c], t: 0 })).filter(q => q.tech || q.type);
+    const q = b.queue[0]; if (!q) return; if (old && old.type === q.type && old.tech === q.tech && Math.abs(old.t - t) < .12) { q.t = Math.max(old.t, t); q.told = old.told; } else q.t = t; // (still the same one: no jumping back)
+  }
   /** A building is gone: burnt down, pulled down, or replaced by a gate. */
   lose(b, fresh) {
     const g = this.g; if (b?.kind !== 'bld') return; this.ents.delete(b.id); if (!b.alive) return; b.cargo = null; const at = this.a.sel?.includes(b);
     if (!this.started || (b.d.wall && fresh.some(r => r[1] === ALL_B && BT[r[2]] && r[4] <= b.cx && r[5] <= b.cz && r[4] + BD[BT[r[2]]].size > b.cx && r[5] + BD[BT[r[2]]].size > b.cz))) { b.ring?.removeFromParent(); g.unplace(b); g.blds = g.blds.filter(o => o !== b); }
-    else { if (b.type === 'farm' && b.team === 0 && b.built && b.food <= 5 && b.hp > b.maxHp * .5) g.toast('A farm is exhausted. Build a new one.'); Game.prototype.kill.call(g, b); }
+    else { if (b.type === 'farm' && b.team === 0 && b.built && b.food <= 5 && b.hp > b.maxHp * .5) g.toast(`A farm is worked out, and there is no wood (${b.d.cost.w}) to sow it again.`); Game.prototype.kill.call(g, b); }
     if (at) this.a.select(this.a.sel.filter(o => o !== b));
   }
   unitRow(r) {
@@ -456,14 +472,15 @@ export class GuestSync {
     if (fl & ROUTED && !u.routed && own && this.started) { if (this.once('rout', 8)) g.onAlert?.(u.nx, u.nz, 'danger', `Your ${u.d.plural} are fleeing! Bring your ${UD[g.heroType(0)].name} close to rally them.`, 2); } u.routed = fl & ROUTED ? T + 1 : 0; u.inspired = !!(fl & INSPIRED); u.morale = clamp(v[13] * 5, 0, 100); if (mask & 256) u.stance = STANCES[fl >> 9 & 3];
     if (fl & BOARDED) { if (!u.boarded) { u.boarded = NOBODY; u.selected = false; if (own && this.a.sel?.includes(u)) this.a.select(this.a.sel.filter(o => o !== u)); } } else u.boarded = null;
     if (mask & 1536 || neu) this.jobs.push(u); if (mask & 2048) u.carry = v[11] > 0 ? { rt: RT[(v[11] & 7) - 1] || 'f', amt: v[11] >> 3 } : null; if (u.cargo) { const n = clamp(v[12], 0, 40); if (u.cargo.length !== n) u.cargo = Array(n).fill(null); }
-    const vet = v[14] & 3; if (vet > (u.vet || 0) && !neu) { u.vet = vet; g.onPromote?.(u); if (own && this.once('promo', 4)) g.toast(`${u.d.hero ? 'Your Commander' : 'A ' + u.d.name} is now ${vet === 1 ? 'a Veteran' : vet === 2 ? 'Elite' : 'a Champion'} ${'★'.repeat(vet)}`, 2.5); } u.vet = vet; u.kills = v[14] >> 2;
+    const vet = v[14] & 3; if (vet > (u.vet || 0) && !neu) { u.vet = vet; g.onPromote?.(u); if (own && this.once('promo', 4)) g.toast(`${u.d.hero ? 'Your ' + u.d.name : (/^[AEIOU]/.test(u.d.name) ? 'An ' : 'A ') + u.d.name} is now ${vet === 1 ? 'a Veteran' : vet === 2 ? 'Elite' : 'a Champion'} ${'★'.repeat(vet)}`, 2.5); } u.vet = vet; u.kills = v[14] >> 2;
     if (!u.possessed) { if (mask & 1 << 15) { u.swingT = T - v[15] / TICK; if (!neu && u.type === 'peasant' && u.swingT < .4) { const t = u.task, w = t.type === 'build' || t.type === 'repair' ? 'knock' : t.type === 'farm' ? 'dig' : t.type === 'gather' && !t.res?.animal ? { w: 'chop', g: 'stone', s: 'stone' }[t.res?.rt] : null; if (w) g.onWork?.(u, w); } } if (mask & 1 << 16) u.cd = v[16] / TICK - T; }
-    if (fl & DEAD) { if (u.alive) this.fallen.push(u); return; } if (!u.d.hero) { if (neu && this.started && own) { const b = this.a.sel?.find(o => o.kind === 'bld' && o.team === 0 && Math.hypot(o.x - u.x, o.z - u.z) < o.size + 3); if (b) g.onTrained?.(u, b); } return; }
+    if (fl & DEAD) { if (u.alive) this.fallen.push(u); return; } if (!u.d.hero) { if (neu && this.started && own) { const b = g.blds.find(o => o.team === 0 && o.built && o.d.trains && Math.hypot(o.x - u.x, o.z - u.z) < o.size + 3); if (b) g.onTrained?.(u, b); } return; }
     if (own && g.hero !== u) { g.hero = u; u.abil = u.abil || {}; if (neu && this.started) { g.toast(`Your ${u.d.name} has returned.`); g.onHero?.(u); } } else if (neu && !own && this.started && T > 60) g.toast(`The enemy ${u.d.name} has returned.`, 2.5);
   }
   /** What it is doing, and to whom. */
   job(u) {
     const v = u.nv, type = JOBS[v[9]] || 'idle', o = this.find(v[10]) || NOBODY, t = { type, x: u.nx, z: u.nz };
+    if (type === 'idle' && u.team === 0 && u.task.type === 'repair' && this.g.T[0].w < 1 && this.once('wood', 8)) this.g.toast('Not enough wood to repair.', 2);
     if (type === 'gather') t.res = o.kind === 'res' ? o : { ...NOBODY, kind: 'res' }; else if (type === 'attack') t.t = o; else if (type === 'follow') t.leader = o; else if (type === 'board') t.ship = o; else if (type === 'return') t.drop = o; else t.b = o; u.task = t; if (type === 'farm' && o.kind === 'bld') o.farmer = u;
   }
   beast([id, x, z, yaw, hp, f]) {
@@ -473,7 +490,7 @@ export class GuestSync {
   fall(u) {
     const g = this.g, T = g.time; let foe = T - (u.foeT ?? -9) < 1.5 ? u.foe : null; if (!foe) { let fd = 9; for (const o of g.units) if (o.alive && o.team !== u.team) { const d = dist(o, u); if (d < fd) { fd = d; foe = o; } } }
     u.fell = sideOf(u, foe); u.alive = false; u.dead = true; u.deathT = this.started ? 0 : 9; u.selected = false; u.hp = 0; u.blow = u.cast = null; if (u.ring) { u.ring.removeFromParent(); u.ring = null; } if (!this.started) return;
-    g.onUnitDeath?.(u); if (u.team === 0 && u.d.hero) g.toast(`Your ${u.d.name} has fallen! Back in 30s.`);
+    g.onUnitDeath?.(u); if (u.team === 0 && u.d.hero && !u.possessed) g.toast(`Your ${u.d.name} has fallen! Back in 30s.`, undefined, { x: u.x, z: u.z, kind: 'danger', pri: 2 });
   }
   bury(u) { const g = this.g, i = g.units.indexOf(u); this.ents.delete(u.id); if (u.alive) { u.alive = false; if (this.a.pov.unit === u) this.a.exitPOV(); this.a.select?.(this.a.sel.filter(o => o !== u)); } u.ring?.removeFromParent(); u.wake?.removeFromParent(); u.wake = u.ring = null; if (i >= 0) { u.batch.release(u.slot); g.units.splice(i, 1); } }
 
@@ -483,8 +500,8 @@ export class GuestSync {
     switch (f[0]) {
       case 'h': { // a hit
         if (!a || a.kind === 'res') return; const n = clamp(f[3] || 0, 0, 9999), src = b && b.kind !== 'res' ? b : null; a.hitT = T; if (src) { a.foe = src; a.foeT = T; }
-        if (a.kind === 'unit' && n > a.maxHp * .03 && T - (a.flinchAt ?? -9) > 1.1) { a.flinchAt = T; a.flinchN = Math.random() * 8 | 0; } g.onHit?.(a, src, n); if (a.team !== 0) return;
-        if (a.type !== 'peasant' || src?.kind === 'unit') g.warn(a); return; // (the same warnings as in any other game)
+        if (a.kind === 'unit' && n > a.maxHp * .03 && T - (a.flinchAt ?? -9) > 1.1) { a.flinchAt = T; a.flinchN = Math.random() * 8 | 0; } g.onHit?.(a, src, n);
+        if (a.team === 0 && b?.team !== 0 && (a.type !== 'peasant' || src?.kind === 'unit')) g.warn(a); return; // (the same warnings as in any other game)
       }
       case 's': if (a && b && a.d && g.shots.length < 250) g.shootVisual(a, b, f[3] === 1 ? 'fireball' : undefined, f.length === 7 && a.kind === 'bld' ? { x: f[4] / 100, y: f[5] / 100, z: f[6] / 100 } : undefined); return; // an arrow, a stone, a spell in flight
       case 'z': { const r = f[4] / 10, life = f[5] / 10; if (SPELLS[f[1]] && spot(f[2] / 100, f[3] / 100) && r > 0 && r < 8 && life >= 0 && life < 20) g.onZone?.({ kind: SPELLS[f[1]], x: f[2] / 100, z: f[3] / 100, r, life }); return; } // a spell's mark on the ground
@@ -502,7 +519,8 @@ export class GuestSync {
       case 'k': if (a) g.onBlock?.(a, b); return;
       case 'e': if (a) g.onEvade?.(a); return;
       case 'j': if (a && b) g.onCharge?.(a, b); return;
-      case 'q': if (a?.kind === 'unit') g.onHeal?.(a); return; // a healer at work
+      case 'q': if (a?.d?.heal) g.onHeal?.(a); return; // a healer at work
+      case 'f': if (a?.kind === 'unit' && a.team === 0 && spot(f[2] / 100, f[3] / 100)) Game.prototype.cantReach.call(g, a, f[2] / 100, f[3] / 100); return; // one of mine can't get to his work
       case 'g': if (a?.kind === 'bld' && RT[f[2]]) g.onDeposit?.({ team: 0 }, a, RT[f[2]], clamp(f[3], 0, 9999)); return; // goods brought in: "+10 wood" over the storehouse
       case 'w': { const beast = RES.get(f[1]); if (beast?.animal && b) g.onBear?.(beast, b); }
     }

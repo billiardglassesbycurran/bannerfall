@@ -353,7 +353,7 @@ export class Game {
   demolish(b) { if (b.type === 'hall' && !this.blds.some(o => o !== b && o.alive && o.team === b.team && o.type === 'hall')) return false; this.kill(b); return true; }
   gather(u, res) {
     if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z);
-    if (!this.reaches(u, res)) { this.cantReach(u, res.x, res.z); res = u.team === 0 ? null : this.nearestRes(u.x, u.z, res.rt, 40, !!res.fish, u); if (!res) return false; } // (the player's villagers carry on with what they were doing)
+    if (!this.reaches(u, res)) { this.cantReach(u, res.x, res.z); res = u.team === 0 || this.pvp ? null : this.nearestRes(u.x, u.z, res.rt, 40, !!res.fish, u); if (!res) return false; } // (a player's villagers carry on with what they were doing)
     this.setTask(u, { type: 'gather', res });
   }
   /** Can u walk (or sail) to where this can be gathered? (Animals move about, so they always count as within reach.) */
@@ -425,14 +425,18 @@ export class Game {
     }
     this.formation(sel, x, z); return 'move';
   }
-  formation(sel, x, z, fight) { // fight: attack whatever they meet on the way
-    if (!sel.length) return;
-    let to = null, off = 1e9, lead = null; const seen = new Set(), taken = new Set(); // can't be walked to: as near as those who get nearest can (asked once for each island or shore they stand on)
+  /** The spot itself, or as near to it as those who get nearest can walk (or sail); says so when that is far off. */
+  asNear(sel, x, z) {
+    let to = null, off = 1e9, lead = null; const seen = new Set(); // (asked once for each island or shore they stand on)
     for (const u of sel) if (!u.d.fly) {
       const wk = this.walkFor(u), k = pieceAt(wk, u.x, u.z) * (u.d.ship ? -1 : 1); if (seen.has(k)) continue; seen.add(k);
       const p = reachable(wk, u.x, u.z, x, z), d = Math.hypot(p.x - x, p.z - z); if (d < off) { off = d; to = p; lead = u; }
     }
-    if (to && off > 4 && cellWalk(x | 0, z | 0)) this.cantReach(lead, x, z); if (to && off > .8) { x = to.x; z = to.z; }
+    if (to && off > 4 && cellWalk(x | 0, z | 0)) this.cantReach(lead, x, z); return to && off > .8 ? to : { x, z };
+  }
+  formation(sel, x, z, fight) { // fight: attack whatever they meet on the way
+    if (!sel.length) return;
+    ({ x, z } = this.asNear(sel, x, z)); const taken = new Set();
     const cx = sel.reduce((s, u) => s + u.x, 0) / sel.length, cz = sel.reduce((s, u) => s + u.z, 0) / sel.length;
     const a = Math.atan2(x - cx, z - cz), fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
     const cols = Math.ceil(Math.sqrt(sel.length * 1.6)), sp = 1.15;
@@ -1094,7 +1098,7 @@ export class Game {
 
   /** Online guest: the host runs the real game; here we only animate what it sends (see net.js). */
   puppetUpdate(dt) {
-    this.time += dt; this.rebuildHash(); this.fow?.update(dt); this.updateShots(dt);
+    this.time += dt; this.rebuildHash(); pathTick(); this.fow?.update(dt); this.updateShots(dt);
     if ((this.moraleT = (this.moraleT || 0) + dt) >= 1) { this.moraleT = 0; this.envNews(); }
     for (const u of this.units) { u.swingT += dt; u.cd -= dt; if (u.blow) stepBlow(this, u); if (u.dead) u.deathT += dt; }
     this.blds = this.blds.filter(b => b.alive);

@@ -98,7 +98,7 @@ buildEnv();
 // was only ever painted on the graphics chip: without painting it again the world came back dark and yellowish.
 let glLost = false;
 canvas.addEventListener('webglcontextlost', () => {
-  glLost = true; saveGame(app); if (!app.multi) app.hold = true; app.toast?.('Restoring the picture…', 4);
+  glLost = true; if (!app.multi) app.hold = true; try { session.keep(); } catch { /* still loading */ } app.toast?.('Restoring the picture…', 4);
   setTimeout(() => { if (glLost) app.toast?.('The picture did not come back. Reload the page: your game is saved.', 60); }, 6000);
 });
 canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { glLost = false; if (!app.multi) app.hold = false; try { buildEnv(); renderer.shadowMap.needsUpdate = true; } catch (e) { oops(e); } }, 0));
