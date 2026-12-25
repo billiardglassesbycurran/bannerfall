@@ -7,15 +7,19 @@ import { isNight } from './sky.js';
 import { heightAt, WL } from './world.js';
 
 const STONEWORK = { castle: 1, tower: 1, walltower: 1 }, EARTH = [.45, .35, .24], GRIT = [.6, .58, .54];
+// Seconds from the last blow until the body reaches the ground, for every way to fall (measured; the falls themselves are in anim.js).
+const LANDS = { d_back: .66, d_fwd: .78, d_left: .56, d_right: .76, gs_death: .86, gs_death2: 1.06, ss_death: 1.22 };
+function lands(u) { const B = u.batch, L = B.D?.[u.fell || ''], d = L?.length && L[(u.slot * 5 + B.ci[u.slot]) % L.length]; return LANDS[d?.c?.name] ?? (u.d.horse ? .55 : .4); }
 export class Feel {
   constructor(app) {
     this.a = app; this.v = new THREE.Vector3(); this.buzzT = this.buzzN = 0; this.reset();
     app.buzz = p => this.buzz(p); app.refuse = () => this.refuse();
+    document.getElementById('s_buzz')?.addEventListener('change', e => { if (e.target.checked) this.buzz(40); }); // so you feel what you switched on
     app.fx.setHide((x, z) => this.unseen(x, z)); // smoke, fire and dust never give away what the fog of war hides
   }
   /** A new game begins. */
   reset() {
-    this.heat = this.mood = this.hold = this.t = this.idleT = this.hornP = 0; this.hornT = this.dangerT = this.armyT = this.readyT = this.healT = -1e9;
+    this.heat = this.mood = this.hold = this.t = this.idleT = this.hornP = this.hoof = this.beatN = 0; this.hornT = this.dangerT = this.armyT = this.readyT = this.healT = -1e9;
     this.idle = -1; this.night = this.fell = null; this.left = {}; this.a.lastAlert = null; this.a.sound.setIntensity(0);
   }
   /** How far a spot is from what you are looking at (from your own unit in hero view). */
@@ -71,7 +75,7 @@ export class Feel {
     const a = this.a, fx = a.fx, big = u.d.fly || u.scale > 1.5; if (this.unseen(u.x, u.z)) return;
     if (u.d.ship) { a.sfx('collapse', u.x, u.z, .6); a.sfx('splash', u.x, u.z); fx.splash(u.x, WL, u.z, 24); }
     else if (u.d.cls === 'siege') { a.sfx('collapse', u.x, u.z, .5); fx.dust(u.x, u.y, u.z, 12, 1.4); }
-    else setTimeout(() => { a.sfx(big ? 'collapse' : 'fall', u.x, u.z, big ? .7 : .9); if (this.far(u.x, u.z) < 50) fx.dust(u.x, u.y, u.z, big ? 20 : u.d.horse ? 8 : 4, big ? 2 : .6); if (big) a.shake(.4, u.x, u.z); }, u.d.fly ? 800 : FALL_MS);
+    else setTimeout(() => { a.sfx(big ? 'collapse' : 'fall', u.x, u.z, big ? .7 : .9); if (this.far(u.x, u.z) < 50) fx.dust(u.x, u.y, u.z, big ? 20 : u.d.horse ? 8 : 4, big ? 2 : .6); if (big) a.shake(.4, u.x, u.z); }, u.d.fly ? 800 : lands(u) * 1000);
     if (!u.d.hero) return; a.shake(.5, u.x, u.z);
     if (u === a.game.hero) { a.hud.ping(u.x, u.z); a.lastAlert = { x: u.x, z: u.z, kind: 'danger', pri: 2, t: performance.now() }; a.sfx('toll', undefined, undefined, .8); this.buzz([60, 50, 150]); }
   }
@@ -104,6 +108,8 @@ export class Feel {
     if (k > this.mood || (k < this.mood && (this.hold -= real) < 0)) { this.mood = k; S.setIntensity(k); } if (k >= this.mood) this.hold = 6;
     const me = a.mode === 'pov' ? a.pov.unit : null;
     if (me?.alive && me.hp < me.maxHp * .28 && (this.beat = (this.beat || 0) - real) <= 0) { this.beat = .75 + 1.8 * me.hp / me.maxHp; a.sfx('heart'); }
+    // hooves under you: an even trot, or the three beats and a leap of a gallop, by the ground covered (on foot: app.onStep, from the feet themselves)
+    if (me?.alive && me.d.horse && !me.onShip && me.speedNow > .8 && (this.hoof -= real * me.speedNow) <= 0) { this.beatN = (this.beatN + 1) % 3; this.hoof = me.speedNow > 4 ? (this.beatN ? .75 : 1.9) : .95; a.sfx('hoof', me.x, me.z, .3 + me.speedNow * .04); }
     if ((this.t -= real) > 0) return; this.t = .25;
     // night falls: one soft stroke of a bell, then crickets instead of birds
     const n = !!g.cycle && isNight(g.env); if (n !== this.night) { if (n && this.night === false) a.sfx('toll', undefined, undefined, .45); this.night = n; }
@@ -118,4 +124,3 @@ export class Feel {
     const h = g.hero; if (h?.alive && a.mode === 'rts') for (const q of abilsOf(h)) { const l = g.abilityLeft(h, q); if (this.left[q] > 0 && l <= 0 && h.selected) a.sfx('ready', undefined, undefined, .7); this.left[q] = l; }
   }
 }
-const FALL_MS = 450; // from the last blow to the ground
