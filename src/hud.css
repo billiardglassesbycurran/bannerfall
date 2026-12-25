@@ -107,3 +107,14 @@ body.povon .toast.go { min-height:0; pointer-events:none; } body.povon .toast.go
   #place { width:calc(100vw - 16px); justify-content:space-between; } #ptxt { flex:1; max-width:none; } #hint { max-width:88vw; } #tip { max-width:86vw; }
   #goals { top:calc(230px + var(--st)); }
 }
+
+/* ---- learning the game: the lesson box (tutorial.js) and the gold arrow over what it is about (guide.js) ---- */
+#tutor { display:flex; align-items:center; gap:12px; width:min(620px, calc(100vw - 2 * 196px)); padding:6px 8px 7px 13px; border:1.5px solid #9ad8a0; font-size:14px; line-height:1.3; background:linear-gradient(180deg, rgba(28,44,26,.95), rgba(14,22,13,.95)); }
+#tutor.new { animation:lesson .5s ease-out; } @keyframes lesson { 0% { box-shadow:0 0 0 0 rgba(170,255,160,.9); } 100% { box-shadow:0 0 0 16px rgba(170,255,160,0); } }
+#tutor .tb { flex:1; min-width:0; } #tutor .tn { font:600 11px/14px 'Cinzel',Georgia,serif; letter-spacing:.08em; color:#a9e0a4; } #tutor .tt { margin:1px 0 0; }
+#tutor .tbs { flex:none; display:flex; flex-direction:column; gap:6px; } #tutor .btn { min-height:44px; } #tutor #bTutSkip { float:none; margin:0; width:76px; min-height:44px; font-size:12.5px; line-height:1.15; white-space:normal; } #tutor #bTutGo:not(.hide) + #bTutSkip { width:auto; }
+body.povon #tutor { top:calc(64px + var(--st)); width:min(560px, calc(100vw - 236px)); pointer-events:none; } body.povon #tutor .btn { pointer-events:auto; } body.povon:has(#tutor:not(.hide)) #toasts { top:calc(150px + var(--st)); }
+#ptr { position:fixed; left:0; top:0; z-index:4; width:44px; height:44px; margin:0; padding:0; border:0; background:none; pointer-events:none; will-change:transform; filter:drop-shadow(0 2px 2px rgba(0,0,0,.65)); }
+#ptr span { display:block; width:44px; height:44px; } #ptr i { display:flex; justify-content:center; animation:ptr .55s ease-in-out infinite alternate; } @keyframes ptr { from { transform:translateY(-7px); } to { transform:translateY(2px); } }
+#ptr b { position:absolute; left:50%; top:-19px; transform:translateX(-50%); font:700 13px/16px system-ui,sans-serif; color:#ffe9a8; text-shadow:0 1px 2px #000, 0 0 4px #000; white-space:nowrap; } #ptr.edge b { top:46px; }
+#ptr.edge { pointer-events:auto; cursor:pointer; } body.povon #ptr { pointer-events:none; }

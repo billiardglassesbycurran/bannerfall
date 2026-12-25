@@ -87,7 +87,7 @@ export class HUD {
     if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); this.a.tips?.check(); if (this.msgs.length) this.seat(); }
     if ((this.cardT -= dt) <= 0) { this.cardT = .5; this.updateCard(); }
     if ((this.miniT -= dt) <= 0) { this.miniT = .25; this.drawMini(); }
-    this.a.rally?.update(dt); this.drawBars();
+    this.a.rally?.update(dt); this.drawBars(); this.a.guide?.update(dt);
   }
 
   // ---------------- selection panel ----------------
@@ -303,7 +303,7 @@ export class HUD {
       const fc = this.fogCan || (this.fogCan = Object.assign(document.createElement('canvas'), { width: N, height: N }));
       fc.getContext('2d').putImageData(img, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(fc, 0, 0, N * K, N * K);
     }
-    this.a.rally?.dot(c, K);
+    this.a.rally?.dot(c, K); this.a.guide?.dot(c, K);
     // where you're looking: a small white square (turned with the camera, an arrow shows which way you face), sized to
     // the width of the view across the middle of the screen
     const rts = this.a.rts, cam = this.a.camera, ray = this.ray || (this.ray = new THREE.Raycaster()), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -rts.focus.y);

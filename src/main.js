@@ -6,6 +6,7 @@ import { cullTiles, setShadowReach, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNES
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
+import { Guide } from './guide.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Link, HostSync, GuestSync, newCode } from './net.js';
@@ -237,6 +238,7 @@ document.addEventListener('visibilitychange', () => document.hidden ? sound.slee
 const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app); const rally = app.rally = new RallyFlag(app);
 Object.assign(app, { rts, pov, hud });
 app.toast = (m, s, at) => hud.toast(m, s, at);
+app.guide = new Guide(app); // the gold arrow: where a lesson or a mission wants you to go
 const feel = app.feel = new Feel(app); // warnings, music mood, vibration, the sound of blows and deaths (feel.js)
 
 // destination marker
@@ -611,6 +613,7 @@ const onMap = (id, seed) => `&map=${id},${seed || 1}`; // (the map is built whil
 const misHash = (i, civ) => `mission=${i},${civ}${onMap(MISSIONS[i].map)}`;
 /** The address that starts this same game again. */
 const playHash = () => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0]) : `play=${g.tutorial ? 'tutorial' : g.mode},${g.diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
+app.toMission = i => { session.ended(); reloadTo(misHash(i, app.game?.civKeys[0] || app.cfg.civ)); }; // (from the end of the tutorial)
 function startMission(i, civ) {
   const m = MISSIONS[i]; if (!m) return;
   if (m.map !== MAP.id) { reloadTo(misHash(i, civ)); return; }

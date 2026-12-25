@@ -1,58 +1,118 @@
-// Guided first game: one instruction at a time, the button to press glows, and the step completes when you do it.
-// The enemy stays peaceful until the tutorial is finished.
+// Guided first game: one lesson at a time. A gold arrow stands over what it is about (guide.js), the button to press glows, and a lesson ends when
+// you have done it. There is never any hurry: the enemy stays peaceful, what a lesson costs is given if you ran out, and the raiders wait for you.
+import { walkable, resources } from './world.js';
+import { dist, angDiff } from './util.js';
 
-const btnByText = re => [...document.querySelectorAll('#card .btn, #quick .btn, #povact .btn, #povbar .btn')].find(b => re.test(b.innerText));
+const $ = id => document.getElementById(id);
+/** The button in the panel with exactly this name on it. */
+const panel = name => [...document.querySelectorAll('#card .btn')].find(b => b.querySelector('.bl')?.textContent.trim() === name);
+const mine = (g, f) => g.units.filter(u => u.team === 0 && u.alive && f(u)), own = (g, type) => g.blds.find(b => b.team === 0 && b.alive && b.type === type);
+const pea = u => u.type === 'peasant', idle = u => pea(u) && u.task.type === 'idle' && !u.boarded, fights = u => u.d.acq && !u.d.ship;
+const picked = (a, f) => a.sel.some(e => e.kind === 'unit' && e.team === 0 && e.alive && f(e));
+const Tap = a => (a.isTouch ? 'Tap' : 'Click'), order = a => (a.isTouch ? 'tap' : 'right-click');
+const works = (g, rt) => g.units.some(u => u.team === 0 && u.alive && pea(u) && ((u.task.type === 'gather' && u.task.res?.rt === rt) || (u.task.type === 'return' && u.carry?.rt === rt) || (rt === 'f' && u.task.type === 'farm')));
+/** The nearest tree (w) or berry bush (f) you can see, and tap. */
+const nearest = (g, rt) => { const p = mine(g, idle)[0] || mine(g, pea)[0] || own(g, 'hall'); let best = null, bd = 1e9; if (p) for (const r of resources) if (r.alive && r.rt === rt && !r.animal && !r.fish && !r.fowHidden) { const d = dist(r, p); if (d < bd) { bd = d; best = r; } } return best; };
+/** Somebody to select first: a peasant with nothing to do, or else any of them. */
+const helper = (g, a) => (picked(a, pea) ? null : mine(g, idle)[0] || mine(g, pea)[0]);
+/** Putting up a building goes in three taps. Say only the next one, and light its button. */
+const place = (a, page, name, price) => a.pending ? (a.isTouch ? `Drag the green ${name} to a free spot, then press ✓.` : `Move the green ${name} to a free spot and click.`) : !picked(a, pea) ? `First select a peasant${mine(a.game, idle).length ? ': the Idle button finds one with nothing to do' : ' (gold arrow)'}.` : panel(name) ? `Now press ${name}. It costs ${price} wood.` : `Now press ${page}.`;
+const placeGlow = (a, page, name) => a.pending ? $('pok') : panel(name) || (picked(a, pea) ? panel(page) : mine(a.game, idle).length ? $('bIdle') : null);
+/** Swordsmen you have, with those in training. */
+const swords = g => mine(g, u => u.type === 'sword').length + (own(g, 'barracks')?.queue.filter(q => q.type === 'sword').length || 0);
+/** An open spot r0 to r1 metres from p that can be walked to in a straight line, `clear` metres from all your fighters and archers' towers.
+ *  The one closest to the direction `yaw` is taken. */
+function openSpot(g, p, r0, r1, clear, yaw) {
+  let best = null, bs = 1e9; const foes = [...mine(g, u => fights(u) && u !== p), ...g.blds.filter(b => b.team === 0 && b.alive)];
+  for (let r = r0; r <= r1; r++) for (let i = 0; i < 32; i++) {
+    const an = yaw + i / 16 * Math.PI, sx = Math.sin(an), sz = Math.cos(an), x = p.x + sx * r, z = p.z + sz * r; if (foes.some(f => dist(f, { x, z }) < clear + (f.size || 0) / 2)) continue;
+    let ok = true; for (let d = (p.size || 0) * .75 + 1; d <= r + 1.5 && ok; d += .7) ok = walkable(p.x + sx * d, p.z + sz * d) && walkable(p.x + sx * d + sz * .8, p.z + sz * d - sx * .8) && walkable(p.x + sx * d - sz * .8, p.z + sz * d + sx * .8);
+    const s = Math.abs(angDiff(yaw, an)) * 4 + Math.abs(r - (r0 + r1) / 2) * .3; if (ok && s < bs) { bs = s; best = { x, z }; }
+  }
+  return best || (clear > 4 ? openSpot(g, p, r0, r1, clear - 3, yaw) : null);
+}
+/** A raider who stands and waits (the enemy's army leaves him alone: see ai.js, raider). */
+const raider = (g, x, z) => { const u = g.spawnUnit(1, 'sword', x, z); u.hp = u.maxHp = 60; u.stance = 'hold'; u.raider = true; return u; };
+const up = a => a.mode === 'pov' && a.pov.unit?.d.hero, hero = a => a.game.hero?.d.name || 'Commander';
 
+// say: the words (they follow what you are doing); mark: what the gold arrow points at; glow: the button to press; need: what it costs, given if it is
+// missing; once: runs only the first time, not when a saved game is opened again; field: a lesson in the hero view.
 export const STEPS = [
-  { say: a => a.isTouch ? 'Welcome, Commander! Drag with one finger to look around your village, and pinch to zoom.' : 'Welcome, Commander! Move the camera with WASD or the arrow keys (or the screen edges), and zoom with the mouse wheel.',
-    done: (g, a, s) => Math.hypot(a.rts.focus.x - s.fx, a.rts.focus.z - s.fz) > 4 || Math.abs(a.rts.dist - s.dist) > 4, start: (g, a, s) => { s.fx = a.rts.focus.x; s.fz = a.rts.focus.z; s.dist = a.rts.dist; } },
-  { say: a => `${a.isTouch ? 'Tap' : 'Click'} one of your peasants (the villagers in straw hats) to select them.`, done: (g, a) => a.sel.some(u => u.type === 'peasant') },
-  { say: a => `Now ${a.isTouch ? 'tap' : 'right-click'} a tree. Your peasant walks over and chops wood. (You can also just tap any tree or bush to send the nearest free peasant.)`,
-    start: (g, a, s) => { s.was = new Map(g.units.map(u => [u, u.task.res])); },
-    done: (g, a, s) => g.units.some(u => u.team === 0 && u.type === 'peasant' && u.task.type === 'gather' && u.task.res?.rt === 'w' && s.was.get(u) !== u.task.res) },
-  { say: () => 'Wood, food and gold are shown at the top. Select your Town Hall (the big building) and press Peasant to train another worker.',
-    glow: () => btnByText(/^Peasant/), done: (g, a, s) => g.blds.some(b => b.team === 0 && b.type === 'hall' && b.queue.some(q => q.type === 'peasant')) || g.units.filter(u => u.team === 0 && u.type === 'peasant').length > s.peas, start: (g, a, s) => { s.peas = g.units.filter(u => u.team === 0 && u.type === 'peasant').length; } },
-  { say: a => `Houses let you have more people. Select a peasant, press "Build economy", then House, then ${a.isTouch ? 'tap the ground and press ✓' : 'click the ground'} to place it.`,
-    glow: () => btnByText(/^House/) || btnByText(/Build\s*economy/), done: g => g.blds.some(b => b.team === 0 && b.type === 'house') },
-  { say: () => 'Your peasant is building it: watch the progress bar. Send more peasants to help (select them and tap the building) and it finishes faster!', done: g => g.blds.some(b => b.team === 0 && b.type === 'house' && b.built) },
-  { say: () => 'Time for soldiers. I\'ve given you extra wood. Select a peasant, press "Build military", then Barracks, and place it.',
-    once: true, start: g => { g.T[0].w += 200; g.T[0].f += 150; g.T[0].g += 60; }, glow: () => btnByText(/^Barracks/) || btnByText(/Build\s*military/), done: g => g.blds.some(b => b.team === 0 && b.type === 'barracks' && b.built) },
-  { say: () => 'Select the Barracks and train 3 Swordsmen.', glow: () => btnByText(/^Swordsman/), done: g => g.units.filter(u => u.team === 0 && u.alive && u.type === 'sword').length >= 3 },
-  { say: a => `Raiders! Press Army to select your soldiers, then ${a.isTouch ? 'tap' : 'right-click'} an enemy to attack. (Attack in the panel makes them fight anything on the way.)`,
-    once: true, start: (g, a, s) => { const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); s.raiders = [0, 1, 2].map(i => { const u = g.spawnUnit(1, 'sword', h.x + 15 + i, h.z - 14); u.hp = u.maxHp = 25; g.amove(u, h.x + 3, h.z - 3); return u; }); g.recount(); a.rts.lookAt(h.x + 8, h.z - 8); },
-    glow: () => btnByText(/^Army/), done: (g, a, s) => s.raiders.every(u => !u.alive) },
-  { say: () => 'Well fought! Now lead from the front: press "Play as Commander" to ride into battle in 3rd person.', glow: () => document.getElementById('bLead'), done: (g, a) => a.mode === 'pov' && a.pov.unit?.d.hero },
-  { say: a => a.isTouch ? 'Left thumb moves, right thumb looks, Strike attacks. Walk through your Town Hall door to go inside (walk back out the same way), or press Command to go back up.' : 'W/S walk, drag the mouse to look, click to strike. Walk through the Town Hall door to go inside (walk back out the same way), or press Command (Tab) to go back up.',
-    done: (g, a, s) => (s.t = (s.t || 0) + 1) > 25 && (a.mode === 'rts' || a.pov.room) },
-  { say: () => 'You\'re ready! Advance through the ages at the Town Hall, build an army, and burn down the enemy Town Hall in the north-east. Good luck, Commander!', done: (g, a, s) => (s.t = (s.t || 0) + 1) > 12, last: true },
+  { id: 'look', say: a => a.isTouch ? 'Welcome, Commander! Drag one finger over the map to look around. Two fingers zoom in and out.' : 'Welcome, Commander! Look around with W A S D or the arrow keys, and zoom with the mouse wheel.',
+    start: (g, a, s) => { s.x = a.rts.focus.x; s.z = a.rts.focus.z; s.d = a.rts.distT; }, done: (g, a, s) => Math.hypot(a.rts.focus.x - s.x, a.rts.focus.z - s.z) > 4 || Math.abs(a.rts.distT - s.d) > 3 },
+  { id: 'pick', say: a => `${Tap(a)} your peasant: he stands under the gold arrow. (The Idle button also finds whoever has nothing to do.)`, mark: g => mine(g, idle)[0] || mine(g, pea)[0], glow: () => $('bIdle'), done: (g, a) => picked(a, pea) },
+  { id: 'wood', say: a => picked(a, pea) ? `Good. Now ${order(a)} the tree under the gold arrow, or press Wood. He chops it and carries the wood home by himself.` : `${Tap(a)} your peasant again, then a tree.`,
+    mark: (g, a) => picked(a, pea) ? nearest(g, 'w') : mine(g, pea)[0], glow: (g, a) => picked(a, pea) ? panel('Wood') : $('bIdle'), done: g => works(g, 'w') },
+  { id: 'train', need: { f: 50 }, say: (a, g) => a.sel.includes(own(g, 'hall')) ? 'Press Peasant to train a second one. He costs 50 food; what you have is counted at the top.' : `He works on his own now. Next, ${a.isTouch ? 'tap' : 'click'} your Town Hall, the big house: new people come from there.`,
+    start: (g, a, s) => { s.n = mine(g, pea).length; }, mark: (g, a) => a.sel.includes(own(g, 'hall')) ? null : own(g, 'hall'), glow: () => panel('Peasant'), done: (g, a, s) => !!own(g, 'hall')?.queue.some(q => q.type === 'peasant') || mine(g, pea).length > s.n },
+  { id: 'food', say: (a, g) => !mine(g, idle).length ? 'He will be ready in a few seconds. New people cost food, so he is going to pick berries.' : picked(a, pea) ? `Now ${order(a)} the berry bushes under the gold arrow, or press Food.` : 'There he is, with nothing to do. Press Idle to select him.',
+    mark: (g, a) => !mine(g, idle).length ? own(g, 'hall') : picked(a, pea) ? nearest(g, 'f') : mine(g, idle)[0], glow: (g, a) => !mine(g, idle).length ? null : picked(a, pea) ? panel('Food') : $('bIdle'), done: g => works(g, 'f') },
+  { id: 'house', need: { w: 30 }, say: a => (a.pending ? '' : 'Your village needs a House: it makes room for 10 more people. ') + place(a, 'Economy', 'House', 30), mark: (g, a) => helper(g, a), glow: (g, a) => placeGlow(a, 'Economy', 'House'), done: g => !!own(g, 'house') },
+  { id: 'wait', say: a => `Your peasant is building it. Two are twice as fast: select the other one too, then ${order(a)} the building site.`, mark: (g, a) => own(g, 'house'), done: g => g.blds.some(b => b.team === 0 && b.type === 'house' && b.built) },
+  { id: 'barracks', need: g => (own(g, 'barracks') ? null : { w: 150 }), say: (a, g) => own(g, 'barracks') ? `The Barracks takes a little while. More peasants are faster: select one, then ${order(a)} the building site.` : (a.pending ? '' : 'Time for soldiers! They come from a Barracks. ') + place(a, 'Military', 'Barracks', 150),
+    mark: (g, a) => own(g, 'barracks') || helper(g, a), glow: (g, a) => own(g, 'barracks') ? null : placeGlow(a, 'Military', 'Barracks'), done: g => g.blds.some(b => b.team === 0 && b.type === 'barracks' && b.built) },
+  { id: 'soldiers', need: g => (swords(g) < 3 ? { f: 60, g: 20 } : null), say: (a, g) => { const b = own(g, 'barracks'), n = swords(g); return n >= 3 ? 'They are being trained, one after the other. (An idle peasant? Send him to some wood or food meanwhile.)' : a.sel.includes(b) ? `Press Swordsman three times (${n} of 3). Each costs 60 food and 20 gold.` : `${Tap(a)} your Barracks.`; },
+    mark: (g, a) => a.sel.includes(own(g, 'barracks')) ? null : own(g, 'barracks'), glow: g => swords(g) < 3 ? panel('Swordsman') : null, done: g => mine(g, u => u.type === 'sword').length >= 3 },
+  { id: 'raid', once: true, say: a => !picked(a, fights) ? 'Raiders, at the edge of your village! Press Army: it selects all your soldiers.' : `Now ${order(a)} a raider (gold arrow). Your men march there and fight.`,
+    start: (g, a, s) => { const h = own(g, 'hall'), p = openSpot(g, h, 20, 27, 14, Math.atan2(1, -1)) || { x: h.x + 18, z: h.z - 18 }; s.men = [0, 1, 2].map(i => raider(g, p.x + (i - 1) * 1.6, p.z + (i % 2) * 1.2)); s.at = p; g.recount(); a.rts.lookAt(p.x + (h.x - p.x) * .3, p.z + (h.z - p.z) * .3); },
+    always: (g, a, s) => { g.fow.eyes.push({ x: s.at.x, z: s.at.z, r: 7 }); }, mark: (g, a, s) => s.men.find(u => u.alive), glow: (g, a) => picked(a, fights) ? null : $('bAll'), done: (g, a, s) => s.men.every(u => !u.alive) },
+  { id: 'lead', field: 1, say: a => `Well fought! Now the best part: press "Play as ${hero(a)}" and step into the battle yourself.`, glow: () => $('bLead'), done: (g, a) => up(a) },
+  { id: 'walk', field: 1, say: a => a.isTouch ? 'You are the Commander now. Your left thumb walks, your right thumb looks around. Go to the gold arrow.' : 'You are the Commander now. Click the picture, then look with the mouse and walk with W A S D. Go to the gold arrow.',
+    start: (g, a, s) => { const u = g.hero; s.at = openSpot(g, u, 12, 16, 11, u.yaw) || { x: u.x + Math.sin(u.yaw) * 6, z: u.z + Math.cos(u.yaw) * 6 }; }, mark: (g, a, s) => s.at, done: (g, a, s) => up(a) && dist(g.hero, s.at) < 2.6 },
+  { id: 'strike', field: 1, once: true, say: a => a.isTouch ? 'One raider is left! Run up to him and press Strike until he falls.' : 'One raider is left! Run up to him and click to strike until he falls.',
+    start: (g, a, s) => { const u = g.hero, p = openSpot(g, u, 8, 11, 11, a.pov.yaw) || { x: u.x + Math.sin(a.pov.yaw) * 5, z: u.z + Math.cos(a.pov.yaw) * 5 }; s.men = [raider(g, p.x, p.z)]; s.men[0].yaw = Math.atan2(u.x - p.x, u.z - p.z); g.recount(); }, mark: (g, a, s) => s.men[0], glow: (g, a, s) => dist(g.hero, s.men[0]) < 5 ? $('bStrike') : null, done: (g, a, s) => !s.men[0].alive },
+  { id: 'back', say: a => `Splendid! You can be any of your men this way: select him and press "Play as". Now press Command${a.isTouch ? '' : ' (or the Tab key)'} to go back up.`, glow: () => $('bExit'), done: (g, a) => a.mode === 'rts' },
+  { id: 'end', last: true, say: () => 'That is all you need to know! Mission I is made for you: your first real battle. Or play on here, and burn down the enemy Town Hall in the far corner of the map.', done: () => false },
 ];
 
 export class Tutorial {
-  constructor(app) { this.a = app; this.i = -1; this.s = {}; this.box = document.getElementById('tutor'); this.done = false; this.next(); }
+  constructor(app) {
+    this.a = app; this.i = -1; this.s = {}; this.box = $('tutor'); this.done = false; this.look = 0; this.gt = 0;
+    $('bTutGo').onclick = e => { e.stopPropagation(); app.toMission(0); };
+    this.next();
+  }
   next() {
-    if (this.glowEl) this.glowEl.classList.remove('glow');
-    this.i++; this.s = {};
-    if (this.i >= STEPS.length) { this.done = true; this.box.classList.add('hide'); this.a.toast('Tutorial complete — the enemy is on the move!', 4); this.a.ai.nextAttack = this.a.game.time + 240; return; }
-    STEPS[this.i].start?.(this.a.game, this.a, this.s); this.show();
+    const g = this.a.game, a = this.a; this.unglow(); g.fow && (g.fow.eyes.length = 0);
+    do { this.i++; this.s = {}; const st = STEPS[this.i]; if (!st) return this.finish(); if (!st.last && !st.start && !st.field && st.done(g, a, this.s)) continue; break; } while (true); // (what you have already done by yourself is not taught again)
+    const st = STEPS[this.i]; st.start?.(g, a, this.s); st.always?.(g, a, this.s); this.show();
   }
   show() {
-    const st = STEPS[this.i];
-    this.box.classList.remove('hide');
-    this.box.querySelector('.tt').textContent = st.say(this.a);
-    this.box.querySelector('.tn').textContent = `Step ${this.i + 1} of ${STEPS.length}`;
-    this.a.sfx?.('chime');
+    const st = STEPS[this.i], box = this.box; box.classList.remove('hide', 'new'); void box.offsetWidth; box.classList.add('new'); this.words = '';
+    box.querySelector('.tn').textContent = st.last ? 'Tutorial complete' : `Lesson ${this.i + 1} of ${STEPS.length - 1}`; $('bTutGo').classList.toggle('hide', !st.last); $('bTutSkip').textContent = st.last ? 'Play on here' : 'Skip tutorial'; this.speak(); this.a.sfx?.(st.last ? 'ready' : 'chime');
   }
-  /** For a saved game (save.js): which step, and what it remembers. A step's start runs again when loading, except the two that give or send something. */
-  save() { return this.done ? { done: 1 } : { i: this.i, s: this.s }; }
+  /** The words follow what the player is doing. In the wrong view they first say how to get to the right one. */
+  speak() {
+    const a = this.a, st = STEPS[this.i], h = a.game.hero, lost = a.mode === 'pov' && (st.field ? !up(a) : st.id !== 'back' && !st.last), down = st.field && st.id !== 'lead' && a.mode !== 'pov';
+    this.aside = lost ? 'bExit' : down ? 'bLead' : null;
+    const w = lost ? `You are in the hero view. Press Command${a.isTouch ? '' : ' (Tab)'} to go back up: the lesson goes on there.` : st.field && !h?.alive ? 'Your Commander has fallen. Wait a moment: he comes back at the Town Hall.' : down ? `Press "Play as ${hero(a)}" to go back down: the lesson goes on there.` : st.say(a, a.game, this.s);
+    if (w !== this.words) { this.words = w; this.box.querySelector('.tt').textContent = w; }
+  }
+  /** What the gold arrow points at (guide.js). */
+  mark() { return this.done || this.aside ? null : STEPS[this.i].mark?.(this.a.game, this.a, this.s); }
+  unglow() { this.glowEl?.classList.remove('glow'); this.glowEl = null; }
+  /** For a saved game (save.js): which lesson, and what it remembers. */
+  save() { return this.done ? { done: 1 } : { k: STEPS[this.i].id, s: this.s }; }
   load(d) {
-    if (d.done || !STEPS[d.i]) { this.done = true; this.box.classList.add('hide'); return; }
-    this.i = d.i; this.s = d.s || {}; if (!STEPS[d.i].once) STEPS[d.i].start?.(this.a.game, this.a, this.s); this.show();
+    const i = STEPS.findIndex(s => s.id === d.k); if (i < 0) { this.done = true; this.box.classList.add('hide'); this.unglow(); return; } // (finished; or saved by an older version with other lessons)
+    const st = STEPS[this.i = i], g = this.a.game; this.s = d.s || {}; if (!st.once) st.start?.(g, this.a, this.s); g.fow.eyes.length = 0; st.always?.(g, this.a, this.s); this.show();
   }
-  skip() { this.i = STEPS.length - 1; this.next(); }
+  skip() {
+    if (STEPS[this.i].last) return this.finish();
+    this.a.ask('Skip the tutorial?', 'You can start it again from the main menu at any time.', [['Go on learning', null, 'go'], ['Skip it', () => this.finish()]]);
+  }
+  /** From here on it is a real game: the enemy wakes up, and takes back the raiders who are still waiting. */
+  finish() {
+    if (this.done) return; const a = this.a, g = a.game; this.done = true; this.box.classList.add('hide'); this.unglow(); if (g.fow) g.fow.eyes.length = 0;
+    for (const u of g.units) if (u.team === 1 && u.stance === 'hold') { u.stance = undefined; u.raider = false; }
+    a.ai.nextAttack = g.time + 300; a.toast('From now on the enemy is awake. Build up your village and your army!', 5);
+  }
   update() {
-    if (this.done) return;
-    const st = STEPS[this.i], g = this.a.game;
-    const el = st.glow?.(); if (el !== this.glowEl) { this.glowEl?.classList.remove('glow'); this.glowEl = el; el?.classList.add('glow'); }
-    if (st.done(g, this.a, this.s)) this.next();
+    if (this.done) return; const now = performance.now(), a = this.a, g = a.game, T = g.T[0];
+    const dt = Math.max(0, Math.min(.2, g.time - this.gt)); this.gt = g.time; for (const b of g.blds) if (b.team === 0 && b.alive && b.queue[0]?.type && b.queue[0].t < .98) b.queue[0].t += dt / g.stat(0, b.queue[0].type).time; // (people train twice as fast here: less waiting)
+    if (now < this.look || a.paused) return; this.look = now + 150;
+    const st = STEPS[this.i], need = typeof st.need === 'function' ? st.need(g) : st.need; if (need && !st.done(g, a, this.s)) for (const k in need) if (T[k] < need[k]) T[k] = need[k];
+    if (!mine(g, pea).length && !own(g, 'hall')?.queue.length) { const h = own(g, 'hall'); if (h) { g.spawnUnit(0, 'peasant', h.x + h.size / 2 + 2, h.z); g.recount(); } } // (a bear got him: the lessons need one)
+    this.speak(); const el = this.aside ? $(this.aside) : st.glow?.(g, a, this.s) || null; if (el !== this.glowEl) { this.unglow(); this.glowEl = el; } if (el && !el.classList.contains('glow')) el.classList.add('glow');
+    if (!this.aside && st.done(g, a, this.s)) this.next();
   }
 }
