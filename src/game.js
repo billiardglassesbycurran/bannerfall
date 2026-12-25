@@ -497,7 +497,7 @@ export class Game {
   promote(u) {
     const r = u.kills >= 15 ? 3 : u.kills >= 7 ? 2 : u.kills >= 3 ? 1 : 0, v = u.vet || 0; if (r <= v || u.d.ship) return;
     const k = (1 + .1 * r) / (1 + .1 * v); u.maxHp *= k; u.hp = Math.min(u.maxHp, u.hp * k + u.maxHp * .1); u.vet = r; this.onPromote?.(u);
-    if (u.team === 0 && this.time - (this.lastPromo || -9) > 4) { this.lastPromo = this.time; this.toast(`${u.d.hero ? 'Your Commander' : 'A ' + u.d.name} is now ${r === 1 ? 'a Veteran' : r === 2 ? 'Elite' : 'a Champion'} ${'★'.repeat(r)}`, 2.5); }
+    if (u.team === 0 && this.time - (this.lastPromo || -9) > 4) { this.lastPromo = this.time; this.toast(`${u.d.hero ? 'Your ' + u.d.name : (/^[AEIOU]/.test(u.d.name) ? 'An ' : 'A ') + u.d.name} is now ${r === 1 ? 'a Veteran' : r === 2 ? 'Elite' : 'a Champion'} ${'★'.repeat(r)}`, 2.5); }
   }
   /** The hero type a side plays with ('hero' or 'wizard'). */
   heroType(team) { return HERO_KINDS.includes(this.heroKind?.[team]) ? this.heroKind[team] : 'hero'; }

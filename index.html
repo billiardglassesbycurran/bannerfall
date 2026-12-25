@@ -27,7 +27,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'groups'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -64,6 +64,7 @@
   </div>
   <div id="miniw"><canvas id="mini" width="256" height="256"></canvas>
     <div id="minib"><button class="cbtn" id="bRotL" aria-label="Rotate left (Q)">&#10226;</button><button class="cbtn" id="bNorth" aria-label="Reset view (Home)">N</button><button class="cbtn" id="bRotR" aria-label="Rotate right (E)">&#10227;</button></div></div>
+  <div id="groups" class="hide"></div>
   <div id="bottom">
     <div id="selp"><div id="selside"><img id="selpic" alt="" class="hide"><button class="btn" id="bClose">&#10005;<small>close</small></button></div><div id="seltxt"><div id="selname"></div><div id="selhp" class="hide"><i></i><b></b></div><div id="seldesc"></div><div id="selq"></div></div></div>
     <div id="quick">

@@ -146,12 +146,12 @@ export class RTSView {
   selectClick(sx, sy, touch, shift, ctrl) {
     const { ent } = this.pick(sx, sy, touch), now = performance.now();
     if (ent && ent.kind === 'unit') {
-      const dbl = ent.id === this.lastTap.id && now - this.lastTap.t < 380;
-      if ((dbl || ctrl) && ent.team === 0) {
-        const v = new THREE.Vector3();
-        this.a.select(this.a.game.units.filter(o => o.alive && o.team === 0 && o.type === ent.type && !o.possessed && this.toScreen(o.x, o.y, o.z, v)));
+      const n = ent.id === this.lastTap.id && now - this.lastTap.t < 380 ? this.lastTap.n + 1 : 1;
+      if ((n > 1 || ctrl) && ent.team === 0) { // twice: all of this kind that you see; three times: wherever they are
+        const v = new THREE.Vector3(), seen = o => { const p = this.toScreen(o.x, o.y + .9, o.z, v); return p && p[0] >= 0 && p[1] >= 0 && p[0] <= innerWidth && p[1] <= innerHeight; };
+        this.a.select(this.a.game.units.filter(o => o.alive && o.team === 0 && o.type === ent.type && !o.possessed && !o.boarded && (n > 2 || seen(o))));
       } else this.a.select([ent], shift && ent.team === 0);
-      this.lastTap = { t: now, id: ent.id };
+      this.lastTap = { t: now, id: ent.id, n };
       return true;
     }
     if (ent && ent.kind === 'bld') { this.a.select([ent]); return true; }
