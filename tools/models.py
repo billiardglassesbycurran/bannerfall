@@ -73,14 +73,14 @@ def save_manifest(m):
     MODELS.mkdir(parents=True, exist_ok=True); MANIFEST.write_text(json.dumps(m, indent=2) + '\n')
 
 
-def prepare(src, slot, faces=None, yaw=0, height=None, length=None, tex=None, extra=None):
+def prepare(src, slot, faces=None, yaw=0, height=None, length=None, tex=None, extra=None, more=()):
     base = slot.split('@')[0]  # 'barracks@chinese' = the Chinese look of the barracks (any people key from data.js CIVS)
     if base not in SLOTS or not re.fullmatch(r'[a-z][a-z0-9_]*(@[a-z]+)?', slot): sys.exit(f'Unknown slot "{slot}". Run: models.py slots')
     if not pathlib.Path(BLENDER).exists(): sys.exit(f'Blender not found at {BLENDER}')
     s = SLOTS[base]; out = MODELS / f'{slot}.glb'
     size = ['--length', str(length or s['length'])] if s['kind'] == 'ship' else ['--height', str(height or s['height'])]
     cmd = [BLENDER, '-b', '--factory-startup', '-P', str(ROOT / 'tools/blender/prepare_model.py'), '--', str(src), str(out),
-           *size, '--faces', str(faces or s['faces']), '--tex', str(tex or (512 if s['kind'] != 'ship' else 1024)), '--yaw', str(yaw)]  # 512 px keeps phones' downloads small
+           *size, '--faces', str(faces or s['faces']), '--tex', str(tex or (512 if s['kind'] != 'ship' else 1024)), '--yaw', str(yaw), *more]  # 512 px keeps phones' downloads small
     r = subprocess.run(cmd, capture_output=True, text=True)
     line = next((l for l in r.stdout.splitlines() if l.startswith('PREPARED')), None)
     if r.returncode or not line: sys.exit('Blender failed:\n' + (r.stdout[-2000:] + r.stderr[-2000:]))
@@ -124,11 +124,12 @@ def main():
     p.add_argument('--faces', type=int); p.add_argument('--yaw', type=float, default=0); p.add_argument('--height', type=float); p.add_argument('--length', type=float); p.add_argument('--tex', type=int); p.add_argument('--source', help='credit line saved in the manifest')
     p.add_argument('--bright', type=float, help='lighten the textures in the game (e.g. 1.4 for packs baked dark)')
     p.add_argument('--paid', action='store_true', help='licensed model: save it in the private assets/paid/ folder')
+    p.add_argument('--drop', help='leave out parts whose name matches this pattern (tiny things nobody can see)'); p.add_argument('--keep', type=int, help='parts with this many triangles or fewer stay whole (default 60)')
     a = p.parse_args()
     if a.paid: use_paid()
     if a.cmd == 'slots':
         for k, v in SLOTS.items(): print(f'  {k:10s} {v["kind"]:8s} e.g. "{v["hint"]}"')
-    elif a.cmd == 'prepare' and len(a.args) == 2: prepare(pathlib.Path(a.args[0]).expanduser(), a.args[1], a.faces, a.yaw, a.height, a.length, a.tex, {k: v for k, v in (('source', a.source), ('bright', a.bright)) if v})
+    elif a.cmd == 'prepare' and len(a.args) == 2: prepare(pathlib.Path(a.args[0]).expanduser(), a.args[1], a.faces, a.yaw, a.height, a.length, a.tex, {k: v for k, v in (('source', a.source), ('bright', a.bright)) if v}, [x for k, v in (('--drop', a.drop), ('--keep', a.keep)) if v for x in (k, str(v))])
     elif a.cmd == 'tripo-setup':
         k = getpass.getpass('Paste your Tripo API key (it will not be shown) and press Enter: ').strip()
         if not k: sys.exit('Nothing entered.')
