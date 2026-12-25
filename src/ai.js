@@ -44,13 +44,15 @@ export class AI {
     const S = STYLES[k] || STYLES.balanced, B = this.g.diffD, a = S.a || 1; this.style = STYLES[k] ? k : 'balanced'; this.S = S;
     this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: [B.peas[0] + (S.peas || 0), B.peas[1], B.peas[2] + (S.peas || 0)], bar: B.bar * (S.bar || 1), a1: B.a1 * a, a2: B.a2 * a, a3: B.a3 * a, bold: B.bold * (S.bold || 1), towers: B.towers + (S.towers || 0), mix: S.mix || B.mix };
   }
-  my(fn) { return this.g.units.filter(u => u.alive && u.team === this.team && (!fn || fn(u))); }
+  my(fn) { return this.g.units.filter(u => u.alive && u.team === this.team && !(u.waitT > this.g.time) && (!fn || fn(u))); }
+  /** In the middle of a fight, running away, or waiting his turn in front of the one you play as: leave him alone. */
+  busy(u) { const T = this.g.time, k = u.task; return u.routed || u.stunT > T || u.waitT > T || (k.type === 'attack' && k.t.alive && k.t.kind === 'unit' && dist(u, k.t) < 14); }
   /** Is the main army out attacking? */
   get attacking() { return this.bands.some(b => b.main); }
-  set attacking(v) { if (!v) this.bands.length = 0; }
+  set attacking(v) { if (!v) { for (const b of this.bands) for (const u of b.units) u.band = null; this.bands.length = 0; } }
   get target() { return this.bands.find(b => b.main)?.target; }
   update(dt) {
-    if (this.g.over) return;
+    if (this.g.over) return; if ((this.pressT = (this.pressT || 0) + dt) > .25) { this.pressT = 0; this.press(); }
     this.t += dt; if (this.t < 1) return; this.t = 0;
     this.heroTactics();
     if (this.g.mission?.aiOff) { // campaign missions that script the enemy: troops only defend themselves and charge what they see
@@ -77,6 +79,44 @@ export class AI {
       else if (close >= 1 && h.task.type === 'attack') g.useAbility(h, 'slam');
       if (near > 5 && near < 14 && h.task.type === 'attack') g.useAbility(h, 'spear');
     }
+  }
+
+  // ---------- hero view: a fight you can read ----------
+  /** Everybody close comes for the one you play as, but only a few press him at a time (data.js DIFF: press). The rest take on his comrades or
+   *  circle him with their weapons up and step in by turns; whoever he strikes strikes back. Archers stay well back. Four times a second. */
+  press() {
+    const g = this.g, T = g.time, P = g.units.find(u => u.possessed && u.alive && u.team !== this.team); if (!P || P.boarded || P.d.ship || P.d.fly) return;
+    const lv = g.diff, call = [10, 14, 17][lv], K = this.near || (this.near = []); K.length = 0; let cx = 0, cz = 0;
+    g.unitsNear(P.x, P.z, call, e => {
+      if (!e.alive || e.team !== this.team || e.boarded || e.routed || e.stunT > T || !e.d.acq || e.d.ship || e.d.god || e.d.cls === 'siege') return;
+      const k = e.task, d = dist(e, P); if (d > call || (k.type === 'move' && !(e.waitT > T)) || (k.type === 'attack' && k.t !== P && k.t.alive && k.t.kind === 'unit' && dist(e, k.t) < 7)) return;
+      e.pd = d; K.push(e); cx += e.x - P.x; cz += e.z - P.z;
+    });
+    if (!K.length) return;
+    const foot = this.D.press, bows = [1, 2, 4][lv], late = e => e.turnT > T ? 0 : e.restT > T ? 2 : 1; let nf = 0, nb = 0, W = 0;
+    K.sort((a, b) => (a.d.hero ? 0 : 1) - (b.d.hero ? 0 : 1) || late(a) - late(b) || a.pd - b.pd);
+    for (const e of K) {
+      const far = !!e.d.ranged, hit = T - (e.hitT ?? -9) < .5; // (struck: he answers, whoever's turn it is)
+      if (e.d.hero || hit || (far ? nb < bows : nf < foot)) {
+        far ? nb++ : nf++; if (hit) e.turnT = T + 2.5; else if (!(e.turnT > T)) e.turnT = T + 3 + Math.random() * 3; e.restT = e.turnT + 2.5; e.waitT = 0;
+        if (e.task.type !== 'attack' || e.task.t !== P) { g.attack(e, P); e.engT = -9; }
+      } else K[W++] = e;
+    }
+    K.length = W; if (!W) return;
+    let n = 0; for (const e of K) { // somebody else to fight close by?
+      let o = null, bd = 8; g.unitsNear(e.x, e.z, 8, u => { if (u !== P && u.alive && u.team !== this.team && !u.d.ship && !u.boarded && u.type !== 'peasant') { const d = dist(u, e); if (d < bd) { bd = d; o = u; } } });
+      if (o) { e.waitT = 0; g.attack(e, o); } else K[n++] = e;
+    }
+    K.length = n; if (!n) return;
+    // the others stand round him: on Squire in a loose half circle in front, on Warlord on every side
+    const a0 = Math.atan2(cx, cz) + Math.sin(T * .3) * .4, wide = [1.1, 1.9, 2.9][lv]; for (const e of K) e.pa = ((Math.atan2(e.x - P.x, e.z - P.z) - a0 + Math.PI * 5) % (Math.PI * 2)) - Math.PI;
+    K.sort((a, b) => a.pa - b.pa); const gap = Math.min(wide * 2 / Math.max(1, n - 1), [.42, .6, .8][lv]), row = gap < .3 ? Math.ceil(.3 / gap) : 1;
+    K.forEach((e, i) => {
+      const a = a0 + (i - (n - 1) / 2) * gap, R = (e.d.ranged ? 8.6 : e.d.horse ? 7.2 : 4.4) + (i % row) * 1.5, x = P.x + Math.sin(a) * R, z = P.z + Math.cos(a) * R, face = Math.atan2(P.x - e.x, P.z - e.z);
+      e.waitT = T + .6; e.think = .8; e.engT = T - 1.6; // (engT: weapon up, but the first blow still has to be raised)
+      if (Math.hypot(x - e.x, z - e.z) > 1.3 && walkable(x | 0, z | 0)) { if (e.task.type !== 'move' || Math.hypot(e.task.x - x, e.task.z - z) > .8) g.setTask(e, { type: 'move', x, z, face }); }
+      else { if (e.task.type !== 'idle') g.setTask(e, { type: 'idle' }); e.faceYaw = face; }
+    });
   }
 
   // ---------- helpers ----------
@@ -138,7 +178,7 @@ export class AI {
     this.produce(hall, s, danger);
     this.army(hall, s, danger);
     if (this.g.diff >= 1) { this.raid(hall, s); this.scout(hall, s); }
-    this.navy(s);
+    this.navy(s); if (MAP.sea && this.g.diff >= 1) this.landing(hall, s);
   }
   /** Castle mode, Town Hall lost: everyone who can fight goes for the nearest thing of yours; with nobody left to fight, they give up. */
   lastStand(s) {
@@ -273,7 +313,8 @@ export class AI {
   mix() { // the plan's army, bent toward what our people do best
     if (this.mixC) return this.mixC; const m = { ...this.D.mix }, L = LEAN[this.g.civKeys?.[this.team]] || {}; let t = 0; for (const k in m) t += m[k] *= L[k] || 1; for (const k in m) m[k] /= t; return this.mixC = m;
   }
-  wantArmy() { const A = this.D.army; return Math.min(A[0] + this.g.time / A[1], A[2]); }
+  /** How many soldiers to keep. A Squire looks at what you have: a little less than you. */
+  wantArmy() { const A = this.D.army, n = A[0] + this.g.time / A[1]; return Math.min(this.g.diff ? n : Math.max(n, this.s.foes.length * .8 + 2), A[2]); }
   /** What a building could train now, each with how much we want it. */
   choices(b) {
     const g = this.g, uq = g.civ[this.team].unique?.type, mix = this.mix(), out = [];
@@ -284,7 +325,7 @@ export class AI {
   }
   produce(hall, s, danger) {
     const g = this.g, T = g.T[this.team]; if (T.pop >= T.cap) return; const total = s.mil.length;
-    if (!danger && total >= this.wantArmy()) return;
+    if (total >= this.wantArmy() * (danger ? 1.25 : 1)) return;
     // how far each kind of soldier is behind its share of the army decides what the next one is
     const yards = s.blds.filter(b => b.built && b.d.trains && b.type !== 'hall' && b.type !== 'dock'), share = {}, have = {}; let sum = 0;
     for (const b of yards) for (const [t, w] of this.choices(b)) if (share[t] === undefined) sum += share[t] = w;
@@ -342,10 +383,10 @@ export class AI {
     const hold = pT > (pH + help) * 1.5 && bd > 15 && pH > 0, post = hold ? { x: hall.x + Math.sign(lead.x - hall.x) * (hall.size / 2 + 2), z: hall.z + Math.sign(lead.z - hall.z) * (hall.size / 2 + 2) } : lead;
     team.sort((a, b) => dist(a, lead) - dist(b, lead)); let sent = 0;
     for (const u of team) {
-      const busy = u.task.type === 'attack' && u.task.t.alive && u.task.t.kind === 'unit' && dist(u, u.task.t) < 14; if (!busy && !(u.d.hero && u.hp < u.maxHp * .4 && bd > 14)) { if (!hold) g.amove(u, lead.x, lead.z); else if (!near2(u, post, 6)) g.moveTo(u, post.x + (Math.random() - .5) * 5, post.z + (Math.random() - .5) * 5); }
+      if (!this.busy(u) && !(u.d.hero && u.hp < u.maxHp * .4 && bd > 14)) { if (!hold) g.amove(u, lead.x, lead.z); else if (!near2(u, post, 6)) g.moveTo(u, post.x + (Math.random() - .5) * 5, post.z + (Math.random() - .5) * 5); }
       sent += might(u); if (sent > pT * 2.2 + 2) break; // a lone rider doesn't draw out the whole army
     }
-    if (bad) for (const b of this.bands) if (b.home !== true && !b.landing && !(b.stage === 'fight' && b.target?.type === 'hall' && b.target.hp < b.target.maxHp * .5)) this.goHome(b); // the attack can wait: the town is in trouble
+    if (bad) for (const b of this.bands) if (!(b.stage === 'fight' && b.target?.type === 'hall' && b.target.hp < b.target.maxHp * .5)) this.goHome(b); // the attack can wait: the town is in trouble
     // villagers: hide in the Town Hall when it gets hot (a Squire only thinks of it when the hall itself is burning)
     const hot = g.diff === 0 ? hall.hp < hall.maxHp * .7 && bd < 16 : bd < 22 && pT > 3 && (bad || pT > pH * .8);
     if (hot && !this.belled && !hall.cargo?.length) { this.belled = true; g.ringBell(this.team); }
@@ -370,7 +411,7 @@ export class AI {
     for (const b of this.bands) { b.units = b.units.filter(u => u.alive && u.band === b); if (!b.units.length) b.gone = true; } this.bands = this.bands.filter(b => !b.gone);
     const home = s.mil.filter(u => !u.band && !u.raider && !u.scout && !u.boarded), hero = s.heroes.find(h => !h.band);
     if (!danger) {
-      for (const u of home) if (u.task.type === 'idle' && !u.routed && !near2(u, R, 8)) g.amove(u, R.x + (Math.random() - .5) * 8, R.z + (Math.random() - .5) * 8);
+      for (const u of home) if (u.task.type === 'idle' && !this.busy(u) && !near2(u, R, 8)) g.amove(u, R.x + (Math.random() - .5) * 8, R.z + (Math.random() - .5) * 8);
       if (hero && hero.task.type === 'idle') { const q = hero.hp < hero.maxHp * .5 ? { x: hall.x + 6, z: hall.z + 6 } : R; if (!near2(hero, q, 5)) g.moveTo(hero, q.x + 1.5, q.z + 1.5); } // a wounded hero stays by the hall
       for (const h of s.healers) if (h.task.type === 'idle' && !near2(h, R, 5)) g.moveTo(h, R.x, R.z);
     }
@@ -400,13 +441,13 @@ export class AI {
     const hero = s.heroes.find(h => !h.band && h.hp > h.maxHp * .6); if (hero && this.wave >= 3) men.push(hero);
     const hallToo = time > 1300 || this.wave >= 5; let t = null, bs = 1e9; // first the outlying buildings; the Town Hall only later on
     for (const b of s.foeB) if (!b.d.wall && (hallToo || b.type !== 'hall')) { const v = dist(b, hall) * .12 + (hallToo && b.type === 'hall' ? -4 : 0) + this.guns(b.team, b.x, b.z) * 2; if (v < bs) { bs = v; t = b; } }
-    const b = this.launch(men, t || s.foeB[0]); b.until = time + (hallToo ? 1e9 : 150); this.nextAttack = time + this.D.every; g.toast('The enemy army is marching on you!');
+    const b = this.launch(men, t || s.foeB[0]); b.stay = hallToo ? 1e9 : 60 + time / 40; this.nextAttack = time + this.D.every; g.toast('The enemy army is marching on you!');
   }
   /** Moves one band of men: along the road together, into the fight, and home again when it goes badly. */
   march(b, hall, s) {
     const g = this.g, time = g.time, U = b.units, R = this.rally(hall), tick = b.tick = (b.tick || 0) + 1;
     const foot = U.filter(u => !u.d.horse && !u.d.hero && !u.routed), M = foot.length ? foot : U, A = mid(M); let C = M[0], cd = 1e9; for (const u of M) { const d = (u.x - A.x) ** 2 + (u.z - A.z) ** 2; if (d < cd) { cd = d; C = u; } } // the man in the middle
-    const busy = u => u.routed || u.stunT > time || (u.task.type === 'attack' && u.task.t.alive && u.task.t.kind === 'unit' && dist(u, u.task.t) < 14);
+    const busy = u => this.busy(u);
     if (b.join) { const m = b.join; if (m.gone || m.stage === 'home') { b.join = null; if (m.stage === 'home') return this.goHome(b); b.main = !this.bands.some(o => o.main); } else { b.target = m.target; if (near2(C, mid(m.units), 16)) { for (const u of U) { u.band = m; m.units.push(u); } m.size += U.length; b.units = []; return; } } }
     // ---- going home
     if (b.stage === 'home') {
@@ -416,6 +457,7 @@ export class AI {
     }
     // ---- losing? Fall back in time to fight another day
     const near = s.foes.filter(f => near2(f, C, 17)), pN = this.power(near) + this.guns(1 - this.team, C.x, C.z, 11), pU = this.power(U.filter(u => near2(u, C, 26)));
+    if (b.stay && b.stage === 'fight' && !b.until) b.until = time + b.stay; // (a Squire's party calls it a day after a while)
     if ((near.length >= 3 && pU < pN * this.D.nerve) || (b.until && time > b.until) || (g.diff === 0 && U.length < b.size * .4)) {
       if (b.main) { this.nextAttack = Math.max(this.nextAttack, time + 40); if (this.team === 1 && near.length) g.toast('The enemy falls back to regroup!', 2.5); } return this.goHome(b);
     }
@@ -440,7 +482,7 @@ export class AI {
     const moved = bi > b.k || bt > (b.at || 0) + .02; b.k = bi; b.at = bt; b.still = moved ? 0 : (b.still || 0) + 1;
     if (bd > 22 || b.still > 25) { b.route = null; if (b.still > 25 && dE < 60) for (const u of U) if (!busy(u)) g.amove(u, E.x, E.z); b.still = 0; return; } // off the road or stuck (a wall?): straight at it, they'll break through
     const straggle = U.filter(u => !u.routed && !near2(u, C, u.d.stone ? 26 : 15)).length / U.length; b.waited = straggle > .3 && (b.waited || 0) < 14 ? (b.waited || 0) + 1 : straggle > .3 ? b.waited : 0; const wait = straggle > .3 && b.waited < 14;
-    if (tick % 3 !== 1 && !U.some(u => u.task.type === 'idle' && !u.routed)) return;
+    if (tick % 3 !== 1 && !U.some(u => u.task.type === 'idle' && !busy(u))) return;
     // the point a little further along the road, and the line of men around it
     let left = wait ? 2 : MARCH, i = bi, x = P[bi].x + ((P[bi + 1] || P[bi]).x - P[bi].x) * bt, z = P[bi].z + ((P[bi + 1] || P[bi]).z - P[bi].z) * bt, dx = 0, dz = 1;
     while (i < P.length - 1) { const l = Math.hypot(P[i + 1].x - x, P[i + 1].z - z); if (l > .01) { dx = (P[i + 1].x - x) / l; dz = (P[i + 1].z - z) / l; } if (l >= left) { x += dx * left; z += dz * left; break; } left -= l; x = P[i + 1].x; z = P[i + 1].z; i++; }
@@ -498,9 +540,40 @@ export class AI {
   }
   ships(dock, s, T) {
     const g = this.g; if (dock.queue.length || T.pop >= T.cap || this.danger) return;
+    if (MAP.sea && g.diff >= 1 && g.time > 420 && s.mil.length >= 10 && !s.boats.some(u => u.d.carry)) { const k = T.age >= 2 && g.diff === 2 ? 'cog' : 'transport'; if (this.can(UD[k].cost)) g.train(dock, k); return; } // first a ship to carry soldiers
     const nf = s.boats.filter(u => u.type === 'fishboat').length, nw = s.fleet.length;
     if (nf < 2 + g.diff && this.can(UD.fishboat.cost)) g.train(dock, 'fishboat');
     else if (nw < g.diff + (MAP.sea ? 4 : 0) && this.can({ w: 150, g: 100 })) { const r = Math.random(); g.train(dock, T.age >= 2 && T.g > 160 && r < .45 ? 'galleon' : T.age >= 1 && r > .7 ? 'fireship' : 'warship'); } // a mixed fleet
+  }
+  /** Inland Sea: a shipload of soldiers is put ashore by the player's town, away from the towers, while the fleet keeps the ships there busy. */
+  landing(hall, s) {
+    const g = this.g, time = g.time, L = this.land;
+    if (L) {
+      const S = L.ship, on = S.alive ? S.cargo.length : 0; L.units = L.units.filter(u => u.alive);
+      if (!S.alive || !L.units.length || (L.stage === 'board' && this.danger?.bad)) { if (S.alive && on) g.unloadAt(S, S.x, S.z); for (const u of L.units) { u.band = null; if (u.task.type === 'board') g.setTask(u, { type: 'idle' }); } this.land = null; return; }
+      if (L.stage === 'board') {
+        const late = L.units.filter(u => !u.boarded); for (const u of late) if (u.task.type === 'idle') g.setTask(u, { type: 'board', ship: S });
+        if (!late.length || time > L.t0 + 50) {
+          for (const u of late) { u.band = null; g.setTask(u, { type: 'idle' }); } L.units = L.units.filter(u => u.boarded); if (L.units.length < 4) { if (on) g.unloadAt(S, S.x, S.z); for (const u of L.units) u.band = null; this.land = null; return; }
+          L.stage = 'sail'; g.setTask(S, { type: 'unload', x: L.at.x, z: L.at.z }); this.navyT = 0;
+        }
+      } else if (!on) { // ashore: from here they are a band like any other
+        const near = Math.hypot(S.x - L.at.x, S.z - L.at.z) < 12; for (const u of L.units) u.band = null; if (near) { g.toast('Enemies are landing on your shore!'); this.band(L.units, this.weakSpot(hall, s, L.at)); } g.moveTo(S, L.from.x, L.from.z); this.land = null;
+      } else if (S.task.type === 'idle') { if (time > L.t0 + 200) g.unloadAt(S, S.x, S.z); else g.setTask(S, { type: 'unload', x: L.at.x, z: L.at.z }); }
+      return;
+    }
+    if (time < (this.nextLand || 540) || this.danger || this.nextAttack > 1e8) return; const ship = s.boats.find(u => u.d.carry && u.task.type === 'idle' && !u.cargo.length); if (!ship) return;
+    const men = s.mil.filter(u => !u.band && !u.raider && !u.scout && !u.boarded && !u.d.stone && u.hp > u.maxHp * .6); this.nextLand = time + 20; if (men.length < 9 + g.diff * 2) return;
+    const at = this.beach(s); if (!at) { this.nextLand = 1e9; return; } men.sort((a, b) => dist(a, ship) - dist(b, ship)); men.length = Math.min(ship.d.carry, 6 + g.diff * 2 + (time / 300 | 0));
+    for (const u of men) { u.band = this; g.setTask(u, { type: 'board', ship }); } this.land = { ship, units: men, at, from: { x: ship.x, z: ship.z }, stage: 'board', t0: time }; this.nextLand = time + 240 - g.diff * 40;
+  }
+  /** A stretch of shore near the player's town, out of reach of their towers, from where one can walk to it. */
+  beach(s) {
+    const e = s.foeB.find(b => b.type === 'hall') || s.foeB[0]; if (!e) return null; let best = null, bs = 1e9;
+    for (let z = Math.max(3, e.z - 62 | 0); z < Math.min(SIZE - 3, e.z + 62); z += 3) for (let x = Math.max(3, e.x - 62 | 0); x < Math.min(SIZE - 3, e.x + 62); x += 3) {
+      const d = Math.hypot(x - e.x, z - e.z); if (d < 20 || !navCell(x, z) || !nearestWalkable(x, z, 4)) continue; const v = d + this.guns(1 - this.team, x, z, 13) * 8 + Math.random() * 10; if (v < bs) { bs = v; best = { x: x + .5, z: z + .5 }; }
+    }
+    if (!best) return null; const a = nearestWalkable(best.x, best.z, 4), P = findPath(a.x, a.z, e.x, e.z, e.size / 2 + 2, 30000), q = P[P.length - 1]; return q && Math.hypot(q.x - e.x, q.z - e.z) < e.size / 2 + 5 ? best : null; // (not on an island)
   }
   /** Warships go raiding: off to the enemy shore nearest them (docks, ships, buildings by the water) to shoot it up. */
   navy(s) {
@@ -527,7 +600,7 @@ export class AI {
     const ctr = l => ({ x: l.reduce((s, u) => s + u.x, 0) / l.length, z: l.reduce((s, u) => s + u.z, 0) / l.length });
     const C = ctr(mine), near = (p, l) => { let b = null, bd = 1e9; for (const u of l) { const d = dist(u, p); if (d < bd) { bd = d; b = u; } } return b; };
     if (!this.engaged && (foes.some(f => dist(f, C) < 26) || g.time > 40)) { this.engaged = true; g.toast('The enemy advances!'); }
-    const busy = u => u.routed || (u.task.type === 'attack' && u.task.t.alive && dist(u, u.task.t) < 14);
+    const busy = u => this.busy(u);
     if (!this.engaged) return;
     if ((this.tick = (this.tick || 0) + 1) % 4) { for (const u of mine) if (u.task.type === 'idle' && !u.routed) { const f = near(u, foes); if (f && dist(f, u) < 25) g.amove(u, f.x, f.z); } return; }
     const role = u => u.d.hero ? 'hero' : u.d.stone ? 'siege' : u.d.horse ? 'cav' : u.d.ranged ? 'ranged' : 'melee';
