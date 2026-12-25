@@ -38,7 +38,7 @@ const PACE = .5, TAU = Math.PI * 2;
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
 const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }) }; // the Wizard's bolts and fireballs glow
-function counterMul(a, t) {
+export function counterMul(a, t) {
   let m = 1;
   if (a.horse && !a.ranged && t.cls === 'arch') m *= a.vsArch || 1.6;              // cavalry run down archers
   if (a.cls === 'arch' && !a.horse && t.vsHorse) m *= 1.3;                         // arrows thin out spear blocks
@@ -338,6 +338,8 @@ export class Game {
   moveTo(u, x, z) { this.setTask(u, { type: 'move', x, z }); }
   attack(u, t, resume) { this.setTask(u, { type: 'attack', t, resume }); }
   amove(u, x, z) { this.setTask(u, { type: 'amove', x, z }); }
+  /** Where a building sends its new units: a spot, or something to gather. */
+  setRally(b, x, z, res) { b.rally = res ? { x, z, res } : { x, z }; }
   gather(u, res) { if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z); this.setTask(u, { type: 'gather', res }); }
   /** Game for a villager Hunt order: fallen animals with meat left come first, then deer, foxes and farm animals. Never a living bear, wolf or boar
    *  (tap one yourself to take it on). */
@@ -387,7 +389,7 @@ export class Game {
         if (!tgt.built) this.build(u, tgt);
         else if (tgt.hp < tgt.maxHp && tgt.type !== 'farm') this.setTask(u, { type: 'repair', b: tgt });
         else if (tgt.type === 'farm') { if (!this.farm(u, tgt)) this.moveTo(u, x, z); }
-        else if (tgt.d.drop && u.carry) this.setTask(u, { type: 'return', drop: tgt });
+        else if (tgt.d.drop && u.carry) this.setTask(u, { type: 'return', drop: tgt, back: u.task.type === 'gather' || u.task.type === 'farm' ? u.task : u.task.back }); // (then back to the same work)
         else this.moveTo(u, x, z);
       }
       this.formation(rest, x, z); return peas.length ? 'build' : 'move';
@@ -952,7 +954,7 @@ export class Game {
           if (u.d.fisher && !b.rally) { const r = this.nearestRes(u.x, u.z, 'f', 60, true); if (r) this.gather(u, r); }
           this.recount();
           if (b.rally) {
-            if (b.rally.res && u.type === 'peasant' && b.rally.res.alive) this.gather(u, b.rally.res);
+            if (b.rally.res?.alive && (b.rally.res.fish ? u.d.fisher : u.type === 'peasant')) this.gather(u, b.rally.res);
             else this.moveTo(u, b.rally.x, b.rally.z);
           } else if (u.type === 'peasant' && (b.team === 0 || this.pvp)) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }
           this.onTrained?.(u, b); this.onTrained2?.(u, b);

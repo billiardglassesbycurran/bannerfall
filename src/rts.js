@@ -43,6 +43,11 @@ export class RTSView {
       const ex = m.x < E ? -1 : m.x > innerWidth - E ? 1 : 0, ey = m.y < E ? 1 : m.y > innerHeight - E ? -1 : 0;
       if (ex || ey) { this.focus.x += (fx * ey + rx * ex) * sp; this.focus.z += (fz * ey + rz * ex) * sp; }
     }
+    // dragging a building's preview against the edge of the screen moves the map along
+    for (const p of this.ptrs.values()) if (p.mode === 'ghost') {
+      const ex = p.x < 44 ? -1 : p.x > innerWidth - 44 ? 1 : 0, ey = p.y < 70 ? 1 : p.y > innerHeight - 44 ? -1 : 0;
+      if (ex || ey) { this.focus.x += (fx * ey + rx * ex) * sp * .8; this.focus.z += (fz * ey + rz * ex) * sp * .8; this.a.ghostTo(p.x, p.y, p.grab); }
+    }
     // glide after a swipe
     if (Math.abs(this.vel.x) + Math.abs(this.vel.y) > .02) { this.pan(this.vel.x * dt * 1000, this.vel.y * dt * 1000); const d = Math.exp(-dt * 4.5); this.vel.x *= d; this.vel.y *= d; }
     this.dist += (this.distT - this.dist) * Math.min(1, dt * 12);
@@ -52,6 +57,8 @@ export class RTSView {
     const cp = Math.cos(pitch) * this.dist;
     this.cam.position.set(this.focus.x + Math.sin(this.yaw) * cp, this.focus.y + Math.sin(pitch) * this.dist, this.focus.z + Math.cos(this.yaw) * cp);
     this.cam.lookAt(this.focus);
+    // placing a building: the preview stays under the mouse while the view moves, and never gets left behind off the screen
+    if (this.a.pending) { const f = this.focus, k = f.x * 7 + f.z * 131 + this.dist * 17 + this.yaw * 1009; if (!(Math.abs(k - this.seen) < .05)) { this.seen = k; this.still = 0; if (m.in && !this.ptrs.size) this.a.hoverAt(m.x, m.y); } else if (!this.ptrs.size && (this.still += dt) > .12 && this.still < 9) { this.still = 9; this.a.ghostBack?.(); } }
   }
 
   // ---------- picking ----------
@@ -85,7 +92,9 @@ export class RTSView {
   hitScore(sx, sy, x, y0, z, h, r, allow, v1, v2) {
     const a = this.toScreen(x, y0, z, v1); if (!a) return 9; const b = this.toScreen(x, y0 + h, z, v2); if (!b) return 9;
     const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((sx - a[0]) * dx + (sy - a[1]) * dy) / L)) : 0;
-    const d = Math.hypot(sx - a[0] - dx * t, sy - a[1] - dy * t), px = Math.sqrt(L) / Math.max(h, .1); // pixels per metre here
+    const nx = a[0] + dx * t, ny = a[1] + dy * t; // the part of it nearest the finger
+    if (nx < -40 || ny < -40 || nx > innerWidth + 40 || ny > innerHeight + 40) return 9; // not on the screen (a tree beside the camera is thousands of pixels wide and would catch every tap)
+    const d = Math.hypot(sx - nx, sy - ny), px = Math.sqrt(L) / Math.max(h, .1); // pixels per metre here
     return d / (allow + r * px);
   }
   /** The resource or animal whose visible shape is nearest the tap (so tapping the top of a rock, bush or deer works too). */
@@ -156,8 +165,8 @@ export class RTSView {
   }
   tap(sx, sy, touch, btn, shift, ctrl) {
     const a = this.a;
-    if (a.pending) { const p = this.pickGround(sx, sy); if (p) a.pendingAt(p.x, p.z, this.pick(sx, sy, touch).ent, shift); return; }
-    if (!touch && btn === 2) { this.orderAt(sx, sy, false); return; } // right-click: always an order
+    if (a.pending) { if (!touch && btn === 2) { a.back(); return; } const p = this.pickGround(sx, sy); if (p) a.pendingAt(p.x, p.z, this.pick(sx, sy, touch).ent, shift); return; }
+    if (!touch && btn === 2) { const b = a.sel.length === 1 && a.sel[0]; if (b && b.kind === 'bld' && b === a.rally.owner()) { const { ent, p } = this.pick(sx, sy, false); if (p) a.rally.set(b, p.x, p.z, ent); return; } this.orderAt(sx, sy, false); return; } // right-click: always an order (for a building: send its new troops there)
     // a tap or left-click does the "smart" thing: with your troops selected, tap an enemy to attack it,
     // the ground to march there, a tree/bush/deer/mine/quarry to gather it; tap your own units to select them
     const mine = a.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive);
@@ -171,8 +180,9 @@ export class RTSView {
     if (ent && ent.kind === 'unit' && ent.team === 0 && ent.d.carry && mine.some(u => !u.d.ship)) { this.orderAt(sx, sy, touch); return; } // board the transport
     if (ent && ent.kind === 'unit' && ent.team === 0) { this.selectClick(sx, sy, touch); return; }
     if (ent && ent.kind === 'bld' && ent.team === 0) {
-      const peas = mine.some(u => u.type === 'peasant');
-      if (peas && (!ent.built || ent.type === 'farm' || ent.d.drop || ent.hp < ent.maxHp || (ent.d.gate && mine.some(u => u.type !== 'peasant')))) { this.orderAt(sx, sy, touch); return; }
+      const peas = mine.filter(u => u.type === 'peasant'), hall = ent.type === 'hall';
+      // villagers are sent to finish, mend or farm it, or to bring in what they carry. The Town Hall is where you train, so it opens instead (unless an idle villager can mend it)
+      if (peas.length && (!ent.built || ent.type === 'farm' || (ent.d.drop && !hall && peas.some(u => u.carry)) || (ent.hp < ent.maxHp && (!hall || peas.some(u => u.task.type === 'idle'))) || (ent.d.gate && mine.length > peas.length))) { this.orderAt(sx, sy, touch); return; }
       if (ent.d.gate || ent.d.wall) { this.orderAt(sx, sy, touch); return; } // march through your own gate
       this.selectClick(sx, sy, touch); return;
     }
@@ -183,7 +193,7 @@ export class RTSView {
   down(e) {
     this.vel.x = this.vel.y = 0;
     const p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button, type: e.pointerType, mode: null, alt: e.altKey };
-    this.ptrs.set(e.pointerId, p);
+    this.ptrs.set(e.pointerId, p); if (this.ptrs.size === 1 && p.btn === 0) p.grab = this.a.ghostGrab?.(p.x0, p.y0, p.type === 'touch'); // took hold of a building's preview, or of the flag where new troops gather
     if (p.type === 'touch' && this.ptrs.size === 2) { for (const q of this.ptrs.values()) q.mode = 'multi'; this.box.classList.add('hide'); this.pinch = null; }
     // touch: hold a finger still for a moment and the next drag draws a selection box (a short buzz tells you it's ready)
     if (p.type === 'touch' && this.ptrs.size === 1 && !this.a.pending) setTimeout(() => {
@@ -200,6 +210,7 @@ export class RTSView {
     if (p.mode === 'multi') return this.multi();
     if (!p.mode && moved > (p.type === 'touch' ? 10 : 6) && p.btn === 0 && !p.alt && this.a.lineDrag?.('start', p.x0, p.y0)) p.mode = 'line'; // drawing a wall / fence
     if (p.mode === 'line') { this.a.lineDrag('move', p.x, p.y); return; }
+    if (!p.mode && p.grab && moved > 8) p.mode = 'ghost'; if (p.mode === 'ghost') { this.a.ghostTo(p.x, p.y, p.grab); return; }
     if (p.type === 'touch') {
       if (!p.mode && moved > 10) p.mode = (this.boxMode || p.armed) && !this.a.pending ? 'box' : 'pan';
       if (p.mode === 'pan') {
@@ -231,14 +242,21 @@ export class RTSView {
     const touch = p.type === 'touch';
     if (p.mode === 'pan' && touch && this.ptrs.size === 0 && performance.now() - (p.lt || 0) < 80) { this.vel.x = p.vx || 0; this.vel.y = p.vy || 0; }
     if (p.mode === 'line') this.a.lineDrag('end', p.x, p.y);
+    else if (p.grab?.flag) { if (p.mode === 'ghost') this.a.rally.drop(p.grab); else if (!p.mode) { if (p.armed) this.box.classList.add('hide'); this.a.toast(`Drag the flag to where new ${p.grab.flag.d.dock ? 'ships' : 'troops'} should gather.`, 2.5); } }
     else if (p.mode === 'box') { this.boxSelect(p.x0, p.y0, p.x, p.y, e.shiftKey); this.box.classList.add('hide'); if (touch) this.setBoxMode(false); } // one box, then dragging moves the map again
     else if (!p.mode) { if (p.armed) this.box.classList.add('hide'); this.tap(p.x, p.y, touch, p.btn, e.shiftKey, e.ctrlKey || e.metaKey); }
     if (this.ptrs.size < 2) this.pinch = null;
     if (p.mode === 'multi') this.box.classList.add('hide');
     if (p.mode === 'multi') for (const q of this.ptrs.values()) q.mode = 'done';
   }
+  /** The phone took the touch away (a call, a swipe from the edge, a notification): put everything back and do nothing. */
+  abort(e) {
+    const p = this.ptrs.get(e.pointerId); if (!p) return; this.ptrs.delete(e.pointerId); this.box.classList.add('hide');
+    if (p.mode === 'line') this.a.lineDrag('cancel'); if (p.grab?.flag) this.a.rally.drop(p.grab, false);
+    for (const q of this.ptrs.values()) q.mode = 'done'; this.pinch = null; this.vel.x = this.vel.y = 0;
+  }
   setBoxMode(on) { this.boxMode = on; document.getElementById('bBox')?.classList.toggle('on', on); }
-  cancel() { this.ptrs.clear(); this.pinch = null; this.box.classList.add('hide'); this.vel.x = this.vel.y = 0; }
+  cancel() { for (const p of this.ptrs.values()) if (p.mode === 'line') this.a.lineDrag('cancel'); this.ptrs.clear(); this.pinch = null; this.box.classList.add('hide'); this.vel.x = this.vel.y = 0; }
   wheel(e) {
     // trackpad: two-finger sideways swipe rotates, pinch (ctrl+wheel) zooms; mouse wheel zooms
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey) { this.yawGoal = null; this.yaw -= e.deltaX * .004; return; }

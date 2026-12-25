@@ -1,0 +1,109 @@
+/* The command view's screen: what is selected (bottom left), what you can tell it to do (bottom right), the shortcuts at
+   the right edge, the placing bar. The battlefield is the star: with nothing selected the panels are not there at all.
+   --bh = height of the panels (the same whatever is selected, so the picture never jumps), --row = height of a button,
+   --bz = "Bigger buttons". Everything that sits on top of the panels is placed with these three. */
+:root { --bh:115px; --row:44px; --bz:1; --capH:13px; --pic:34px; --nm:13px; --ct:12px; --map:140px; }
+@media (max-height:380px) { :root { --bh:102px; --capH:0px; } } /* small phones: no section titles */
+@media (min-width:1000px) and (min-height:600px) { :root { --bh:137px; --row:53px; --capH:15px; --pic:42px; --nm:14.5px; --ct:13px; --map:180px; } }
+body.bigui { --bz:1.12; } @media (min-width:900px) { body.bigui { --bz:1.25; } }
+
+#bottom { position:fixed; left:0; right:0; bottom:0; height:calc(var(--bh) + var(--sb)); display:flex; justify-content:space-between; align-items:stretch; gap:10px; z-index:5; pointer-events:none; zoom:var(--bz); }
+/* carved dark wood with gold trim: two corner pieces, the land shows between them */
+#selp, #card, #place, #tip { border:2px solid var(--gold); color:var(--ink);
+  background:linear-gradient(180deg, rgba(255,222,150,.12) 0, rgba(255,222,150,0) 4px), repeating-linear-gradient(90deg, rgba(0,0,0,.10) 0 2px, rgba(0,0,0,0) 2px 11px), linear-gradient(180deg, #3d2a17 0%, #25180c 55%, #160d05 100%);
+  box-shadow:0 0 0 1px #000, 0 -4px 18px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,230,170,.28), inset 0 0 0 3px rgba(0,0,0,.28); }
+#selp { pointer-events:auto; flex:0 1000 322px; min-width:190px; overflow:hidden; display:flex; gap:9px; border-left:none; border-bottom:none; border-radius:0 14px 0 0; padding:5px 10px 4px calc(7px + var(--sl)); padding-bottom:calc(4px + var(--sb)); }
+#card { pointer-events:auto; flex:0 1 auto; min-width:0; display:flex; gap:var(--gp,7px); align-items:flex-start; border-right:none; border-bottom:none; border-radius:14px 0 0 0; padding:3px calc(7px + var(--sr)) calc(4px + var(--sb)) 9px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; touch-action:pan-x; }
+#card::-webkit-scrollbar { display:none; } #card:empty { display:none; } #card * { touch-action:pan-x; }
+body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body.placing #quick, body.placing #groups { display:none; }
+
+/* ---- what is selected ---- */
+#selside { flex:none; width:50px; display:flex; flex-direction:column; justify-content:space-between; gap:3px; }
+@media (max-height:380px) { #selpic { height:44px !important; } }
+#selpic { width:50px; height:50px; border:2px solid var(--gold); border-radius:10px; object-fit:contain; background:radial-gradient(circle at 50% 40%, #85704c, #33241a); box-shadow:0 0 0 1px #120b04, 0 2px 6px rgba(0,0,0,.6); }
+#bClose { flex:none; width:50px; height:44px; min-width:0; min-height:44px; padding:0; font-size:15px; line-height:1; margin-top:auto; } #bClose small { font-size:12px; opacity:1; line-height:1.1; }
+#seltxt { flex:1; min-width:0; display:flex; flex-direction:column; }
+#selname { font:700 15px/19px 'Cinzel',Georgia,'Noto Serif',serif; color:var(--gold2); letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 0 #000, 0 0 10px rgba(243,215,138,.25); }
+#selhp { position:relative; flex:none; height:14px; margin:1px 0 2px; max-width:240px; border-radius:4px; background:#2a120c; overflow:hidden; border:1px solid rgba(0,0,0,.7); }
+#selhp i { display:block; height:100%; width:100%; background:linear-gradient(#6dbb58,#35752a); transition:width .2s; }
+#selhp b { position:absolute; inset:0; font:700 12px/12px system-ui,sans-serif; text-align:center; color:#fff; text-shadow:0 1px 2px #000, 0 0 3px #000; }
+#selhp.mid i { background:linear-gradient(#f2d26a,#c9a034); } #selhp.low i { background:linear-gradient(#ff8a6a,#c0442c); }
+#seldesc { font-size:12.5px; line-height:1.24; color:#efe3c6; text-shadow:0 1px 0 #000; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; } #seldesc.long { -webkit-line-clamp:6; } @media (max-height:380px) { #seldesc { -webkit-line-clamp:3; } }
+/* small pictures under the name: what a building is training (tap = cancel), or who is in a mixed group (tap = only those) */
+#selq { display:flex; gap:4px; margin-top:auto; } #selq:empty { display:none; }
+#selq .qi { position:relative; flex:none; width:44px; height:44px; padding:0; min-width:0; min-height:0; border-radius:8px; overflow:hidden; }
+#selq .qi .bi { width:36px; height:36px; margin:0 auto; } #selq .qi .n { position:absolute; right:2px; bottom:0; font:700 13px/15px system-ui,sans-serif; color:#fff; text-shadow:0 1px 2px #000, 0 0 3px #000; }
+#selq .qi .bar { position:absolute; left:0; bottom:0; height:5px; background:#ffd56a; box-shadow:0 0 0 1px rgba(0,0,0,.6); } #selq .qi .x { position:absolute; right:0; top:0; width:16px; height:16px; border-radius:0 0 0 7px; background:rgba(20,10,4,.82); font:700 12px/16px system-ui,sans-serif; color:#ffb9a8; }
+
+/* ---- what you can tell it to do: titled sections, two buttons high; picture left, name over price ---- */
+#card .grp { flex:none; display:flex; flex-direction:column; gap:2px; } #card .grp + .grp { border-left:1px solid rgba(216,180,90,.38); box-shadow:-1px 0 0 rgba(0,0,0,.6); padding-left:var(--gp,7px); }
+#card .cap { height:var(--capH); overflow:hidden; font:600 12px/var(--capH) 'Cinzel',Georgia,serif; letter-spacing:.09em; text-transform:uppercase; white-space:nowrap; text-align:center; color:#ffe6a6; padding:0 6px; text-shadow:0 1px 0 #000;
+  background:linear-gradient(90deg, rgba(216,180,90,0), rgba(216,180,90,.26) 18%, rgba(216,180,90,.26) 82%, rgba(216,180,90,0)); }
+#card .gb { display:grid; grid-auto-flow:column; grid-template-rows:repeat(2,var(--row)); grid-auto-columns:max-content; gap:3px var(--gc,4px); }
+#card .grp.tall .gb { grid-template-rows:calc(var(--row) * 2 + 3px); } #card .grp.tall .btn { min-width:72px; } #card .grp.tall .btn .bl { font-size:17px; font-weight:700; } #card .grp.tall .btn .cost { display:block; margin-top:3px; font-weight:400; } /* only a few buttons: one row of tall ones */
+#card .btn, #quick .btn, #bClose, #place .btn, #selq .qi, #groups .btn { border:1px solid #c9a24e; border-radius:8px; text-shadow:0 1px 0 #000; background:linear-gradient(180deg, #6e5030 0%, #42301a 47%, #2b1d0f 53%, #3b2916 100%);
+  box-shadow:inset 0 1px 0 rgba(255,236,180,.38), inset 0 -2px 0 rgba(0,0,0,.45), 0 2px 3px rgba(0,0,0,.55); }
+@media (hover:hover) { #card .btn:hover, #quick .btn:hover, #bClose:hover, #place .btn:hover, #selq .qi:hover, #groups .btn:hover { filter:none; border-color:var(--gold2); box-shadow:inset 0 1px 0 rgba(255,236,180,.45), inset 0 -2px 0 rgba(0,0,0,.45), 0 0 9px rgba(243,215,138,.5); } }
+#card .btn:active, #quick .btn:active, #bClose:active, #place .btn:active, #selq .qi:active, #groups .btn:active { transform:translateY(1px); background:linear-gradient(180deg, #8f6a32, #523c22); box-shadow:inset 0 2px 5px rgba(0,0,0,.65); }
+#card .btn { display:grid; grid-template-columns:auto auto; justify-content:start; align-content:center; align-items:center; justify-items:start; column-gap:var(--gp,5px); min-width:0; min-height:0; padding:var(--bp,0 7px 0 4px); text-align:left; }
+#card .btn .bi { grid-row:1 / 3; width:var(--pic); height:var(--pic); margin:0; } #card .btn img.bi, #selq img.bi { border-radius:6px; background:radial-gradient(circle at 50% 40%, #8a754f, #3b2a1c); box-shadow:inset 0 0 0 1px rgba(0,0,0,.45); }
+#card .btn .bi.sym { width:calc(var(--pic) - 6px); height:calc(var(--pic) - 6px); }
+#card .btn .bl { font-size:var(--nm); line-height:1.1; white-space:nowrap; } #card .btn .cost { font:700 var(--ct)/1.15 Georgia,'Noto Serif',serif; margin:1px 0 0; max-width:none; overflow:visible; white-space:nowrap; opacity:1; }
+#card .btn .cost .ic { width:10px; height:10px; margin:0 2px 0 0; vertical-align:-1px; } #card .btn .cost > span + span { margin-left:3px; } #card .btn .cost .no { color:#ff8f78; }
+/* no price: the picture over the name */
+#card .btn.plain { grid-template-columns:auto; justify-content:center; justify-items:center; min-width:64px; padding:0 5px; } #card .btn.plain .bi { grid-row:auto; width:calc(var(--row) - 20px); height:calc(var(--row) - 20px); } #card .btn.plain .bl { font-size:calc(var(--nm) - .5px); line-height:1; } #card .btn.plain .cost { display:none; }
+#card .btn.plain.ask { background:linear-gradient(180deg,#a83a24,#5a160c); border-color:#ffb08a; } #card .btn.plain.ask .bi { display:none; } #card .btn.plain.ask .cost { display:block; }
+#card .grp.back .cap { display:none; } #card .grp.back .gb { grid-template-rows:calc(var(--row) * 2 + 3px + var(--capH) + (min(1px, var(--capH)) * 2)); } #card .grp.back .btn { min-width:48px; }
+#card .btn.tech { border-color:#9cc4e6; background:linear-gradient(180deg, #4a6680 0%, #2a4058 47%, #1b2b3c 53%, #26394d 100%); } #card .btn.dis { opacity:.55; box-shadow:none; }
+#card .btn .hk { left:auto; right:3px; top:2px; font:700 12px/1 system-ui,sans-serif; opacity:.72; } #card .btn:not(.plain) .bl { padding-right:12px; } body.touch #card .btn:not(.plain) .bl { padding-right:0; }
+#card .btn .left { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:700 20px/1 system-ui,sans-serif; color:#ffe9b8; text-shadow:0 1px 3px #000, 0 0 6px #000; border-radius:inherit; background:rgba(10,6,2,.45); }
+
+/* ---- shortcuts at the right edge: always in the same place, so tapping one again and again never lands on something else ---- */
+#quick { position:fixed; right:calc(8px + var(--sr)); bottom:calc(var(--bh) + 9px + var(--sb)); display:grid; grid-template-columns:auto repeat(2,74px); grid-template-rows:46px 46px; gap:5px; z-index:5; pointer-events:auto; }
+#quick .btn { min-width:0; min-height:0; padding:1px 2px; gap:0; font-size:12.5px; line-height:1.02; border-radius:11px; background:linear-gradient(180deg, #5b4329f0 0%, #38291af0 47%, #24180df0 53%, #32230ff0 100%); } #quick .btn small { display:block; font-size:12px; opacity:.95; }
+#quick .btn .bi { width:22px; height:22px; margin:0; } #quick #bLead .bi { width:18px; height:18px; }
+#quick #bRide { grid-area:1 / 1 / 3 / 2; width:86px; gap:4px; } #quick #bRide .bi { width:28px; height:28px; } #quick #bRide small { font-size:13px; line-height:1.1; color:var(--gold2); opacity:1; } #quick #bRide.dis { display:none; } /* tall, at the left: the four others never move */
+#quick .btn.hide { display:none; } #quick #bIdle, #quick #bBox { grid-column:2; } body:not(.touch) #quick #bLead { grid-column:2 / 4; flex-direction:row; justify-content:flex-start; gap:8px; padding:1px 10px; text-align:left; }
+@media (min-width:1000px) and (min-height:600px) { #quick { grid-template-columns:auto repeat(2,78px); grid-template-rows:50px 50px; } }
+
+/* ---- placing a building, picking a target: the panels step aside, one bar at the bottom says what to do ---- */
+#place { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(8px + var(--sb)); display:flex; gap:8px; align-items:center; max-width:calc(100vw - 20px - var(--sl) - var(--sr)); border-radius:14px; padding:5px 7px 5px 14px; z-index:6; font-size:14px; line-height:1.2; zoom:var(--bz); }
+#place .btn { flex:none; min-width:56px; min-height:46px; font-size:20px; } #ptxt { max-width:330px; } #ptxt.bad { color:#ffab96; } #place #pok:not(.dis) { color:#d9ffc4; border-color:#9fe07e; background:linear-gradient(180deg, #4f7d36 0%, #315424 47%, #1d3714 53%, #2a4a1d 100%); } #place #pok.dis { opacity:.4; }
+#ptxt.nudge { animation:nudge .32s; } @keyframes nudge { 25% { transform:translateX(-6px); } 75% { transform:translateX(6px); } }
+#bAnother { position:fixed; left:50%; transform:translateX(-50%); bottom:calc((var(--bh) + 10px) * var(--bz) + var(--sb)); z-index:6; display:flex; flex-direction:row; align-items:center; gap:8px; min-height:48px; padding:3px 16px 3px 6px; border:1px solid var(--gold); border-radius:12px; font-size:14.5px; background:linear-gradient(180deg, #5b4329f5 0%, #38291af5 47%, #24180df5 53%, #32230ff5 100%); box-shadow:0 3px 12px rgba(0,0,0,.55); white-space:nowrap; } #bAnother.hide { display:none; } #bAnother .bi { width:38px; height:38px; border-radius:7px; margin:0; }
+
+/* ---- the info card (tips.js): taps go through it ---- */
+#tip { position:fixed; left:0; top:0; z-index:12; pointer-events:none; width:max-content; max-width:min(330px, 88vw); border-width:1.5px; border-radius:12px; padding:9px 12px 10px; font-size:13.5px; line-height:1.3; box-shadow:0 0 0 1px #000, 0 6px 26px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,230,170,.28); } body.bigui #tip { font-size:16px; max-width:min(400px, 88vw); }
+#tip.hide { display:none; } #tip .th { display:flex; align-items:center; gap:9px; } #tip .th .bi { width:44px; height:44px; margin:0; border-radius:8px; } #tip .th .bi.sym { width:30px; height:30px; } #tip img.bi { background:radial-gradient(circle at 50% 40%, #8a754f, #3b2a1c); border:1px solid rgba(216,180,90,.7); }
+#tip .th b { font:700 1.15em/1.15 'Cinzel',Georgia,serif; color:var(--gold2); } #tip .cost { font:700 .95em/1.3 Georgia,serif; margin-top:2px; } #tip .cost .ic { width:11px; height:11px; } #tip .cost .no { color:#ff8f78; } #tip p { margin:6px 0 0; }
+#tip .st { display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:7px; padding-top:6px; border-top:1px solid rgba(216,180,90,.35); color:#d9caa4; } #tip .st b { color:#fff; } #tip .vs { margin-top:4px; } #tip .good { color:#a9e58c; } #tip .bad { color:#ffb09a; } #tip .ft { color:#d9caa4; } #tip .no { color:#ff9f88; }
+
+/* ---- one line of help when nothing is selected; it fades away ---- */
+#hint { position:fixed; left:50%; bottom:calc(12px + var(--sb)); transform:translateX(-50%); width:max-content; max-width:min(620px, 72vw); padding:7px 16px; border-radius:18px; z-index:4; pointer-events:none; font-size:13.5px; line-height:1.25; text-align:center; color:#f6e9cc; background:rgba(20,13,7,.74); border:1px solid rgba(216,180,90,.55); text-shadow:0 1px 0 #000; transition:opacity .8s; } #hint.gone { opacity:0; } body:not(.nosel) #hint, body.povon #hint { display:none; } #hint b { color:var(--gold2); font-weight:600; }
+
+/* the map at the bottom (Settings) stands on the panels, whatever their size */
+#miniw.bottom { top:auto; bottom:calc((var(--bh) + 8px) * var(--bz) + var(--sb)); }
+
+/* small phones held sideways: a little less of everything so all buttons fit */
+@media (max-width:800px) { :root { --pic:28px; --nm:12.5px; --ct:12px; } #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } #selname { font-size:14px; letter-spacing:0; } #selp { min-width:160px; } #card .grp.back { display:none; } }
+@media (max-width:1000px) { body.bigui #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } body.bigui #selp { min-width:160px; } body.bigui #card .grp.back { display:none; } } /* the ◀ under the portrait goes back too */
+
+/* messages (hud.js seat() puts them where there is room); those about a place are buttons that take you there */
+#toasts { width:min(440px, 46vw); } .toast i { font-style:normal; font-weight:700; color:var(--gold2); margin-left:7px; } .toast i:empty { display:none; } .toast.again { animation:again .28s ease-out; } @keyframes again { 40% { transform:scale(1.05); } }
+.toast.go { display:flex; align-items:center; gap:4px 10px; min-height:44px; padding:4px 12px; pointer-events:auto; cursor:pointer; text-align:left; border-width:1.5px; box-shadow:0 2px 12px rgba(0,0,0,.5); touch-action:manipulation; }
+.toast.go.danger { border-color:#ff7a5c; background:linear-gradient(180deg, rgba(96,28,16,.95), rgba(48,14,8,.95)); } .toast.go:active { filter:brightness(1.25); }
+.toast.go small { display:flex; align-items:center; gap:4px; margin-left:auto; padding-left:10px; font-size:12px; color:var(--gold2); white-space:nowrap; border-left:1px solid rgba(255,235,190,.25); align-self:stretch; } .toast.go small .bi { width:18px; height:18px; margin:0; } .toast.go small svg { width:18px; height:18px; display:block; }
+body.povon .toast.go { min-height:0; pointer-events:none; } body.povon .toast.go small { display:none; }
+
+/* phone held upright: first a picture that asks to turn it (turn.js); for those who play on: what is selected on top, the buttons under it (slide them sideways) */
+#turn { position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; text-align:center; color:var(--ink); background:radial-gradient(circle at 50% 38%, #3d2a17 0%, #1c1209 60%, #0c0703 100%); } #turn.hide { display:none; }
+#turn b { font:700 24px/1.2 'Cinzel',Georgia,serif; color:var(--gold2); } #turn p { max-width:300px; margin:0 0 8px; font-size:15.5px; line-height:1.4; } #turn .btn { min-width:210px; min-height:52px; font-size:17px; } #turn #bTurnNo { min-height:46px; font-size:15px; opacity:.85; }
+#turn .ph { transform-origin:80px 80px; animation:turnph 3.2s ease-in-out infinite; } @keyframes turnph { 0%, 18% { transform:rotate(0); } 48%, 88% { transform:rotate(-90deg); } 100% { transform:rotate(0); } } @media (prefers-reduced-motion:reduce) { #turn .ph { animation:none; } }
+@media (max-width:560px) {
+  :root { --bh:188px; --capH:13px; --row:46px; --pic:34px; --nm:13.5px; --ct:12.5px; } #bottom { flex-direction:column; gap:0; justify-content:flex-end; }
+  #selp { flex:0 0 70px; width:100%; max-width:none; border-right:none; border-radius:0; padding:5px 10px; } #selside { flex-direction:row; width:auto; gap:8px; } #selside #bClose { order:-1; margin:0; height:46px; } #selpic { height:50px !important; } #seldesc { -webkit-line-clamp:1; } #selhp { max-width:none; }
+  #selq { position:absolute; right:8px; bottom:122px; } #seltxt { padding-right:4px; } #selp:has(.qi) #seltxt { padding-right:min(48%, 200px); } #selp:has(.qi) #selq { max-width:200px; overflow-x:auto; scrollbar-width:none; }
+  #card { flex:0 0 118px; width:100%; border-left:none; border-top:none; border-radius:0; --bp:0 7px 0 4px; --gp:7px; --gc:4px; padding-bottom:calc(5px + var(--sb)); } #card .grp:first-child { margin-left:auto; } #card .grp:last-child { margin-right:auto; }
+  #place { width:calc(100vw - 16px); justify-content:space-between; } #ptxt { flex:1; max-width:none; } #hint { max-width:88vw; } #tip { max-width:86vw; }
+  #goals { top:calc(230px + var(--st)); }
+}

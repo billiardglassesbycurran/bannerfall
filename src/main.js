@@ -26,6 +26,10 @@ import { loadModels, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
+import { paintGhost, Footprint, spotOK, freeSpot, whyNot } from './place.js';
+import { Tips } from './tips.js';
+import { Turn } from './turn.js';
+import { RallyFlag, jobAt } from './rally.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -165,6 +169,7 @@ if (qLevel !== 'low') {
 }
 
 // ---------------- app state ----------------
+document.body.classList.toggle('touch', isTouch);
 const app = {
   isTouch, canvas, camera, terrain, keys: {}, sel: [], pending: null, mode: 'menu', game: null, ai: null, paused: false,
   cfg: { mode: 'skirmish', diff: 1, civ: 'franks' },
@@ -220,9 +225,9 @@ function animalCalls(dt) {
 app.sfx = (name, x, z, vol = 1) => sound.play(name, x === undefined ? vol : vol * Math.max(0, 1 - earDist(x, z) / (app.mode === 'pov' ? 45 : 30 + rts.dist)));
 addEventListener('pointerdown', () => sound.init(), { capture: true });
 addEventListener('keydown', () => sound.init(), { capture: true });
-const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app);
+const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app); const rally = app.rally = new RallyFlag(app);
 Object.assign(app, { rts, pov, hud });
-app.toast = (m, s) => hud.toast(m, s);
+app.toast = (m, s, at) => hud.toast(m, s, at);
 
 // destination marker
 // a ring that closes in on the spot you tapped (bigger when zoomed out), or locks onto the enemy, tree or animal you picked, sized to it
@@ -283,19 +288,52 @@ app.order = (ent, x, z) => {
 };
 app.setPending = p => {
   app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
-  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' && (p.btype === 'gate' || p.btype === 'walltower') ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : p.type === 'place' ? (isTouch ? 'Tap the map to position, then ✓' : 'Click to place (Shift: place several)') : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : 'a ' + UD[p.unit].name} · ✕ when done` : 'Tap the rally point';
+  $('ptxt').classList.remove('bad'); $('pok').classList.remove('dis'); offerAnother(null);
+  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : 'a ' + UD[p.unit].name} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
 };
 /** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
 app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
-app.cancelPending = () => { clearLineGhosts(); app.pending = null; if (ghost) { ghost.removeFromParent(); ghost = null; } $('place').classList.add('hide'); hud.sig = ''; hud.updateCard(); };
+app.cancelPending = () => { clearLineGhosts(); squares.hide(); app.pending = null; if (ghost) { ghost.removeFromParent(); ghost = null; } $('place').classList.add('hide'); hud.sig = ''; hud.updateCard(); };
 
 let ghost = null;
-const ghostMats = [new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .65, color: 0xb0ffb0, depthWrite: false }), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .65, color: 0xff7a6a, depthWrite: false })];
+const squares = new Footprint(scene); // the ground it will stand on
 app.startPlace = type => {
   app.setPending({ type: 'place', btype: type });
-  ghost = ghostObject(type, app.game.look(0), ghostMats[0]); scene.add(ghost);
-  const p = rts.pickGround(innerWidth / 2, innerHeight * .42); if (p) moveGhost(p.x, p.z);
+  ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); scene.add(ghost);
+  ghostHome();
 };
+const placeHelp = p => p.btype === 'gate' || p.btype === 'walltower' ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : isTouch ? `Drag the ${BD[p.btype].name} where you want it, then ✓` : 'Click to place (Shift: place several)';
+/** Is this spot in plain view: on the screen and not under the bars? */
+const _sv = new THREE.Vector3(), inView = (x, z, m = 24) => { const s = rts.toScreen(x, heightAt(x, z), z, _sv); return !!s && s[0] > m && s[0] < innerWidth - m && s[1] > 36 + m && s[1] < innerHeight - 48 - m; };
+/** Bring the preview to the middle of the view, onto the nearest spot where the building fits. */
+function ghostHome() {
+  const p = app.pending, c = rts.pickGround(innerWidth / 2, innerHeight * .45) || rts.focus; if (!p) return;
+  moveGhost(c.x, c.z); if (p.ok) return;
+  const f = freeSpot(app.game, p.btype, p.cx, p.cz, 16, (x, z) => inView(x, z, 50)); if (f) { const s = BD[p.btype].size / 2; moveGhost(f[0] + s, f[1] + s); }
+}
+/** The line beside the ✓: how to place it, or in red what is wrong. Also when wood runs short while you are looking for a spot. */
+function placeSays() {
+  const p = app.pending; if (p?.type !== 'place' || LINE[p.btype]) return;
+  const T = app.game.T[0], c = BD[p.btype].cost, poor = ['f', 'w', 'g', 's'].find(k => (c[k] || 0) > (T[k] || 0)), bad = !p.ok ? whyNot(app.game, p.btype, p.cx, p.cz) : poor ? `Not enough ${{ f: 'food', w: 'wood', g: 'gold', s: 'stone' }[poor]}: it costs ${c[poor]}.` : '';
+  $('ptxt').textContent = bad || placeHelp(p); $('ptxt').classList.toggle('bad', !!bad); $('pok').classList.toggle('dis', !!bad); p.bad = !!bad;
+}
+app.placeSays = placeSays;
+/** Dragging the preview: a finger that starts on it takes it along (rts.js). grab = how far from its middle you took hold of it; null = the finger is not on it. */
+app.ghostGrab = (sx, sy, touch) => {
+  const p = app.pending; if (!p) return rally.grab(sx, sy, touch); if (!touch) return null; if (p?.type !== 'place' || LINE[p.btype] || !ghost) return null; const g = ghost.position, s = BD[p.btype].size;
+  if (rts.hitScore(sx, sy, g.x, g.y, g.z, s * .6, s * .5, 34, new THREE.Vector3(), new THREE.Vector3()) > 1) return null;
+  const at = rts.pickGround(sx, sy); return at ? { x: g.x - at.x, z: g.z - at.z } : null;
+};
+app.ghostTo = (sx, sy, grab) => { if (grab.flag) { rally.drag(sx, sy, grab); return; } const at = rts.pickGround(sx, sy); if (at) moveGhost(at.x + grab.x, at.z + grab.z, 1.5); };
+/** The view moved and left the preview behind: bring it back into sight (called when the map has come to rest). */
+app.ghostBack = () => { const p = app.pending; if (p?.type === 'place' && !p.a && ghost && isTouch && !inView(ghost.position.x, ghost.position.z, 4)) ghostHome(); };
+/** You often want more than one house or farm: a button for the next one, for a few seconds (with a mouse, Shift does it). */
+const AGAIN = { house: 1, farm: 1 }; let againT;
+function offerAnother(type) {
+  const b = $('bAnother'); clearTimeout(againT); b.classList.toggle('hide', !type); if (!type) return;
+  b.innerHTML = `<img class="bi" src="${portrait('b:' + type)}" alt=""><span>Another ${BD[type].name}</span>`; b.onclick = e => { e.stopPropagation(); app.sfx('click'); app.startPlace(type); };
+  againT = setTimeout(() => offerAnother(null), 6000);
+}
 const LINE = { wall: 1, fence: 1 }; // buildings drawn as a line (press and drag, or tap start + end)
 /** Cells of a wall line from a to b, stepping only sideways or forwards so there are no diagonal gaps. */
 function wallCells(a, b) {
@@ -313,24 +351,28 @@ function clearLineGhosts() { for (const m of lineGhosts) m.removeFromParent(); l
 function showWallLine(p) {
   clearLineGhosts(); if (!p.a) return;
   const cells = wallCells(p.a, { cx: p.cx, cz: p.cz }); p.cells = cells;
-  let w = app.game.T[0].w; const cost = BD[p.btype].cost.w;
+  let w = app.game.T[0].w; const cost = BD[p.btype].cost.w, on = [];
   for (const [cx, cz] of cells) {
-    const ok = app.game.canPlace(p.btype, cx, cz) && w >= cost; if (ok) w -= cost;
-    const m = ghostObject(p.btype, { ...app.game.look(0), conn: 5 }, ghostMats[ok ? 0 : 1]); m.position.set(cx + .5, heightAt(cx + .5, cz + .5) + .05, cz + .5); scene.add(m); lineGhosts.push(m);
+    const ok = app.game.canPlace(p.btype, cx, cz) && w >= cost; if (ok) w -= cost; on.push([cx, cz, ok]);
+    const m = ghostObject(p.btype, { ...app.game.look(0), conn: 5 }, marker.material); paintGhost(m, ok); m.position.set(cx + .5, heightAt(cx + .5, cz + .5) + .05, cz + .5); scene.add(m); lineGhosts.push(m);
   }
+  squares.line(on);
   $('ptxt').textContent = `${cells.length} ${p.btype} pieces · ${cells.length * cost} wood` + (p.drag ? ' · let go to build' : isTouch ? ' · tap to move the end, then ✓' : ' · click to build');
 }
-function moveGhost(x, z) {
+/** Put the preview at (x, z). snap = how many squares it may slip aside by itself onto a spot where the building fits (for fingers). */
+function moveGhost(x, z, snap = 0) {
   const p = app.pending; if (!p || p.type !== 'place' || !ghost) return;
   const s = BD[p.btype].size; p.cx = Math.round(x - s / 2); p.cz = Math.round(z - s / 2);
   ghost.position.set(p.cx + s / 2, BD[p.btype].dock ? WL + .02 : heightAt(p.cx + s / 2, p.cz + s / 2) + .05, p.cz + s / 2);
-  p.ok = app.game.canPlace(p.btype, p.cx, p.cz) || ((p.btype === 'gate' || p.btype === 'walltower') && !!app.game.gateSpot(0, p.cx, p.cz));
+  p.ok = spotOK(app.game, p.btype, p.cx, p.cz);
+  if (!p.ok && snap && !LINE[p.btype] && !BD[p.btype].dock) { const f = freeSpot(app.game, p.btype, p.cx, p.cz, Math.ceil(snap), (fx, fz) => Math.hypot(fx - x, fz - z) < snap + .8); if (f) { [p.cx, p.cz] = f; p.ok = true; ghost.position.set(p.cx + s / 2, heightAt(p.cx + s / 2, p.cz + s / 2) + .05, p.cz + s / 2); } }
   if (!p.ok && BD[p.btype].dock) { // docks snap onto the nearest bit of shore, so a tap near (or on) the water is enough
     let best = null, bd = 1e9;
     for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) { const d = dx * dx + dz * dz; if (d < bd && app.game.canPlace(p.btype, p.cx + dx, p.cz + dz)) { bd = d; best = [p.cx + dx, p.cz + dz]; } }
     if (best) { [p.cx, p.cz] = best; p.ok = true; ghost.position.set(p.cx + s / 2, WL + .02, p.cz + s / 2); }
   }
-  if (LINE[p.btype]) { ghost.visible = !p.a; if (p.a) showWallLine(p); } const gm = ghostMats[p.ok ? 0 : 1]; if (ghost.isMesh) ghost.material = gm; else ghost.traverse(o => { if (o.isMesh) o.material = gm; });
+  if (LINE[p.btype]) { ghost.visible = !p.a; if (p.a) showWallLine(p); }
+  paintGhost(ghost, p.ok); if (!p.a) squares.show(p.cx, p.cz, s, p.ok); placeSays();
 }
 function confirmPlace(keep) {
   const p = app.pending; if (!p || p.type !== 'place') return;
@@ -346,14 +388,15 @@ function confirmPlace(keep) {
     clearLineGhosts(); p.a = null; p.cells = null; if (!keep) app.cancelPending(); else { ghost.visible = true; app.setPending(p); }
     return;
   }
-  if (!app.game.afford(0, d.cost)) { app.toast('Not enough resources.', 2); app.cancelPending(); return; }
+  if (isTouch && !inView(ghost.position.x, ghost.position.z, 0)) { ghostHome(); return; } // never build where you are not looking
+  placeSays(); if (p.bad) { const t = $('ptxt'); t.classList.remove('nudge'); void t.offsetWidth; t.classList.add('nudge'); return; } // the red line says why
   const b = app.game.startBuilding(0, p.btype, p.cx, p.cz, builders);
   if (!b) { app.toast("Can't build there.", 2); return; }
-  if (!keep) app.cancelPending();
+  if (!keep) app.cancelPending(); if (isTouch && AGAIN[p.btype]) offerAnother(p.btype);
 }
 app.pendingAt = (x, z, ent, shift) => {
   const p = app.pending, g = app.game;
-  if (p.type === 'place') { moveGhost(x, z); if (!isTouch) confirmPlace(shift); return; }
+  if (p.type === 'place') { moveGhost(x, z, isTouch ? 3 : 1); if (!isTouch) confirmPlace(shift); return; }
   if (p.type === 'amove') {
     const units = app.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive && e.type !== 'peasant');
     g.formation(units, x, z); for (const u of units) u.task.type = 'amove';
@@ -367,12 +410,13 @@ app.pendingAt = (x, z, ent, shift) => {
     else app.toast('Pick one of your damaged buildings.', 2);
   } else if (p.type === 'spawn') { const t = p.unit, n = godN; loadLazy().then(() => app.game === g && g.cheatSpawn(0, t, x, z, n)); showMarker(x, z, 0xffe066); app.sfx('horn'); return; // keep summoning until ✕
   } else if (p.type === 'unload') { g.setTask(p.ship, { type: 'unload', x, z }); showMarker(x, z, 0x8ab4ff);
-  } else if (p.type === 'rally') { p.b.rally = ent && ent.kind === 'res' ? { x, z, res: ent } : { x, z }; app.toast('Rally point set.', 2); showMarker(x, z, 0x8ab4ff); }
+  } else if (p.type === 'rally') { if (!rally.set(p.b, x, z, ent)) return; }
   app.cancelPending();
 };
 /** Press-and-drag line building (walls, fences): 'start' where the finger/mouse went down, 'move' while dragging, 'end' on release. */
 app.lineDrag = (phase, sx, sy) => {
   const p = app.pending; if (!p || p.type !== 'place' || !LINE[p.btype]) return false;
+  if (phase === 'cancel') { clearLineGhosts(); p.a = p.cells = null; p.drag = false; if (ghost) ghost.visible = true; app.setPending(p); return true; }
   const g = rts.pickGround(sx, sy);
   if (phase === 'start') { if (!g) return false; moveGhost(g.x, g.z); p.a = { cx: p.cx, cz: p.cz }; p.drag = true; showWallLine(p); return true; }
   if (phase === 'move') { if (g) moveGhost(g.x, g.z); return true; }
@@ -380,7 +424,7 @@ app.lineDrag = (phase, sx, sy) => {
   confirmPlace(true); // stay in drawing mode so you can draw the next stretch; ✕ (or Esc / right-click) when done
   return true;
 };
-app.hoverAt = (sx, sy) => { if (app.pending?.type === 'place') { const p = rts.pickGround(sx, sy); if (p) moveGhost(p.x, p.z); } };
+app.hoverAt = (sx, sy) => { if (!app.pending) { const on = rally.over(sx, sy, 10); if (on !== canvas.flagged) { canvas.flagged = on; canvas.style.cursor = on ? 'grab' : ''; } } if (app.pending?.type === 'place') { const p = rts.pickGround(sx, sy); if (p) moveGhost(p.x, p.z, 1); } };
 $('pok').addEventListener('click', e => { e.stopPropagation(); confirmPlace(false); });
 $('pno').addEventListener('click', e => { e.stopPropagation(); app.cancelPending(); });
 
@@ -388,7 +432,7 @@ app.resClick = res => {
   const g = app.game; if (!g || g.mode === 'battle' || res.fish) return;
   if (app.sel.some(e => e.kind === 'unit' && e.type === 'peasant' && e.alive)) return;
   const n = g.sendPeasants(0, res, 1);
-  app.toast(n ? `A peasant is on the way to ${{ f: 'gather berries', w: 'chop wood', g: 'mine gold' }[res.rt]}.` : 'No free peasants — train more at the Town Hall.', 2);
+  app.toast(n ? `A peasant is on the way to ${jobAt(res)}.` : 'No free peasants — train more at the Town Hall.', 2);
   if (n) showMarker(res.x, res.z, 0x9dff8a, res);
 };
 app.infoText = () => {
@@ -400,8 +444,8 @@ app.infoText = () => {
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');
 app.hint = () => {
   const g = app.game;
-  if (g.mode === 'battle') return isTouch ? 'Tap <b>Army</b>, then tap an enemy or the ground. Or <b>Lead</b> to fight as your Commander.' : 'Ctrl+A selects your army; right-click enemies to attack. H to lead as your Commander.';
-  return isTouch ? 'Tap a peasant, then tap trees, bushes or gold to gather. Peasants build from the panel on the right.' : 'Select peasants to build (Z–M keys). Select a building to train units. Right-click to give orders.';
+  if (g.mode === 'battle') return isTouch ? 'Tap <b>Army</b>, then an enemy or the ground. <b>Play as Commander</b> puts you in the fight.' : 'Ctrl+A selects your army; right-click enemies to attack. H = play as your Commander.';
+  return isTouch ? 'Tap a villager, then a tree, bush or gold mine. Tap a building to train people.' : 'Click a villager to gather and build, or a building to train people. Right-click gives orders.';
 };
 
 // ---------------- modes ----------------
@@ -419,7 +463,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   { const mine = CIV_COLOR[civ] || 'blue', theirs = CIV_COLOR[enemyCiv] === mine ? 'purple' : CIV_COLOR[enemyCiv] || 'red';
     if (setTeamColors(mine, theirs)) figures.reset(); } // each people fights under its own colour: banners, shields, tabards, rings, minimap
   const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] });
-  app.game = g; g.toast = (m, s) => hud.toast(m, s);
+  app.game = g; g.toast = (m, s, at) => hud.toast(m, s, at);
   g.god.on = !!god; godReset();
   { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
@@ -432,7 +476,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
     if (pov.unit === u) { app.slow(.7, .3); app.pvh.fallen(u); }
   };
-  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); app.toast(a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 3); sound.voice('troll', 'attack'); } };
+  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); app.toast(a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 3, { x: a.x, z: a.z }); sound.voice('troll', 'attack'); } };
   g.onAlert = (x, z) => { hud.ping(x, z); if (performance.now() - (app.lastHorn || 0) > 15000) { app.lastHorn = performance.now(); app.sfx('horn'); } };
   g.onHit = (t, src, amt) => {
     if (t.kind === 'unit' && src?.kind === 'unit' && (t.team === 0 || src.team === 0)) app.lastFight = g.time;
@@ -490,7 +534,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onPromote = u => { if (u.team === 0) app.sfx('chime', u.x, u.z, .7); };
   g.onCharge = (u, e) => { fx.dust(e.x, e.y, e.z, 8, .8); app.sfx('thud', e.x, e.z, 1); };
   g.onCapture = (f, side) => app.sfx(side === 0 ? 'fanfare' : 'horn');
-  g.onHero = h => { if (app.mode === 'rts') rts.lookAt(h.x, h.z); };
+  g.onHero = h => hud.ping(h.x, h.z, 'good'); // your hero is back: the view stays where you are working, the message leads to him
   const [B0] = BASES;
   if (mode === 'battle') {
     const army = (team, cx, cz, mul) => {
@@ -512,12 +556,13 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     const HS = BD.hall.size, hh = HS >> 1, ho = HS / 2 + 1.5; // the Town Hall sits centred on the town's spot; the first people stand just outside it
     const hall = g.placeBuilding(0, 'hall', B0.x - hh, B0.z - hh, true);
     // every game starts with one villager standing by the Town Hall: what to do first (and how many more to train) is up to the player
-    g.spawnUnit(0, 'peasant', hall.x + ho, hall.z - 3.5);
-    g.hero = g.spawnUnit(0, g.heroType(0), hall.x + ho + .5, hall.z - 1);
+    // (on the side the first view shows, clear of the roof: see rts.yaw below)
+    g.spawnUnit(0, 'peasant', hall.x + ho + 1.7, hall.z - 1.2);
+    g.hero = g.spawnUnit(0, g.heroType(0), hall.x + ho + 2.1, hall.z + 1.6);
     if (mode === 'skirmish' || mode === 'castle') {
       const eh = g.placeBuilding(1, 'hall', SIZE - B0.x - HS + hh, SIZE - B0.z - HS + hh, true);
-      g.spawnUnit(1, 'peasant', eh.x - ho, eh.z + 3.5); // the enemy starts the same way
-      g.spawnUnit(1, g.heroType(1), eh.x - ho - .5, eh.z + 1);
+      g.spawnUnit(1, 'peasant', eh.x - ho - 1.7, eh.z + 1.2); // the enemy starts the same way
+      g.spawnUnit(1, g.heroType(1), eh.x - ho - 2.1, eh.z - 1.6);
       if (mode === 'castle') { // a head start: Bronze Age and more resources, so the race to the Castle is on
         for (const t of [0, 1]) { g.applyTech(t, 'feudal'); Object.assign(g.T[t], { f: 700, w: 700, g: 450, s: 450 }); }
       }
@@ -534,7 +579,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.fow = new FogOfWar(g, mode !== 'battle' && app.settings.fog !== false);
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0, noSave: true }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
-  rts.yaw = -Math.PI / 4;
+  rts.yaw = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
   app.mode = 'rts'; app.select([]);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
   if (!tut && !mis) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
@@ -595,7 +640,7 @@ onBtn('bRotL', () => rts.rotateBy(Math.PI / 4));
 onBtn('bRotR', () => rts.rotateBy(-Math.PI / 4));
 onBtn('bNorth', () => rts.resetView());
 for (const id of ['bRotL', 'bRotR', 'bNorth']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
-onBtn('bBox', () => { rts.setBoxMode(!rts.boxMode); app.toast(rts.boxMode ? 'Drag a box around your troops. After that, dragging moves the map again. (Tip: hold a finger still for a moment, then drag, to box without this button.)' : 'Drag to move the map.', 3.5); });
+onBtn('bBox', () => { rts.setBoxMode(!rts.boxMode); app.toast(rts.boxMode ? 'Drag a box around your troops.' : 'Dragging moves the map again.', 2.5); });
 if (!isTouch) $('bBox').classList.add('hide');
 onBtn('bRide', () => { const u = rideTarget(); if (u) enterPOV(u); else app.toast('Select one of your units first.', 2); });
 onBtn('bLead', () => { if (app.game.hero?.alive) enterPOV(app.game.hero); else app.toast(`Your ${UD[app.game.heroType(0)].name} will return soon.`, 2); });
@@ -628,6 +673,8 @@ function goFullscreen() {
   if (d.fullscreenElement) { d.exitFullscreen?.(); return; }
   d.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
 }
+
+new Turn(app, () => { if (!document.fullscreenElement) goFullscreen(); else screen.orientation?.lock?.('landscape').catch(() => {}); });
 
 // title menu
 /** Small painted overview of each map for its setup button (128×128 like the design grid: your town bottom-left, the enemy's top-right). */
@@ -725,6 +772,7 @@ for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol',
   $(id).addEventListener('input', e => { app.settings[key] = num ? +e.target.value : e.target.checked; applySettings(); });
 $('sAnim').addEventListener('change', () => { if (!app.game) location.reload(); else app.toast('Animated soldiers: applies after you return to the main menu.', 3); }); // models load at start-up
 onBtn('s_reset', () => { Object.assign(app.settings, { bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch }); applySettings(); openSettings(); });
+$('sBig').addEventListener('change', () => resize()); // bigger panels: centre the picture again
 applySettings();
 // auto-pause when the app goes to the background (phone call, switching apps)
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(app); if (document.hidden && app.settings.auto && app.game && !app.game.over && !app.multi) setPause(true); });
@@ -839,7 +887,7 @@ const view = () => (app.mode === 'pov' ? pov : app.mode === 'rts' ? rts : null);
 canvas.addEventListener('pointerdown', e => view()?.down(e));
 addEventListener('pointermove', e => view()?.move(e));
 addEventListener('pointerup', e => view()?.up(e));
-addEventListener('pointercancel', e => view()?.up(e));
+addEventListener('pointercancel', e => { const v = view(); if (v?.abort) v.abort(e); else v?.up(e); }); // interrupted: never a tap or an order
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) { pov.holding = pov.blockHeld = false; } });
 canvas.addEventListener('wheel', e => { e.preventDefault(); view()?.wheel(e); }, { passive: false });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -853,6 +901,7 @@ addEventListener('keydown', e => {
     if (e.code === 'Escape') { app.back(); return; }
     if ((e.code === 'KeyA' && (e.ctrlKey || e.metaKey)) || e.code === 'F2') { e.preventDefault(); $('bAll').click(); return; }
     if (e.code === 'KeyH') { $('bLead').click(); return; }
+    if (e.code === 'Space') { e.preventDefault(); const at = app.lastAlert || hud.lastAt; if (at) hud.goTo(at); else app.toast('Nothing to report yet.', 1.5); return; } // to where something last happened
     if (e.code === 'KeyI') { selectIdle(); return; }
     if (e.code === 'Home') { rts.resetView(); return; }
     const dig = /^Digit([1-9])$/.exec(e.code);
@@ -885,11 +934,12 @@ const groups = {}, lastGroup = { n: 0, t: 0 };
 document.addEventListener('mouseleave', () => { rts.mouse.in = false; });
 addEventListener('blur', () => { rts.mouse.in = false; });
 
-function resize() { renderer.setSize(innerWidth, innerHeight, false); fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360))); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); } { const tx = 1 / (innerWidth * renderer.getPixelRatio()), ty = 1 / (innerHeight * renderer.getPixelRatio()); GRADE.uniforms.uTexel.value.set(tx, ty); if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(tx, ty); } camera.aspect = innerWidth / innerHeight; viewOff = -1; updateViewOffset(); hud.resize(); }
-// In command view, centre the picture in the space between the top bar and the bottom panel.
-let viewOff = -1;
+function resize() { renderer.setSize(innerWidth, innerHeight, false); fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360))); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); } { const tx = 1 / (innerWidth * renderer.getPixelRatio()), ty = 1 / (innerHeight * renderer.getPixelRatio()); GRADE.uniforms.uTexel.value.set(tx, ty); if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(tx, ty); } camera.aspect = innerWidth / innerHeight; viewOff = -1; panelH = null; updateViewOffset(); hud.resize(); }
+// In command view, centre the picture in the space between the top bar and the panels (counted even while they are hidden, so the picture never jumps when you select something).
+let viewOff = -1, panelH = null;
 function updateViewOffset() {
-  const off = app.mode === 'rts' ? Math.round(((document.getElementById('bottom').offsetHeight || 0) - (document.getElementById('top').offsetHeight || 0)) / 2) : 0;
+  if (app.mode === 'rts' && panelH === null) panelH = Math.round(($('bottom').getBoundingClientRect().height - $('top').getBoundingClientRect().height) / 2);
+  const off = app.mode === 'rts' ? panelH : 0;
   if (off === viewOff) return; viewOff = off;
   if (off > 0) camera.setViewOffset(innerWidth, innerHeight + off * 2, 0, off * 2, innerWidth, innerHeight); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
@@ -901,7 +951,7 @@ const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose obj
 let menuYaw = 0;
 const MENU_ENV = { tod: DAY * .625, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // late-afternoon gold with a little valley mist
 renderer.setAnimationLoop(() => {
-  const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused ? 0 : real * (slowT > 0 ? slowK : 1), t = clock.elapsedTime; if (slowT > 0 && !app.paused) slowT -= real;
+  const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused || app.turned ? 0 : real * (slowT > 0 ? slowK : 1), t = clock.elapsedTime; if (slowT > 0 && !app.paused) slowT -= real;
   const g = app.game;
   if (g) { g.update(dt); app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); }
   updateViewOffset();

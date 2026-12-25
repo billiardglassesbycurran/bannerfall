@@ -27,14 +27,14 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
     };
     mods.forEach(function (m) { imports[new URL('src/' + m + '.js', location.href).href] = new URL('src/' + m + '.js?v=' + v, location.href).href; });
     document.write('<script type="importmap">' + JSON.stringify({ imports: imports }) + '<\/script>');
-    document.write('<link rel="stylesheet" href="src/style.css?v=' + v + '">');
+    document.write('<link rel="stylesheet" href="src/style.css?v=' + v + '"><link rel="stylesheet" href="src/hud.css?v=' + v + '">');
     // offline cache / home-screen app (not on localhost, so development always sees fresh files)
     if (!local && 'serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=' + v).catch(function () {}); });
   })();
@@ -50,28 +50,28 @@
 <div id="hurtfx" aria-hidden="true"></div>
 <div id="hud" class="hide">
   <div id="top">
-    <div class="res" title="Food"><i class="ic f"></i><span id="rf">0</span></div>
-    <div class="res" title="Wood"><i class="ic w"></i><span id="rw">0</span></div>
-    <div class="res" title="Gold"><i class="ic g"></i><span id="rg">0</span></div>
-    <div class="res" title="Stone"><i class="ic s"></i><span id="rs">0</span></div>
-    <div class="res" title="Population"><i class="ic p"></i><span id="rp">0/0</span></div>
+    <div class="res"><i class="ic f"></i><span id="rf">0</span></div>
+    <div class="res"><i class="ic w"></i><span id="rw">0</span></div>
+    <div class="res"><i class="ic g"></i><span id="rg">0</span></div>
+    <div class="res"><i class="ic s"></i><span id="rs">0</span></div>
+    <div class="res"><i class="ic p"></i><span id="rp">0/0</span></div>
     <div id="clock">0:00</div>
     <div id="info"></div>
     <span id="ver"></span>
-    <button class="btn sm hide" id="bGod" title="God mode">&#9889;</button>
-    <button class="btn sm" id="bMap" title="Show or hide the minimap">&#128506;</button>
-    <button class="btn sm" id="bPause">&#10074;&#10074;</button>
+    <button class="btn sm hide" id="bGod" aria-label="God mode">&#9889;</button>
+    <button class="btn sm" id="bMap" aria-label="Show or hide the minimap">&#128506;</button>
+    <button class="btn sm" id="bPause" aria-label="Pause">&#10074;&#10074;</button>
   </div>
   <div id="miniw"><canvas id="mini" width="256" height="256"></canvas>
-    <div id="minib"><button class="cbtn" id="bRotL" title="Rotate left (Q)">&#10226;</button><button class="cbtn" id="bNorth" title="Reset view (Home)">N</button><button class="cbtn" id="bRotR" title="Rotate right (E)">&#10227;</button></div></div>
+    <div id="minib"><button class="cbtn" id="bRotL" aria-label="Rotate left (Q)">&#10226;</button><button class="cbtn" id="bNorth" aria-label="Reset view (Home)">N</button><button class="cbtn" id="bRotR" aria-label="Rotate right (E)">&#10227;</button></div></div>
   <div id="bottom">
-    <div id="selp"><button class="btn" id="bClose" title="Back / close (Esc)">&#10005;<small>close</small></button><img id="selpic" alt="" class="hide"><div id="seltxt"><div id="selname">Nothing selected</div><div id="selhp" class="hide"><i></i></div><div id="seldesc"></div><div id="selq"></div></div></div>
+    <div id="selp"><div id="selside"><img id="selpic" alt="" class="hide"><button class="btn" id="bClose">&#10005;<small>close</small></button></div><div id="seltxt"><div id="selname"></div><div id="selhp" class="hide"><i></i><b></b></div><div id="seldesc"></div><div id="selq"></div></div></div>
     <div id="quick">
-        <button class="btn" id="bAll">Army<small>select</small></button>
-        <button class="btn" id="bIdle">Idle<small>peasant</small></button>
-        <button class="btn" id="bBox">Box<small>select</small></button>
-        <button class="btn" id="bRide">&#128065; Play as<small>selected</small></button>
-        <button class="btn" id="bLead">Play as<small>Commander</small></button>
+        <button class="btn dis" id="bRide"></button>
+        <button class="btn" id="bIdle">Idle</button>
+        <button class="btn" id="bAll">Army</button>
+        <button class="btn" id="bBox">Box</button>
+        <button class="btn" id="bLead"><span>Play as<small>Commander</small></span></button>
       </div>
     <div id="card"></div>
   </div>
@@ -92,6 +92,9 @@
   <div id="godU"></div>
   </div></div>
 </div>
+<div id="hint" class="gone"></div>
+<div id="tip" class="hide" role="tooltip"></div>
+<button class="btn hide" id="bAnother"></button>
 <div id="place" class="hide"><span id="ptxt">Tap the map to place</span><button class="btn" id="pok">&#10003;</button><button class="btn" id="pno">&#10005;</button></div>
 </div>
 
@@ -120,9 +123,10 @@
   <div id="povhelp"></div>
 </div>
 
+<div id="turn" class="hide"><div id="turnpic"></div><b>Turn your phone sideways</b><p id="turnsay">The battlefield is wide: held sideways you see all of it, and every button has its place.</p><button class="btn go" id="bTurn">Turn it for me</button><button class="btn" id="bTurnNo">Play upright</button></div>
 <div id="battlebar" class="hide"></div>
 <div id="goals" class="hide"></div>
-<div id="toasts"></div>
+<div id="toasts" aria-live="polite"></div>
 <div id="tutor" class="hide"><div class="tn"></div><div class="tt"></div><button class="btn sm" id="bTutSkip">Skip tutorial</button></div>
 
 <!-- ============ screens ============ -->
