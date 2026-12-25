@@ -5,6 +5,7 @@ import { Builder, P, M, U, bake, jitter, shadeAO } from './geo.js';
 import { tileFbm, cloudTexture } from './textures.js';
 import { GM } from './gltfmodels.js';
 import { NAT } from './nature.js';
+import { FOW } from './fow.js';
 export const CLOUDS = { value: null };
 
 // The maps are laid out on a 128-wide "design" grid and stretched by K to the real size (256 = four times the land).
@@ -412,6 +413,7 @@ export function buildTerrain(Q, tex) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const mat = M.pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.defines = { ...mat.defines, FOW_LAND: '', FOW_RELIEF: '' }; // unexplored: veiled spot by spot, with a hint of the hills (fow.js)
   const bump = !!(tex.photo && tex.grassN && M.pbr); // ground normal maps (Medium/High): pebbles, cracks and tufts catch the sun
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tR: { value: tex.rock }, tS: { value: tex.sand }, tCloud: CLOUDS, uTime: U.time });
@@ -501,7 +503,7 @@ export function buildWater(Q) {
   const dd = new Uint8Array(N * N);
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) dd[z * N + x] = clamp((WL - heightAt(x + .5, z + .5)) / 3, 0, 1) * 255;
   const depthTex = new THREE.DataTexture(dd, N, N, THREE.RedFormat, THREE.UnsignedByteType);
-  depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter; depthTex.needsUpdate = true;
+  depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter; depthTex.needsUpdate = true; U.depth.value = depthTex;
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     uTime: U.time, tNormal: { value: nm }, tDepth: { value: depthTex }, tReflect: { value: null }, uReflect: { value: 0 }, uTexMat: { value: new THREE.Matrix4() },
@@ -510,7 +512,7 @@ export function buildWater(Q) {
     uWA: { value: Array.from({ length: WAKES }, () => new THREE.Vector4()) }, uWB: { value: Array.from({ length: WAKES }, () => new THREE.Vector4()) }, uWN: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
-    uniforms, transparent: true, fog: true, depthWrite: false,
+    uniforms, transparent: true, fog: true, depthWrite: false, defines: { FOW_LAND: '' },
     vertexShader: `uniform mat4 uTexMat; varying vec3 vWP; varying vec4 vRefl;
       #include <fog_pars_vertex>
       void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; vRefl = uTexMat * wp;
@@ -596,6 +598,7 @@ export function buildWater(Q) {
       cam.layers.set(0); cam.updateMatrixWorld();
       uniforms.uTexMat.value.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
       const prevT = renderer.getRenderTarget(), prevC = renderer.clippingPlanes;
+      FOW.cam.value.copy(cam.matrixWorld); // (the fog of war finds its place on the map through the camera that draws)
       m.visible = false; renderer.clippingPlanes = [clip]; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
       renderer.setRenderTarget(prevT); renderer.clippingPlanes = prevC; m.visible = true;
     };
@@ -649,7 +652,7 @@ export function buildDistant(scene) {
       c.setHSL(hue, .18, .28 + t * .2).lerp(new THREE.Color(0xe8eef4), Math.min(1, snow)); col.set([c.r, c.g, c.b], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.BackSide })); m.position.set(SIZE / 2, 0, SIZE / 2); g.add(m);
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.BackSide })); m.material.defines = { FOW_LAND: '' }; m.position.set(SIZE / 2, 0, SIZE / 2); g.add(m);
   }
   scene.add(g); return g;
 }

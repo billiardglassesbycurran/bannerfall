@@ -148,9 +148,9 @@ def main():
             r = page.evaluate(SIM, 150)
             check(r['err'] is None, f'{mode}: 150 s of simulated play without errors {r}')
             if mode == 'skirmish':
-                r = page.evaluate("""async () => { const G = (await import(new URL('src/gltfmodels.js', location.href).href)).GM, m = await (await fetch('assets/models/manifest.json')).json();
+                r = page.evaluate("""async () => { const G = (await import(new URL('src/gltfmodels.js', location.href).href)).GM, m = await (await fetch('assets/models/manifest.json')).json(), SKIP = (await import(new URL('src/looks.js', location.href).href)).SKIP; // SKIP: models the game draws itself instead
                   const p = await fetch('assets/paid/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));  // private licensed models, if present
-                  return { want: [...new Set([...Object.keys(m), ...Object.keys(p)])].sort(), got: Object.keys(G).sort() }; }""")
+                  return { want: [...new Set([...Object.keys(m), ...Object.keys(p)])].filter(k => !SKIP.has(k)).sort(), got: Object.keys(G).sort() }; }""")
                 check(r['want'] == r['got'], f"every custom model loaded {r['got']} (manifest: {r['want']})")
             time.sleep(.5); page.screenshot(path=str(OUT / f'{mode}.png'))
             check(not err_box(page) and not errors, f'{mode}: no errors ' + (err_box(page) + ' '.join(errors))[:300])

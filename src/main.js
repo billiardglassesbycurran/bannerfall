@@ -2,7 +2,7 @@
 import { START, setHash } from './start.js'; // must come first: it says which map the world is built for
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
-import { cullTiles, setShadowReach, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
+import { cullTiles, setShadowReach, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
@@ -21,13 +21,14 @@ import { RTSView } from './rts.js';
 import { POVView } from './pov.js';
 import { PovHud } from './povhud.js';
 import { HUD } from './hud.js';
-import { initMaterials, U } from './geo.js';
+import { initMaterials, U, M } from './geo.js';
+import { runestone } from './looks.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
 import { loadModels, loadShips, LATE, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
-import { Clutter } from './props.js';
+import { Clutter, firePoints, chimneyOf } from './props.js';
 import { paintGhost, Footprint, spotOK, freeSpot, whyNot } from './place.js';
 import { Tips } from './tips.js';
 import { Turn } from './turn.js';
@@ -102,15 +103,12 @@ const water = buildWater(Q);
 scene.add(buildSky(), terrain, water);
 await step('Planting the forests…', .9);
 buildResources(scene, Q);
-{ // runestones (licensed models from assets/paid: rune0..rune2; nothing is drawn when they aren't there)
+{ // old runestones, where the ground is level enough for one to have stood this long
   for (let v = 0; v < 3; v++) {
-    const m = GM['rune' + v], spots = RUNESTONES.filter(s => s[3] === v); if (!m || !spots.length) continue;
-    const h = m.box.max.y - m.box.min.y || 1, k = (2.2 + v * .25) / h, mt = new THREE.Matrix4(), q = new THREE.Quaternion();
-    for (const p of m.parts) {
-      const im = new THREE.InstancedMesh(p.geo, p.mat, spots.length); im.castShadow = Q.shadow > 0; im.receiveShadow = true;
-      spots.forEach(([x, z, yaw], i) => im.setMatrixAt(i, mt.compose(new THREE.Vector3(x, heightAt(x, z) - .1, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(k, k, k))));
-      scene.add(im);
-    }
+    const low = (x, z, r) => { let a = 99, b = -99; for (let i = 0; i < 8; i++) { const h = heightAt(x + Math.cos(i * .785) * r, z + Math.sin(i * .785) * r); a = Math.min(a, h); b = Math.max(b, h); } return [a, b - a]; };
+    const spots = RUNESTONES.filter(s => s[3] === v && low(s[0], s[1], 1.5)[1] < .5); if (!spots.length) continue;
+    const im = new THREE.InstancedMesh(runestone(v), M.stone, spots.length), mt = new THREE.Matrix4(); im.castShadow = Q.shadow > 0; im.receiveShadow = true;
+    spots.forEach(([x, z, yaw], i) => im.setMatrixAt(i, mt.makeRotationY(yaw).setPosition(x, low(x, z, .6)[0], z))); scene.add(im);
   }
 }
 if (MAP.bridge) buildBridge(scene, Q.shadow > 0);
@@ -309,6 +307,7 @@ app.cancelPending = () => { clearLineGhosts(); squares.hide(); app.pending = nul
 
 let ghost = null;
 const squares = new Footprint(scene); // the ground it will stand on
+marker.material.fog = false; // orders must also show over land nobody has seen (the fog of war hides what has scene fog)
 app.startPlace = type => {
   app.setPending({ type: 'place', btype: type });
   ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); scene.add(ghost);
@@ -586,7 +585,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.recount();
   app.ai = new AI(g, 1);
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
-  g.fow = new FogOfWar(g, mode !== 'battle' && app.settings.fog !== false);
+  g.fow = new FogOfWar(g, mode !== 'battle' && app.settings.fog !== false, resources);
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
   rts.yaw = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
@@ -988,7 +987,7 @@ renderer.setAnimationLoop(() => {
     const gt = g ? g.time : t, o = ANIMAL;
     for (const s of SPECIES) {
       s.list.forEach((a, i) => {
-        o.hidden = !a.alive || a.fowHidden || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA; if (!o.hidden) { o.x = a.x; o.y = a.y ?? heightAt(a.x, a.z); o.z = a.z; o.yaw = a.yaw; o.dt = dt; o.spd = a.moving ? Math.max(.25, a.spd || .9) : 0; o.dead = a.hp <= 0; o.dT = o.dead ? gt - (a.deadAt ?? gt - 9) : 0; o.swT = a.bear ? gt - a.biteAt : 9; }
+        o.hidden = !a.alive || (a.fowHidden && app.mode !== 'pov') || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA; if (!o.hidden) { o.x = a.x; o.y = a.y ?? heightAt(a.x, a.z); o.z = a.z; o.yaw = a.yaw; o.dt = dt; o.spd = a.moving ? Math.max(.25, a.spd || .9) : 0; o.dead = a.hp <= 0; o.dT = o.dead ? gt - (a.deadAt ?? gt - 9) : 0; o.swT = a.bear ? gt - a.biteAt : 9; }
         s.batch.set(i, o);
       });
       s.batch.flush();
@@ -1009,6 +1008,7 @@ renderer.setAnimationLoop(() => {
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, Q.ultra ? 240 : HI ? 170 : 130, Q.ultra ? 110 : HI ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
   feel.update(real);
+  RINGS.w = app.mode === 'rts' ? Math.min(.28, Math.max(.07, rts.dist * .0046)) : .07;
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   sun.target.position.set(f.x, 0, f.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 110);
   if (marker.visible) {
@@ -1022,7 +1022,7 @@ renderer.setAnimationLoop(() => {
   hud.update(real);
   water.userData.reflect?.(renderer, scene, camera); // mirror image for the water (High quality)
   renderer.shadowMap.needsUpdate = true;
-  camera.updateMatrixWorld(); FOW.cam.value.copy(camera.matrixWorld);
+  camera.updateMatrixWorld(); FOW.cam.value.copy(camera.matrixWorld); { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
   if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff);
 });
@@ -1034,17 +1034,20 @@ function emitEffects(dt) {
   const g = app.game;
   for (const b of g.blds) {
     if (!b.alive || !b.built) continue;
-    const f = b.hp / b.maxHp, top = b.y + (b.type === 'tower' ? 4.5 : b.size * .7 + .8);
-    if (f < .6 && Math.random() < .7) fx.smoke(b.x + (Math.random() - .5) * b.size * .6, top, b.z + (Math.random() - .5) * b.size * .6, .18, 1 + b.size * .15);
-    if (f < .35) { fx.fire(b.x + (Math.random() - .5) * b.size * .7, top - .6, b.z + (Math.random() - .5) * b.size * .7, .8 + b.size * .1); if (Math.random() < .3) fx.ember(b.x, top, b.z); }
-    if ((b.type === 'house' || b.type === 'hall') && Math.random() < .12) fx.chimney(b.x + (b.type === 'house' ? .5 : -1), b.y + (b.type === 'house' ? 3.0 : 4.5), b.z - .3);
-    if (b.type === 'smith') { if (Math.random() < .35) fx.chimney(b.x + .8, b.y + 3.9, b.z - .8); if (Math.random() < .25) fx.ember(b.x - .3, b.y + .8, b.z - .15); }
+    const f = b.hp / b.maxHp;
+    if (f < .6) { // smoke, then flames, from spots measured on the building's own roof and front wall
+      const P = firePoints(b), p = P[Math.random() * Math.min(P.length, f < .35 ? 4 : 2) | 0]; for (let i = f < .35 ? 2 : 1; i--;) if (Math.random() < .75) fx.smoke(b.x + p[0], b.y + p[1] + .5, b.z + p[2], .12, 1 + b.size * .14);
+      if (f < .35) { for (const q of P) if (Math.random() < .8) fx.fire(b.x + q[0], b.y + q[1] - .08, b.z + q[2], .75 + b.size * .11); if (Math.random() < .5) fx.ember(b.x + p[0], b.y + p[1] + .5, b.z + p[2]); }
+    }
+    const c = b.type === 'smith' ? .35 : b.type === 'house' || b.type === 'hall' ? .14 : 0;
+    if (c && Math.random() < c) { const p = chimneyOf(b, g.civKeys?.[b.team]); if (p) fx.chimney(b.x + p[0], b.y + p[1], b.z + p[2]); }
   }
   if (pov.room) { const r = pov.room, c = Math.cos(r.ry), sn = Math.sin(r.ry); for (const [x, y, z] of r.it.fires) fx.fire(r.b.x + x * c + z * sn, r.b.mesh.position.y + y, r.b.z - x * sn + z * c, .45); }
   for (const u of g.units) if (u.alive && u.d.ship && u.speedNow > 0 && Math.random() < .5) { const fxx = Math.sin(u.yaw), fz = Math.cos(u.yaw), L = (SHIP_LEN[u.type] || 3.2) / 2; fx.splash(u.x + fxx * L, WL, u.z + fz * L, 2); }
   for (const u of g.units) if (u.dead && u.d.cls === 'siege' && u.deathT < 14 && !u.fowHidden && Math.random() < .5 * (1 - u.deathT / 14)) { fx.smoke(u.x, u.y + .9, u.z, .16, .8); if (u.deathT < 6 && Math.random() < .5) fx.fire(u.x, u.y + .5, u.z, .5); } // a wreck smoulders
   for (const u of g.units) if (u.type === 'fireship' && u.alive && !u.fowHidden && Math.random() < .35) fx.fire(u.x + Math.sin(u.yaw) * 1.55, WL + .75, u.z + Math.cos(u.yaw) * 1.55, .45); // the bow brazier burns
   clutter.sync(g); for (const [x, y, z] of clutter.fires) if (Math.random() < .4) fx.fire(x, y, z, .42); // town props; the camp fire by each Town Hall burns
+  clutter.night(U.glow.value, U.time.value); if (U.glow.value > .3) for (const [x, y, z] of clutter.lamps) if (Math.abs(x - rts.focus.x) + Math.abs(z - rts.focus.z) < 110 && Math.random() < .7) fx.fire(x, y, z, .24); // torches are lit at night
 }
 
 // ---------------- boot ----------------

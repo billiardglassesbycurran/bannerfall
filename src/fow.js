@@ -1,19 +1,65 @@
-// Fog of war: land you've never seen is dark, land you've seen but can't see right now is dimmed, and enemy troops
-// only show where your units or buildings can see. Works by darkening every lit/fogged material by world position
-// (patched into three.js's fog shader code), so terrain, trees, buildings and soldiers all match.
+// Fog of war: land you've never seen lies under a drifting mist in the muted tone of an old map, land you've seen but
+// can't see right now is faded, and enemy troops only show where your units or buildings can see. In hero view the
+// unexplored land simply fades into haze. Works by changing every lit/fogged material by world position (patched into
+// three.js's fog shader code), so terrain, trees, buildings and soldiers all match.
 import * as THREE from 'three';
 
 const S = 256; // must match SIZE in world.js (not imported: this file has to load before world.js)
-const data = new Uint8Array(S * S).fill(255);
-const tex = new THREE.DataTexture(data, S, S, THREE.RedFormat, THREE.UnsignedByteType);
+// what is known of each square metre: red = explored, green = in sight right now, blue and alpha = the same at the look before, a fifth
+// of a second ago (the shader glides from one to the other, so the edges move smoothly however rarely we look)
+const data = new Uint8Array(S * S * 4).fill(255);
+const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
 tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-export const FOW = { map: { value: tex }, on: { value: 0 }, cam: { value: new THREE.Matrix4() }, mist: { value: 0 }, mistTop: { value: 1.6 }, cut: { value: new THREE.Vector4() } }; // cut: hero view, where you stand and how wide a gap is thinned in the leaves between you and the camera
+/** Billows for the mist: two different clouds (red, green) of smooth noise that repeat without a seam. */
+function billows(n = 128) {
+  const px = new Uint8Array(n * n * 2);
+  const hash = (x, y, m, k) => { let h = Math.imul(x % m, 374761393) + Math.imul(y % m, 668265263) + Math.imul(k, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+  const noise = (x, y, m, k) => { const i = x | 0, j = y | 0, u = x - i, v = y - j, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v); return (hash(i, j, m, k) * (1 - s) + hash(i + 1, j, m, k) * s) * (1 - t) + (hash(i, j + 1, m, k) * (1 - s) + hash(i + 1, j + 1, m, k) * s) * t; };
+  for (let c = 0; c < 2; c++) {
+    const f = new Float32Array(n * n); let lo = 9, hi = -9;
+    for (let i = 0; i < n * n; i++) { let v = 0; for (let o = 0, m = 4 + c * 3, a = .5; o < 4; o++, m *= 2, a *= .5) v += a * noise(i % n / n * m, (i / n | 0) / n * m, m, o + c * 9 + 1); f[i] = v; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    for (let i = 0; i < n * n; i++) px[i * 2 + c] = (f[i] - lo) / (hi - lo) * 255;
+  }
+  const t = new THREE.DataTexture(px, n, n, THREE.RGFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
+/** k = (glide between the two looks 0..1, hero view 0..1, seconds, brightness of remembered land); veil = the mist's colour and how strongly it billows (sky.js sets both by time of day). */
+export const FOW = { map: { value: tex }, puff: { value: billows() }, on: { value: 0 }, cam: { value: new THREE.Matrix4() }, mist: { value: 0 }, mistTop: { value: 1.6 }, k: { value: new THREE.Vector4(1, 0, 0, .5) }, veil: { value: new THREE.Vector4(.3, .28, .23, .45) }, cut: { value: new THREE.Vector4() } }; // cut: hero view, where you stand and how wide a gap is thinned in the leaves between you and the camera
 
 // --- shader patch: every material that uses scene fog also gets fog of war ---
-const C = THREE.ShaderChunk;
-C.fog_pars_vertex += '\n#ifdef USE_FOG\n varying vec2 vFowW; varying float vFowY; uniform mat4 fowCam;\n#endif\n';
-C.fog_vertex += '\n#ifdef USE_FOG\n vec4 fowWP = fowCam * vec4(mvPosition.xyz, 1.0); vFowW = fowWP.xz; vFowY = fowWP.y;\n#endif\n';
-C.fog_pars_fragment += '\n#ifdef USE_FOG\n varying vec2 vFowW; varying float vFowY; uniform sampler2D fowMap; uniform float fowOn, fowMist, fowMistTop; uniform vec4 fowCut;\n#endif\n';
+// FOW_LAND marks the big sheets (terrain, water, far mountains): they are veiled spot by spot. Everything else is veiled as a whole, by
+// where it stands, and from above not drawn at all while that spot was never seen (so no shape gives away a mine, a wood or a camp).
+// FOW_FADE marks see-through puffs (smoke, sparks): they fade out instead of taking the mist's colour.
+const SHOW = .3; // how well known (0..1, softened edge) a spot must be before the things standing on it are drawn and can be tapped
+const C = THREE.ShaderChunk, LOOK = at => `clamp(${at} / ${S}.0, ${(.5 / S).toFixed(5)}, ${(1 - .5 / S).toFixed(5)})`;
+C.fog_pars_vertex += '\n#ifdef USE_FOG\n varying vec2 vFowW, vFowO; varying float vFowY; uniform mat4 fowCam; uniform sampler2D fowMap; uniform float fowOn; uniform vec4 fowK;\n#endif\n';
+C.fog_vertex += `
+#ifdef USE_FOG
+  vec4 fowWP = fowCam * vec4(mvPosition.xyz, 1.0); vFowW = fowWP.xz; vFowY = fowWP.y; vFowO = vec2(-1.0);
+  #ifndef FOW_LAND
+  if (fowOn > 0.5) {
+    #ifdef USE_INSTANCING
+    vec2 fowP = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz;
+    #else
+    vec2 fowP = modelMatrix[3].xz;
+    #endif
+    if (fowP.x != 0.0 || fowP.y != 0.0) { // (what was built in world coordinates stands at 0, 0: spot by spot as well)
+      vec4 fowT = textureLod(fowMap, ${LOOK('fowP')}, 0.0); vFowO = mix(fowT.ba, fowT.rg, fowK.x);
+      vFowO.x = smoothstep(${SHOW - .1}, ${SHOW + .15}, vFowO.x); float fowG = max(vFowO.x, step(0.5, fowK.y));
+      if (fowG < 1.0) { // half known: it rises out of the ground as the mist clears; unknown: not drawn
+        #ifdef USE_INSTANCING
+        vec4 fowB = projectionMatrix * viewMatrix * modelMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+        #else
+        vec4 fowB = projectionMatrix * viewMatrix * vec4(modelMatrix[3].xyz, 1.0);
+        #endif
+        gl_Position = fowG > 0.01 ? mix(fowB, gl_Position, fowG) : vec4(0.0, 0.0, 2.0, 1.0);
+      }
+    }
+  }
+  #endif
+#endif
+`;
+C.fog_pars_fragment += '\n#ifdef USE_FOG\n varying vec2 vFowW, vFowO; varying float vFowY; uniform sampler2D fowMap, fowPuff; uniform float fowOn, fowMist, fowMistTop; uniform vec4 fowK, fowVeil, fowCut;\n#endif\n';
 C.fog_fragment += `
 #ifdef USE_FOG
 #ifdef SEE_THROUGH
@@ -24,7 +70,35 @@ C.fog_fragment += `
   // valley mist: a soft white layer lying in the low ground (rivers, hollows), thickest at dawn and in misty weather
   if (fowMist > 0.001) { float mh = 1.0 - smoothstep(-0.8, fowMistTop, vFowY); float wob = 0.75 + 0.25 * sin(vFowW.x * 0.21 + vFowW.y * 0.17) * sin(vFowW.y * 0.13 - vFowW.x * 0.07);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 1.04, clamp(fowMist * mh * wob, 0.0, 0.85)); }
-  if (fowOn > 0.5 && vFowW.x > 0.0 && vFowW.y > 0.0 && vFowW.x < ${S}.0 && vFowW.y < ${S}.0) gl_FragColor.rgb *= mix(0.05, 1.0, texture2D(fowMap, vFowW / ${S}.0).r);
+  if (fowOn > 0.5) {
+    vec2 fowV = vFowO; // (explored, in sight); past the edge of the map its edge counts
+    if (fowV.x < 0.0) { vec4 fowT = texture2D(fowMap, ${LOOK('vFowW')}); fowV = mix(fowT.ba, fowT.rg, fowK.x); fowV.x = smoothstep(0.02, 1.0, fowV.x); }
+    else fowV.x = min(1.0, fowV.x * 2.2); // (things half out of the mist: small, but soon in their own colours, not grey ghosts)
+    fowV.y = smoothstep(0.02, 1.0, fowV.y);
+    #ifdef FOW_FADE
+    gl_FragColor.a *= fowV.x * mix(1.0, fowV.y, 0.5);
+    #else
+    if (fowV.y < 0.999) { // remembered: faded and a little grey (hero view: almost as it is)
+      vec3 fowG = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))), 0.3 * (1.0 - fowK.y)) * mix(fowK.w, 0.92, fowK.y);
+      gl_FragColor.rgb = mix(fowG, gl_FragColor.rgb, fowV.y);
+    }
+    if (fowV.x < 0.999) { // never seen
+      vec2 fowQ = vFowW + vFowY * vec2(0.9, 0.5); // (the height keeps the billows from smearing down steep slopes)
+      float puff = texture2D(fowPuff, fowQ * 0.011 + fowK.z * vec2(0.0017, 0.0011)).r * 0.62 + texture2D(fowPuff, fowQ * 0.019 + fowK.z * vec2(-0.0013, 0.0021)).g * 0.38;
+      vec3 veil = fowVeil.rgb * (1.0 + fowVeil.w * (puff - 0.5));
+      #ifdef FOW_RELIEF
+      { vec3 fowN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); // hill shading, lit from the top left as on a map
+        veil *= 1.0 + fowVeil.w * clamp(dot(fowN, vec3(-0.45, 0.82, -0.35)) - 0.82, -0.32, 0.18); }
+      #endif
+      veil = mix(veil, fogColor, 0.5 * smoothstep(80.0, 260.0, vFogDepth));
+      if (fowK.y > 0.001) veil = mix(veil, mix(gl_FragColor.rgb, fogColor, mix(0.3, 0.95, smoothstep(8.0, 70.0, vFogDepth))), fowK.y); // hero view: haze, thicker with distance
+      gl_FragColor.rgb = mix(veil, gl_FragColor.rgb, fowV.x);
+      #ifdef FOW_LAND
+      gl_FragColor.a = mix(1.0, gl_FragColor.a, max(fowV.x, fowK.y)); // the mist hides the river bed too
+      #endif
+    }
+    #endif
+  }
 #endif
 `;
 
@@ -32,7 +106,7 @@ C.fog_fragment += `
 const P = THREE.Material.prototype;
 Object.defineProperty(P, 'onBeforeCompile', {
   configurable: true,
-  get() { return this._fowObc || (this._fowObc = (sh, r) => { sh.uniforms.fowMap = FOW.map; sh.uniforms.fowOn = FOW.on; sh.uniforms.fowCam = FOW.cam; sh.uniforms.fowMist = FOW.mist; sh.uniforms.fowMistTop = FOW.mistTop; sh.uniforms.fowCut = FOW.cut; this._userObc?.(sh, r); }); },
+  get() { return this._fowObc || (this._fowObc = (sh, r) => { sh.uniforms.fowMap = FOW.map; sh.uniforms.fowOn = FOW.on; sh.uniforms.fowCam = FOW.cam; sh.uniforms.fowMist = FOW.mist; sh.uniforms.fowMistTop = FOW.mistTop; sh.uniforms.fowK = FOW.k; sh.uniforms.fowVeil = FOW.veil; sh.uniforms.fowPuff = FOW.puff; sh.uniforms.fowCut = FOW.cut; this._userObc?.(sh, r); }); },
   set(fn) { this._userObc = fn; },
 });
 P.customProgramCacheKey = function () { return this._userObc ? this._userObc.toString() : ''; };
@@ -45,32 +119,60 @@ export function sightOf(e) {
 }
 
 export class FogOfWar {
-  constructor(game, on = true) {
-    this.g = game; this.on = on; this.vis = new Uint8Array(S * S); this.seen = new Uint8Array(S * S); this.t = 0;
-    FOW.on.value = on ? 1 : 0; if (on) this.refresh();
+  /** things = resources and animals: they too stay hidden (and can't be tapped) while the spot they stand on was never seen. */
+  constructor(game, on = true, things = []) {
+    this.g = game; this.on = on; this.things = things; this.beasts = things.filter(r => r.animal); this.vis = new Uint8Array(S * S); this.seen = new Uint8Array(S * S); this.t = 0; this.fresh = true;
+    this.a = new Float32Array(S * S); this.b = new Float32Array(S * S); // (scratch for softening)
+    this.x0 = this.z0 = S; this.x1 = this.z1 = -1; data.fill(on ? 0 : 255); // the box round everything ever seen (and the 6 cells its edge is softened over): only that part of the map needs work
+    FOW.on.value = on ? 1 : 0; if (on) this.refresh(true); else this.dispose();
   }
   see(x, z) { if (!this.on) return true; const cx = x | 0, cz = z | 0; return cx >= 0 && cz >= 0 && cx < S && cz < S && this.vis[cz * S + cx] === 1; }
   explored(x, z) { if (!this.on) return true; const cx = x | 0, cz = z | 0; return cx >= 0 && cz >= 0 && cx < S && cz < S && this.seen[cz * S + cx] === 1; }
   stamp(x, z, r) {
     const r2 = r * r, x0 = Math.max(0, Math.floor(x - r)), x1 = Math.min(S - 1, Math.ceil(x + r)), z0 = Math.max(0, Math.floor(z - r)), z1 = Math.min(S - 1, Math.ceil(z + r));
-    for (let cz = z0; cz <= z1; cz++) { const dz = cz + .5 - z; for (let cx = x0; cx <= x1; cx++) { const dx = cx + .5 - x; if (dx * dx + dz * dz <= r2) { const i = cz * S + cx; this.vis[i] = 1; this.seen[i] = 1; } } }
+    for (let cz = z0; cz <= z1; cz++) { const dz = cz + .5 - z; for (let cx = x0; cx <= x1; cx++) { const dx = cx + .5 - x; if (dx * dx + dz * dz <= r2) { const i = cz * S + cx; this.vis[i] = 1; if (!this.seen[i]) { this.seen[i] = 1; this.fresh = true; if (cx - 6 < this.x0) this.x0 = Math.max(0, cx - 6); if (cx + 6 > this.x1) this.x1 = Math.min(S - 1, cx + 6); if (cz - 6 < this.z0) this.z0 = Math.max(0, cz - 6); if (cz + 6 > this.z1) this.z1 = Math.min(S - 1, cz + 6); } } } }
   }
-  refresh() {
+  /** Average over (2r+1) cells along each row of the box x0..x1, z0..z1; the result comes out turned on its side, so doing it twice blurs both ways. */
+  soften(from, to, r, x0, x1, z0, z1) {
+    const w = 1 / (2 * r + 1);
+    for (let z = z0; z <= z1; z++) {
+      const o = z * S; let sum = 0; for (let k = x0 - r; k <= x0 + r; k++) sum += from[o + (k < 0 ? 0 : k < S ? k : S - 1)];
+      for (let x = x0; x <= x1; x++) { to[x * S + z] = sum * w; sum += from[o + (x + r + 1 < S ? x + r + 1 : S - 1)] - from[o + (x - r > 0 ? x - r : 0)]; }
+    }
+  }
+  /** Write a map of 0s and 1s into colour channel c with soft edges. They reach inwards only: nothing beyond the border shows. */
+  paint(cells, c) {
+    const { a, b, x0, x1, z0, z1 } = this; this.soften(cells, a, 2, x0, x1, z0, z1); this.soften(a, b, 2, z0, z1, x0, x1); this.soften(b, a, 1, x0, x1, z0, z1); this.soften(a, b, 1, z0, z1, x0, x1);
+    for (let z = z0; z <= z1; z++) for (let i = z * S + x0, e = z * S + x1; i <= e; i++) data[i * 4 + c] = b[i] > .5 ? (b[i] - .5) * 510 : 0;
+  }
+  /** The look before becomes the starting point of the next glide. */
+  shift() { for (let z = this.z0; z <= this.z1; z++) for (let j = (z * S + this.x0) * 4, e = (z * S + this.x1) * 4; j <= e; j += 4) { data[j + 2] = data[j]; data[j + 3] = data[j + 1]; } }
+  /** Look round again. jump = show it at once (new game, loaded game) instead of gliding there. */
+  refresh(jump) {
     const g = this.g; this.vis.fill(0);
     const k = g.sightMul?.() ?? 1;
     for (const u of g.units) if (u.alive && u.team === 0) this.stamp(u.x, u.z, sightOf(u) * k);
     for (const b of g.blds) if (b.alive && b.team === 0) this.stamp(b.x, b.z, sightOf(b) * Math.max(.85, k));
-    const raw = this.raw || (this.raw = new Float32Array(S * S)), tmp = this.tmp || (this.tmp = new Float32Array(S * S));
-    for (let i = 0; i < S * S; i++) raw[i] = this.vis[i] ? 255 : this.seen[i] ? 115 : 0;
-    // soften the edges (3x3 blur) so sight circles look round rather than blocky
-    for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) { const i = z * S + x; tmp[i] = (raw[i] * 2 + raw[x > 0 ? i - 1 : i] + raw[x < S - 1 ? i + 1 : i]) / 4; }
-    for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) { const i = z * S + x; data[i] = (tmp[i] * 2 + tmp[z > 0 ? i - S : i] + tmp[z < S - 1 ? i + S : i]) / 4; }
+    this.shift(); if (this.fresh) this.paint(this.seen, 0);
+    this.paint(this.vis, 1); if (jump) this.shift();
     tex.needsUpdate = true;
     for (const b of g.blds) if (b.alive && b.team !== 0) { const v = this.explored(b.x, b.z); b.mesh.visible = v; if (b.scaffold) b.scaffold.visible = v; b.fowHidden = !v; }
+    for (const r of this.fresh ? this.things : this.beasts) r.fowHidden = data[((r.z | 0) * S + (r.x | 0)) * 4] < SHOW * 255; // (as drawn: see SHOW)
+    this.fresh = false;
   }
-  update(dt) { if (this.on && (this.t -= dt) <= 0) { this.t = .2; this.refresh(); } }
-  revealAll() { this.seen.fill(1); }
+  /** Fill the minimap's cover (RGBA per cell): the same mist over unknown land, remembered land a little darker. */
+  mini(d) {
+    const puff = FOW.puff.value.image.data;
+    for (let z = 0, j = 0; z < S; z++) for (let x = 0; x < S; x++, j += 4) {
+      const hid = 1 - Math.min(1, data[j] / 130), dim = .42 * (1 - data[j + 1] / 255) * (1 - hid), a = hid + dim;
+      if (a <= 0) { d[j + 3] = 0; continue; }
+      const m = hid ? hid / a * (.84 + puff[((z >> 1 & 127) * 128 + (x >> 1 & 127)) * 2] / 800) : 0; d[j] = 147 * m; d[j + 1] = 140 * m; d[j + 2] = 122 * m; d[j + 3] = a * 255;
+    }
+  }
+  update(dt) { if (!this.on) return; if ((this.t -= dt) <= 0) { this.t = .2; this.refresh(); } FOW.k.value.x = 1 - Math.max(0, this.t) / .2; }
+  revealAll() { this.seen.fill(1); this.bounds(); }
+  bounds() { this.x0 = this.z0 = S; this.x1 = this.z1 = -1; for (let i = 0; i < S * S; i++) if (this.seen[i]) { const x = i % S, z = i / S | 0; this.x0 = Math.min(this.x0, Math.max(0, x - 6)); this.x1 = Math.max(this.x1, Math.min(S - 1, x + 6)); this.z0 = Math.min(this.z0, Math.max(0, z - 6)); this.z1 = Math.max(this.z1, Math.min(S - 1, z + 6)); } this.fresh = true; }
   save() { if (!this.on) return null; let s = ''; for (let i = 0; i < S * S; i += 8) { let b = 0; for (let k = 0; k < 8; k++) b |= this.seen[i + k] << k; s += String.fromCharCode(b); } return btoa(s); }
-  load(str) { if (!str || !this.on) return; const s = atob(str); for (let i = 0; i < s.length; i++) { const b = s.charCodeAt(i); for (let k = 0; k < 8; k++) this.seen[i * 8 + k] = (b >> k) & 1; } this.refresh(); }
-  dispose() { FOW.on.value = 0; for (const b of this.g.blds) if (b.mesh) b.mesh.visible = true; }
+  load(str) { if (!str || !this.on) return; const s = atob(str); for (let i = 0; i < s.length; i++) { const b = s.charCodeAt(i); for (let k = 0; k < 8; k++) this.seen[i * 8 + k] = (b >> k) & 1; } data.fill(0); this.bounds(); this.refresh(true); }
+  dispose() { FOW.on.value = 0; this.fresh = true; for (const b of this.g.blds) { if (b.mesh) b.mesh.visible = true; b.fowHidden = false; } for (const r of this.things) r.fowHidden = false; }
 }

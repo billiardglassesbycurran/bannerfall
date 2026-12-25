@@ -7,6 +7,7 @@ import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { catapultParts, bombardParts, warwagonParts, battlecarParts } from './siege.js';
 import { GM, buildingParts } from './gltfmodels.js';
+import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape } from './looks.js';
 import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure } from './anim.js';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
@@ -27,7 +28,7 @@ export const CIV_COLOR = { franks: 'blue', romans: 'red', chinese: 'yellow', nor
 export const TEAM = [COLORS.blue.c, COLORS.red.c];
 /** Team rings: a soft ring in the team colour on the ground under every soldier, so the two armies are easy to tell apart
  *  in a melee (like the coloured circles under units in classic RTS games). One instanced mesh per team. */
-export const RING_COL = [COLORS.blue.ring, COLORS.red.ring], RINGS = { on: true }; // RINGS.on: Settings switch
+export const RING_COL = [COLORS.blue.ring, COLORS.red.ring], RINGS = { on: true, w: .1 }; // on: Settings switch; w: how thick (main.js: thin close up, thicker from high up so they never get lost)
 export const TEAM_CSS = [{ map: COLORS.blue.map, dot: COLORS.blue.dot }, { map: COLORS.red.map, dot: COLORS.red.dot }];
 export const TEAM_KEYS = ['blue', 'red'];
 /** Set both sides' colours; returns true if anything changed. The enemy can't share the player's colour. */
@@ -40,15 +41,16 @@ export function setTeamColors(mine, theirs) {
 }
 export class TeamRings {
   constructor(scene, cap = 700) {
-    const g = new THREE.RingGeometry(.52, .7, 32).rotateX(-Math.PI / 2), cv = new THREE.Matrix4();
-    this.cap = cap; this.m = new THREE.Matrix4(); void cv;
+    const g = this.geo = new THREE.RingGeometry(.6, .7, 32).rotateX(-Math.PI / 2);
+    this.cap = cap; this.m = new THREE.Matrix4(); this.w = .1;
     this.meshes = RING_COL.map(c => {
-      const mat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      const mat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
       const m = new THREE.InstancedMesh(g, mat, cap); m.count = 0; m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m;
     });
   }
   update(units) {
     const n = [0, 0], m = this.m;
+    if (Math.abs(RINGS.w - this.w) > this.w * .1) { const p = this.geo.attributes.position, k = 1 - (this.w = RINGS.w) / .7; for (let i = 0; i < 33; i++) p.setXYZ(i, p.getX(33 + i) * k, 0, p.getZ(33 + i) * k); p.needsUpdate = true; }
     if (RINGS.on) for (const u of units) {
       if (u.dead || !u.alive || u.boarded || u.fowHidden || u.d.ship || u.team > 1 || (u.possessed && u.team === 0)) continue;
       const k = n[u.team]; if (k >= this.cap) continue; n[u.team]++;
@@ -69,6 +71,7 @@ const C = {
   stone: 0x9a958b, dstone: 0x726e66, plaster: 0xe2d8bf, timber: 0x55391f, thatch: 0xa88a4a, tile: 0x8a4632, dirt: 0x6b5236, crop: 0x8fae3c, hay: 0xd2b464,
 };
 // building colours that get a photo texture (see geo.js): 1 stone, 2 plaster, 3 roof tiles, 4 thatch, 5 wood
+const IRON = 0x3b3d42;
 for (const [k, id] of [['stone', 1], ['dstone', 1], ['plaster', 2], ['tile', 3], ['thatch', 4], ['timber', 5], ['wood', 5], ['dwood', 5]]) TEXMAT.set(C[k], id);
 const mixHex = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 
@@ -79,12 +82,15 @@ function prism(w, h, d) {
   tri([-W, 0, -D], [-W, 0, D], [-W, h, 0]); tri([W, 0, -D], [W, h, 0], [W, 0, D]);
   // slopes: u runs along the ridge, v up the slope (so roof-tile photos line up)
   const q = (a, b, c, d2) => { tri(a, b, c, [a[0], 0], [b[0], 0], [c[0], L]); tri(a, c, d2, [a[0], 0], [c[0], L], [d2[0], L]); };
-  q([-W, 0, D], [W, 0, D], [W, h, 0], [-W, h, 0]); q([W, 0, -D], [-W, 0, -D], [-W, h, 0], [W, h, 0]);
+  q([-W, 0, D], [W, 0, D], [W, h, 0], [-W, h, 0]); q([W, 0, -D], [-W, 0, -D], [-W, h, 0], [W, h, 0]); q([-W, 0, -D], [W, 0, -D], [W, 0, D], [-W, 0, D]); // slopes, and the underside of the eaves
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
 }
+let style = null, gableC = C.plaster; // whose building is being drawn (buildingGeo sets it): roofs and banners follow the people
+const SHEDS = new Set(['store', 'range', 'stable', 'workshop', 'lumber', 'mining', 'dock', 'well', 'market']); // timber gables instead of plaster
 /** Gable roof with rows of tiles/thatch on both slopes. */
 function roof(b, w, h, d, col, x, y, z) {
-  b.add(prism(w, h, d), col, x, y, z);
+  h *= CIV_LOOK[style]?.roofK || 1; if (roofStyle(b, style, w, h, d, col, x, y, z, gableC)) return;
+  b.add(prism(w, h, d), col, x, y, z); if (style) b.add(prism(w + .012, h * .87, d * .87), gableC, x, y + .01, z); // the gable ends are wall, not roof
   if (M.photo) { box(b, mixHex(col, 0x000000, .3), x, y + h + .02, z, w + .1, .1, .14, Math.PI / 4); return; } // photo tiles already show rows; just a ridge cap
   const D = d / 2, L = Math.hypot(h, D), a = Math.atan2(h, D), rows = Math.max(4, Math.round(L / .28));
   for (const s of [1, -1]) for (let i = 0; i < rows; i++) {
@@ -740,8 +746,7 @@ function timberWalls(b, w, h, d, y) {
   for (const sz of [-1, 1]) { box(b, C.timber, 0, y + h - .05, sz * d / 2, w, .1, .06); box(b, C.timber, 0, y + .05, sz * d / 2, w, .1, .06); box(b, C.timber, -w / 4, y + h / 2, sz * d / 2, .08, h, .05, 0, 0, .6); box(b, C.timber, w / 4, y + h / 2, sz * d / 2, .08, h, .05, 0, 0, -.6); }
 }
 function flag(b, tc, x, y, z, h = 2) {
-  b.add(P.cyl(.04, .05, h, 5), C.wood, x, y + h / 2, z); b.add(P.ball(.07, 6, 4), C.gold, x, y + h + .03, z);
-  box(b, tc, x + .4, y + h - .3, z, .75, .5, .02);
+  banner(b, style, tc, x, y, z, h);
 }
 /** Crenellations (castle teeth) along a square wall top. */
 function crenel(b, cx, y, cz, w, d, col = C.stone) {
@@ -799,7 +804,15 @@ function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false, pla
   if (plain || !NAT.props?.leaf) for (const u of [-.15, .15]) { P2(u, .85, 0, .29, 1.7, .08, C.dwood); P2(u, .5, .045, .3, .07, .03, C.iron || 0x3a3a3a); P2(u, 1.25, .045, .3, .07, .03, C.iron || 0x3a3a3a); }
   P2(0, 1.75, .06, .5, .3, .02, tc);
 }
-export function buildingGeo(kind, team, look) { return grown(shapeGeo(kind, team, look), kind); } // the built-in shape, at today's size
+/** The built-in shape in its people's colours, at today's size. Buildings that look the same share it (a town has many, and all change with each age). */
+export function buildingGeo(kind, team, look) {
+  const key = kind + TEAM[team] + JSON.stringify(look || 0) + team, L = CIV_LOOK[look?.civ], was = { tile: C.tile, thatch: C.thatch, plaster: C.plaster, timber: C.timber };
+  let g = shapes.get(key); if (g) return g;
+  try { style = look?.civ || null; if (L) for (const k in was) C[k] = L[k]; gableC = SHEDS.has(kind) ? C.wood : C.plaster; g = grown(shapeGeo(kind, team, look), kind); } finally { style = null; Object.assign(C, was); }
+  if (shapes.size > 400) shapes.clear(); // (walls have many forms; nothing breaks, they are simply made again)
+  shapes.set(key, g); return g;
+}
+const shapes = new Map();
 function shapeGeo(kind, team, look = { age: 1 }) {
   const tc = TEAM[team], b = new Builder(), age = look.age || 0, roofC = age >= 1 ? C.tile : C.thatch;
   if (kind === 'wall' || kind === 'gate' || kind === 'walltower') { wallPiece(b, kind === 'gate', look.conn || 0, !!look.stone, tc, !!look.castle, kind === 'walltower', !!look.plain); return b.build(); }
@@ -825,7 +838,8 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     box(b, C.dstone, 0, .03, 0, 2, .06, 2); for (let i = 0; i < 5; i++) { const a = i * 1.3; box(b, C.stone, Math.cos(a) * .95, .08, Math.sin(a) * .95, .25, .1, .2); }
     return b.build();
   }
-  const base = (s, h = .35, col = C.dstone) => box(b, col, 0, h / 2 - .5, 0, s, h + 1, s);
+  const deep = look.plain ? .12 : 1, base = (s, h = .35, col = C.dstone) => box(b, col, 0, (h - deep) / 2, 0, s, h + deep, s); // foundations reach down for sloping ground (not in button pictures)
+  if (peopleShape(b, kind, look.civ, look, tc, { roof, flag, base, prism, C })) return b.build();
   if (kind === 'hall') {
     base(4.8, .4 + age * .1);
     if (look.fort) { // stone keep with corner turrets
@@ -877,7 +891,7 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     if (age >= 1) { box(b, C.stone, 0, 1.15, -.2, 3.6, 1.6, 2.6); box(b, C.dstone, 0, .65, -.2, 3.7, .5, 2.7); }
     else timberWalls(b, 3.6, 1.5, 2.6, .35);
     roof(b, 3.9, 1.1, 3.0, roofC, 0, 1.95, -.2);
-    if (age >= 2) { crenel(b, 0, 1.95, -.2, 3.7, 2.7); flag(b, tc, -1.6, .35, -1.6, 3.2); }
+    if (age >= 2) { box(b, C.stone, -1.5, 1.95, -1.25, 1.0, 3.5, 1.0); box(b, C.dstone, -1.5, 3.65, -1.25, 1.14, .2, 1.14); crenel(b, -1.5, 3.88, -1.25, 1.0, 1.0); box(b, 0x2a2018, -1.5, 3.0, -.73, .14, .5, .04); flag(b, tc, -1.5, 3.7, -1.25, 1.7); } // a watch tower
     box(b, C.dwood, 0, .9, 1.12, .8, 1.1, .06);
     box(b, tc, -1.1, 1.3, 1.13, .55, .9, .03); box(b, tc, 1.1, 1.3, 1.13, .55, .9, .03);
     box(b, C.wood, -1.3, .8, 1.7, 1.0, .08, .08); for (let i = 0; i < 4; i++) box(b, C.steel, -1.7 + i * .25, .9, 1.68, .03, .9, .03, .2);
@@ -937,18 +951,19 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     }
     // gatehouse on the front (+z): two square towers, arch and a team-coloured portcullis banner
     for (const sx of [-1, 1]) { box(b, C.stone, sx * 1.0, 1.75, 2.75, 1.0, 3.5, 1.0); crenel(b, sx * 1.0, 3.6, 2.75, 1.0, 1.0); }
-    box(b, 0x231a12, 0, .95, 3.06, 1.1, 1.9, .1); box(b, C.stone, 0, 2.3, 2.8, 1.2, .5, .7); box(b, tc, 0, 2.05, 3.17, .7, .9, .03);
+    box(b, 0x231a12, 0, .95, 3.06, 1.1, 1.9, .1); box(b, C.stone, 0, 2.3, 2.8, 1.2, .5, .7); box(b, tc, 0, 2.42, 3.17, .7, .72, .03);
+    for (const sx of [-1, 1]) { box(b, C.wood, sx * .27, .72, 3.12, .51, 1.44, .06); for (const k of [-.13, .04]) box(b, C.dwood, sx * (.27 + k), .72, 3.15, .018, 1.44, .012); for (const y of [.3, 1.12]) box(b, IRON, sx * .27, y, 3.16, .5, .07, .02); box(b, IRON, sx * .07, .74, 3.16, .05, .14, .04); } // oak gates with iron bands
+    for (let i = -2; i <= 2; i++) box(b, IRON, i * .22, 1.72, 3.12, .035, .62, .035); for (const y of [1.56, 1.78]) box(b, IRON, 0, y, 3.13, 1.1, .035, .035); // the raised portcullis
     // the keep in the middle
     box(b, C.stone, 0, 2.4, -.2, 2.6, 4.8, 2.6); crenel(b, 0, 4.95, -.2, 2.6, 2.6);
     box(b, C.stone, .95, 3.0, -1.15, .8, 6.0, .8); crenel(b, .95, 6.1, -1.15, .8, .8); flag(b, tc, .95, 6.2, -1.15, 1.8);
-    for (const sx of [-1, 1]) { box(b, tc, sx * .7, 3.2, 1.12, .5, 1.6, .03); box(b, C.gold, sx * .7, 3.6, 1.14, .16, .16, .02); }
-    for (let i = 0; i < 2; i++) for (const sx of [-1, 1]) box(b, 0x2a2018, sx * .6, 2.2 + i * 1.3, 1.12, .3, .5, .04); // windows
-    b.add(P.cyl(.08, .1, .6, 6), C.wood, 0, 2.95, 2.8); // gate winch post
+    box(b, tc, 0, 3.5, 1.12, .7, 1.8, .03); box(b, C.gold, 0, 3.9, 1.14, .2, .2, .02);
+    for (let i = 0; i < 2; i++) for (const sx of [-1, 1]) box(b, 0x2a2018, sx * .85, 2.2 + i * 1.3, 1.12, .3, .5, .04); // windows
   } else if (kind === 'mill') { // a small windmill
     base(1.9, .3);
     b.add(P.cyl(.62, .78, 2.4, 8), age >= 1 ? C.stone : C.plaster, 0, 1.5, 0); b.add(P.cone(.85, 1.0, 8), roofC, 0, 3.2, 0);
     box(b, C.dwood, 0, .65, .74, .4, .8, .06);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; box(b, C.timber, Math.sin(a) * .75, 2.7 + Math.cos(a) * .75, .82, .08, 1.5, .04, 0, 0, a); box(b, C.linen, Math.sin(a) * .8, 2.7 + Math.cos(a) * .8, .84, .32, 1.1, .02, 0, 0, a); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; box(b, C.timber, Math.sin(a) * .75, 2.7 + Math.cos(a) * .75, .82, .08, 1.5, .04, 0, 0, a); box(b, C.linen, Math.sin(a) * .8, 2.7 + Math.cos(a) * .8, .84, .32, 1.1, .02, 0, 0, a); for (let k = 0; k < 4; k++) { const r = .38 + k * .28; box(b, C.timber, Math.sin(a) * r, 2.7 + Math.cos(a) * r, .86, .36, .03, .02, 0, 0, a); } }
     b.add(P.cyl(.07, .07, .2, 6), C.dwood, 0, 2.7, .76, Math.PI / 2, 0, 0);
     for (const x of [-.7, .7]) b.add(P.cyl(.18, .2, .35, 8), C.linen, x, .45, -.7); // sacks of grain
   } else if (kind === 'lumber') { // an open shed with stacked logs and a chopping block
@@ -987,7 +1002,7 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     b.add(P.cyl(.95, 1.05, 6.4, 12), C.stone, 0, 3.4, 0); b.add(P.cyl(1.08, 1.08, .35, 12), C.dstone, 0, 6.75, 0);
     for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; box(b, C.stone, Math.cos(a) * .98, 7.1, Math.sin(a) * .98, .26, .4, .26); }
     b.add(P.cone(1.1, 1.8, 12), C.tile, 0, 8.0, 0); flag(b, tc, 0, 8.8, 0, 1.4);
-    for (let i = 0; i < 3; i++) box(b, 0x2a2018, 0, 2 + i * 1.5, 1.0, .16, .5, .04); box(b, C.dwood, 0, .85, 1.0, .5, 1.0, .05);
+    for (let i = 0; i < 3; i++) box(b, 0x2a2018, 0, 2 + i * 1.5, 1.0, .16, .5, .08); box(b, C.timber, 0, .85, 1.0, .62, 1.08, .12); box(b, C.dwood, 0, .83, 1.05, .5, 1.0, .06);
   } else if (kind === 'tower') {
     base(1.9, .3);
     const g = look.guard, H = g ? 5.2 : 4.0, W = g ? 1.6 : 1.4;
@@ -1016,7 +1031,12 @@ export function buildingMesh(kind, team, shadows, look) {
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }
-    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3);
+    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null; if (kind === 'house') { // (this house came without a chimney and with a blank front: a door with a step and a small roof, and a window in the gable)
+      const T = CIV_LOOK.franks; box(fb, C.stone, .7, 4.4, -.9, .5, 1.6, .5); box(fb, C.dstone, .7, 5.16, -.9, .62, .12, .62);
+      box(fb, T.timber, 0, 1.04, 1.93, 1.24, 2.08, .12); box(fb, C.wood, 0, .99, 1.98, .98, 1.94, .08); for (const x of [-.25, 0, .25]) box(fb, C.dwood, x, .99, 2.022, .02, 1.94, .01); for (const y of [.45, 1.5]) box(fb, IRON, -.12, y, 2.03, .7, .07, .02); box(fb, IRON, .36, .98, 2.04, .06, .12, .04);
+      box(fb, C.stone, 0, .08, 2.2, 1.5, .16, .5); box(fb, T.tile, 0, 2.3, 2.2, 1.6, .07, .72, .42); for (const x of [-.66, .66]) box(fb, T.timber, x, 2.06, 2.1, .08, .08, .5, -.6);
+      box(fb, T.timber, 0, 3.32, 1.97, .84, .9, .1); for (const x of [-.18, .18]) box(fb, WINDOW, x, 3.32, 2.0, .3, .7, .06);
+    }
     const f = new THREE.Mesh(fb.build(), M.stone); f.castShadow = shadows; g.add(f);
     return g;
   }
