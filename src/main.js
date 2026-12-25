@@ -810,11 +810,6 @@ function startOnline(role, link, civs, god = false, heroes) {
     else { app.toast('Lost the connection to the host.', 5); app.game.over = 'lose'; showEnd('lose'); $('endS').textContent = 'The connection to the host was lost.'; }
   });
 }
-/** Two friends with different versions can't play together: whoever has the older one gets a button for the new one, which comes straight back here. */
-function otherVersion(theirs, back) {
-  const n = v => String(v ?? '').split('.').reduce((s, p) => s * 1000 + (parseInt(p, 10) || 0), 0), newer = theirs && n(theirs) < n(window.BF_VERSION);
-  app.ask('Different versions', newer ? 'Your friend still has an older version of the game. Ask them to reload the page, then try again.' : 'Your friend has a newer version of the game.', newer ? [['OK', null, 'go']] : [['Get the new version', () => reloadTo(back), 'go'], ['Cancel']]);
-}
 onBtn('bHost', async () => {
   const want = MAP_LIST[app.cfg.map] ? app.cfg.map : 'riverlands';
   if (want !== MAP.id) { // maps are built at page load: switch to the chosen one first, then host
@@ -827,7 +822,7 @@ onBtn('bHost', async () => {
   link.on('trying', () => onlineMsg(`Your code: <b>${code}</b><br>Your friend found the game. Connecting…`));
   link.on('failed', msg => { onlineMsg(`${msg}<br><br>${waiting}`); link.conn = null; });
   link.on('hello', m => {
-    if (m.ver !== window.BF_VERSION) { otherVersion(m.ver, 'host'); link.send({ k: 'bad', ver: window.BF_VERSION, msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
+    if (m.ver !== window.BF_VERSION) { app.otherVersion(m.ver, 'host'); link.send({ k: 'bad', ver: window.BF_VERSION, msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
     link.guestCiv = CIVS[m.civ] ? m.civ : 'romans'; link.guestGod = !!m.god; link.guestHero = HERO_KINDS.includes(m.hero) ? m.hero : 'hero'; link.send({ k: 'map', map: MAP.id, seed: MAP.seed });
   });
   link.on('ready', () => {
@@ -841,7 +836,7 @@ async function joinGame(code) {
   code = (code || '').trim().toUpperCase(); if (code.length < 5) { onlineMsg('Type the 5-letter code your friend sees.'); return; }
   const link = new Link(); onlineMsg('Looking for the game…');
   try { await link.join(code); } catch (e) { onlineMsg(e.message); return; }
-  link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); otherVersion(m?.ver, 'join=' + code); }); // plain text: never run what the other side sends
+  link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); app.otherVersion(m?.ver, 'join=' + code); }); // plain text: never run what the other side sends
   link.on('map', m => {
     if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { try { localStorage.setItem('bf.map', m.map); localStorage.setItem('bf.mapSeed', String(m.seed)); } catch { /* ignore */ } link.close(); reloadTo('join=' + code); return; }
     link.send({ k: 'ready' }); onlineMsg('Starting…');

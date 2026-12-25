@@ -45,9 +45,10 @@ const AI_SKIP = ['g', 'D', 'S', 'team', 't', 'tick']; // (what the enemy looks u
 const FLAGS = ['raider', 'scout', 'inArmy', 'routed', 'stunT', 'frozenT', 'chillT', 'faceYaw']; // times are the game's own clock, which is saved too
 
 // ---------------- write ----------------
-/** Keeps the running game. Returns false when there is nothing to keep, null when the browser refuses to store it. */
-export function saveGame(app) {
-  const g = app.game, slot = app.slot; if (!g || g.over || app.multi || !slot) return false;
+/** Keeps the running game. Returns false when there is nothing to keep, null when the browser refuses to store it.
+ *  `match`: an online match is kept by its own rules, under the name that online play gives it. */
+export function saveGame(app, match) {
+  const g = app.game, key = match || (!app.multi && app.slot && SLOTS[app.slot]); if (!g || g.over || !key) return false;
   const B = g.blds.filter(b => b.alive), U = g.units.filter(u => u.alive), ix = new Map(); B.forEach((b, i) => ix.set(b, i)); U.forEach((u, i) => ix.set(u, i));
   const E = v => enc(v, ix), pv = app.mode === 'pov' ? app.pov.unit : null, F = g.fow, reveal = !!(F && !F.on && F.was);
   let fow = null; if (F) { const on = F.on; F.on = on || reveal; fow = F.save(); F.on = on; } // (God mode's Reveal hides the fog, it doesn't forget it)
@@ -68,13 +69,17 @@ export function saveGame(app) {
     field: g.field ? g.field.save() : null, fog: !!(F && (F.on || reveal)), fow, env: g.env, cycle: g.cycle,
     cam: { x: round(pv ? pv.x : app.rts.focus.x), z: round(pv ? pv.z : app.rts.focus.z), yaw: round(app.rts.yaw), dist: round(app.rts.distT ?? app.rts.dist) },
   };
-  try { localStorage.setItem(SLOTS[slot], JSON.stringify(data)); return true; } catch { return null; }
+  try { localStorage.setItem(key, JSON.stringify(data)); return true; } catch { return null; }
 }
 
 // ---------------- read ----------------
-/** The saved game in a slot, checked roughly; throws when it can't be used. */
+/** The saved game in a slot, checked roughly; throws when it can't be used. (An online match, asked for by its name, is null then.) */
 export function loadSave(slot) {
-  const d = readSlot(slot); if (!d) throw new Error('no saved game'); const ok = Array.isArray(d.T) && d.T.length === 2 && Array.isArray(d.units) && Array.isArray(d.blds) && Array.isArray(d.res);
+  if (!own(SLOTS, slot)) { try { return usable(JSON.parse(localStorage.getItem(slot))); } catch { return null; } }
+  const d = readSlot(slot); if (!d) throw new Error('no saved game'); return usable(d);
+}
+function usable(d) {
+  const ok = Array.isArray(d.T) && d.T.length === 2 && Array.isArray(d.units) && Array.isArray(d.blds) && Array.isArray(d.res);
   if (!ok || !own(MODES, d.mode) || !Array.isArray(d.civs) || !d.civs.every(c => own(CIVS, c)) || !Number.isFinite(d.time)) throw new Error('unreadable saved game'); return d;
 }
 

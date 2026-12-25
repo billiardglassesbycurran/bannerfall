@@ -46,9 +46,16 @@ export function initSession(app, ui) {
   const keep = () => { const r = saveGame(app); if (r === null && !app.noStore) { app.noStore = true; app.toast('This browser won\'t store saved games (private window, or no space left).', 5); } return r; };
   const toMenu = () => { keep(); tab.set('live'); go(''); };
   /** A new game has begun (or a saved one was opened): from now on it is kept in its slot, and a reload comes back to it. */
-  const begun = slot => { app.slot = slot; tab.set('live', slot); if (slot) keep(); };
+  const begun = slot => { app.slot = slot; tab.set('live', slot); closeAsk(); if (slot) keep(); };
   /** It is over: nothing to come back to. */
   const ended = () => { if (app.slot) clearSave(app.slot); app.slot = null; tab.set('live'); };
+
+  /** Online, two friends with different versions can't play together: whoever has the older one gets a button for the new one, which comes straight
+   *  back to the friend (`back`: the address part after the #). */
+  app.otherVersion = (theirs, back) => {
+    const n = v => String(v ?? '').split('.').reduce((s, p) => s * 1000 + (parseInt(p, 10) || 0), 0), old = n(theirs) < n(window.BF_VERSION); // (0.58.0 and older don't say what they are)
+    ask('Different versions', old ? 'Your friend still has an older version of the game. Ask them to reload the page, then try again.' : 'Your friend has a newer version of the game.', old ? [['OK', null, 'go']] : [['Get the new version', () => go(back), 'go'], ['Cancel']]);
+  };
 
   // ---------- saved games ----------
   const broken = (slot, e) => { console.error('This saved game can\'t be opened', e); badSave(slot); tab.set('live'); tab.set('try'); tab.set('note', 'bad'); go(''); };
@@ -108,7 +115,7 @@ export function initSession(app, ui) {
     [() => playing() && shown('godp'), () => show('godp', false)],
     [() => playing() && app.mode === 'pov' && shown('povord'), () => app.pvh.orders(false)], [() => playing() && app.mode === 'pov', () => ui.exitPOV()],
     [() => playing() && app.mode === 'rts' && (app.pending || app.hud.page || app.sel.length), () => { app.back(); app.hud.updateSel(); }],
-    [() => playing() && app.multi, () => ask('Leave this online game?', 'It can\'t be continued later.', [['Stay', null, 'go'], ['Leave', toMenu]])],
+    [() => playing() && app.multi, () => ask('Leave this online game?', 'It can\'t be continued later.', [['Stay', null, 'go'], ['Leave', () => (app.online?.leave ? app.online.leave() : toMenu())]])],
     [() => playing() && !app.game.over, () => ui.setPause(true)],
     [() => shown('title'), () => ui.showHome()],
   ];
