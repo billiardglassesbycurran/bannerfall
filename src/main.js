@@ -17,6 +17,7 @@ import { Game, ABIL, abilsOf, HERO_KINDS } from './game.js';
 import { AI } from './ai.js';
 import { RTSView } from './rts.js';
 import { POVView } from './pov.js';
+import { PovHud } from './povhud.js';
 import { HUD } from './hud.js';
 import { initMaterials, U } from './geo.js';
 import { groundTextures } from './textures.js';
@@ -428,7 +429,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onUnitDeath = u => {
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
-    if (pov.unit === u) { app.toast('You have fallen!', 3); setTimeout(() => { if (pov.unit === u) exitPOV(); }, 1500); }
+    if (pov.unit === u) { app.slow(.7, .3); app.pvh.fallen(u); }
   };
   g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); app.toast(a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 3); sound.voice('troll', 'attack'); } };
   g.onAlert = (x, z) => { hud.ping(x, z); if (performance.now() - (app.lastHorn || 0) > 15000) { app.lastHorn = performance.now(); app.sfx('horn'); } };
@@ -437,9 +438,9 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     const melee = src?.d?.melee, y = t.kind === 'bld' ? t.y + 1.2 : t.y + 1.1;
     if (melee) { const metal = (t.d.arm || 0) >= 2; if (metal && Math.random() < .6) fx.sparks(t.x, y, t.z, 5); app.sfx(metal ? 'clang' : 'thud', t.x, t.z, .7); }
     else if (t.kind === 'bld') fx.dust(t.x, t.y + .5, t.z, 3, .8);
-    if (app.mode === 'pov' && pov.unit) { // you feel your own blows land, and see red when you're hurt
-      if (src === pov.unit && melee) app.shake(.25);
-      if (t === pov.unit) { app.shake(.35); const el = $('hurtfx'); el.style.transition = 'none'; el.style.opacity = Math.min(1, .45 + amt / 40); setTimeout(() => { el.style.transition = 'opacity .7s'; el.style.opacity = 0; }, 40); }
+    if (app.mode === 'pov' && pov.unit) { // you feel it when you are hit (the red edges: povhud.js), and see what your own blows do
+      if (src === pov.unit && t.kind) app.pvh.number(t, amt, src.lastMove === 'last' || src.lastMove === 'leap' || amt > src.d.dmg * 2.2);
+      if (t === pov.unit) { app.shake(Math.min(.5, .2 + amt / 60)); app.pvh.src = src; app.buzz?.(amt > 14 ? 45 : 25); }
     }
     if (app.settings.gore && t.kind === 'unit' && bleeds(t)) { const dx = t.x - (src?.x ?? t.x), dz = t.z - (src?.z ?? t.z), l = Math.hypot(dx, dz) || 1; fx.blood(t.x, y, t.z, dx / l, dz / l, Math.min(14, 3 + amt / 3 | 0)); if (amt > 12 && Math.random() < .5) fx.pools.add(t.x + dx / l * .6, t.y, t.z + dz / l * .6, .3); }
   };
@@ -464,7 +465,18 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     else if (t.toAge) app.toast(`The enemy has reached the ${AGES[t.toAge]}.`, 3);
   };
   g.onZone = z => fx.zone(z);
-  g.onBlock = t => { if (g.time - (t.blockFx ?? -9) < .25) return; t.blockFx = g.time; fx.sparks(t.x + Math.sin(t.yaw) * .5, t.y + 1.2, t.z + Math.cos(t.yaw) * .5, 7); app.sfx('clang', t.x, t.z, .9); };
+  g.onBlock = t => { t.blockHitT = g.time; if (g.time - (t.blockFx ?? -9) < .25) return; t.blockFx = g.time; if (t === pov.unit) { app.shake(.18); app.buzz?.(18); } fx.sparks(t.x + Math.sin(t.yaw) * .5, t.y + 1.2, t.z + Math.cos(t.yaw) * .5, 7); app.sfx('clang', t.x, t.z, .9); };
+  // fighting by hand (duel.js): the sound of the swing, the weight of the hit, and a word when you dodge or parry
+  g.onPose = (u, o, dt) => pov.pose(u, o, dt);
+  g.onBlow = (u, m, wind) => { if (m === 'shot' || m === 'heal') return; setTimeout(() => { if (u.alive) app.sfx(m === 'cut' ? 'swing' : m === 'kick' ? 'dodge' : 'heavy', u.x, u.z, .75); }, Math.max(0, wind - .13) * 1000); };
+  g.onLand = (u, hits, m) => {
+    if (m === 'kick' && hits.length) app.sfx('kick', u.x, u.z, .9); if (u !== pov.unit) return; const big = m === 'last' || m === 'leap'; if (g.puppet) app.pvh.watch(hits, big); if (!hits.length) return;
+    app.pvh.tick(); app.buzz?.(big ? 30 : 14); app.shake(big ? .4 : m === 'kick' ? .3 : .18); app.slow(big ? .1 : .05); if (big) fx.dust(hits[0].x, hits[0].y ?? u.y, hits[0].z, 6, .8);
+  };
+  g.onParry = (t, src) => { fx.sparks(t.x + Math.sin(t.yaw) * .7, t.y + 1.35, t.z + Math.cos(t.yaw) * .7, 16); app.sfx('parry', t.x, t.z, 1); if (t === pov.unit) { app.pvh.word('Parried!'); app.slow(.38, .28); app.shake(.3); app.buzz?.(40); } };
+  g.onEvade = t => { if (t === pov.unit && g.time - (t.evT ?? -9) > .5) { t.evT = g.time; app.pvh.word('Dodged', 'cold'); } };
+  g.onDodge = u => { app.sfx('dodge', u.x, u.z, .7); fx.dust(u.x, u.y, u.z, 5, .6); };
+  g.onCast = (u, k, wind) => { if (u.d.magic) app.sfx('cast', u.x, u.z, .8); else setTimeout(() => app.sfx('heavy', u.x, u.z, .8), Math.max(0, wind - .15) * 1000); };
   g.onAbility = (u, k) => {
     if (k === 'spin') { fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
     if (k === 'slam') { const p = u.slamAt || u; app.shake(.6, p.x, p.z); fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
@@ -550,18 +562,20 @@ function startMission(i, civ) {
 function enterPOV(unit) {
   if (!unit || !unit.alive) return;
   rts.cancel(); if (app.pending) app.cancelPending();
-  app.mode = 'pov'; pov.enter(unit);
-  $('hud').classList.add('hide'); $('pov').classList.remove('hide'); $('joyIdle').classList.toggle('hide', !isTouch);
-  $('pvn').textContent = (unit.d.hero ? '⚑ ' : '') + unit.d.name;
-  app.toast(`You are now playing as ${unit.d.hero ? 'your ' + unit.d.name : 'a ' + unit.d.name}.`, 2.5);
-  $('povhelp').textContent = isTouch ? 'Left thumb: move · Right thumb: look' : 'Drag mouse to look around · W/S/↑/↓ move · A/D sidestep · ←/→ or Q/E turn · Click or Space strike · Shift sprint · R Whirlwind · T Earthshaker · Y Spear · F follow · V 1st/3rd · Tab back · Double-click: mouse-look';
-  $('povhelp').classList.remove('hide'); clearTimeout(enterPOV.t); enterPOV.t = setTimeout(() => $('povhelp').classList.add('hide'), 6000);
+  app.mode = 'pov'; pov.enter(unit); app.pvh.enter(unit);
+  app.toast(`You are now playing as ${unit.d.hero ? 'your ' + unit.d.name : (/^[AEIOU]/.test(unit.d.name) ? 'an ' : 'a ') + unit.d.name}.`, 2.5);
 }
 function exitPOV() {
-  const u = pov.unit; pov.leave(); app.mode = 'rts'; showOrders(false);
+  if (app.mode !== 'pov') return; const u = pov.unit; pov.leave(); app.mode = 'rts'; app.pvh.leave();
   if (u) rts.lookAt(u.x, u.z);
-  $('pov').classList.add('hide'); $('hud').classList.remove('hide');
 }
+Object.assign(app, { enterPOV, exitPOV, setPause: v => setPause(v) });
+const FOV0 = camera.fov; // the lens of the command view; the hero view has a wider one (0 = back to the command view's)
+app.setFov = v => { v = v || FOV0; if (Math.abs(camera.fov - v) < .04) return; camera.fov = v; camera.updateProjectionMatrix(); fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan(v * Math.PI / 360))); };
+// weight: time holds its breath for a blink when a heavy blow lands (not in online games, where both clocks must agree)
+let slowT = 0, slowK = 1; app.slow = (secs, k = .05) => { if (app.multi) { pov.fig?.bite(secs); return; } if (secs > slowT) { slowT = secs; slowK = k; } };
+app.onStep = (u, foot) => { if (app.mode !== 'pov' || u.onShip) return; app.sfx(u.d.horse ? 'hoof' : 'step', u.x, u.z, Math.min(.5, .12 + u.speedNow * .05)); if (u.speedNow > 5) fx.dust(u.x, u.y, u.z, u.d.horse ? 4 : 2, .5); };
+
 const rideTarget = () => app.sel.find(e => e.kind === 'unit' && e.team === 0 && e.alive) || (app.game.hero?.alive ? app.game.hero : null);
 
 // ---------------- buttons ----------------
@@ -580,38 +594,15 @@ onBtn('bRotL', () => rts.rotateBy(Math.PI / 4));
 onBtn('bRotR', () => rts.rotateBy(-Math.PI / 4));
 onBtn('bNorth', () => rts.resetView());
 for (const id of ['bRotL', 'bRotR', 'bNorth']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
-canvas.addEventListener('dblclick', () => { if (app.mode === 'pov') pov.lockMouse(); });
 onBtn('bBox', () => { rts.setBoxMode(!rts.boxMode); app.toast(rts.boxMode ? 'Drag a box around your troops. After that, dragging moves the map again. (Tip: hold a finger still for a moment, then drag, to box without this button.)' : 'Drag to move the map.', 3.5); });
 if (!isTouch) $('bBox').classList.add('hide');
 onBtn('bRide', () => { const u = rideTarget(); if (u) enterPOV(u); else app.toast('Select one of your units first.', 2); });
 onBtn('bLead', () => { if (app.game.hero?.alive) enterPOV(app.game.hero); else app.toast(`Your ${UD[app.game.heroType(0)].name} will return soon.`, 2); });
-onBtn('bExit', exitPOV);
-onBtn('bView', () => pov.setFirst(!pov.first));
-$('bStrike').addEventListener('pointerdown', e => { e.stopPropagation(); pov.holding = true; pov.strike(); });
-for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('bStrike').addEventListener(ev, () => { pov.holding = false; });
-onBtn('bFollow', () => pov.toggleFollow());
-// troop orders from the hero view: pick who (kept between orders), then what; keys O = panel, 1-5 = the orders
-const setWho = w => { pov.who = w; for (const b of document.querySelectorAll('[data-who]')) b.classList.toggle('on', b.dataset.who === w); };
-const showOrders = on => { $('povord').classList.toggle('hide', !on); $('bOrders').classList.toggle('on', on); };
-onBtn('bOrders', () => showOrders($('povord').classList.contains('hide'))); setWho('near');
-for (const b of document.querySelectorAll('[data-who]')) b.addEventListener('click', e => { e.stopPropagation(); setWho(b.dataset.who); });
-for (const b of document.querySelectorAll('[data-ord]')) b.addEventListener('click', e => { e.stopPropagation(); pov.order(b.dataset.ord); showOrders(false); });
-$('povord').addEventListener('pointerdown', e => e.stopPropagation());
-$('bBlock').addEventListener('pointerdown', e => { e.stopPropagation(); pov.blockHeld = true; });
-for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('bBlock').addEventListener(ev, () => { pov.blockHeld = false; });
-const ABTN = ['bSpin', 'bSlam', 'bSpear']; // the hero's three special attacks, in order (ABIL in game.js: the Commander's or the Wizard's)
 /** Use a hero's special attack, saying why when it can't. */
-app.useAbility = (u, k) => {
-  if (app.game.useAbility(u, k)) return true;
+app.useAbility = (u, k, mark) => {
+  if (app.game.useAbility(u, k, mark)) return true;
   app.toast(app.game.abilityLeft(u, k) > 0 ? `Recharging: ${Math.ceil(app.game.abilityLeft(u, k))}s` : u.stunT > app.game.time ? 'Stunned!' : `No enemy close enough for ${ABIL[k].name}.`, 1.2); return false;
 };
-ABTN.forEach((id, i) => onBtn(id, () => { const u = pov.unit; if (!u) return; const k = abilsOf(u)[i]; if (!k) return; if (pov.yaw !== undefined) u.yaw = pov.yaw; app.useAbility(u, k); })); // aim where you're looking
-setInterval(() => { // ability buttons in 3rd person: only for the hero, greyed out while recharging
-  const u = app.mode === 'pov' && pov.unit?.d.hero ? pov.unit : null; $('povabil').classList.toggle('hide', !u); if (!u) return;
-  abilsOf(u).forEach((k, i) => { const left = Math.ceil(app.game.abilityLeft(u, k)), b = $(ABTN[i]); b.classList.toggle('cool', left > 0); b.firstChild.textContent = ABIL[k].name.replace(/ (Throw|Nova|Lightning)$/, ''); b.querySelector('small').textContent = left ? left + 's' : (isTouch ? 'ready' : ABIL[k].key); });
-}, 250);
-onBtn('bAct', () => pov.act());
-onBtn('bMount', () => pov.toggleMount());
 onBtn('bPause', () => setPause(true));
 onBtn('bMap', () => { app.settings.mapOff = !app.settings.mapOff; applySettings(); });
 $('miniw').addEventListener('pointerdown', e => e.stopPropagation());
@@ -839,12 +830,15 @@ async function joinGame(code) {
 onBtn('bJoin', () => joinGame($('joinCode').value));
 $('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(e.target.value); });
 
+app.pvh = new PovHud(app, pov);
+
 // ---------------- input ----------------
 const view = () => (app.mode === 'pov' ? pov : app.mode === 'rts' ? rts : null);
 canvas.addEventListener('pointerdown', e => view()?.down(e));
 addEventListener('pointermove', e => view()?.move(e));
 addEventListener('pointerup', e => view()?.up(e));
 addEventListener('pointercancel', e => view()?.up(e));
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) { pov.holding = pov.blockHeld = false; } });
 canvas.addEventListener('wheel', e => { e.preventDefault(); view()?.wheel(e); }, { passive: false });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => { app.keys = {}; rts.cancel(); pov.cancel(); });
@@ -875,15 +869,16 @@ addEventListener('keydown', e => {
   } else {
     if (e.code === 'KeyV') pov.setFirst(!pov.first);
     if (e.code === 'KeyF') pov.toggleFollow();
-    if (e.code === 'KeyO') showOrders($('povord').classList.contains('hide'));
-    { const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (i >= 0) { pov.order(['follow', 'guard', 'attack', 'charge', 'hold'][i]); showOrders(false); } }
+    if (e.code === 'KeyO') app.pvh.orders($('povord').classList.contains('hide'));
+    { const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (i >= 0) { pov.order(['follow', 'guard', 'attack', 'charge', 'hold'][i]); app.pvh.orders(false); } }
     if (e.code === 'KeyG') pov.act();
     if (e.code === 'KeyM') pov.toggleMount();
-    if (pov.unit?.d.hero) { const i = abilsOf(pov.unit).findIndex(k => 'Key' + ABIL[k].key === e.code); if (i >= 0) $(ABTN[i]).click(); }
-    if (e.code === 'Space') { e.preventDefault(); pov.holding = true; pov.strike(); }
+    if (pov.unit?.d.hero) { const i = abilsOf(pov.unit).findIndex(k => 'Key' + ABIL[k].key === e.code); if (i >= 0) app.pvh.ability(i); }
+    if (e.code === 'Space') { e.preventDefault(); pov.dodge(); }
+    if (e.code === 'KeyJ' || e.code === 'Enter') { e.preventDefault(); pov.holding = true; pov.strike(); }
   }
 });
-addEventListener('keyup', e => { app.keys[e.code] = false; if (e.code === 'Space') pov.holding = false; });
+addEventListener('keyup', e => { app.keys[e.code] = false; if (e.code === 'KeyJ' || e.code === 'Enter') pov.holding = false; });
 const groups = {}, lastGroup = { n: 0, t: 0 };
 document.addEventListener('mouseleave', () => { rts.mouse.in = false; });
 addEventListener('blur', () => { rts.mouse.in = false; });
@@ -904,7 +899,7 @@ const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose obj
 let menuYaw = 0;
 const MENU_ENV = { tod: DAY * .625, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // late-afternoon gold with a little valley mist
 renderer.setAnimationLoop(() => {
-  const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused ? 0 : real, t = clock.elapsedTime;
+  const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused ? 0 : real * (slowT > 0 ? slowK : 1), t = clock.elapsedTime; if (slowT > 0 && !app.paused) slowT -= real;
   const g = app.game;
   if (g) { g.update(dt); app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); }
   updateViewOffset();
