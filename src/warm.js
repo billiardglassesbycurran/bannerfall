@@ -37,16 +37,17 @@ export function pictures() {
   for (const { alphaTest, side, transparent, map: pic, _userObc: own } of models()) { const k = [!!pic, alphaTest > 0, side, transparent, !!own].join(); if (!seen.has(k)) { seen.add(k); const m = new THREE.MeshLambertMaterial({ map: pic && map, alphaTest, side, transparent }); if (own) m.onBeforeCompile = own; l.push(one(m)); } }
   return l;
 }
-/** Order the shaders for these jobs ({ list, scene, camera, target: what it will be drawn into }), a few milliseconds' worth at a time. */
+/** Order the shaders for these jobs ({ list, scene, camera, target: what it will be drawn into }), a few milliseconds' worth at a time.
+ * The answer's `ordered` turns true once all of them are being built. */
 export function warm(renderer, jobs) {
-  const g = new THREE.Group(); // (its children are only lent to it: nothing is taken out of the scene)
+  const state = { ordered: false }, g = new THREE.Group(); // (its children are only lent to it: nothing is taken out of the scene)
   renderer.compile(g, jobs[0].camera, jobs[0].scene); // (counts the lights: else the very first shadow picture is drawn with shaders for none, and they are all built a second time)
   const step = () => {
     for (const end = performance.now() + 4; jobs.length && performance.now() < end;) {
       const j = jobs[0]; if (!j.list.length) { jobs.shift(); continue; }
       const was = renderer.getRenderTarget(); g.children = [j.list.shift()]; renderer.setRenderTarget(j.target); renderer.compile(g, j.camera, j.scene); renderer.setRenderTarget(was);
     }
-    if (jobs.length) setTimeout(step, 40);
+    if (jobs.length) setTimeout(step, 40); else state.ordered = true;
   };
-  setTimeout(step, 300);
+  setTimeout(step, 300); return state;
 }

@@ -39,6 +39,7 @@ import { Help } from './help.js';
 import { Town } from './town.js';
 import { warm, later, pictures } from './warm.js';
 import { Pace } from './pace.js';
+import { Stage } from './stage.js';
 import { Meadow } from './meadow.js';
 import { initScenery, initGround, plant, simplify, hookShadows, cullScenery, shadeScenery, aimSun, waterInView, mirrorScenery, showMirror } from './scenery.js';
 import { cloudTexture } from './textures.js';
@@ -497,7 +498,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   const tut = mode === 'tutorial'; if (tut) { mode = 'skirmish'; diff = 0; }
   const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) { mode = 'skirmish'; diff = mis.diff; }
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
-  app.campaign = null; app.slot = null;
+  app.campaign = null; app.slot = null; stage?.strike(); stage = null;
   app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); fx.clearZones(); clutter.dispose();
   if (app.game?.field) for (const f of app.game.field.flags) f.mesh.removeFromParent();
   app.tut = null; document.getElementById('tutor').classList.add('hide');
@@ -972,7 +973,7 @@ function drawLand(f, real) {
   const less = pace.light, blades = hero ? LAND.grass * (less ? .5 : 1) : less ? rts.dist * 1.2 : 1e5; U.grassFar.value = blades; // less: the device cannot keep up (pace.js)
   cullScenery(camera, hero ? LAND.far : 1e9, blades, LAND.lod[hero ? 1 : 0], px);
   if (meadow) { const grow = hero ? (pov.room ? 0 : 1) : app.mode === 'rts' ? Math.min(1, Math.max(0, (32 - rts.dist) / 12)) : 0; meadow.update(camera, grow > 0 ? (less ? .5 : 1) : 0, grow, px, real, app.game, hero ? pov.unit : f); } // (from above: only once you zoom in)
-  town.update(app.game ? app.game.blds : NONE, water.userData.reflect ? WL : undefined);
+  town.update(app.game ? app.game.blds : stage?.on ? stage.blds : NONE, water.userData.reflect ? WL : undefined);
   if (water.userData.reflect && waterInView() && !(less && ++mirrorT % 2)) { mirrorScenery(px); showMirror(true); water.userData.reflect(renderer, scene, camera, FOW.cam); showMirror(false); } // mirror image for the water (High quality)
   if (!Q.shadow) { aimSun(sun, f.x, f.z, SUN_DIR, 1); return; }
   // Medium draws the shadow picture every second frame (every third when it cannot keep up; High every second then), and at once when the view jumps or turns quickly
@@ -984,8 +985,8 @@ function drawLand(f, real) {
 
 // ---------------- loop ----------------
 const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
-let menuYaw = 0;
-const MENU_ENV = { tod: DAY * .625, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // late-afternoon gold with a little valley mist
+let menuYaw = 0, stage = null;
+const MENU_ENV = { tod: DAY * .683, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // sunset: the first windows are lit, a little mist over the river
 // A fault must never stop the game: each step that could fail is caught and reported once (oops), and if a frame still breaks off
 // halfway, the picture is drawn anyway. (Three.js only asks for the next frame when this one comes back without an error.)
 let drawn = false;
@@ -1004,18 +1005,21 @@ function frame() {
   if (app.mode === 'pov') pov.update(dt);
   else if (app.mode === 'rts') rts.update(real);
   else { // main menu: a slow, low cinematic sweep over the valley at golden hour
-    menuYaw += real * .035; rts.yawGoal = null; rts.yaw = menuYaw + Math.PI * .25; rts.pitch = .6; rts.dist = rts.distT = 46;
-    rts.lookAt(SIZE / 2 + Math.cos(menuYaw * .7) * 16, SIZE / 2 + Math.sin(menuYaw * .7) * 16); rts.update(real);
+    if (stage?.on) stage.fly(dt, camera, rts.focus); // (stage.js: a castle town at golden hour)
+    else {
+      menuYaw += real * .035; rts.yawGoal = null; rts.yaw = menuYaw + Math.PI * .25; rts.pitch = .6; rts.dist = rts.distT = 46;
+      rts.lookAt(SIZE / 2 + Math.cos(menuYaw * .7) * 16, SIZE / 2 + Math.sin(menuYaw * .7) * 16); rts.update(real);
+    }
   }
   setView(camera, innerHeight * renderer.getPixelRatio(), Q.man, Q.mix); // which figures the camera can see, and how closely
-  if (g) g.syncVisuals(dt, pov.first && pov.unit ? pov.unit.id : -1);
+  if (g) g.syncVisuals(dt, pov.first && pov.unit ? pov.unit.id : -1); else if (stage?.on) stage.people(dt);
   if (animalsAnimated) {
     // animals far from the camera are too small to see (and deep in haze) but cost the most triangles of anything: skip them
     const fo = app.mode === 'pov' ? camera.position : rts.focus, cx = fo.x, cz = fo.z, farA = ((app.mode === 'pov' ? 110 : 130) * (Q.ultra ? 1.4 : 1)) ** 2;
     const gt = g ? g.time : t, o = ANIMAL;
     for (const s of SPECIES) {
       s.list.forEach((a, i) => {
-        o.hidden = !a.alive || (a.fowHidden && app.mode !== 'pov') || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA; if (!o.hidden) { o.x = a.x; o.y = a.y ?? heightAt(a.x, a.z); o.z = a.z; o.yaw = a.yaw; o.dt = dt; o.spd = a.moving ? Math.max(.25, a.spd || .9) : 0; o.dead = a.hp <= 0; o.dT = o.dead ? gt - (a.deadAt ?? gt - 9) : 0; o.swT = a.bear ? gt - a.biteAt : 9; }
+        o.hidden = !a.alive || (a.fowHidden && app.mode !== 'pov') || (!g && stage?.away.has(a)) || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA; if (!o.hidden) { o.x = a.x; o.y = a.y ?? heightAt(a.x, a.z); o.z = a.z; o.yaw = a.yaw; o.dt = dt; o.spd = a.moving ? Math.max(.25, a.spd || .9) : 0; o.dead = a.hp <= 0; o.dT = o.dead ? gt - (a.deadAt ?? gt - 9) : 0; o.swT = a.bear ? gt - a.biteAt : 9; }
         s.batch.set(i, o);
       });
       s.batch.flush();
@@ -1031,7 +1035,7 @@ function frame() {
     water.userData.update(t, ws);
   }
   U.time.value = t; updateFish(t);
-  if (g) try { emitEffects(dt); } catch (e) { oops(e); }
+  if (g || stage?.on) try { emitEffects(dt, g || stage); } catch (e) { oops(e); }
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   feel.update(real);
@@ -1054,9 +1058,8 @@ function frame() {
 
 // ---------------- ambient effects: smoke & fire from damaged buildings, chimneys, forges, ship spray ----------------
 let emitT = 0;
-function emitEffects(dt) {
+function emitEffects(dt, g) {
   if (!dt || (emitT += dt) < .1) return; emitT = 0;
-  const g = app.game;
   for (const b of g.blds) {
     if (!b.alive || !b.built) continue;
     const f = b.hp / b.maxHp;
@@ -1097,11 +1100,19 @@ $('loading').remove();
 /** Have the shaders for everything that is not on screen yet built in the background (warm.js). more: only for the models that came after the start. */
 function warmUp(more) {
   const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
-  warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, { list: cast, scene: dark, camera, target }]);
+  return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, { list: cast, scene: dark, camera, target }]);
 }
-warmUp(false);
+const shaders = warmUp(false);
+if (!app.game && !app.bootSetup) { // the castle town behind the title: built bit by bit while the menu is already there, and shown once it is complete
+  const s = stage = new Stage({ figures, shadows: Q.shadow > 0, civ: app.cfg.civ }), it = s.raise(), t0 = performance.now(), home = $('home'); home.classList.add('dark');
+  const next = () => {
+    if (stage !== s) return; let left; try { left = !it.next().done; } catch (e) { oops(e); stage = null; home.classList.remove('dark'); return; }
+    if (left) setTimeout(next, 25); else { const wait = () => { if (stage !== s) return; if (!(shaders.ordered && renderer.info.programs.every(p => p.isReady())) && performance.now() - t0 < 7000) { setTimeout(wait, 100); return; } s.on = true; setTimeout(() => home.classList.remove('dark'), 120); }; wait(); }
+  };
+  setTimeout(next, 50);
+}
 /** The rest of the models, while the menu is up: whatever has been built in the meantime changes from the built-in shape into the real thing.
  *  (boot.js waits for this before it puts everything away for starts without a signal.) */
-export const settled = MODELS.ships ? MODELS.ships : loadRest().town.then(() => { app.game?.newModels(GM); warmUp(true); return MODELS.ships; })
-  .then(() => { for (const k in GM) if (UD[k]) { newPortrait('u:' + k); figures.renew(k, app.game?.units || []); } else newPortrait('b:' + k); warmUp(true); });
+export const settled = MODELS.ships ? MODELS.ships : loadRest().town.then(() => { (app.game || stage)?.newModels(GM); warmUp(true); return MODELS.ships; })
+  .then(() => { for (const k in GM) if (UD[k]) { newPortrait('u:' + k); figures.renew(k, (app.game || stage)?.units || []); } else newPortrait('b:' + k); warmUp(true); });
 app.eagles = EAGLES; window.bannerfall = app; // handy for debugging in the browser console
