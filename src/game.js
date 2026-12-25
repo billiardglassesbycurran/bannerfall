@@ -194,6 +194,8 @@ export class Game {
 
   // ---------------- spawning ----------------
   walkFor(u) { return u.d.ship ? navCell : this.landWalk[u.team] || (this.landWalk[u.team] = (cx, cz) => cellWalk(cx, cz) || (cx >= 0 && cz >= 0 && cx < N && cz < N && blocked[cz * N + cx] === 8 && bldAt[cz * N + cx]?.team === u.team)); }
+  /** God-mode creatures may be on the field before their models have loaded (a saved or online game): swap the stand-ins. */
+  refreshFigures() { for (const u of this.units) if (u.batch.standIn) { const b = this.figures.get(u.team, u.type); if (b !== u.batch) { u.batch = b; u.slot = b.alloc(); } } }
   spawnUnit(team, type, x, z) {
     const p = nearestWalkable(x, z, UD[type].ship ? 14 : 10, UD[type].ship ? navCell : cellWalk) || { x, z };
     const d = this.stat(team, type), batch = this.figures.get(team, type);

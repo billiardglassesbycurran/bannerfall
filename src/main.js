@@ -424,7 +424,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
-  if (god) loadLazy(); // dragon, troll, demon and skeleton models (only God-mode games download them)
+  if (god) loadLazy().then(() => app.game?.refreshFigures()); // dragon, troll, demon and skeleton models (only God-mode games download them)
   g.onEnd = res => setTimeout(() => showEnd(res), 1600);
   g.onUnitDeath = u => {
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }

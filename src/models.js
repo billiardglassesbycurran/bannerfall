@@ -240,7 +240,7 @@ const CONE_HELM = P.lathe([[.13, 0], [.13, .06], [.1, .14], [.04, .24], [.012, .
 
 function humanParts(team, kind, mounted, style = 'franks') {
   if (kind === 'herohorse') kind = 'hero'; // the Commander on his horse wears the same kit
-  const k = { ...KIND[kind], ...(STYLE[style]?.[kind] || {}) }, tc = TEAM[team], y0 = mounted ? .95 : 0;
+  const k = { ...(KIND[kind] || KIND.sword), ...(STYLE[style]?.[kind] || {}) }, tc = TEAM[team], y0 = mounted ? .95 : 0;
   const MAT = {
     mail: [C.chain, 1], plate: [C.steel, 1], segmentata: [C.steel, 1], gamb: [C.gamb, 0], green: [C.green, 0], linen: [C.linen, 0], pants: [C.pants, 0], hose: [C.hose, 0],
     lamellar: [0x4a3a2c, 0], fur: [0x6b5236, 0], skin: [C.skin, 0], tunic: [mixHex(tc, 0x9a3a2a, .25), 0], deel: [mixHex(tc, 0x4a3420, .3), 0],
@@ -753,10 +753,11 @@ export class Figures {
   /** Each age changes how soldiers' metal gear looks. */
   setAge(team, age) { this.ages[team] = age; for (const [k, b] of this.batches) if (k.startsWith(String(team))) b.setTint(AGE_TINT[age] ?? 0xffffff); }
   get(team, kind) {
-    const k = team + kind; let b = this.batches.get(k);
+    const k = team + kind; let b = this.batches.get(k); const model = ANIM.on && ANIM.kinds[kind]?.model;
+    if (b?.standIn && ANIM.rigs[model]) { for (const m of b.meshes) m.removeFromParent(); this.batches.delete(k); b = null; } // a creature's model has arrived: stop using the stand-in
     if (!b && ANIM.on && ANIM.mounts[kind]) { b = new MountBatch(this.scene, team, kind, kind === 'herohorse' ? 4 : 32, this.shadows, TEAM[team]); this.batches.set(k, b); } // rider on an animated horse
     if (!b && ANIM.on && ANIM.kinds[kind] && ANIM.rigs[ANIM.kinds[kind].model]) { b = new AnimBatch(this.scene, team, kind, 48, this.shadows, TEAM[team]); this.batches.set(k, b); } // animated model (see anim.js)
-    if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); }
+    if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); b.standIn = !!(model && UD[kind].god); }
     return b;
   }
   flush() { for (const b of this.batches.values()) b.flush(); }

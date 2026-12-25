@@ -138,7 +138,7 @@ export class POVView {
   findTarget(yaw = this.yaw) {
     const u = this.fighter, g = this.g; if (!u || !u.alive || (u.d.ship && !(u.d.dmg > 0))) return null;
     const fx = Math.sin(yaw), fz = Math.cos(yaw), ranged = u.d.ranged || u.d.ship, maxD = ranged ? u.d.rng + 4 : u.d.rng + (this.running ? 4.6 : 1.9), first = this.first && yaw === this.yaw;
-    const eye = u.d.ship ? this.piv.y : (u.yOver ?? groundY(u.x, u.z)) + 1.62 * u.scale * (u.d.horse ? 1.55 : 1), tp = Math.tan(this.pitch); let best = null, bs = -1e9;
+    const eye = u.d.ship || u.d.fly ? this.piv.y : (u.yOver ?? groundY(u.x, u.z)) + 1.62 * u.scale * (u.d.horse ? 1.55 : 1), tp = Math.tan(this.pitch); let best = null, bs = -1e9;
     // 3rd person: whoever is nearest to straight ahead. 1st person: what the crosshair is on (its body is a foot-to-top line),
     // so you hit what you look at, and looking down picks the sheep at your feet, not the soldier behind it
     const see = (e, rad, y, h, bias) => {
@@ -268,14 +268,14 @@ export class POVView {
     this.held.update(dt, u, this.first && !sh, angDiff(yaw0, this.yaw), this.pitch - pitch0); this.a.pvh?.update(dt);
   }
   camera(dt) {
-    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, sh = u.onShip || (u.d.ship ? u : null), base = u.d.ship ? WL + .6 : u.yOver ?? groundY(u.x, u.z);
+    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, sh = u.onShip || (u.d.ship ? u : null), base = u.d.ship ? WL + .6 : u.d.fly ? u.y + 4.4 : u.yOver ?? groundY(u.x, u.z);
     if (!u.alive) { this.fell += dt; this.yaw += dt * .22; this.pitch += (-.5 - this.pitch) * Math.min(1, dt * 1.2); } // fallen: the camera draws back and circles slowly
     const cp = Math.cos(this.pitch); _d.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); const duck = u.dodgeT > this.g.time ? .22 : 0;
     _h.set(u.x, base + (u.alive ? 1.62 * sc - (first ? duck : 0) : .7), u.z); // the pivot follows him softly, the view turns at once
     if (this.snap) { this.piv.copy(_h); this.snap = false; } else { const k = 1 - Math.exp(-dt * (first ? 45 : 14)), ky = 1 - Math.exp(-dt * (first ? 22 : 9)); this.piv.x += (_h.x - this.piv.x) * k; this.piv.z += (_h.z - this.piv.z) * k; this.piv.y += (_h.y - this.piv.y) * ky; }
     this.fovK = (this.fovK || 0) + ((this.running && Math.hypot(this.vx, this.vz) > u.d.spd ? 1 : 0) - (this.fovK || 0)) * Math.min(1, dt * 4); this.a.setFov?.((first ? FOV.first : FOV.third) + this.fovK * 5);
     if (first) { this.bob = (this.bob || 0) + (u.speedNow || 0) * dt * 2.1; const b = Math.min(1, (u.speedNow || 0) / 5); _w.copy(this.piv).addScaledVector(_d, .22); _w.y += -Math.abs(Math.cos(this.bob)) * .035 * b; cam.position.copy(_w); cam.lookAt(_w.add(_d)); FOW.cut.value.w = 0; this.seeThrough(this.piv, cam.position); return; }
-    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.horse ? 1.25 : 1)) * (this.room ? .5 : 1) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
+    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.fly ? 2.7 : u.d.cls === 'siege' ? 1.35 : u.d.horse ? 1.25 : Math.max(1, u.scale * .85))) * (this.room ? .5 : 1) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
     // over his right shoulder, so that he never covers what he is fighting
     const side = this.room || sh ? 0 : .5 * Math.min(1, L / 4) * sc; _w.copy(this.piv).addScaledVector(_d, -L); _w.x -= Math.cos(this.yaw) * side; _w.z += Math.sin(this.yaw) * side; _w.y += .32 + L * .045; _w.y = Math.max(_w.y, heightAt(_w.x, _w.z) + .45, sh ? WL + 1.2 : -99);
     if (this.room) { const r = this.room, c = Math.cos(r.ry), sn = Math.sin(r.ry), dx = _w.x - r.b.x, dz = _w.z - r.b.z, lx = clamp(dx * c - dz * sn, -r.it.W / 2 + .2, r.it.W / 2 - .2), lz = clamp(dx * sn + dz * c, -r.it.D / 2 + .2, r.it.D / 2 - .25); _w.x = r.b.x + lx * c + lz * sn; _w.z = r.b.z - lx * sn + lz * c; const near = Math.hypot(_w.x - this.piv.x, _w.z - this.piv.z); if (near < 1.5) _w.y += (1.5 - near) * .7; _w.y = clamp(_w.y, r.b.mesh.position.y + .5, r.b.mesh.position.y + r.it.H - .2); } // keep it inside the room
