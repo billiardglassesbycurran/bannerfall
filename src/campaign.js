@@ -43,7 +43,7 @@ export const MISSIONS = [
       g.onTrained2 = u => { if (u.team === 0 && u.type !== 'peasant') g.ms.trained++; };
     },
     tick(g) { // a small raid now and then keeps you on your toes
-      if (!g.ms.raid && g.time > 300) { g.ms.raid = 1; const h = hall(g, 0); if (h) for (let i = 0; i < 3; i++) { const [rx, rz] = C(96, 30), u = g.spawnUnit(1, 'sword', rx + i, rz); g.amove(u, h.x, h.z); } g.toast('Bandits are raiding your village!', 3); }
+      if (!g.ms.raid && g.time > 300) { g.ms.raid = 1; const h = hall(g, 0); if (h) for (let i = 0; i < 3; i++) { const [rx, rz] = C(96, 30), u = g.spawnUnit(1, 'sword', rx + i, rz); g.amove(u, h.x, h.z); } g.onAlert?.(...C(96, 30), 'danger', 'Bandits are raiding your village!', 2, 3); }
     },
   },
   {
@@ -70,9 +70,9 @@ export const MISSIONS = [
         }
         if (g.ms.wave === 6) { const c = g.spawnUnit(1, 'hero', ...C(108, 26)); g.amove(c, h.x, h.z); }
         if (g.ms.wave >= 7) { const c = g.spawnUnit(1, 'catapult', ...C(104, 20)); g.amove(c, h.x, h.z); }
-        g.recount(); g.toast(`Raiders cross the river! Wave ${g.ms.wave} (${n} soldiers)`, 3); g.onAlert?.(spawns[0][0], spawns[0][1]);
+        g.recount(); g.onAlert?.(spawns[0][0], spawns[0][1], 'danger', `Raiders cross the river! Wave ${g.ms.wave} (${n} soldiers)`, 2, 3);
       }
-      if (g.time >= 480 && !g.ms.relief) { g.ms.relief = 1; const h = hall(g, 0); if (h) for (let i = 0; i < 8; i++) g.spawnUnit(0, 'knight', h.x - 6 + i, h.z + 8); g.toast('The relief army has arrived!', 3); }
+      if (g.time >= 480 && !g.ms.relief) { g.ms.relief = 1; const h = hall(g, 0); if (h) for (let i = 0; i < 8; i++) g.spawnUnit(0, 'knight', h.x - 6 + i, h.z + 8); g.onAlert?.(h?.x ?? SIZE / 2, h?.z ?? SIZE / 2, 'good', 'The relief army has arrived!', 3, 3); }
     },
   },
   {
@@ -93,7 +93,7 @@ export const MISSIONS = [
       const boss = g.spawnUnit(1, 'hero', cx, cz); g.ms.boss = boss;
       for (let i = 0; i < 6; i++) g.spawnUnit(1, i < 4 ? 'sword' : 'archer', cx + Math.cos(i) * 3, cz + Math.sin(i) * 3);
       g.onDeath2 = u => { if (u === boss) { g.ms.chief = true; g.toast('The bandit chief has fallen!', 3); } };
-      setTimeout(() => g.onAlert?.(cx, cz), 1500);
+      setTimeout(() => g.onAlert?.(cx, cz, 'info'), 1500);
     },
     tick(g) {
       const m = g.ms, me = g.units.find(u => u.possessed && u.team === 0);
@@ -119,7 +119,7 @@ export const MISSIONS = [
       const t = put(g, 1, 'outpost', c - 2, c + 2); if (t) g.ms.hold.push(t);
       for (let i = 0; i < 4; i++) g.spawnUnit(1, i < 3 ? 'sword' : 'archer', c + Math.cos(i * 1.3) * 3, c + Math.sin(i * 1.3) * 3);
       for (let i = 0; i < 2; i++) { const a = i * 3.1 + 2.2, u = g.spawnUnit(1, 'warship', c + Math.cos(a) * 27, c + Math.sin(a) * 27); if (u) { u.maxHp = u.hp = 170; g.ms.fleet.push(u); } } // out of the tower's reach, toward each town
-      setTimeout(() => g.onAlert?.(c, c), 1500);
+      setTimeout(() => g.onAlert?.(c, c, 'info'), 1500);
       g.onTrained2 = u => { if (u.team === 0 && u.type === 'warship') g.ms.ships++; };
     },
   },
@@ -172,7 +172,7 @@ export const MISSIONS = [
         const u = g.spawnUnit(1, ty, s[0] + (i % 2), s[1] + (i / 3 | 0)); g.amove(u, aim.x + (Math.random() - .5) * 8, aim.z + (Math.random() - .5) * 8);
       }
       if (up && m.wave % 2 === 0) { const c = g.spawnUnit(1, 'catapult', ...C(104, 20)); g.amove(c, aim.x, aim.z); }
-      g.recount(); g.toast(up ? `The Warlord storms the Castle! (${n} soldiers)` : `Raiders test your defences (${n} soldiers)`, 3); g.onAlert?.(spawns[0][0], spawns[0][1]);
+      g.recount(); g.onAlert?.(spawns[0][0], spawns[0][1], 'danger', up ? `The Warlord storms the Castle! (${n} soldiers)` : `Raiders test your defences (${n} soldiers)`, 2, 3);
     },
   },
   {

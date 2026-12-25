@@ -188,7 +188,7 @@ export class RTSView {
     // touch: hold a finger still for a moment and the next drag draws a selection box (a short buzz tells you it's ready)
     if (p.type === 'touch' && this.ptrs.size === 1 && !this.a.pending) setTimeout(() => {
       if (this.ptrs.get(p.id) !== p || p.mode || Math.hypot(p.x - p.x0, p.y - p.y0) > 10 || this.a.pending) return;
-      p.armed = true; try { navigator.vibrate?.(15); } catch { /* ignore */ } this.showBox(p.x0 - 3, p.y0 - 3, p.x0 + 3, p.y0 + 3);
+      p.armed = true; this.a.buzz(15); this.showBox(p.x0 - 3, p.y0 - 3, p.x0 + 3, p.y0 + 3);
     }, 380);
   }
   move(e) {

@@ -3,7 +3,7 @@
 // CC BY 4.0) that cross-fade between calm and battle, with the old generated music as the fallback. Starts on the first tap.
 const MUSIC = { menu: ['menu'], calm: ['calm_0', 'calm_1', 'calm_2'], war: ['war_0', 'war_1', 'war_2'] };
 // How much every track is turned up or down (measured: the peaceful ones were up to 8 dB louder than the battle ones).
-const TRACK = { menu: 2.2, calm_0: .6, calm_1: .38, calm_2: .48, war_0: 1.25, war_1: 1.55, war_2: 1.4 };
+const TRACK = { menu: 2.2, calm_0: .6, calm_1: .27, calm_2: .42, war_0: 1.05, war_1: 1.3, war_2: 1.15 };
 const LAYER = { cannon: 1, boom: 1, collapse: 1 }; // recorded clip + the generated low rumble underneath
 const SFX_RATE = { arrow: [.9, 1.15], clang: [.92, 1.1], thud: [.9, 1.1], chop: [.9, 1.12], knock: [.9, 1.12], stone: [.9, 1.1], step: [.9, 1.12], hoof: [.92, 1.1], fall: [.88, 1.08], thunk: [.88, 1.15], swing: [.93, 1.08], victory: [1, 1], defeat: [1, 1], bells: [1, 1], toll: [1, 1] };
 // How loud each sound should be (dB; the rest: -19), and the least time between two of the same name (s; the rest: .15).
@@ -36,7 +36,7 @@ export class Sound {
     const c = this.ctx = new AC(), bus = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
     const comp = this.comp = c.createDynamicsCompressor(); comp.threshold.value = -12; comp.knee.value = 8; comp.ratio.value = 10; comp.release.value = .18; comp.connect(c.destination); // only the loudest moments are held back
     this.master = bus(this.on ? (this.vol ?? .7) : 0, comp);
-    this.fxb = bus(1.1, this.master); this.amb = bus(1, this.master); this.duckG = bus(1, this.master); // effects and voices | wind, rain, fire, crickets | music
+    this.fxb = bus(1.35, this.master); this.amb = bus(1, this.master); this.duckG = bus(1, this.master); // effects and voices | wind, rain, fire, crickets | music
     const len = c.sampleRate; this.noise = c.createBuffer(1, len, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.ambience(); this.startMusic(); this.loadSfx();
     this.voxLoad().then(V => setTimeout(() => { for (const r of ['commander', 'villager']) for (let i = 0; i < (V.list[r]?.select || 0); i++) this.voxBuf(`${r}_select_${i}`).catch(() => {}); }, 2000)); // the first reply comes at once
@@ -98,7 +98,7 @@ export class Sound {
   mixMusic() {
     if (!this.lanes || this.asleep) return;
     const t = this.ctx.currentTime, k = this.fight || 0, play = this.on && this.musicOn !== false;
-    const want = this.scene !== 'game' ? { menu: 1, calm: 0, war: 0 } : { menu: 0, calm: 1 - k * .9, war: k };
+    const want = this.scene !== 'game' ? { menu: 1, calm: 0, war: 0 } : { menu: 0, calm: k ? 0 : 1, war: k }; // (one piece at a time: a skirmish plays the battle music at half strength)
     for (const [n, L] of Object.entries(this.lanes)) {
       const v = play ? want[n] * TRACK[L.list[L.i]] : 0;
       L.g.gain.cancelScheduledValues(t); L.g.gain.setTargetAtTime(v, t, n === 'war' ? .8 : 1.6);
@@ -119,7 +119,7 @@ export class Sound {
     drone(73.4, .05); drone(110, .03);
     setInterval(() => this.schedule(), 90);
   }
-  /** 0 = peace .. 1 = battle; the music follows smoothly. */
+  /** 0 = peace, .55 = a skirmish, 1 = battle; the music follows smoothly. */
   setIntensity(k) { this.fight = k; if (!this.ctx) return; if (this.lanes) { this.mixMusic(); return; } if (!this.mus || !this.calm) return; const t = this.ctx.currentTime; this.calm.gain.setTargetAtTime(1 - k * .85, t, 1.5); this.war.gain.setTargetAtTime(k, t, 1.2); }
   pluck(f, t, dur, out, vol = .14) { const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(); o.type = 'triangle'; o2.type = 'sawtooth'; o.frequency.value = f; o2.frequency.value = f * 1.003; lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * 6, t); lp.frequency.exponentialRampToValueAtTime(f * 1.5, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + dur); const g2 = c.createGain(); g2.gain.value = .25; o.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(out); o.start(t); o2.start(t); o.stop(t + dur + .05); o2.stop(t + dur + .05); }
   drum(t, big, out) { this.tone('sine', big ? 110 : 190, t, big ? .5 : .18, big ? .35 : .12, out, big ? 45 : 90); this.burst(t, big ? .12 : .1, big ? .12 : .07, 'bandpass', big ? 300 : 1400, .8, out); }

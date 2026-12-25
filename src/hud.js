@@ -223,7 +223,7 @@ export class HUD {
   }
   press(b) {
     const a = this.a;
-    if (b.dis) { const T = this.a.game.T[0], need = b.cost && missing(T, b.cost); a.toast(b.why || (b.sub && b.sub.startsWith('needs') ? `Requires a ${b.sub.slice(6)}.` : need ? `Need ${need}.` : 'Not enough resources.'), 2.2); return; }
+    if (b.dis) { const T = this.a.game.T[0], need = b.cost && missing(T, b.cost); a.refuse?.(); a.toast(b.why || (b.sub && b.sub.startsWith('needs') ? `Requires a ${b.sub.slice(6)}.` : need ? `Need ${need}.` : 'Not enough resources.'), 2.2); return; }
     a.sfx?.('click'); b.on(); this.sig = ''; this.updateCard(); if (b.tip && this.a.isTouch && b.tech) a.toast(b.tip, 2.5);
   }
   hotkey(code) { const i = HK.indexOf(code); const b = this.buttons[i]; if (!b) return false; this.press(b); return true; }
@@ -235,7 +235,8 @@ export class HUD {
     if (f) { f.g[rt] = (f.g[rt] || 0) + n; return; }
     this.floats.push({ x, y, z, key, t: now, g: { [rt]: n } }); if (this.floats.length > 24) this.floats.shift();
   }
-  ping(x, z) { this.pings.push({ x, z, t: performance.now() }); if (this.pings.length > 6) this.pings.shift(); }
+  /** A pulsing ring on the minimap: red = danger, gold = good news, pale = look here. */
+  ping(x, z, kind = 'danger') { this.pings.push({ x, z, kind, t: performance.now() }); if (this.pings.length > 6) this.pings.shift(); }
   drawMini() {
     const c = this.mctx, g = this.a.game, K = this.mini.width / N; c.drawImage(this.bg, 0, 0, N * K, N * K);
     for (const r of resources) if (r.alive && (r.rt === 'g' || r.rt === 's' || r.fish || r.animal)) { c.fillStyle = r.fish ? '#cfefff' : r.bear ? '#5a3418' : r.animal ? '#c08a50' : r.rt === 's' ? '#d8d4ca' : '#ffd84a'; c.beginPath(); c.arc(r.x * K, r.z * K, r.fish || r.animal ? 2.6 : 4, 0, 6.3); c.fill(); }
@@ -268,9 +269,9 @@ export class HUD {
       c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(ax + fx * 10, az + fz * 10); c.lineTo(ax + rx * 7, az + rz * 7); c.lineTo(ax - rx * 7, az - rz * 7); c.closePath(); c.fill();
       c.restore();
     }
-    // red pulses where you're under attack
+    // pulses where something happens: red where you're under attack
     const now = performance.now(); this.pings = this.pings.filter(p => now - p.t < 3000);
-    for (const p of this.pings) { const k = ((now - p.t) % 1000) / 1000; c.strokeStyle = `rgba(255,70,50,${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(p.x * K, p.z * K, 4 + k * 14, 0, 6.3); c.stroke(); }
+    for (const p of this.pings) { const k = ((now - p.t) % 1000) / 1000; c.strokeStyle = `rgba(${p.kind === 'good' ? '255,215,90' : p.kind === 'info' ? '205,228,255' : '255,70,50'},${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(p.x * K, p.z * K, 4 + k * 14, 0, 6.3); c.stroke(); }
   }
 
   // ---------------- health bars ----------------
@@ -288,7 +289,7 @@ export class HUD {
       const f = u.hp / u.maxHp; bar(p[0], p[1], 24 * zoomK * (u.d.hero ? 1.5 : 1), f, u.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a');
     }
     for (const b of g.blds) {
-      if (!b.alive) continue;
+      if (!b.alive || (b.team && this.a.feel.unseen(b.x, b.z))) continue; // (how an enemy house is doing is hidden by the fog, too)
       if (!b.selected && b.hp >= b.maxHp && b.built && !(b.team === 0 && b.queue.length)) continue;
       const p = scr(b.x, b.y + (b.type === 'tower' ? 6.5 : b.size * .9 + 1), b.z); if (!p) continue; p[1] = Math.max(p[1], 64); // keep labels clear of the top bar
       const w = 50 * zoomK;
@@ -302,7 +303,7 @@ export class HUD {
           c.fillStyle = nb ? '#ffe9a8' : '#ff9a7a'; c.fillText(txt, p[0], p[1] - 4);
         }
       }
-      else bar(p[0], p[1], w, b.hp / b.maxHp, b.team ? '#e04a3a' : '#5ad24a');
+      else { const f = b.hp / b.maxHp; bar(p[0], p[1], w, f, b.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a'); }
       if (b.team === 0 && b.queue.length) bar(p[0], p[1] + 6, w, Math.min(1, b.queue[0].t), '#8ab4ff');
     }
     const now = performance.now(), RC = { f: '#ffd27a', w: '#e8b07c', g: '#ffe24a', s: '#e2ded4' }, RW = { f: 'food', w: 'wood', g: 'gold', s: 'stone' };

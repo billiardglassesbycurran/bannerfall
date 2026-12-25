@@ -57,8 +57,7 @@ export class Field {
   }
   capture(f, side) {
     f.own = side; f.prog = side === 0 ? 1 : -1; this.paint(f);
-    this.g.toast(side === 0 ? `You captured the ${f.name} banner! +2 reinforcements every ${WAVE}s.` : `The enemy captured the ${f.name} banner!`, 3);
-    this.g.onAlert?.(f.x, f.z); this.g.onCapture?.(f, side);
+    this.g.onAlert?.(f.x, f.z, side === 0 ? 'good' : 'danger', side === 0 ? `You captured the ${f.name} banner! +2 reinforcements every ${WAVE}s.` : `The enemy captured the ${f.name} banner!`, side === 0 ? 3 : 1, 3);
   }
   paint(f) { const u = f.mesh.userData; u.cloth.material.color.setHex(f.own < 0 ? 0xdedad0 : TEAM[f.own]); u.ring.material.color.setHex(f.own < 0 ? 0xffffff : TEAM[f.own]); }
   reinforce(team, n) {
@@ -66,7 +65,7 @@ export class Field {
     const g = this.g, bag = POOL.flatMap(([t, w]) => Array(w).fill(t === 'unique' ? g.civ[team].unique.type : t)), sp = this.spawn[team], made = [];
     for (let i = 0; i < n; i++) made.push(g.spawnUnit(team, bag[Math.random() * bag.length | 0], sp.x + (i % 4) - 1.5, sp.z + (i / 4 | 0)));
     this.reserves[team] -= n; g.recount();
-    if (team === 0) { g.toast(`${n} reinforcement${n > 1 ? 's' : ''} arrived (${this.reserves[0]} left in reserve).`, 3); g.onAlert?.(sp.x, sp.z); }
+    if (team === 0) g.onAlert?.(sp.x, sp.z, 'good', `${n} reinforcement${n > 1 ? 's' : ''} arrived (${this.reserves[0]} left in reserve).`, 2, 3);
     g.onReinforce?.(team, made);
   }
   lastStand(team) {
