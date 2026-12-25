@@ -1,6 +1,6 @@
 // HUD: resource bar, selection panel, command card, minimap, health bars, toasts.
 import * as THREE from 'three';
-import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES } from './data.js';
+import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES, MAX_POP } from './data.js';
 import { ABIL, RANKS, abilsOf } from './game.js';
 import { portrait, iconHtml, techSymbol, actionSymbol, symbolHtml } from './icons.js';
 import { TEAM_CSS } from './models.js';
@@ -91,7 +91,7 @@ export class HUD {
       else if (e.d.desc) t += ` · ${e.d.desc}`;
       desc.textContent = t;
       if (e.team === 0) e.queue.forEach((it, i) => {
-        const d = document.createElement('div'); d.className = 'qi'; d.innerHTML = `${it.tech ? TECH[it.tech].name : UD[it.type].name}<i style="width:${Math.min(1, it.t) * 100}%"></i>`;
+        const d = document.createElement('div'); d.className = 'qi'; d.innerHTML = `${it.tech ? TECH[it.tech].name : UD[it.type].name + (it.t >= 1 && this.a.game.full(0) ? (this.a.game.T[0].cap >= MAX_POP ? ' · no room' : ' · needs a House') : '')}<i style="width:${Math.min(1, it.t) * 100}%"></i>`;
         d.title = 'Tap to cancel'; d.onpointerdown = ev => { ev.stopPropagation(); this.a.game.cancelTrain(e, i); this.updateSel(); this.updateCard(); }; q.appendChild(d);
       });
       return;
@@ -139,7 +139,7 @@ export class HUD {
       if (peas.length && g.mode !== 'battle' && (this.page === 'eco' || this.page === 'mil' || this.page === 'def')) {
         for (const t of { eco: BUILD_ECO, mil: BUILD_MIL, def: BUILD_DEF }[this.page]) {
           const d = BD[t], req = d.req && !g.has(0, d.req), old = !g.ageOK(0, d);
-          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : costHtml(d.cost), dis: old || req || !g.afford(0, d.cost) || (d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t)), why: d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t) ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires a ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
+          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : t === 'house' && T.cap >= MAX_POP ? 'at the limit' : costHtml(d.cost), dis: old || req || !g.afford(0, d.cost) || (d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t)) || (t === 'house' && T.cap >= MAX_POP), why: t === 'house' && T.cap >= MAX_POP ? `You have room for ${MAX_POP} people already: that is the most a town can hold.` : d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t) ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires a ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
         }
         back();
       } else {
@@ -303,7 +303,7 @@ export class HUD {
         }
       }
       else bar(p[0], p[1], w, b.hp / b.maxHp, b.team ? '#e04a3a' : '#5ad24a');
-      if (b.team === 0 && b.queue.length) bar(p[0], p[1] + 6, w, Math.min(1, b.queue[0].t), '#8ab4ff');
+      if (b.team === 0 && b.queue.length) { const q = b.queue[0], r = (q.t >= 1 && b.queue.find(o => o.tech)) || q; bar(p[0], p[1] + 6, w, Math.min(1, r.t), '#8ab4ff'); } // (while somebody waits for a House, the research behind him runs)
     }
     const now = performance.now(), RC = { f: '#ffd27a', w: '#e8b07c', g: '#ffe24a', s: '#e2ded4' }, RW = { f: 'food', w: 'wood', g: 'gold', s: 'stone' };
     this.floats = this.floats.filter(f => now - f.t < 1500);

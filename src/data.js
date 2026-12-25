@@ -40,9 +40,10 @@ export const UD = {
   herohorse: { name: 'Commander', plural: 'Commanders', cls: 'hero', hp: 620, spd: 5.6, dmg: 28, rng: 1.9, cd: .85, arm: 4, cost: null, time: 0, rad: .7, acq: 10, hero: 1, melee: 1, horse: 1, scale: 1.1, desc: 'Your Commander on horseback' },
 };
 
+export const MAX_POP = 150; // people a side can have, however many Houses it builds
 export const BD = {
   hall:     { name: 'Town Hall', hp: 1800, size: 8, cost: {}, time: 60, trains: ['peasant'], pop: 15, drop: 1, atk: { dmg: 7, rng: 9, cd: 2 }, arm: 3, one: 1, desc: 'Trains villagers, stores everything, +15 population. Only one per side' },
-  house:    { name: 'House', hp: 320, size: 4, cost: { w: 30 }, time: 12, pop: 10, arm: 1, desc: '+10 population (up to 200)' },
+  house:    { name: 'House', hp: 320, size: 4, cost: { w: 30 }, time: 12, pop: 10, arm: 1, desc: `+10 population (up to ${MAX_POP})` },
   mill:     { name: 'Mill', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'f', arm: 1, desc: 'Drop-off for food. Build it by berry bushes and farms' },
   lumber:   { name: 'Lumber Camp', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'w', arm: 1, desc: 'Drop-off for wood. Build it at the edge of a forest' },
   mining:   { name: 'Mining Camp', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'gs', arm: 1, desc: 'Drop-off for gold and stone. Build it by a mine or quarry' },

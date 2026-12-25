@@ -395,7 +395,7 @@ app.infoText = () => {
   const g = app.game; if (!g) return '';
   if (g.mode === 'survival') { const ai = app.ai; return ai.wave >= 10 ? 'Final wave!' : `Wave ${ai.wave}/10 · next in ${Math.max(0, Math.ceil(ai.nextWave - g.time))}s`; }
   if (g.mode === 'battle') { const n = t => g.units.filter(u => u.alive && u.team === t).length; return `${g.civ[0].name} ${n(0)} · ${g.civ[1].name} ${n(1)}` + envIcon(g); }
-  return `${AGES[g.T[0].age]} · ${g.civ[0].name} vs ${g.civ[1].name} (${DIFF[g.diff].name})` + envIcon(g);
+  return `${AGES[g.T[0].age]} · ${g.civ[0].name} vs ${g.civ[1].name}` + (g.pvp ? '' : ` (${DIFF[g.diff].name})`) + envIcon(g);
 };
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');
 app.hint = () => {
@@ -785,11 +785,12 @@ const onlineMsg = html => { $('onlineMsg').innerHTML = html; $('onlineMsg').clas
 function startOnline(role, link, civs, god = false, heroes) {
   app.multi = { role, link };
   setupGame('skirmish', 1, civs[0], civs[1], god, heroes);
+  app.game.pvp = true; // a person on each side: both play by the same rules
   app.multi.sync = role === 'host' ? new HostSync(app, link) : new GuestSync(app, link);
   app.toast(role === 'host' ? 'Your friend has joined. Destroy their Town Hall!' : 'Connected! Destroy your friend\'s Town Hall!', 4);
   link.on('close', () => {
     if (!app.multi || app.game?.over) return;
-    if (role === 'host') { app.toast('Your friend left. The computer takes over their side.', 5); app.multi = null; }
+    if (role === 'host') { app.toast('Your friend left. The computer takes over their side.', 5); app.multi = null; app.game.pvp = false; }
     else { app.toast('Lost the connection to the host.', 5); app.game.over = 'lose'; showEnd('lose'); $('endS').textContent = 'The connection to the host was lost.'; }
   });
 }
