@@ -25,7 +25,8 @@ GS = lambda n: f'{COM}{n}_(Gravity_Sound).mp3'
 
 # name: [clip, clip, ...]; a clip = (file, start s, end s or None = to the end, gain, speed[, extras]); speed > 1 = higher and shorter.
 # A LIST of such recordings instead of one = laid over each other into one clip. Extras: at = start later (s), rev = backwards,
-# hp / lp = cut the lows / highs (Hz), fi / fo = fade in / out (s), voice = (lo, hi): keep only an animal's voice of that pitch.
+# hp / lp = cut the lows / highs (Hz), fi / fo = fade in / out (s), sq = squash loud peaks towards the quiet parts (0..1),
+# voice = (lo, hi): keep only an animal's voice of that pitch.
 # A file name that starts with '=' is a sound made up by tools/synth.py: ('=air', its arguments, its options or None, gain, speed).
 CLIPS = {
     'clang': [(GS('Sword_Clash'), 0, None, 1, 1), (GS('Sword_Clash_2'), 0, None, 1, 1), (GS('Sword_Clash_3'), 0, None, 1, 1),
@@ -55,6 +56,9 @@ CLIPS = {
     # hero view: a boot on grass = a soft footstep + a rustle
     'step': [[(KEN + f'footstep0{n}.ogg', 0, .3, 1, sp, {'lp': 2600}), ('=grass', (n, .22), None, .4, 1, {'at': .015})]
              for n, sp in ((0, .85), (2, .9), (4, .85), (5, .9), (6, .85), (7, .9))],
+    # riding: a hoof on turf = a deep soft thump, a touch of hard edge, and the grass
+    'hoof': [[(KEN + f'footstep0{n}.ogg', 0, b, 1, .62, {'lp': 1500, 'fo': .04}), (P100 + f'wooden_0{w}.ogg', .03, .2, .35, .7, {'lp': 1100}), ('=grass', (20 + n, .18), None, .22, 1, {'at': .02})]
+             for n, w, b in ((1, 1, .11), (6, 2, .2), (7, 1, .2), (8, 2, .2))],
     # our own horns: danger = low and long; good news = a short bright call; the end = a full fanfare or a slow falling lament
     'horn': [[('=horns', ((-10, 0, .22), (-10, .3, 1.05), (-3, .32, 1.02, .8)), {'bright': .8, 'seed': 3}, 1, 1)],
              [('=horns', ((-12, 0, .22), (-12, .3, 1.1), (-5, .32, 1.07, .8)), {'bright': .8, 'seed': 4}, 1, 1)]],
@@ -95,8 +99,8 @@ PAID = {
               for n, sp, hi in ((1, .8, 2400), (2, .75, 2000), (4, .8, 2700), (5, .85, 2200), (7, .75, 2500))]
              + [[('=air', (n, .26, 650, 2300), None, .8, 1), (CB + f'Weapons & Shield/Whoosh Metal 1_{n - 10}.wav', 0, .7, .9, .9, {'at': .05, 'hp': 250})] for n in (11, 12)],
     # the big blows (last of the combo, leap, whirlwind): a broad, longer rush of air
-    'heavy': [[(MO + f'Fast THROW or SWING Movement*0{n}.wav', a, None, 1, 1, {'hp': 140}), ('=air', (n, .42, 350, 1300, .6), None, .6, 1)]
-              for n, a in ((4, .04), (5, .15), (6, 0))],
+    'heavy': [[(MO + f'Fast THROW or SWING Movement*0{n}.wav', a, a + .5, 1, 1, {'hp': 140}), ('=air', (n, .34, 350, 1300, .6), None, .7, 1)]
+              for n, a in ((4, .12), (5, .22), (6, .01))],
     # steel turned aside at the right moment: the clash itself and a long bright ring
     'parry': [[(FH + f'Knife Attack Swipe*{n} *', .1, None, 1, .8, {'hp': 500}), (FH + f'Sword Attack Swipe Clash*{m} *', .09, .7, .6, 1, {'hp': 300}), ('=ring', (int(n), .95, f), None, .3, 1, {'at': .006})]
               for n, m, f in (('01', '03', 2100), ('06', '08', 1900), ('09', '03', 2300))],
@@ -121,8 +125,10 @@ PAID = {
     'ready': [(FH + 'Bell Ring - Small Handheld Single Glass Twinkle - 01 *', 0, 1.1, 1, .85, {'fo': .6})],
     'deny': [(FH + 'User Interface Thud - Wood Button Clunk*', 0, .3, 1, .9, {'hp': 120}), (FH + 'User Interface Thud - Wood Button Clunk*', 0, .3, 1, .8, {'hp': 120})],
     # loops: a fire's crackle, crickets at night (the low hum is left out: a phone cannot play it anyway)
-    'amb_fire': [(FH + 'Fire Torch Hum*Loop*', 0, None, 1, 1, {'hp': 250})],
-    'amb_night': [(FH + 'Grassland Night Ambience*Loop 04*', 0, 14, 1, 1, {'hp': 1000})],
+    'amb_fire': [[(FH + 'Dragon Fireball Hum*Loop*', 2, 14, .5, 1, {'hp': 500}), (FH + 'Fire Torch Hum*Loop*', 0, None, 1, 1, {'hp': 900, 'sq': .4}),
+                  (FH + 'Fire Torch Hum*Loop*', 0, None, 1, .93, {'hp': 900, 'sq': .4, 'at': 5.6})]],
+    'amb_night': [[(FH + 'Grassland Night Ambience*Loop 04*', 0, 14, 1, 1, {'hp': 1000, 'sq': .45}), (FH + 'Grassland Night Ambience*Loop 04*', 5, 18.2, .6, .94, {'hp': 1000, 'sq': .45, 'at': .55}),
+                   (FH + 'Grassland Night Ambience*Loop 04*', 14, 28, .4, 1.07, {'hp': 1000, 'sq': .45, 'at': .9})]],
     # a real cow's calm moo out of a busy farm recording, and a second cow's longer call slowed to a relaxed pitch
     'cow': [(FH + 'Environment Select or Enter - Farm*', 1.36, 2.62, 1, 1, {'voice': (95, 150), 'fi': .12, 'fo': .12}),
             (FH + 'Environment Select or Enter - Farm*', 1.36, 2.62, 1, .87, {'voice': (95, 150), 'fi': .22, 'fo': .18}),
@@ -175,6 +181,7 @@ def layers(parts, src):
                 x = voice(load(full[0], a, b, 1), *o['voice']); n = int(len(x) / sp); x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x)
             else: x = load(full[0], a, b, sp)
         if o.get('hp') or o.get('lp'): x = band(x, o.get('hp'), o.get('lp'))
+        if o.get('sq'): e = np.sqrt(np.convolve(x ** 2, np.ones(960) / 960, 'same')); x = x * (e / e.max() + .01) ** -o['sq']
         if o.get('rev'): x = x[::-1]
         for k, r in (('fi', 1), ('fo', -1)):
             if o.get(k): n = min(len(x), int(o[k] * RATE)); x = x.copy(); x[::r][:n] *= np.linspace(0, 1, n) ** 1.5
