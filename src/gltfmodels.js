@@ -35,7 +35,7 @@ function flatten(root, pbr, bright = 1) {
     if (m.transparent && (m.opacity ?? 1) > .98) { m.transparent = false; m.depthWrite = true; m.alphaTest = Math.max(m.alphaTest || 0, .5); m.needsUpdate = true; }
     if (m.map) m.map.anisotropy = 4;
     if (bright !== 1 && m.color) m.color.multiplyScalar(bright); // some packs bake their textures darker than the game's light
-    if (/^MI_(glass|window)/.test(m.name) && m.emissive) { m.emissive.set(0xff9a3c); m.emissiveIntensity = 0; GLASS.push(m); }
+    if (/^MI_(glass|window)/.test(m.name) && m.emissive) { m.emissive.set(0xffb04a); m.emissiveIntensity = 0; GLASS.push(m); }
     parts.push({ geo: mergeGeometries(geos), mat: m });
   }
   return parts;
