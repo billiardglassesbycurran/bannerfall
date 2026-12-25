@@ -180,7 +180,7 @@ export class POVView {
   /** Your side's fighting troops for an order. who: 'near' (within 30 m) | 'all' | 'arch' | 'foot' | 'cav' (those three: within 70 m). */
   troops(who) {
     const u = this.unit;
-    return this.g.units.filter(e => e.alive && e.team === u.team && e !== u && !e.possessed && !e.boarded && !e.d.hero && !e.d.ship && e.d.dmg > 0 && e.type !== 'peasant' &&
+    return this.g.units.filter(e => e.alive && e.team === u.team && e !== u && !e.possessed && !e.routed && !e.boarded && !e.d.hero && !e.d.ship && e.d.dmg > 0 && e.type !== 'peasant' &&
       (who === 'all' || dist(e, u) < (who === 'near' ? 30 : 70)) && (who === 'arch' ? e.d.ranged && e.d.cls !== 'siege' : who === 'foot' ? !e.d.ranged && !e.d.horse && e.d.cls !== 'siege' : who === 'cav' ? !!e.d.horse : true));
   }
   /** An order from the hero view to the chosen troops (`this.who`): follow | guard | attack | charge | hold. */

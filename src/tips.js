@@ -100,8 +100,8 @@ export class Tips {
       st.push(['Health', Math.round(d.hp)]); if (d.dmg > 0) st.push(['Attack', num(d.dmg)]); st.push(['Armour', d.arm]); if (d.ranged) st.push(['Range', num(d.rng)]); if (d.heal) st.push(['Heals', `${d.heal}/s`]); if (d.carry) st.push(['Carries', d.carry]); st.push(['Speed', num(d.spd)]);
       return this.html({ el, name: d.name, cost: e ? null : d.cost, time: !e && d.time ? `${secs(d.time)} to train` : '', text: d.desc, st, vs: versus(k), foot, no });
     }
-    const d = BD[k]; if (!d) return ''; const hp = e ? e.maxHp : d.hp * (g.civ[0].bld || 1) * g.T[0].bldHp * (d.wall ? g.T[0].wallHp || 1 : 1);
-    st.push(['Health', Math.round(hp)]); const s = e?.d?.atk || d.atk; if (s) st.push(['Attack', s.dmg], ['Range', s.rng]); if (d.pop) st.push(['Room for', `+${d.pop}`]);
+    const d = BD[k]; if (!d) return ''; const hp = e ? e.maxHp : d.hp * g.bldMul(0, k), up = (t, n) => (g.T[e?.team || 0].techs.has(t) ? n : 0), tw = k === 'tower'; // (the same upgrades as in Game.updateBuilding)
+    st.push(['Health', Math.round(hp)]); const s = e?.d?.atk || d.atk; if (s) st.push(['Attack', s.dmg + up('fletching', 2) + up('bodkin', 2) + (tw ? up('guardtower', 4) + up('keeps', 4) : k === 'hall' ? up('fortify', 3) : d.wtower ? up('fortresswalls', 4) : 0)], ['Range', s.rng + up('fletching', 1) + up('bodkin', 1) + (tw ? up('guardtower', 2) + up('keeps', 1) : 0)]); if (d.pop) st.push(['Room for', `+${d.pop}`]);
     return this.html({ el, name: e?.d?.name || d.name, cost: e ? null : d.cost, time: e ? '' : `${secs(d.time)} to build`, text: d.desc, st, foot, no });
   }
   html({ el, name, cost, time, text, st, vs, foot, no }) {

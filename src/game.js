@@ -356,7 +356,10 @@ export class Game {
   demolish(b) { if (b.type === 'hall' && !this.blds.some(o => o !== b && o.alive && o.team === b.team && o.type === 'hall')) return false; this.kill(b); return true; }
   gather(u, res) {
     if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z);
-    if (!this.reaches(u, res)) { this.cantReach(u, res.x, res.z); res = u.team === 0 || this.pvp ? null : this.nearestRes(u.x, u.z, res.rt, 40, !!res.fish, u); if (!res) return false; } // (a player's villagers carry on with what they were doing)
+    if (!this.reaches(u, res)) { // in the middle of a wood: the tree beside it will do. Nothing there either: a player's villagers carry on with what they were doing
+      const q = this.nearestRes(res.x, res.z, res.rt, 6, !!res.fish, u) || (u.team === 0 || this.pvp ? null : this.nearestRes(u.x, u.z, res.rt, 40, !!res.fish, u));
+      if (!q) { this.cantReach(u, res.x, res.z); return false; } res = q;
+    }
     this.setTask(u, { type: 'gather', res });
   }
   /** Can u walk (or sail) to where this can be gathered? (Animals move about, so they always count as within reach.) */
@@ -399,11 +402,12 @@ export class Game {
   farm(u, b) { if (b.farmer && b.farmer !== u && b.farmer.alive && b.farmer.task.b === b) return false; b.farmer = u; this.setTask(u, { type: 'farm', b }); return true; }
   /** The nearest field to b that has no farmer yet. */
   freeFarm(u, b) { let best = null, bd = 32; for (const f of this.blds) if (f.alive && f.built && f.type === 'farm' && f.team === u.team && !(f.farmer && f.farmer !== u && f.farmer.alive && f.farmer.task.b === f)) { const d = dist(f, b); if (d < bd && this.reaches(u, { x: f.x, z: f.z, r: f.size / 2 })) { bd = d; best = f; } } return best; }
+  /** Those who still obey: men in flight don't (and says so when nobody is left to listen). */
+  heed(sel) { if (sel.length && sel.every(u => u.routed)) this.toast('They are fleeing and won\'t listen!' + this.rallyHint()); return sel.filter(u => !u.routed); }
   /** Right-click / tap command for a group. tgt is a unit, building, resource or null (ground). */
   command(sel, tgt, x, z) {
     sel = sel.filter(u => u.alive && !u.possessed);
-    if (sel.some(u => u.routed) && sel[0].team === 0) { if (sel.every(u => u.routed)) this.toast('They are fleeing and won\'t listen!' + this.rallyHint()); sel = sel.filter(u => !u.routed); }
-    if (!sel.length) return;
+    if (sel[0]?.team === 0) sel = this.heed(sel); if (!sel.length) return;
     if (tgt && tgt.team !== undefined && tgt.team !== sel[0].team) { const pace = this.pace(sel); for (const u of sel) { this.attack(u, tgt); if (pace) u.task.pace = pace; } return 'attack'; }
     // God-mode creatures and machines attack whatever they're pointed at, even your own side
     const gods = sel.filter(u => u.d.god && u !== tgt);
@@ -452,7 +456,7 @@ export class Game {
     sel.sort((p, q) => ((p.x - cx) * rx + (p.z - cz) * rz) - ((q.x - cx) * rx + (q.z - cz) * rz));
     // battle line: infantry in front, archers behind, siege at the back, cavalry out on the wings; all face the march direction
     const cav = sel.filter(u => u.d.horse && !u.d.hero && !u.d.ship), foot = sel.filter(u => !cav.includes(u));
-    const ordered = [...foot.filter(u => !u.d.ranged), ...foot.filter(u => u.d.ranged && !u.d.stone), ...foot.filter(u => u.d.stone)];
+    const ordered = [...foot.filter(u => !u.d.ranged), ...foot.filter(u => u.d.ranged && u.d.cls !== 'siege'), ...foot.filter(u => u.d.cls === 'siege')];
     const fcols = Math.max(1, Math.min(ordered.length, cav.length ? Math.ceil(Math.sqrt(ordered.length * 3)) : Math.ceil(Math.sqrt(ordered.length * 2.2))));
     const slots = ordered.map((u, i) => [u, i % fcols - (fcols - 1) / 2, Math.floor(i / fcols)]);
     cav.forEach((u, i) => slots.push([u, (i % 2 ? -1 : 1) * ((fcols - 1) / 2 + 1.6 + Math.floor(i / 2) % 3 * 1.3), Math.floor(i / 6) * 1.2]));
@@ -512,7 +516,7 @@ export class Game {
   rallyHint() { return this.hero?.alive ? ` Bring your ${UD[this.heroType(0)].name} close to rally them.` : ' They turn back once they have caught their breath.'; }
   /** Lower a soldier's morale; at zero they break and flee. Commanders, peasants, ships and siege never rout. */
   shake(u, amt) {
-    if (!u.alive || u.d.hero || !u.d.acq || u.d.ship || u.d.stone || u.possessed || u.routed) return;
+    if (!u.alive || u.d.hero || !u.d.acq || u.d.ship || u.d.cls === 'siege' || u.possessed || u.routed) return;
     u.morale -= amt;
     if (u.morale <= 0) {
       u.morale = 0; u.routed = this.time + 7; u.path = null;
@@ -557,7 +561,7 @@ export class Game {
       if (t.routed) m *= 1.3; if (src.inspired) m *= 1.12; if (src.cryT > this.time) m *= 1.25; if (src.vet) m *= 1 + .1 * src.vet; if (t.braced && src.d.horse && !src.d.ranged) m *= .6;
     }
     const arm = Math.max(0, (t.d.arm || 0) - (src?.d?.pierce || 0));
-    const amt = Math.max(1, (dmg * m - arm) * (t.kind === 'bld' && src?.kind === 'unit' && !src.d.ranged && !src.d.god ? src.d.hero || src.possessed || t.d.wall ? .6 : RAZE : 1));
+    const amt = Math.max(1, (dmg * m - arm) * (t.kind === 'bld' && src?.kind === 'unit' && !src.d.ranged && !src.d.god ? (src.d.hero || src.possessed) && t.type !== 'hall' || t.d.wall ? .6 : RAZE : 1));
     if (t.kind === 'unit' && t.morale !== undefined) this.shake(t, amt / t.maxHp * 55 + (rear ? 6 : 0));
     t.hp -= amt; t.hitT = this.time; this.onHit?.(t, src, amt);
     if (t.kind === 'unit') { t.fell = sideOf(t, src); if (amt > t.maxHp * .03 && this.time - (t.flinchAt ?? -9) > 1.1) { t.flinchAt = this.time; t.flinchN = Math.random() * 8 | 0; } } // reel from a real blow now and then; fall away from the last one
@@ -676,7 +680,7 @@ export class Game {
       if (t.d.acq) this.unitsNear(t.x, t.z, 9, o => { if (o.alive && o !== t && o.morale !== undefined) { if (o.team === t.team) this.shake(o, t.d.hero ? 30 : 7); else o.morale = Math.min(100, o.morale + 3); } });
       if (t.d.hero) for (const o of this.units) if (o.alive && o.team === t.team && o !== t) this.shake(o, 14);
       t.dead = true; t.deathT = 0; t.selected = false; if (t.ring) { t.ring.removeFromParent(); t.ring = null; }
-      if (t === this.hero) { this.heroRespawn = this.mode === 'battle' ? 0 : 30; const n = t.d.name === 'Wizard' ? 'Wizard' : 'Commander'; if (!t.possessed) this.toast(this.heroRespawn ? `Your ${n} has fallen! Back in 30s.` : `Your ${n} has fallen!`, undefined, { x: t.x, z: t.z, kind: 'danger', pri: 2 }); }
+      if (t === this.hero) { this.heroRespawn = this.mode === 'battle' || !this.blds.some(b => b.alive && b.team === 0 && b.type === 'hall') ? 0 : 30; const n = t.d.name === 'Wizard' ? 'Wizard' : 'Commander'; if (!t.possessed) this.toast(this.heroRespawn ? `Your ${n} has fallen! Back in 30s.` : `Your ${n} has fallen!`, undefined, { x: t.x, z: t.z, kind: 'danger', pri: 2 }); }
       this.onUnitDeath?.(t); this.onDeath2?.(t);
     } else {
       if (t.cargo) this.ungarrison(t);
@@ -961,7 +965,7 @@ export class Game {
             if (this.afford(u.team, b.d.cost)) { this.pay(u.team, b.d.cost); b.food = this.farmFood(u.team); if (u.team === 0 && this.time - (this.lastSow ?? -99) > 60) { this.lastSow = this.time; this.toast(`A field was worked out and sown again (${b.d.cost.w} wood).`, 2.5); } }
             else { this.kill(b); if (u.team === 0) this.toast(`A farm is worked out, and there is no wood (${b.d.cost.w}) to sow it again.`); }
           }
-        } else this.goTo(u, b.x + .3, b.z + .3, .4, dt);
+        } else if (this.goTo(u, b.x + .3, b.z + .3, .4, dt) && this.time - (t.late = t.late || this.time) > 3) { this.setTask(u, { type: 'idle' }); this.cantReach(u, b.x, b.z); } // (a closed fence round it)
         break;
       }
       case 'return': {
@@ -971,7 +975,7 @@ export class Game {
         if (this.edgeDist(u, drop) <= (u.d.ship || drop.d.dock ? 2.4 : 1.0) || (u.near === drop && this.edgeDist(u, drop) < 3.2)) {
           const got = Math.floor(u.carry.amt + .001); this.T[u.team][u.carry.rt] += got; this.onDeposit?.(u, drop, u.carry.rt, got); u.carry = null;
           this.setTask(u, t.back || { type: 'idle' });
-        } else if (this.goTo(u, drop.x, drop.z, drop.size / 2 + (u.d.ship ? 1.6 : .7), dt)) { if (this.edgeDist(u, drop) < 3.2) u.near = drop; else { t.drop = this.nearestDrop(u); if (t.drop === drop) this.setTask(u, { type: 'idle' }); } }
+        } else if (this.goTo(u, drop.x, drop.z, drop.size / 2 + (u.d.ship ? 1.6 : .7), dt)) { if (this.edgeDist(u, drop) < 3.2) u.near = drop; else { t.drop = this.nearestDrop(u); if (t.drop === drop) { this.setTask(u, { type: 'idle' }); this.cantReach(u, drop.x, drop.z); } } }
         break;
       }
       case 'build': {
@@ -980,7 +984,7 @@ export class Game {
           if (b.type === 'farm' && this.farm(u, b)) break;
           let next = null, nd = 16; for (const o of this.blds) if (o.alive && !o.built && o.team === u.team) { const dd = dist(o, u); if (dd < nd) { nd = dd; next = o; } }
           if (next) this.build(u, next);
-          else if (b.d.drop) { const r = this.workAt(b, u); if (r?.kind === 'bld') this.farm(u, r); else if (r) this.gather(u, r); else this.setTask(u, { type: 'idle' }); }
+          else if (b.d.drop) { const r = this.workAt(b, u); if (!r || (r.kind === 'bld' ? this.farm(u, r) : this.gather(u, r)) === false) this.setTask(u, { type: 'idle' }); }
           else this.setTask(u, { type: 'idle' });
           break;
         }
@@ -1045,6 +1049,7 @@ export class Game {
           const fish = u.d.fisher && !b.rally && this.nearestRes(u.x, u.z, 'f', 60, true); if (u.d.ship) launch(this, b, u, !b.rally && !fish); if (fish) this.gather(u, fish);
           this.recount();
           if (b.rally) {
+            const o = b.rally.res, q = o && !o.alive && this.nearestRes(o.x, o.z, o.rt, o.fish ? 40 : 15, !!o.fish, u); if (q) this.setRally(b, q.x, q.z, q); // (that tree has been felled: on to the next one)
             if (b.rally.res?.alive && (b.rally.res.fish ? u.d.fisher : u.type === 'peasant')) this.gather(u, b.rally.res);
             else if (u.d.ship) this.formation([u], b.rally.x, b.rally.z); else this.moveTo(u, b.rally.x, b.rally.z);
           } else if (u.type === 'peasant' && (b.team === 0 || this.pvp)) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }

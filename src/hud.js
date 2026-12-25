@@ -186,7 +186,7 @@ export class HUD {
         for (const t of { eco: BUILD_ECO, mil: BUILD_MIL, def: BUILD_DEF }[this.page]) {
           const d = BD[t], req = d.req && !g.has(0, d.req), old = !g.ageOK(0, d);
           const most = t === 'house' && T.cap >= MAX_POP, have = d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t);
-          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : most ? 'at the limit' : costHtml(d.cost, T), dis: old || req || most || have || !g.afford(0, d.cost), why: most ? `You have room for ${MAX_POP} people already: that is the most a town can hold.` : have ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires a ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
+          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : most ? 'at the limit' : costHtml(d.cost, T), dis: old || req || most || have || !g.afford(0, d.cost), why: most ? `You have room for ${MAX_POP} people already: that is the most a town can hold.` : have ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires ${/^[AEIO]/.test(BD[d.req].name) ? 'an' : 'a'} ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
         }
         back();
       } else {
@@ -206,7 +206,7 @@ export class HUD {
           const hero = mil.find(u => u.d.hero), hg = hero?.d.magic ? 'Wizard' : 'Commander';
           if (hero && !hero.d.magic) btns.push({ grp: hg, label: hero.d.horse ? 'Dismount' : 'Mount', sub: 'horse', on: () => g.setMount(hero, !hero.d.horse) });
           if (hero) for (const k of abilsOf(hero)) { const ab = ABIL[k], left = Math.ceil(g.abilityLeft(hero, k)); btns.push({ grp: hg, label: ab.name, sub: '', left, dis: left > 0, why: `${ab.name} is recharging (${left}s).`, tip: ab.desc, on: () => (a.useAbility ? a.useAbility(hero, k) : g.useAbility(hero, k)) }); }
-          if (g.hero?.alive && mil.length && !mil.includes(g.hero)) btns.push({ grp: 'Orders', label: 'Follow', sub: 'commander', on: () => { mil.forEach((u, i) => { const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5; g.setTask(u, { type: 'follow', leader: g.hero, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } }); }); } });
+          if (g.hero?.alive && mil.length && !mil.includes(g.hero)) btns.push({ grp: 'Orders', label: 'Follow', sub: 'commander', on: () => { g.heed(mil).forEach((u, i) => { const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5; g.setTask(u, { type: 'follow', leader: g.hero, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } }); }); } });
         }
         const tr = ships.find(u => u.d.carry);
         if (tr) { btns.push({ grp: 'Ship', label: 'Unload', sub: 'pick shore', on: () => a.setPending({ type: 'unload', ship: tr }) }); btns.push({ grp: 'Ship', label: 'Land', sub: 'here', on: () => g.unloadAt(tr, tr.x, tr.z) }); }
@@ -216,7 +216,7 @@ export class HUD {
         const room = mil.length || ships.length ? 9 : 10; if (room > 9) max = 11; // villagers only: Gather (with Hunt) + Build + Return all fit
         for (const drop of ['Repair', 'Return', 'Patrol']) if (btns.length > room) { const i = btns.findIndex(b => b.label === drop); if (i >= 0) btns.splice(i, 1); }
         if (btns.length > room) btns.length = room;
-        btns.push({ grp: 'Orders', label: 'Stop', sub: '', on: () => { for (const u of mine) g.setTask(u, { type: 'idle' }); } });
+        btns.push({ grp: 'Orders', label: 'Stop', sub: '', on: () => { for (const u of g.heed(mine)) g.setTask(u, { type: 'idle' }); } });
       }
     } else if (mine.length && mine[0].kind === 'bld') {
       const b = mine[0];

@@ -1,7 +1,7 @@
 // Game data: units, buildings, civilizations, difficulty, modes. Base balance ported from the prototype.
 // cls: unit class used by civilization bonuses — civ (peasant), inf, arch, cav, siege, ship, hero.
 export const UD = {
-  peasant:   { name: 'Peasant', plural: 'Peasants', cls: 'civ', hp: 45, spd: 3.1, dmg: 4, rng: 1.2, cd: 1.3, arm: 0, cost: { f: 50 }, time: 9, rad: .38, acq: 0, desc: 'Gathers food, wood and gold. Builds.' },
+  peasant:   { name: 'Peasant', plural: 'Peasants', cls: 'civ', hp: 45, spd: 3.1, dmg: 4, rng: 1.2, cd: 1.3, arm: 0, cost: { f: 50 }, time: 9, rad: .38, acq: 0, desc: 'Gathers food, wood, gold and stone. Builds.' },
   sword:     { name: 'Swordsman', plural: 'Swordsmen', cls: 'inf', hp: 125, spd: 2.9, dmg: 12, rng: 1.35, cd: 1.0, arm: 2, cost: { f: 60, g: 20 }, time: 13, rad: .42, acq: 9, melee: 1, desc: 'Sturdy all-rounder' },
   spear:     { name: 'Spearman', plural: 'Spearmen', cls: 'inf', hp: 105, spd: 3.0, dmg: 9, rng: 1.95, cd: 1.1, arm: 1, cost: { f: 35, w: 25 }, time: 11, rad: .42, acq: 9, vsHorse: 3, melee: 1, desc: '3× damage vs cavalry. Standing still, they brace and blunt charges' },
   archer:    { age: 1, name: 'Archer', plural: 'Archers', cls: 'arch', hp: 65, spd: 3.0, dmg: 11, rng: 9.5, cd: 1.6, arm: 0, pierce: 1, cost: { w: 25, g: 45 }, time: 13, rad: .4, acq: 11, ranged: 1, desc: 'Shoots from range. Weak up close' },
@@ -50,7 +50,7 @@ export const BD = {
   market:   { age: 1, name: 'Market', hp: 800, size: 6, cost: { w: 175 }, time: 26, arm: 2, market: 1, desc: 'Trade: buy and sell food, wood and stone for gold' },
   temple:   { age: 1, name: 'Temple', hp: 700, size: 5, cost: { w: 120, s: 60 }, time: 24, trains: ['healer'], arm: 2, desc: 'Trains healers, who mend your wounded troops' },
   farm:     { name: 'Farm', hp: 200, size: 4, cost: { w: 60 }, time: 12, walk: 1, food: 300, arm: 0, desc: 'One peasant grows food on it. When the soil is worked out he sows it again for another 60 wood' },
-  store:    { name: 'Storehouse', hp: 450, size: 5, cost: { w: 100 }, time: 18, drop: 1, arm: 1, desc: 'Drop-off for food, wood and gold' },
+  store:    { name: 'Storehouse', hp: 450, size: 5, cost: { w: 100 }, time: 18, drop: 1, arm: 1, desc: 'Drop-off for everything: food, wood, gold and stone' },
   barracks: { name: 'Barracks', hp: 850, size: 6, cost: { w: 150 }, time: 24, trains: ['sword', 'spear'], arm: 2, desc: 'Trains swordsmen and spearmen' },
   range:    { age: 1, name: 'Archery Range', hp: 750, size: 6, cost: { w: 150 }, time: 24, trains: ['archer', 'crossbow'], arm: 2, desc: 'Trains archers and crossbowmen' },
   stable:   { age: 1, name: 'Stable', hp: 750, size: 6, cost: { w: 150, g: 50 }, time: 26, trains: ['lightcav', 'knight', 'horsearcher'], req: 'barracks', arm: 2, desc: 'Trains cavalry (needs a Barracks)' },
@@ -62,7 +62,7 @@ export const BD = {
   well:     { name: 'Well', hp: 450, size: 2, cost: { w: 40, s: 40 }, time: 18, arm: 4, mend: 8, desc: 'Fresh water for the town: your buildings within 8 tiles slowly repair themselves' },
   walltower: { age: 1, name: 'Wall Tower', hp: 900, size: 1, cost: { w: 20, s: 60 }, time: 14, arm: 7, wall: 1, wtower: 1, atk: { dmg: 8, rng: 10, cd: 1.6 }, desc: 'A tower in your wall line that shoots arrows. Place it on your own wall (or open ground)' },
   gate:     { name: 'Gate', hp: 700, size: 1, cost: { w: 25 }, time: 8, arm: 6, wall: 1, gate: 1, desc: 'Your troops pass, enemies can\'t. Place it on your own wall' },
-  castle:   { age: 3, name: 'Castle', hp: 5000, size: 10, cost: { w: 400, s: 650, g: 300 }, time: 90, trains: ['knight', 'crossbow', 'guard', 'halberd'], pop: 15, drop: 0, atk: { dmg: 18, rng: 13, cd: .9 }, arm: 8, one: 1, desc: 'The mightiest building: 5000 hit points, rains arrows, trains your unique unit, knights and crossbowmen. One per side' },
+  castle:   { age: 3, name: 'Castle', hp: 5000, size: 10, cost: { w: 400, s: 650, g: 300 }, time: 90, trains: ['knight', 'crossbow', 'guard', 'halberd'], pop: 15, drop: 0, atk: { dmg: 18, rng: 13, cd: .9 }, arm: 8, one: 1, desc: 'The mightiest building: 5000 hit points, rains arrows, trains Royal Guards, Halberdiers, your unique unit, knights and crossbowmen. One per side' },
   tower:    { age: 1, name: 'Watchtower', hp: 600, size: 2, cost: { w: 50, s: 100 }, time: 20, atk: { dmg: 11, rng: 11, cd: 1.4 }, arm: 4, desc: 'Shoots arrows at enemies' },
   dock:     { name: 'Dock', hp: 900, size: 4, cost: { w: 150 }, time: 22, trains: ['fishboat', 'transport', 'warship', 'fireship', 'cog', 'galleon'], drop: 1, dock: 1, arm: 2, desc: 'Build on the shore. Builds ships, stores fish' },
 };

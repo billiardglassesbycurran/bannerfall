@@ -446,11 +446,11 @@ app.pendingAt = (x, z, ent, shift) => {
   const p = app.pending, g = app.game;
   if (p.type === 'place') { moveGhost(x, z, isTouch ? 3 : 1); if (!isTouch) confirmPlace(shift); return; }
   if (p.type === 'amove') {
-    const units = app.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive && e.type !== 'peasant');
+    const units = g.heed(app.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive && e.type !== 'peasant'));
     g.formation(units, x, z, true);
     showMarker(x, z, 0xff6a4a);
   } else if (p.type === 'patrol') {
-    const units = app.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive && e.type !== 'peasant');
+    const units = g.heed(app.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive && e.type !== 'peasant'));
     for (const u of units) g.setTask(u, { type: 'patrol', a: { x: u.x, z: u.z }, b: { x, z }, leg: true }); showMarker(x, z, 0xffb04a);
   } else if (p.type === 'repair') {
     const peas = app.sel.filter(e => e.kind === 'unit' && e.type === 'peasant' && e.alive);
@@ -810,7 +810,7 @@ onBtn('hTut', () => session.replace('tut', () => { try { localStorage.setItem('b
 onBtn('bBack', () => { online.cancel(); showHome(); });
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
-  for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_buzz').checked = S.buzz !== false; $('s_nudge').checked = S.nudge !== false; $('rowBuzz').classList.toggle('hide', !isTouch || !navigator.vibrate); $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
+  for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_buzz').checked = S.buzz !== false; $('s_nudge').checked = S.nudge !== false; $('rowBuzz').classList.toggle('hide', !isTouch || !navigator.vibrate); $('s_ao').checked = !!S.ao; $('s_ao').disabled = !HI;
   $('s_pace').checked = S.pace !== false;
   if ($('settings').classList.contains('hide')) { $('settings').classList.remove('hide'); document.querySelector('[data-set=controls]').click(); }
 };

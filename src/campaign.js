@@ -130,7 +130,7 @@ export const MISSIONS = [
       if (me) m.led = true;
       if (me && (m.pov?.followers?.length || m.hud?.ordered)) m.ord = true;
       if (!m.abil) for (const u of g.units) if (u.team === 0 && u.d.hero && u.abil && Object.values(u.abil).some(t => t > g.time)) m.abil = true;
-      raid(g, 180, n => { band(g, n + 1, ...m.at); g.onAlert?.(...m.at, 'danger', 'The chief sends his men to raid your town!', 2, 5); });
+      if (m.boss.alive) raid(g, 180, n => { band(g, n + 1, ...m.at); g.onAlert?.(...m.at, 'danger', 'The chief sends his men to raid your town!', 2, 5); });
     },
   },
   {
