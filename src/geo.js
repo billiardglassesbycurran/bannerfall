@@ -79,6 +79,7 @@ export const U = {
   time: { value: 0 }, detail: { value: null },
   glow: { value: 0 }, // 0 by day .. 1 at night: windows and lanterns light up (sky.js)
   depth: { value: null }, // map of the water: 0 = land .. 1 = 3 m deep (world.js buildWater)
+  grassFar: { value: 1e5 }, // tufts shrink away toward this distance (main.js), so none pops up
   tWall: { value: null }, tPlaster: { value: null }, tTiles: { value: null }, tThatch: { value: null }, tWood: { value: null },
 };
 export const M = {};
@@ -95,8 +96,8 @@ const WIND = (start, amp) => `#include <begin_vertex>
 /** Adds gentle wind sway to an (instanced) material. start = height where bending begins, amp = strength. */
 export function windify(mat, start, amp, key, twoSidedLight = false) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uTime = U.time;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', WIND(start, amp));
+    sh.uniforms.uTime = U.time; sh.uniforms.uGrassFar = U.grassFar;
+    sh.vertexShader = 'uniform float uTime, uGrassFar;\n' + sh.vertexShader.replace('#include <begin_vertex>', WIND(start, amp) + (key === 'g' ? '\n  transformed *= 1.0 - smoothstep(uGrassFar * 0.7, uGrassFar, distance(wp.xz, cameraPosition.xz));' : ''));
     // leaf cards: light both sides the same (don't flip the normal on the back face)
     if (twoSidedLight) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/\*= faceDirection;/g, '*= 1.0;'));
   };
@@ -149,6 +150,11 @@ function detailed(mat, tex, scale, amt, rough, key) {
   mat.customProgramCacheKey = () => 'fine' + key;
   return mat;
 }
+/** A twin of a material for instanced meshes only: three.js works a material's settings out anew whenever plain and instanced objects take turns with it. */
+export function twin(m) {
+  const c = m.clone(); if (m._userObc) c.onBeforeCompile = m._userObc; // (clone() leaves the shader patches behind)
+  if (Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey; return c;
+}
 export function initMaterials(pbr, A) {
   const S = o => pbr ? new THREE.MeshStandardMaterial({ metalness: 0, ...o }) : new THREE.MeshLambertMaterial({ vertexColors: o.vertexColors, flatShading: o.flatShading, side: o.side, map: o.map, alphaTest: o.alphaTest });
   M.photo = !!(A && A.ok);
@@ -160,14 +166,14 @@ export function initMaterials(pbr, A) {
   if (pbr) { detailed(M.cloth, detailTexture('cloth'), 9, .5, .3, 'c'); detailed(M.metal, detailTexture('metal'), 4, .35, 1.1, 'm'); }
   M.stone = building(S({ vertexColors: true, roughness: .95, flatShading: true }));
   M.foliage = windify(S({ vertexColors: true, roughness: .9 }), 1.2, .022, 'f');
-  M.grass = windify(S({ vertexColors: true, roughness: 1, envMapIntensity: .1 }), 0, .35, 'g');
+  M.grass = windify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, .35, 'g', true); // no gloss at all: on blades seen edge-on it was stronger than their colour and turned them pale grey
   if (M.photo) {
     M.bark = S({ vertexColors: true, roughness: .95, map: A.bark });
     M.leaves = windify(S({ vertexColors: true, roughness: .8, envMapIntensity: .5, map: A.oakCard, alphaTest: .45, side: THREE.DoubleSide }), 1.0, .028, 'lo', true);
     if (A.fernCard) M.fern = windify(S({ vertexColors: true, roughness: .85, envMapIntensity: .4, map: A.fernCard, alphaTest: .45, side: THREE.DoubleSide }), 0, .07, 'fe', true);
     M.needles = windify(S({ vertexColors: true, roughness: .85, envMapIntensity: .5, map: A.firCard, alphaTest: .4, side: THREE.DoubleSide }), 1.0, .022, 'ln', true);
   }
-  M.pbr = pbr;
+  M.pbr = pbr; M.vcI = twin(M.vc); M.stoneI = twin(M.stone);
 }
 
 // shared primitive shapes

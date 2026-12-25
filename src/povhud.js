@@ -2,7 +2,7 @@
 // enemy you are aiming at (over his head), sparks that warn of a coming blow, damage numbers, where a hit came from, and what
 // to do when you fall. The controls behind the buttons are in pov.js.
 import * as THREE from 'three';
-import { iconHtml, portrait } from './icons.js';
+import { iconHtml, picture } from './icons.js';
 import { ABIL, abilsOf } from './game.js';
 import { heightAt } from './world.js';
 import { NAME } from './pov.js';
@@ -48,7 +48,7 @@ export class PovHud {
   /** You take over a unit. */
   enter(u) {
     const a = this.a, d = u.d; this.u = u; this.type = ''; $('hud').classList.add('hide'); $('pov').classList.remove('hide'); $('povfall').classList.add('hide'); $('pov').append($('miniw')); $('miniw').classList.remove('wide'); document.body.classList.add('povon'); $('joyIdle').classList.toggle('hide', !this.touch);
-    $('pvn').textContent = d.name; const pic = portrait('u:' + u.type, u.team, a.game.civKeys[u.team]), img = $('pvpic'); if (pic) img.src = pic; img.classList.toggle('hide', !pic); this.lag = u.hp / u.maxHp; this.hp0 = null; this.hurtK = 0; $('pov').classList.remove('fell');
+    $('pvn').textContent = d.name; $('pvpic').classList.toggle('hide', !picture($('pvpic'), 'u:' + u.type, u.team, a.game.civKeys[u.team])); this.lag = u.hp / u.maxHp; this.hp0 = null; this.hurtK = 0; $('pov').classList.remove('fell');
     const help = $('povhelp'), n = seen('hero'); help.innerHTML = this.touch ? '<b>Left thumb</b> move &nbsp; <b>Right thumb</b> look &nbsp; <b>Two fingers</b> zoom' : '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Mouse</b> look (click the picture first, Esc lets go)<br><b>Click</b> strike &nbsp; <b>Right click / C</b> block &nbsp; <b>Space</b> dodge' + (d.hero ? ' &nbsp; <b>R T Y</b> special attacks' : '') + '<br><b>O</b> orders &nbsp; <b>F</b> follow me &nbsp; <b>G</b> enter or board &nbsp; <b>V</b> 1st / 3rd person &nbsp; <b>Tab</b> back';
     help.classList.toggle('hide', n > 3); clearTimeout(this.helpT); this.helpT = setTimeout(() => help.classList.add('hide'), 9000);
   }

@@ -2,7 +2,7 @@
 // with its price and what it is good against (built from the game's own numbers). Also the tabs of the Settings page.
 import { AGES, BD, BUILD_DEF, BUILD_ECO, BUILD_MIL, CIVS, UD } from './data.js';
 import { costHtml } from './hud.js';
-import { portrait, symbolHtml } from './icons.js';
+import { picture, symbolHtml } from './icons.js';
 import { versus } from './tips.js';
 
 const $ = id => document.getElementById(id);
@@ -58,7 +58,7 @@ export class Help {
     const P = pages(this.a.isTouch), el = $('helpBody'); el.scrollTop = 0;
     el.innerHTML = P[k] ? P[k].map(card).join('') : k === 'keys' ? `<table class="keys">${KEYS.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table>` : k === 'troops' ? this.troops() : this.houses();
     // the pictures are drawn one at a time, so the page opens at once
-    const g = this.a.game, civ = g?.civKeys?.[0] || this.a.cfg?.civ || 'franks', L = [...el.querySelectorAll('[data-p]')]; const next = () => { const i = L.shift(); if (!i?.isConnected) return; const url = portrait(i.dataset.p, 0, civ, g?.look ? g.look(0) : { age: 1 }); if (url) i.src = url; setTimeout(next, 16); }; setTimeout(next, 30);
+    const g = this.a.game, civ = g?.civKeys?.[0] || this.a.cfg?.civ || 'franks', L = [...el.querySelectorAll('[data-p]')]; for (const i of L) picture(i, i.dataset.p, 0, civ, g?.look?.(0));
   }
   entry(key, d, from, cost, vs) {
     return `<div class="hc"><img class="bi" alt="" data-p="${key}"><div><b>${d.name}</b><div class="cost">${costHtml(cost)}</div>${from ? `<small>${from}</small>` : ''}<p>${d.desc}${/[.!?]$/.test(d.desc) ? '' : '.'}</p>`

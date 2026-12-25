@@ -49,7 +49,7 @@ const ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), spots = n
 /** Six spots measured on the building's own model, as [dx, dy, dz] from its middle: four spread over the roof, two on the front wall. Measured once per kind of building. */
 export function firePoints(b) {
   const key = (b.mesh.isMesh ? b.mesh.geometry.uuid : b.type + b.team + TEAM[b.team]) + b.mesh.rotation.y.toFixed(1); let r = spots.get(key); if (r) return r;
-  const parts = b.mesh.isMesh ? [b.mesh] : b.mesh.children.slice(0, -1), n = 7, hits = []; b.mesh.updateMatrixWorld(true); // (a model's last part is its banner)
+  const parts = b.mesh.isMesh ? [b.mesh] : b.mesh.children.filter(o => !o.userData.extra), n = 7, hits = []; b.mesh.updateMatrixWorld(true); // (not on its banner)
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = ((i + .5) / n - .5) * b.size * .92, z = ((j + .5) / n - .5) * b.size * .92; ray.set(_v.set(b.x + x, b.y + 40, b.z + z), DOWN);
     const h = ray.intersectObjects(parts, false)[0]; if (h) hits.push([x, h.point.y - b.y, z]);

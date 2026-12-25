@@ -8,7 +8,7 @@ import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { catapultParts, bombardParts, warwagonParts, battlecarParts } from './siege.js';
 import { GM, buildingParts } from './gltfmodels.js';
 import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape } from './looks.js';
-import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure } from './anim.js';
+import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure, VIEW } from './anim.js';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
 
@@ -636,7 +636,7 @@ function figureParts(team, kind, style) {
   return humanParts(team, kind, false, style);
 }
 
-const _root = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _rx = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _root = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _rx = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 /** One batch of instanced meshes per (team, kind). */
 class FigureBatch {
@@ -652,22 +652,18 @@ class FigureBatch {
       }
       return { ...p, ms };
     });
-    this.cap = cap; this.used = 0; this.free = [];
+    this.cap = cap; this.used = 0; this.free = []; this.n = 0; this.R = (SHIP_LEN[kind] || 3) + 4; // (a little more than its size: its shadow may show when it does not)
   }
   /** Tint the weapons and armour (Stone Age bone-and-flint, Bronze, Iron, polished Castle Age steel). */
   setTint(hex) { this.tint = new THREE.Color(hex); for (const m of this.metal) { for (let i = 0; i < this.cap; i++) m.setColorAt(i, this.tint); m.instanceColor.needsUpdate = true; } }
-  /** More of one kind than there were places for: the same meshes with twice the room. */
-  grow() {
-    const n = this.cap * 2, more = (a, size) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); b.array.set(a.array); return b.setUsage(a.usage); };
-    for (const m of this.meshes) { m.dispose(); m.instanceMatrix = more(m.instanceMatrix, 16); if (m.instanceColor) m.instanceColor = more(m.instanceColor, 3); }
-    this.cap = n; if (this.tint) this.setTint(this.tint);
-  }
-  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) this.grow(); for (const m of this.meshes) m.count = Math.max(m.count, i + 1); return i; }
-  release(i) { for (const m of this.meshes) { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; } this.free.push(i); }
+  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) this.grow(); return i; }
+  release(i) { this.free.push(i); }
+  /** More units than expected: twice the room. */
+  grow() { this.cap *= 2; this.n = 0; for (const m of this.meshes) { m.dispose(); m.count = 0; m.instanceColor = null; m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 16), 16).setUsage(THREE.DynamicDrawUsage); } if (this.tint) this.setTint(this.tint.getHex()); }
   /** pose: {x,y,z,yaw,scale,hidden,tilt, s (walk swing -0.7..0.7), swing (attack 0..1)} */
   set(i, o) {
-    if (o.hidden) { for (const m of this.meshes) m.setMatrixAt(i, ZERO); return; }
-    const s = o.s, sw = o.swing, bob = Math.abs(s) * (this.mounted ? .09 : .05);
+    if (o.hidden || (VIEW.on && !VIEW.sees(o.x, o.y + 2, o.z, this.R))) return; // off screen: not drawn at all
+    i = this.n++; const s = o.s, sw = o.swing, bob = Math.abs(s) * (this.mounted ? .09 : .05);
     _q.setFromEuler(_e.set(o.tilt || 0, o.yaw, o.roll || 0, 'YXZ'));
     _root.compose(_v.set(o.x, o.y + bob, o.z), _q, _s.setScalar(o.scale));
     const strike = Math.sin(sw * Math.PI), aim = o.aim || 0, draw = o.draw || 0, A = this.archer;
@@ -692,7 +688,8 @@ class FigureBatch {
       for (const m of p.ms) m.setMatrixAt(i, mtx);
     }
   }
-  flush() { for (const m of this.meshes) m.instanceMatrix.needsUpdate = true; }
+  /** Every unit was set once since the last flush: draw the ones on screen. */
+  flush() { for (const m of this.meshes) { m.count = this.n; m.visible = this.n > 0; if (this.n) m.instanceMatrix.needsUpdate = true; } this.n = 0; }
 }
 /**
  * A plain (non-instanced) copy of a unit, for exporting to Unity/Blender. Every moving part (legL/legR, armL/armR,
@@ -804,12 +801,13 @@ function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false, pla
   if (plain || !NAT.props?.leaf) for (const u of [-.15, .15]) { P2(u, .85, 0, .29, 1.7, .08, C.dwood); P2(u, .5, .045, .3, .07, .03, C.iron || 0x3a3a3a); P2(u, 1.25, .045, .3, .07, .03, C.iron || 0x3a3a3a); }
   P2(0, 1.75, .06, .5, .3, .02, tc);
 }
-/** The built-in shape in its people's colours, at today's size. Buildings that look the same share it (a town has many, and all change with each age). */
-export function buildingGeo(kind, team, look) {
-  const key = kind + TEAM[team] + JSON.stringify(look || 0) + team, L = CIV_LOOK[look?.civ], was = { tile: C.tile, thatch: C.thatch, plaster: C.plaster, timber: C.timber };
+/** The built-in shape in its people's colours, at today's size. Equal buildings share it (do not change it): town.js draws them together, and all change with each age. */
+export function buildingGeo(kind, team, look = { age: 1 }) {
+  const l = BD[kind]?.wall ? [look.civ || 0, look.conn || 0, !!look.stone, !!look.castle, !!look.plain] : { conn: 0, plain: 0, ...look }; // (all that shapeGeo looks at)
+  const key = kind + TEAM[team] + JSON.stringify(l), L = CIV_LOOK[look.civ], was = { tile: C.tile, thatch: C.thatch, plaster: C.plaster, timber: C.timber };
   let g = shapes.get(key); if (g) return g;
-  try { style = look?.civ || null; if (L) for (const k in was) C[k] = L[k]; gableC = SHEDS.has(kind) ? C.wood : C.plaster; g = grown(shapeGeo(kind, team, look), kind); } finally { style = null; Object.assign(C, was); }
-  if (shapes.size > 400) shapes.clear(); // (walls have many forms; nothing breaks, they are simply made again)
+  try { style = look.civ || null; if (L) for (const k in was) C[k] = L[k]; gableC = SHEDS.has(kind) ? C.wood : C.plaster; g = grown(shapeGeo(kind, team, look), kind); } finally { style = null; Object.assign(C, was); }
+  if (shapes.size > 600) shapes.clear(); // (walls have many forms; nothing breaks, they are simply made again)
   shapes.set(key, g); return g;
 }
 const shapes = new Map();
@@ -1027,19 +1025,24 @@ export function ghostObject(kind, look, mat) {
   if (!custom) return new THREE.Mesh(buildingGeo(kind, 0, { ...look, plain: 1 }), mat);
   const g = new THREE.Group(); for (const p of custom) g.add(new THREE.Mesh(p.geo, mat)); g.userData.ghost = true; return g;
 }
+const flagCache = new Map();
 export function buildingMesh(kind, team, shadows, look) {
   const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ, growOf(kind));
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }
-    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null; if (kind === 'house') { box(fb, C.stone, .7, 4.4, -.9, .5, 1.6, .5); box(fb, C.dstone, .7, 5.16, -.9, .62, .12, .62); } // (both houses came without a chimney)
-    if (kind === 'house' && GM.house?.info.dir === 'assets/paid') { // (and the bought one with a blank front: a door with a step and a small roof, and a window in the gable)
-      const T = CIV_LOOK.franks;
-      box(fb, T.timber, 0, 1.04, 1.93, 1.24, 2.08, .12); box(fb, C.wood, 0, .99, 1.98, .98, 1.94, .08); for (const x of [-.25, 0, .25]) box(fb, C.dwood, x, .99, 2.022, .02, 1.94, .01); for (const y of [.45, 1.5]) box(fb, IRON, -.12, y, 2.03, .7, .07, .02); box(fb, IRON, .36, .98, 2.04, .06, .12, .04);
-      box(fb, C.stone, 0, .08, 2.2, 1.5, .16, .5); box(fb, T.tile, 0, 2.3, 2.2, 1.6, .07, .72, .42); for (const x of [-.66, .66]) box(fb, T.timber, x, 2.06, 2.1, .08, .08, .5, -.6);
-      box(fb, T.timber, 0, 3.32, 1.97, .84, .9, .1); for (const x of [-.18, .18]) box(fb, WINDOW, x, 3.32, 2.0, .3, .7, .06);
-    }
-    const f = new THREE.Mesh(fb.build(), M.stone); f.castShadow = shadows; g.add(f);
+    const add = (k, make) => { // our additions: every building that needs the same one shares it (town.js draws them together)
+      let geo = extras.get(k); if (!geo) { const b = new Builder(); style = look?.civ || null; try { make(b); } finally { style = null; } extras.set(k, geo = b.build()); }
+      const f = new THREE.Mesh(geo, M.stone); f.userData.extra = 1; f.castShadow = shadows; f.receiveShadow = true; g.add(f); return f;
+    };
+    if (kind === 'house') add('house' + (GM.house?.info.dir || ''), b => {
+      box(b, C.stone, .7, 4.4, -.9, .5, 1.6, .5); box(b, C.dstone, .7, 5.16, -.9, .62, .12, .62); // both houses came without a chimney
+      if (GM.house?.info.dir !== 'assets/paid') return; const T = CIV_LOOK.franks; // and the bought one with a blank front: a door with a step and a small roof, and a window in the gable
+      box(b, T.timber, 0, 1.04, 1.93, 1.24, 2.08, .12); box(b, C.wood, 0, .99, 1.98, .98, 1.94, .08); for (const x of [-.25, 0, .25]) box(b, C.dwood, x, .99, 2.022, .02, 1.94, .01); for (const y of [.45, 1.5]) box(b, IRON, -.12, y, 2.03, .7, .07, .02); box(b, IRON, .36, .98, 2.04, .06, .12, .04);
+      box(b, C.stone, 0, .08, 2.2, 1.5, .16, .5); box(b, T.tile, 0, 2.3, 2.2, 1.6, .07, .72, .42); for (const x of [-.66, .66]) box(b, T.timber, x, 2.06, 2.1, .08, .08, .5, -.6);
+      box(b, T.timber, 0, 3.32, 1.97, .84, .9, .1); for (const x of [-.18, .18]) box(b, WINDOW, x, 3.32, 2.0, .3, .7, .06);
+    });
+    const s = (BD[kind]?.size || 3) / 2, f = add('flag' + TEAM[team] + (look?.civ || ''), b => flag(b, TEAM[team], 0, 0, 0, 3)); f.position.set(s - .2, 0, s - .2); f.scale.y = (2.2 + s * .3) / 3; // one banner for all, a little taller by big buildings
     return g;
   }
   const m = new THREE.Mesh(buildingGeo(kind, team, look), M.stone); m.castShadow = shadows; m.receiveShadow = true; return m;
