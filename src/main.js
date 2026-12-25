@@ -217,9 +217,10 @@ function animalCalls(dt) {
   }
   if (eagleBatch && ok('eagle')) { const et = app.eagleT || 0; for (const e of EAGLES) { const an = e.ph + et * e.w, x = e.cx + Math.cos(an) * e.R, z = e.cz + Math.sin(an) * e.R; if (earDist(x, z) < R && Math.random() < .25 / 25) { last.eagle = now; app.call('eagle', x, z, .8); break; } } }
 }
-app.sfx = (name, x, z, vol = 1) => sound.play(name, x === undefined ? vol : vol * Math.max(0, 1 - earDist(x, z) / (app.mode === 'pov' ? 45 : 30 + rts.dist)));
-addEventListener('pointerdown', () => sound.init(), { capture: true });
-addEventListener('keydown', () => sound.init(), { capture: true });
+/** Any other sound: without a place it is heard everywhere, else softer with distance and from its own side, left or right. */
+app.sfx = (name, x, z, vol = 1) => { if (x === undefined) { sound.play(name, vol); return; } const k = 1 - earDist(x, z) / (app.mode === 'pov' ? 45 : 30 + rts.dist); if (k > 0) sound.play(name, vol * k * k, earPan(x, z) * .7); };
+for (const e of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(e, () => sound.init(), { capture: true }); // (a phone allows music only once the finger lifts)
+document.addEventListener('visibilitychange', () => document.hidden ? sound.sleep() : sound.wake()); addEventListener('pagehide', () => sound.sleep()); addEventListener('pageshow', () => { if (!document.hidden) sound.wake(); }); // no music in your pocket
 const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app);
 Object.assign(app, { rts, pov, hud });
 app.toast = (m, s) => hud.toast(m, s);
@@ -621,7 +622,7 @@ onBtn('bLook', () => $('end').classList.add('hide'));
 onBtn('bFs', goFullscreen);
 onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' : 'Sound: off'; });
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
-function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; $('pause').classList.toggle('hide', !v); if (v) saveGame(app); }
+function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; sound.setPaused(v); $('pause').classList.toggle('hide', !v); if (v) saveGame(app); }
 function goFullscreen() {
   const d = document;
   if (d.fullscreenElement) { d.exitFullscreen?.(); return; }

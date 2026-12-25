@@ -3,6 +3,7 @@
   ~/.local/bannerfall-tools/bin/python tools/sfx.py              cut only the names that have no clips yet
   ~/.local/bannerfall-tools/bin/python tools/sfx.py swing fall   cut these names again
   ~/.local/bannerfall-tools/bin/python tools/sfx.py --all        cut everything again
+  ~/.local/bannerfall-tools/bin/python tools/sfx.py --music      cut the battle music again
 
 Writes assets/sfx/<name>_<n>.m4a (mono AAC) and assets/sfx/sfx.json ({name: count}); bought sounds go to assets/paid/sfx.
 audio.js plays a random clip for a name and falls back to its own generated sound when a name has no clips (or the files
@@ -36,7 +37,7 @@ CLIPS = {
              (GS('Punch_Gut_Damage'), 0, None, .9, 1)],
     'arrow': [(GS('Sword_Swipe'), 0, None, .6, 1.5), (GS('Sword_Swipe_2'), 0, None, .6, 1.5), (GS('Slice'), 0, None, .5, 1.3)],
     'knock': [(P100 + 'wooden_01.ogg', 0, None, .8, 1), (P100 + 'wooden_02.ogg', 0, None, .8, 1), (P100 + 'wooden_03.ogg', 0, None, .8, 1),
-              (COM + 'Hollow_stick_hit_(Gravity_Sound).wav', 0, None, .8, 1)],
+              (COM + 'Hollow_stick_hit_(Gravity_Sound).wav', .39, None, .8, 1)],
     'chop': [(KEN + 'chop.ogg', 0, None, .9, 1), (P80 + 'wood_01.ogg', 0, None, .8, .9), (P80 + 'wood_03.ogg', 0, None, .8, .9),
              (P80 + 'item_wood_03.ogg', 0, None, .8, 1)],
     'stone': [(P80 + 'stones_01.ogg', 0, None, .8, 1), (P80 + 'stones_04.ogg', 0, None, .8, 1), (P80 + 'item_stone_03.ogg', 0, None, .8, 1)],
@@ -238,6 +239,20 @@ def cut(table, src, out, names, again):
     return {n: k for n in table if (k := len(glob.glob(os.path.join(out, n + '_[0-9]*.m4a'))))}
 
 
+# The battle tracks start where the drums come in: their openings are almost silent (up to a minute and a half), so a battle made
+# the music quieter than peace. Kevin MacLeod, CC BY 4.0, originals in assets/incoming/music: (file, first second).
+MUSIC = {'war_0': ('Five_Armies.mp3', 14.17), 'war_1': ('Heroic_Age.mp3', 4.12), 'war_2': ('Crusade.mp3', 91.93)}
+
+
+def music():
+    for name, (path, a) in MUSIC.items():
+        x, sr = sf.read(os.path.join(ROOT, 'assets', 'incoming', 'music', path), always_2d=True); x = x[int(a * sr):]
+        n = int(.04 * sr); x[:n] *= np.linspace(0, 1, n)[:, None]; dst = os.path.join(ROOT, 'assets', 'music', name + '.m4a')
+        with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as tmp: sf.write(tmp.name, x, sr, subtype='PCM_16')
+        subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac@32000', '-b', '64000', tmp.name, dst], check=True); os.unlink(tmp.name)
+        print(f'{dst}: {len(x) / sr:.0f}s, {os.path.getsize(dst) // 1024} KB')
+
+
 def main(names=(), again=False, write_list=True):
     for table, src, out in ((CLIPS, SRC, OUT), (PAID, PAID_SRC, PAID_OUT)):
         if not os.path.isdir(src) or not os.path.isdir(os.path.dirname(out)): continue
@@ -248,4 +263,4 @@ def main(names=(), again=False, write_list=True):
 
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if a != '--all']
-    main(args, again=bool(sys.argv[1:]))
+    music() if '--music' in args else main(args, again=bool(sys.argv[1:]))

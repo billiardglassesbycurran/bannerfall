@@ -2,6 +2,8 @@
 
   ~/.local/bannerfall-tools/bin/python tools/animal_sounds.py
 
+(The cow is a bought recording, cut by tools/sfx.py into assets/paid/sfx: the free ones may not be mixed with our bought art.)
+
 Writes assets/sounds/<name>_<n>.m4a (mono AAC, small for phones) and assets/sounds/sounds.json ({name: count}).
 Each clip is cut at the times below, faded in/out and brought to the same loudness; macOS `afconvert` encodes it.
 Needs the `soundfile` Python package (pip install soundfile) to read .ogg/.mp3.
@@ -16,7 +18,6 @@ OUT = os.path.join(ROOT, 'assets', 'sounds')
 
 # name: [(source file, start s, end s, extra gain), ...]
 CLIPS = {
-    'cow': [('Single_Cow_Moo.ogg', .9, 2.8, 1), ('Mudchute_cow_1.ogg', 0, 2.2, 1)],
     'sheep': [('Sheep_bleating.ogg', .5, 1.7, 1), ('Sheep_bleating.ogg', 5.5, 7.2, 1)],
     'bear': [('Bear_growl.ogg', .1, 1.1, 1), ('Bear_growl.ogg', 1.55, 2.35, 1), ('Bear_growl.ogg', 8.6, 9.5, 1)],
     'elk': [('American_Elk_Bugling.ogg', 0, 5.1, 1)],
