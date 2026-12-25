@@ -71,7 +71,7 @@ export function initSession(app, ui) {
     } catch (e) { broken(slot, e); }
   };
   /** Continue: at once when this page already shows the right map, otherwise by loading it. */
-  const resume = i => { if (!app.game && i.map === MAP.id && (i.map !== 'random' || i.seed === MAP.seed)) { full(); open(i.slot, false); } else go(`resume=${i.slot}&map=${own(MAP_LIST, i.map) ? i.map : 'riverlands'},${i.seed}`); };
+  const resume = i => { if (!app.game && i.map === MAP.id && (i.map !== 'random' || i.seed === MAP.seed)) { full(); app.withTown(() => open(i.slot, false)); } else go(`resume=${i.slot}&map=${own(MAP_LIST, i.map) ? i.map : 'riverlands'},${i.seed}`); };
   const refreshContinue = () => {
     const L = savedGames(); show('bContinue', L.length > 0); if (L.length) $('contInfo').textContent = label(L[0]) + (L.length > 1 ? ` (and ${L.length - 1} more)` : '');
   };

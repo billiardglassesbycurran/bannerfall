@@ -6,7 +6,8 @@ performance.setResourceTimingBufferSize?.(1000);
 
 // ---------- the bar ----------
 // Counted in bytes of the files that have arrived (from the internet or from this device). How many there are in all is known from the last time.
-let got = 0, all = 40e6, step = 0, last = performance.now(), slow = 0; try { all = +localStorage.getItem('bf.bytes') || all; } catch { /* storage blocked */ }
+let got = 0, all = 23e6, step = 0, last = performance.now(), slow = 0, kind = 'bf.bytes';
+try { if (/[#&](play|mission|resume)=/.test(location.hash) || sessionStorage.getItem('bf.live')) { kind += '.game'; all = 40e6; } all = +localStorage.getItem(kind) || all; } catch { /* storage blocked */ } // (straight into a game there is more to load)
 const draw = () => { const f = got / all, p = Math.min(.82, f < .9 ? f * .82 : .82 - .082 * Math.exp((.9 - f) * 8)), b = $('lbar'); if (b) b.firstElementChild.style.transform = `scaleX(${Math.max(p, step).toFixed(3)})`; };
 new PerformanceObserver(l => {
   const L = l.getEntries().filter(e => !e.name.includes('files.json?t=')); if (!L.length) return; // (not the question whether the internet is there)
@@ -53,7 +54,8 @@ document.addEventListener('visibilitychange', async () => {
 
 await helper();
 try {
-  const game = await import('./main.js'); clearInterval(watch); try { localStorage.setItem('bf.bytes', got); } catch { /* storage blocked */ }
+  const game = await import('./main.js'); clearInterval(watch); try { localStorage.setItem(kind, got); } catch { /* storage blocked */ }
+  got = 0; all = 1e12; // (should the bar come back, main.js says how far it is)
   Promise.race([game.settled, wait(60000)]).then(() => wait(3000)).then(keepAll);
 } catch (e) {
   console.error(e); clearInterval(watch); const m = String(e?.message || e);
