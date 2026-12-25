@@ -11,8 +11,8 @@ const ALL = new THREE.Sphere(new THREE.Vector3(128, 0, 128), 400), box = new THR
 
 /** The shadow of a whole building as one shape: its pieces joined corner to corner; sheets that show from both sides count both ways. */
 const shapes = new WeakMap();
-function shadowShape(m, parts) {
-  let s = shapes.get(parts[0].geo); if (s) return s;
+function shadowShape(m, parts, own) {
+  let s = own ? null : shapes.get(parts[0].geo); if (s) return s;
   const at = new Map(), pos = [], idx = [], t = [0, 0, 0]; _i.copy(m.matrixWorld).invert();
   for (const { o, geo, mat } of parts) {
     const p = geo.attributes.position, ix = geo.index && geo.index.array, n = ix ? ix.length : p.count, both = mat.side === THREE.DoubleSide; _m.multiplyMatrices(_i, o.matrixWorld);
@@ -25,7 +25,7 @@ function shadowShape(m, parts) {
       if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; idx.push(t[0], t[1], t[2]); if (both) idx.push(t[0], t[2], t[1]);
     }
   }
-  s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); s.setIndex(idx); shapes.set(parts[0].geo, s); return s;
+  s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); s.setIndex(idx); if (!own) shapes.set(parts[0].geo, s); return s;
 }
 
 /** All copies of one piece (shape + material), or of one shadow shape. */
@@ -51,29 +51,33 @@ export class Town {
     let l = this.sets.get(geo); if (!l) this.sets.set(geo, l = []);
     let s = l.find(s => s.mat === mat && s.shade === shade); if (!s) l.push(s = new Batch(this, geo, mat, shade)); s.refs++; return s;
   }
-  release(list) { for (const { set } of list) if (--set.refs <= 0) { set.drop(); const l = this.sets.get(set.geo); l.splice(l.indexOf(set), 1); if (!l.length) this.sets.delete(set.geo); } }
+  release(list, own) { for (const { set } of list) if (--set.refs <= 0) { set.drop(); if (own) set.geo.dispose(); const l = this.sets.get(set.geo); l.splice(l.indexOf(set), 1); if (!l.length) this.sets.delete(set.geo); } }
   adopt(m) {
-    const e = { m, sy: m.scale.y, glass: false, view: false, cast: false, tick: 0, parts: [], shade: [] };
+    const e = { m, sy: m.scale.y, stage: m.userData.stage, glass: false, view: false, cast: false, tick: 0, parts: [], shade: [] };
     m.scale.y = 1; m.updateMatrixWorld(true); box.setFromObject(m).getBoundingSphere(ball); e.x = ball.center.x; e.y = ball.center.y; e.z = ball.center.z; e.r = ball.radius;
     m.traverse(o => { if (o.isMesh) { const mat = o.userData.solid || o.material; e.parts.push({ o, geo: o.geometry, mat, set: this.batch(o.geometry, mat === M.stone ? this.stone : mat, false) }); o.castShadow = false; } });
-    if (this.shadows) {
-      const solid = e.parts.filter(p => !p.mat.transparent && !p.mat.alphaTest); if (solid.length) e.shade.push({ o: m, set: this.batch(shadowShape(m, solid), M.stone, true) });
-      for (const p of e.parts) if (p.mat.alphaTest && !p.mat.transparent && p.geo.attributes.position.count > 300) e.shade.push({ o: p.o, set: this.batch(p.geo, p.mat, true) }); // cut-out cloth and sails (a window pane's shadow is never seen)
-    }
+    if (this.shadows) this.cast(e);
     m.scale.y = e.sy; m.updateMatrixWorld(true); m.removeFromParent(); this.of.set(m, e); return e;
   }
+  /** The shapes its shadow is made of (a building that is going up has its own, which grow with it). */
+  cast(e) {
+    const { m, parts, stage } = e, solid = parts.filter(p => !p.mat.transparent && !p.mat.alphaTest); if (solid.length) e.shade.push({ o: m, set: this.batch(shadowShape(m, solid, stage !== undefined), M.stone, true) });
+    if (stage === undefined) for (const p of parts) if (p.mat.alphaTest && !p.mat.transparent && p.geo.attributes.position.count > 300) e.shade.push({ o: p.o, set: this.batch(p.geo, p.mat, true) }); // cut-out cloth and sails (a window pane's shadow is never seen)
+  }
+  drop(e) { this.release(e.parts); this.release(e.shade, e.stage !== undefined); }
   /** Every frame, once the camera stands still. wl: the water level if the water mirrors the buildings. */
   update(blds, wl) {
     const t = ++this.tick; let ch = false, n = 0;
     for (const b of blds) {
       if (!b.alive) continue; const m = b.mesh; let e = this.of.get(m); n++;
-      if (e && m.isMesh && m.geometry !== e.parts[0].geo) { this.release(e.parts); this.release(e.shade); e = null; ch = true; } // new looks: an upgrade, or a wall piece that joined another
+      if (e && e.parts[0].o.geometry !== e.parts[0].geo) { this.drop(e); e = null; ch = true; } // new looks: an upgrade, a wall piece that joined another, a building that was finished
+      else if (e && m.userData.stage !== e.stage) { this.release(e.shade, true); e.shade = []; e.stage = m.userData.stage; if (this.shadows) { this.cast(e); ch = true; } } // (see raise.js)
       if (!e) { e = this.adopt(m); ch = true; } e.tick = t;
       if (m.scale.y !== e.sy) { e.sy = m.scale.y; m.updateMatrixWorld(true); ch = true; } // still being built
       const glass = !!e.parts[0].o.userData.solid; if (glass !== e.glass) { e.glass = glass; if (glass) this.scene.add(m); else m.removeFromParent(); }
       const v = m.visible && !glass && (sees(e.x, e.y, e.z, e.r) || (wl !== undefined && sees(e.x, 2 * wl - e.y, e.z, e.r))); if (v !== e.view) { e.view = v; ch = true; }
     }
-    if (n !== this.of.size) for (const [m, e] of this.of) if (e.tick !== t) { this.release(e.parts); this.release(e.shade); if (!m.userData.falls) m.removeFromParent(); this.of.delete(m); ch = true; } // torn down (while it comes crashing down, ruins.js draws it)
+    if (n !== this.of.size) for (const [m, e] of this.of) if (e.tick !== t) { this.drop(e); if (!m.userData.falls) m.removeFromParent(); this.of.delete(m); ch = true; } // torn down (while it comes crashing down, ruins.js draws it)
     if (ch) { this.stale = true; this.pack('parts', 'view'); }
   }
   /** The buildings that throw a shadow into the picture (on frames that redraw the shadows, after `update`). */

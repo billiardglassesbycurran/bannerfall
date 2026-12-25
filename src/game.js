@@ -6,6 +6,7 @@ import { route, look, regrid, pathTick, nearestWalkable, reachable, pieceAt, can
 import { crowd } from './crowd.js';
 import { helm, sailTo, launch, afresh } from './fleet.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
+import { Raise } from './raise.js';
 import { M } from './geo.js';
 import { stepEnv, isNight } from './sky.js';
 import { angDiff, clamp, dist, oops } from './util.js';
@@ -285,15 +286,17 @@ export class Game {
     this.blds.push(b); if (d.wall) { if (d.gate) for (const u of this.units) if (u.alive && u.team === team) u.path = null; this.joinWalls(b); } this.recount(); return b;
   }
   /** Remove a building without rubble or events (used when loading a save). */
-  unplace(b) { b.alive = false; b.mesh.removeFromParent(); b.scaffold?.removeFromParent(); b.ring?.removeFromParent(); for (const [i, v] of b.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; } regrid(b.prev); if (b.d.wall) this.joinWalls(b); }
+  unplace(b) { b.alive = false; b.raise?.drop(); b.mesh.removeFromParent(); b.scaffold?.removeFromParent(); b.ring?.removeFromParent(); for (const [i, v] of b.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; } regrid(b.prev); if (b.d.wall) this.joinWalls(b); }
   /** The 3D models (`has`: by type) came after the game had begun, on a very slow first visit: put them in the place of the built-in shapes. */
   newModels(has) {
-    for (const b of this.blds) if (b.alive && b.mesh.isMesh && has[b.type]) { const o = b.mesh, m = b.mesh = buildingMesh(b.type, b.team, this.Q.shadow > 0, this.look(b.team)); m.position.copy(o.position); m.rotation.copy(o.rotation); m.visible = o.visible; o.removeFromParent(); this.scene.add(m); this.setBuildVisual(b); }
+    for (const b of this.blds) if (b.alive && b.mesh.isMesh && has[b.type]) { b.raise?.drop(); b.raise = null; const o = b.mesh, m = b.mesh = buildingMesh(b.type, b.team, this.Q.shadow > 0, this.look(b.team)); m.position.copy(o.position); m.rotation.copy(o.rotation); m.visible = o.visible; o.removeFromParent(); this.scene.add(m); this.setBuildVisual(b); }
   }
   setBuildVisual(b) {
-    b.mesh.scale.set(1, b.built ? 1 : .12 + .88 * b.progress, 1);
-    if (!b.built && !b.scaffold && b.type !== 'farm' && (!b.d.wall || b.d.wtower)) { // (fields and walls are too low to need one)
-      const box = new THREE.Box3().setFromObject(b.mesh), h = Math.round(Math.min(9, Math.max(2.2, (box.max.y - box.min.y) / b.mesh.scale.y * .72)) * 2) / 2;
+    const site = !b.built && b.type !== 'farm' && (!b.d.wall || b.d.wtower); // (fields and walls are too low for a scaffold: they just grow)
+    if (site) { if (!b.raise) b.raise = new Raise(b.mesh); b.raise.to(b.progress); } else if (b.raise) { b.raise.done(); b.raise = null; }
+    b.mesh.scale.set(1, b.built || site ? 1 : .12 + .88 * b.progress, 1);
+    if (site && !b.scaffold) {
+      const box = new THREE.Box3().setFromObject(b.mesh), h = Math.round(Math.min(9, Math.max(2.2, (box.max.y - box.min.y) * .72)) * 2) / 2;
       b.scaffold = new THREE.Mesh(scaffoldGeo(b.size, h), M.vc); b.scaffold.position.copy(b.mesh.position); b.scaffold.castShadow = true; this.scene.add(b.scaffold); }
     if (b.built && b.scaffold) { b.scaffold.removeFromParent(); b.scaffold = null; }
   }

@@ -49,7 +49,7 @@ export class Ruins {
   update(dt) {
     for (let i = this.falls.length - 1; i >= 0; i--) {
       const f = this.falls[i], b = f.b; f.t += dt; const k = Math.min(1, f.t / f.T), o = f.o;
-      if (k >= 1) { o.removeFromParent(); this.falls.splice(i, 1); if (f.dust && !b.d.wall) { this.roll(b, 8 + b.size * 2, b.size * .3, .9); for (let n = 0; n < b.size; n++) this.fx.soft.add(b.x + R(-.35, .35) * b.size, b.y + .5, b.z + R(-.35, .35) * b.size, R(-.3, .3), R(.7, 1.5), R(-.3, .3), R(2, 3.4), 1.4 + b.size * .16, 3 + b.size * .4, .5, .46, .4, .5, 0, .6, R(0, 6.28)); if (f.burning) for (let n = 0; n < 5; n++) this.fx.smoke(b.x + R(-.3, .3) * b.size, b.y + .4, b.z + R(-.3, .3) * b.size, .2, 1.3); } continue; }
+      if (k >= 1) { o.removeFromParent(); if (o === b.mesh) b.raise?.drop(); this.falls.splice(i, 1); if (f.dust && !b.d.wall) { this.roll(b, 8 + b.size * 2, b.size * .3, .9); for (let n = 0; n < b.size; n++) this.fx.soft.add(b.x + R(-.35, .35) * b.size, b.y + .5, b.z + R(-.35, .35) * b.size, R(-.3, .3), R(.7, 1.5), R(-.3, .3), R(2, 3.4), 1.4 + b.size * .16, 3 + b.size * .4, .5, .46, .4, .5, 0, .6, R(0, 6.28)); if (f.burning) for (let n = 0; n < 5; n++) this.fx.smoke(b.x + R(-.3, .3) * b.size, b.y + .4, b.z + R(-.3, .3) * b.size, .2, 1.3); } continue; }
       const e = k * k, shake = f.lean ? (1 - k) * .05 : 0; // slowly at first, then all at once
       o.position.set(b.x + R(-shake, shake), f.y - f.h * e, b.z + R(-shake, shake)); if (f.lean) o.quaternion.copy(_q.setFromAxisAngle(f.ax, f.lean * k * k)).multiply(f.q);
       if (f.dust) for (f.puff += dt * (b.d.wall ? 14 : 16 + b.size * 5); f.puff > 1; f.puff--) { // dust bursts from the walls wherever they are breaking
