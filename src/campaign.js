@@ -47,6 +47,8 @@ export const MISSIONS = [
   {
     name: 'I. The Muster', map: 'riverlands', aiOff: true,
     brief: 'Bandits have built a camp across the river and raid our farms. Gather food, build a Barracks and advance to the Bronze Age. Then raise an army, cross the bridge and burn their camp.',
+    won: 'The bandit camp is burnt, and the farms are safe.', star: ['Won within 12 minutes', g => g.time <= 720],
+    tip: 'Build the Barracks in the first minutes and always keep a few soldiers at home: the bandits come back, and more of them every time.',
     goals: [
       { t: 'Build a Barracks', done: g => has(g, 0, 'barracks') },
       { t: 'Advance to the Bronze Age', done: g => g.T[0].age >= 1 },
@@ -69,6 +71,8 @@ export const MISSIONS = [
   {
     name: 'II. Hold the Ford', map: 'riverlands', aiOff: true,
     brief: 'The Warlord\'s raiders cross the river in waves. The gold arrow shows the way they come: put Watchtowers and a wall there, with your soldiers behind it. Keep your Town Hall standing until the relief army arrives in 8 minutes.',
+    won: 'The relief army is here. The ford is held!', star: ['Town Hall hardly touched', g => hall(g, 0)?.hp >= hall(g, 0)?.maxHp * .75],
+    tip: 'Put two Watchtowers where the gold arrow points and a Barracks behind them. Train Spearmen and Archers without a break, and send your men at the catapults first.',
     goals: [
       { t: 'Survive until relief arrives', done: g => g.time >= 480, timer: g => Math.max(0, 480 - g.time), at: g => g.ms.way },
       { t: 'Keep your Town Hall standing', done: g => !!hall(g, 0), keep: 1 },
@@ -99,6 +103,8 @@ export const MISSIONS = [
   {
     name: 'III. The Commander\'s Road', map: 'forest', aiOff: true,
     brief: 'A bandit chief camps deep in the woods, and his men watch the road. This time you fight in person: press the Play as button with the crown to step into your hero, call your troops with Orders, clear the road, use your special attacks, and cut the chief down.',
+    won: 'The bandit chief is beaten, and the road is open.', star: ['Won within 6 minutes', g => g.time <= 360],
+    tip: 'Don\'t wait too long: bands of bandits come to your town now and then. Take all your men along, press Orders and Follow, and strike first.',
     goals: [
       { t: 'Play as your hero (the button with the crown)', done: g => g.ms.led, glow: () => 'bLead' },
       { t: 'Give your troops an order from there (Orders)', done: g => g.ms.ord, glow: (g, a) => a.mode === 'pov' ? 'bOrders' : 'bLead' },
@@ -130,6 +136,8 @@ export const MISSIONS = [
   {
     name: 'IV. The Pirate Isle', map: 'sea', aiOff: true,
     brief: 'Pirates hold the island in the middle of the sea and their galleys sink our fishermen. Build a Dock on the shore and a fleet of Warships, sink the pirates, then land soldiers with a Transport Ship (or shoot from the water) and tear down their lookout.',
+    won: 'The pirates are at the bottom of the sea, and our boats can fish again.', star: ['Won within 10 minutes', g => g.time <= 600],
+    tip: 'The pirates land on your shore now and then. Keep some Archers and a Watchtower at home while your ships are out.',
     goals: [
       { t: 'Build a Dock on the shore', done: g => has(g, 0, 'dock'), at: g => g.blds.find(b => b.alive && b.team === 0 && b.type === 'dock') || g.ms.shore },
       { t: 'Build 2 Warships', done: g => g.ms.ships >= 2, n: g => [g.ms.ships, 2] },
@@ -165,6 +173,8 @@ export const MISSIONS = [
   {
     name: 'V. The Highland Pass', map: 'highland',
     brief: 'Watchtowers guard the mountain passes. Build catapults at your Siege Workshop, smash the towers from range, then march on the Warlord\'s Town Hall.',
+    won: 'The pass is open, and the Warlord has lost his town.', star: ['Won within 16 minutes', g => g.time <= 960],
+    tip: 'Build two or three Catapults first: they break towers from further away than the towers can shoot. Keep your soldiers in front of them, and buy the upgrades of the Blacksmith before you march.',
     goals: [
       { t: 'Destroy the pass towers', done: g => g.ms.towers.every(b => !b.alive), n: g => gone(g.ms.towers), at: g => g.ms.towers },
       { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1), at: g => hall(g, 1) },
@@ -185,6 +195,8 @@ export const MISSIONS = [
   {
     name: 'VI. The King\'s Castle', map: 'riverlands', aiOff: true,
     brief: 'The Warlord marches on the capital. Advance to the Castle Age, raise a Castle and train Royal Guards, then hold the Castle against his assault until he gives up.',
+    won: 'The Castle stands. The Warlord gives up the siege!', star: ['Castle hardly touched', g => { const b = g.blds.find(o => o.alive && o.team === 0 && o.type === 'castle'); return b?.hp >= b?.maxHp * .75; }],
+    tip: 'Walls and towers win you time while you save for the Castle. Send your men out against the catapults: nothing else can break your walls so fast.',
     goals: [
       { t: 'Advance to the Castle Age', done: g => g.T[0].age >= 3 },
       { t: 'Build a Castle', done: g => has(g, 0, 'castle') },
@@ -217,6 +229,8 @@ export const MISSIONS = [
   {
     name: 'VII. Bannerfall', map: 'forest',
     brief: 'The final battle. The Warlord waits beyond the forest, and everybody who came through the war with you stands at your side. Defeat him in battle and burn his Town Hall, and the valley is free.',
+    won: 'The Warlord is beaten, and the valley is free!', star: ['Won within 25 minutes', g => g.time <= 1500],
+    tip: 'Don\'t march with less than 25 soldiers, and buy the upgrades of the Blacksmith first. Catapults bring down his Town Hall, your men keep them safe.',
     goals: [
       { t: 'Defeat the Warlord (the enemy Commander)', done: g => g.ms.warlord, at: g => g.units.find(u => u.alive && u.team === 1 && u.d.hero && !u.fowHidden) || hall(g, 1) },
       { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1), at: g => hall(g, 1) },
@@ -237,3 +251,9 @@ export function progress() {
   try { const v = localStorage.getItem(KEY); if (v != null) return Math.min(MISSIONS.length, Math.max(0, +v || 0)); return OLD[+(localStorage.getItem('bf.campaign') || 0)] || 0; } catch { return 0; }
 }
 export function saveProgress(n) { try { localStorage.setItem(KEY, String(Math.max(progress(), n))); } catch { /* ignore */ } }
+
+// Stars: one for winning, one if the hero never fell, and one of the mission's own (star). The best result of each mission is kept on this device.
+const STARS = 'bf.stars';
+export const starsOf = g => [['Mission won', true], [`Your ${g.heroType(0) === 'wizard' ? 'Wizard' : 'Commander'} never fell`, !g.T[0].sum?.hero], [g.mission.star[0], !!g.mission.star[1](g)]];
+export function stars() { let l = null; try { l = JSON.parse(localStorage.getItem(STARS)); } catch { /* ignore */ } return MISSIONS.map((m, i) => Math.min(3, Math.max(0, (Array.isArray(l) && l[i] | 0) || 0))); }
+export function saveStars(i, n) { const l = stars(); l[i] = Math.max(l[i], n); try { localStorage.setItem(STARS, JSON.stringify(l)); } catch { /* ignore */ } }
