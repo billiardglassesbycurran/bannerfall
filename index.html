@@ -27,7 +27,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'groups'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'groups', 'help'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -183,49 +183,55 @@
   </div>
 </div>
 <div id="help" class="scr hide">
-  <div class="panel text">
-    <p><b>Goal (Skirmish):</b> peasants gather food (berry bushes, farms), wood (trees) and gold (mines) and carry it to your Town Hall or a Storehouse. Build Houses for more population, a Barracks for soldiers and a Stable for knights. Destroy the enemy Town Hall.</p>
-    <p><b>Online:</b> pick Online. One player presses <i>Host a game</i> and reads out the 5-letter code; the other types it and presses <i>Join</i>. Both need this same version (top-right). The host's map is used.</p>
-    <p><b>Phone:</b> drag to pan, pinch to zoom, twist to rotate. Tap a unit to select it; double-tap for all of that type; hold then drag to box-select. With units selected, tap the ground to move, an enemy to attack, a tree/bush/mine to gather. The command panel (bottom right) builds and trains. Tap the minimap to jump.</p>
-    <p><b>Giving orders:</b> select your troops, then tap/click an enemy to attack it (they keep fighting nearby enemies after), the ground to march there, or a tree, berry bush, deer, gold mine or stone quarry to send villagers to gather it. Press Esc (or tap an empty spot with nothing selected) to deselect.</p>
-    <p><b>PC / Mac:</b> WASD/arrows pan, Q/E or the ⟲ ⟳ buttons rotate, Option/Alt-drag or right-drag rotates and tilts, wheel or pinch zooms, two-finger sideways swipe rotates, Home resets the view. Left-click select, drag to box, Shift adds, double-click selects a type. Right-click to order. Command panel keys: Z X C V B N M. I = idle peasant, Ctrl+A = army, Tab = play as the selected unit, H = play as your Commander, P = pause.</p>
-    <p><b>Riding:</b> left thumb moves, right thumb looks, Strike attacks, Follow me makes nearby troops follow you. PC/Mac: drag the mouse to look around, W/S or ↑/↓ walk, A/D sidestep, ←/→ or Q/E turn, click or Space strikes, F follow, V switches 1st/3rd, walk through a door to go into a building (and out again); G boards a ship / steps off, M mounts or dismounts the Commander's horse, Tab returns; double-click for full mouse-look (Esc releases).</p>
-    <p><b>Civilizations:</b> each people has bonuses, weaknesses and one unique unit trained at the Barracks, Archery Range or Stable.</p>
-    <button class="btn" id="bHelpBack">&#8592; Back</button>
+  <div class="panel text book" role="dialog" aria-labelledby="helpT">
+    <div class="bhead"><h3 id="helpT">Help</h3><div class="tabs" role="tablist"><button class="btn on" role="tab" data-help="basics">Basics</button><button class="btn" role="tab" data-help="fight">Fighting</button><button class="btn" role="tab" data-help="hero">Hero view</button><button class="btn" role="tab" data-help="troops">Soldiers</button><button class="btn" role="tab" data-help="houses">Buildings</button><button class="btn" role="tab" data-help="keys">Keyboard</button></div><button class="btn x" id="bHelpBack" aria-label="Close">&#10005;</button></div>
+    <div class="bbody" id="helpBody"></div>
   </div>
 </div>
 <div id="pause" class="scr hide">
   <h1>PAUSED</h1>
-  <div class="row"><button class="btn" id="bResume">Resume</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bQuit">Main menu</button><button class="btn" id="bFs">Fullscreen</button><button class="btn" id="bSound">Sound</button><button class="btn" id="bSettings2">Settings</button></div>
+  <button class="btn go" id="bResume">Resume</button>
+  <div class="row"><button class="btn" id="bSettings2">Settings</button><button class="btn" id="bHelp2">Help</button><button class="btn" id="bSound">Sound</button><button class="btn" id="bFs">Fullscreen</button></div>
+  <div class="row leave"><button class="btn" id="bRestart">Restart</button><button class="btn" id="bQuit">Main menu</button></div>
+  <p id="pauseS"></p>
 </div>
 <div id="settings" class="scr hide">
-  <div class="panel text">
-    <h3 style="margin:0;text-align:center;color:var(--gold2)">Settings</h3>
-    <div class="row qrow"><span class="lbl">Graphics</span><button class="btn sb" data-q="low">Low</button><button class="btn sb" data-q="med">Medium</button><button class="btn sb" data-q="high">High</button><button class="btn sb" data-q="ultra">Ultra</button></div>
-    <label class="set">Look sensitivity (3rd person) <input type="range" id="sLook" min="0.4" max="2" step="0.1"></label>
-    <label class="set">Camera speed (view from above) <input type="range" id="sCam" min="0.4" max="2" step="0.1"></label>
-    <label class="set">Volume <input type="range" id="sVol" min="0" max="1" step="0.05"></label>
-    <label class="set">Music <input type="checkbox" id="sMusic"></label>
-    <label class="set">Unit voices <input type="checkbox" id="sVoice"></label>
-    <label class="set">Bigger buttons <input type="checkbox" id="sBig"></label>
-    <label class="set">Pause when the game is in the background <input type="checkbox" id="sAuto"></label>
-    <label class="set">Minimap at the bottom (instead of top-left) <input type="checkbox" id="sMapBot"></label>
-    <label class="set">Animated soldiers and villagers <input type="checkbox" id="sAnim"></label>
-    <label class="set">Day &amp; night and weather (new games) <input type="checkbox" id="sCycle"></label>
-    <label class="set">Fog of war (new games; not in Battle mode) <input type="checkbox" id="sFog"></label>
-    <label class="set">Team colour rings under soldiers <input type="checkbox" id="s_rings"></label>
-    <label class="set">Blood &amp; gore (blood from wounds, pools where the fallen lie) <input type="checkbox" id="s_gore"></label>
-    <label class="set">Screen shake on big hits (catapults, falling buildings, your hero's blows) <input type="checkbox" id="s_shake"></label>
-    <h4 class="lookh">Look</h4>
-    <label class="set">Brightness <input type="range" id="s_bright" min="0.7" max="1.4" step="0.05"></label>
-    <label class="set">Colour <input type="range" id="s_sat" min="0.6" max="1.5" step="0.05"></label>
-    <label class="set">Distance haze <input type="range" id="s_haze" min="0.3" max="2.5" step="0.1"></label>
-    <label class="set">Valley mist <input type="range" id="s_mist" min="0" max="2" step="0.1"></label>
-    <label class="set">Glow around bright light <input type="range" id="s_bloom" min="0" max="3" step="0.1"></label>
-    <label class="set">Film look (cinematic contrast) <input type="checkbox" id="s_film"></label>
-    <label class="set">Contact shadows (High graphics; slower on phones) <input type="checkbox" id="s_ao"></label>
-    <div class="row"><button class="btn sb" id="s_reset">Reset look</button></div>
-    <div class="row"><button class="btn" id="bSetBack">&#8592; Done</button></div>
+  <div class="panel text book" role="dialog" aria-labelledby="setT">
+    <div class="bhead"><h3 id="setT">Settings</h3><div class="tabs" role="tablist"><button class="btn on" role="tab" data-set="controls">Controls</button><button class="btn" role="tab" data-set="sound">Sound</button><button class="btn" role="tab" data-set="graphics">Graphics</button><button class="btn" role="tab" data-set="game">Game</button></div><button class="btn x" id="bSetBack" aria-label="Close">&#10005;</button></div>
+    <div class="bbody">
+      <div data-sec="controls">
+        <label class="set">Bigger buttons <input type="checkbox" id="sBig"></label>
+        <label class="set">Minimap at the bottom (instead of top-left) <input type="checkbox" id="sMapBot"></label>
+        <label class="set">Camera speed (view from above) <input type="range" id="sCam" min="0.4" max="2" step="0.1"></label>
+        <label class="set">Look sensitivity (hero view) <input type="range" id="sLook" min="0.4" max="2" step="0.1"></label>
+      </div>
+      <div data-sec="sound" class="hide">
+        <label class="set">Volume <input type="range" id="sVol" min="0" max="1" step="0.05"></label>
+        <label class="set">Music <input type="checkbox" id="sMusic"></label>
+        <label class="set">Unit voices <input type="checkbox" id="sVoice"></label>
+      </div>
+      <div data-sec="graphics" class="hide">
+        <div class="row qrow"><span class="lbl">Quality</span><button class="btn sb" data-q="low">Low</button><button class="btn sb" data-q="med">Medium</button><button class="btn sb" data-q="high">High</button><button class="btn sb" data-q="ultra">Ultra</button></div>
+        <label class="set">Animated soldiers and villagers <input type="checkbox" id="sAnim"></label>
+        <label class="set">Team colour rings under soldiers <input type="checkbox" id="s_rings"></label>
+        <label class="set">Screen shake on big hits (catapults, falling buildings, your hero's blows) <input type="checkbox" id="s_shake"></label>
+        <label class="set">Blood &amp; gore (blood from wounds, pools where the fallen lie) <input type="checkbox" id="s_gore"></label>
+        <label class="set">Contact shadows (High graphics; slower on phones) <input type="checkbox" id="s_ao"></label>
+        <label class="set">Film look (cinematic contrast) <input type="checkbox" id="s_film"></label>
+        <h4 class="lookh">Look</h4>
+        <label class="set">Brightness <input type="range" id="s_bright" min="0.7" max="1.4" step="0.05"></label>
+        <label class="set">Colour <input type="range" id="s_sat" min="0.6" max="1.5" step="0.05"></label>
+        <label class="set">Distance haze <input type="range" id="s_haze" min="0.3" max="2.5" step="0.1"></label>
+        <label class="set">Valley mist <input type="range" id="s_mist" min="0" max="2" step="0.1"></label>
+        <label class="set">Glow around bright light <input type="range" id="s_bloom" min="0" max="3" step="0.1"></label>
+        <div class="row"><button class="btn sb" id="s_reset">Reset look</button></div>
+      </div>
+      <div data-sec="game" class="hide">
+        <label class="set">Pause when the game is in the background <input type="checkbox" id="sAuto"></label>
+        <label class="set">Day &amp; night and weather (new games) <input type="checkbox" id="sCycle"></label>
+        <label class="set">Fog of war (new games; not in Battle mode) <input type="checkbox" id="sFog"></label>
+      </div>
+    </div>
   </div>
 </div>
 <div id="end" class="scr hide">

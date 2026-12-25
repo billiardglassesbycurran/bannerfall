@@ -31,6 +31,7 @@ import { Tips } from './tips.js';
 import { Turn } from './turn.js';
 import { RallyFlag, jobAt } from './rally.js';
 import { Groups } from './groups.js';
+import { Help } from './help.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -656,8 +657,10 @@ onBtn('bPause', () => setPause(true));
 onBtn('bMap', () => { app.settings.mapOff = !app.settings.mapOff; applySettings(); });
 $('miniw').addEventListener('pointerdown', e => e.stopPropagation());
 onBtn('bResume', () => setPause(false));
-onBtn('bRestart', () => reloadTo(playHash()));
-onBtn('bQuit', () => reloadTo(''));
+/** Leaving a game that isn't kept wants a second tap. */
+const sure = (id, need, fn) => onBtn(id, () => { const b = $(id); if (!need() || b.sure) { fn(); return; } const t = b.textContent; b.sure = setTimeout(() => { b.sure = 0; b.textContent = t; b.classList.remove('ask'); }, 3000); b.textContent = `Sure? ${isTouch ? 'Tap' : 'Click'} again`; b.classList.add('ask'); });
+sure('bRestart', () => true, () => reloadTo(playHash()));
+sure('bQuit', () => !app.kept, () => reloadTo(''));
 onBtn('bAgain', () => reloadTo(playHash()));
 onBtn('bNext', () => reloadTo(`mission=${app.campaign.id + 1},${app.game.civKeys[0]}`));
 // campaign goals, top-right; on a phone only the next one, and a tap shows them all
@@ -674,7 +677,7 @@ onBtn('bLook', () => $('end').classList.add('hide'));
 onBtn('bFs', goFullscreen);
 onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' : 'Sound: off'; });
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
-function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; $('pause').classList.toggle('hide', !v); if (v) saveGame(app); }
+function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; $('pause').classList.toggle('hide', !v); if (v) { app.kept = saveGame(app); $('pauseS').textContent = app.kept ? 'Your game is saved. In the main menu, Continue brings it back.' : 'This one is not saved: if you leave, it starts again from the beginning.'; } }
 function goFullscreen() {
   const d = document;
   if (d.fullscreenElement) { d.exitFullscreen?.(); return; }
@@ -743,7 +746,7 @@ for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click
   reloadTo('');
 });
 onBtn('bTutSkip', () => app.tut?.skip());
-onBtn('bHelp', () => { $('help').classList.remove('hide'); });
+const help = new Help(app); onBtn('bHelp', () => help.open()); onBtn('bHelp2', () => help.open());
 // ---------------- main menu → setup ----------------
 const showHome = () => { $('title').classList.add('hide'); $('home').classList.remove('hide'); };
 /** The heroes' and each people's pictures on the setup page, drawn one at a time so the page opens at once and they pop in. */
@@ -770,7 +773,7 @@ onBtn('bBack', showHome);
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
   for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
-  $('settings').classList.remove('hide');
+  if ($('settings').classList.contains('hide')) { $('settings').classList.remove('hide'); document.querySelector('[data-set=controls]').click(); }
 };
 onBtn('bSettings', openSettings); onBtn('bSettings2', openSettings);
 onBtn('bSetBack', () => { $('settings').classList.add('hide'); });
