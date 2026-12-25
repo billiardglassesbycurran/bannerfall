@@ -6,7 +6,7 @@ import { findPath, nearestWalkable } from './path.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
 import { M } from './geo.js';
 import { stepEnv, isNight } from './sky.js';
-import { angDiff, clamp, dist } from './util.js';
+import { angDiff, clamp, dist, oops } from './util.js';
 import { strike, stepBlow, dodge, guard } from './duel.js';
 
 const CARRY = 10, RATE = { f: .9, w: .75, g: .65, s: .6 };
@@ -909,7 +909,7 @@ export class Game {
     }
   }
   update(dt) {
-    this.stepZones(dt);
+    try { this.stepZones(dt); } catch (e) { oops(e); this.zones = null; } // (every part below is guarded on its own: one fault must not stop the rest of the game)
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.over && this.over !== 'continue') { /* keep animating */ }
     this.time += dt;
@@ -917,10 +917,10 @@ export class Game {
     this.rebuildHash();
     if ((this.moraleT = (this.moraleT || 0) + dt) >= 1) { this.moraleT = 0; this.moraleTick(); this.envNews(); }
     if (this.cycle) stepEnv(this.env, dt);
-    updateAnimals(dt, this.time); this.bears(dt);
-    this.field?.update(dt); this.fow?.update(dt); if (this.mission && !this.over) { this.mission.tick?.(this, dt); if ((this.misT = (this.misT || 0) + dt) > 1) { this.misT = 0; this.checkEnd(); } }
+    try { updateAnimals(dt, this.time); this.bears(dt); } catch (e) { oops(e); }
+    try { this.field?.update(dt); this.fow?.update(dt); if (this.mission && !this.over) { this.mission.tick?.(this, dt); if ((this.misT = (this.misT || 0) + dt) > 1) { this.misT = 0; this.checkEnd(); } } } catch (e) { oops(e); }
     for (const b of this.blds) b.nbNow = 0;
-    for (const u of this.units) if (u.alive) { if (u.boarded) { u.x = u.boarded.x; u.z = u.boarded.z; continue; } this.updateUnit(u, dt); }
+    for (const u of this.units) if (u.alive) { if (u.boarded) { u.x = u.boarded.x; u.z = u.boarded.z; continue; } try { this.updateUnit(u, dt); } catch (e) { oops(e); u.task = { type: 'idle' }; u.path = null; u.blow = u.cast = null; } } // (whatever it was doing, it stops)
     // separation
     for (const u of this.units) {
       if (!u.alive || u.boarded) continue;
@@ -933,8 +933,8 @@ export class Game {
         } else if (d2 <= 1e-6) { o.x += .05; }
       });
     }
-    for (const b of this.blds) { b.nb = b.nbNow || 0; if (b.alive) this.updateBuilding(b, dt); }
-    this.updateShots(dt);
+    for (const b of this.blds) { b.nb = b.nbNow || 0; if (b.alive) try { this.updateBuilding(b, dt); } catch (e) { oops(e); } }
+    try { this.updateShots(dt); } catch (e) { oops(e); this.shots.pop()?.mesh.removeFromParent(); }
     if (this.hero && !this.hero.alive && this.heroRespawn > 0 && !this.over) {
       this.heroRespawn -= dt;
       if (this.heroRespawn <= 0) { const hall = this.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); if (hall) { this.hero = this.spawnUnit(0, this.heroType(0), hall.x + 3.5, hall.z + 3.5); this.recount(); this.toast(`Your ${this.hero.d.name} has returned.`); this.onHero?.(this.hero); } }
@@ -972,7 +972,7 @@ export class Game {
   /** Write every unit's pose into the instanced meshes. */
   syncVisuals(dt, hideId) {
     if (!this.rings && this.scene) this.rings = new TeamRings(this.scene);
-    for (const u of this.units) {
+    for (const u of this.units) try {
       u.y = u.d.ship ? WL : groundY(u.x, u.z);
       const k = Math.min(1, u.speedNow / 3); u.phase += dt * (4 + u.speedNow * 2.2);
       const sw = u.swingT < .35 ? u.swingT / .35 : 0;
@@ -1008,7 +1008,7 @@ export class Game {
         if (!u.ring) { u.ring = new THREE.Mesh(ringGeo, ringMats[u.team]); this.scene.add(u.ring); }
         u.ring.position.set(u.x, u.y + .06, u.z); u.ring.scale.setScalar(u.d.rad / .45 * 1.1);
       } else if (u.ring) { u.ring.removeFromParent(); u.ring = null; }
-    }
+    } catch (e) { oops(e); }
     for (const b of this.blds) {
       if (b.selected) {
         if (!b.ring) { b.ring = new THREE.Mesh(ringGeo, ringMats[b.team]); this.scene.add(b.ring); b.ring.scale.setScalar(b.size * .95); b.ring.position.set(b.x, b.y + .12, b.z); }

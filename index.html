@@ -11,13 +11,21 @@
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <title>Bannerfall</title>
 <script>
-  // Show any error on screen so problems are visible on a phone (no dev tools there).
-  window.addEventListener('error', function (e) {
-    var d = document.getElementById('err'); if (!d) return;
-    var src = e.target && e.target.src ? ' (failed to load ' + e.target.src + ')' : '';
-    d.classList.remove('hide');
-    d.textContent += 'Error: ' + (e.message || 'resource failed') + src + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : '') + '\n';
-  }, true);
+  // Show any error on screen so problems are visible on a phone (no dev tools there). The game goes on after a fault (oops() in src/util.js),
+  // so each message is shown once, five at most, and the box closes by itself or with a tap (not while the game is still loading).
+  (function () {
+    var seen = {}, n = 0, timer = 0, box = function () { return document.getElementById('err'); };
+    function hide() { clearTimeout(timer); if (document.getElementById('loading')) timer = setTimeout(hide, 10000); else box().classList.add('hide'); }
+    window.BF_ERR = function (msg) {
+      var d = box(); if (!d || seen[msg] || n >= 5) return; seen[msg] = 1; n++;
+      d.textContent += 'Error: ' + msg + '\n'; d.classList.remove('hide'); clearTimeout(timer); timer = setTimeout(hide, 10000);
+    };
+    window.addEventListener('error', function (e) {
+      var src = e.target && e.target.src ? ' (failed to load ' + e.target.src + ')' : '';
+      window.BF_ERR((e.message || 'resource failed') + src + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : ''));
+    }, true);
+    window.addEventListener('pointerdown', function (e) { if (e.target && e.target.id === 'err') { e.stopPropagation(); hide(); } }, true);
+  })();
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====

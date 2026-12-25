@@ -19,6 +19,7 @@ import { RTSView } from './rts.js';
 import { POVView } from './pov.js';
 import { HUD } from './hud.js';
 import { initMaterials, U } from './geo.js';
+import { oops } from './util.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
 import { loadModels, GM } from './gltfmodels.js';
@@ -903,10 +904,17 @@ addEventListener('resize', resize); resize();
 const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
 let menuYaw = 0;
 const MENU_ENV = { tod: DAY * .625, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // late-afternoon gold with a little valley mist
+// A fault must never stop the game: each step that could fail is caught and reported once (oops), and if a frame still breaks off
+// halfway, the picture is drawn anyway. (Three.js only asks for the next frame when this one comes back without an error.)
+let drawn = false;
 renderer.setAnimationLoop(() => {
+  drawn = false;
+  try { frame(); } catch (e) { oops(e); if (!drawn) try { renderer.shadowMap.needsUpdate = false; renderer.render(scene, camera); } catch (e2) { oops(e2); } }
+});
+function frame() {
   const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused ? 0 : real, t = clock.elapsedTime;
   const g = app.game;
-  if (g) { g.update(dt); app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); }
+  if (g) try { g.update(dt); app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); } catch (e) { oops(e); }
   updateViewOffset();
   if (app.mode === 'pov') pov.update(dt);
   else if (app.mode === 'rts') rts.update(real);
@@ -938,7 +946,7 @@ renderer.setAnimationLoop(() => {
     water.userData.update(t, ws);
   }
   U.time.value = t; updateFish(t);
-  if (g) emitEffects(dt);
+  if (g) try { emitEffects(dt); } catch (e) { oops(e); }
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, Q.ultra ? 240 : HI ? 170 : 130, Q.ultra ? 110 : HI ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
@@ -953,13 +961,13 @@ renderer.setAnimationLoop(() => {
   }
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);
-  hud.update(real);
+  try { hud.update(real); } catch (e) { oops(e); }
   water.userData.reflect?.(renderer, scene, camera); // mirror image for the water (High quality)
   renderer.shadowMap.needsUpdate = true;
   camera.updateMatrixWorld(); FOW.cam.value.copy(camera.matrixWorld);
   if (composer) composer.render(real); else renderer.render(scene, camera);
-  camera.position.sub(shakeOff);
-});
+  camera.position.sub(shakeOff); drawn = true;
+}
 
 // ---------------- ambient effects: smoke & fire from damaged buildings, chimneys, forges, ship spray ----------------
 let emitT = 0;
