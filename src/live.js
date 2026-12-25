@@ -3,7 +3,7 @@
 // blade leaves a trail. Everyone else is posed by the graphics card from ready-made rows (anim.js); this one figure is worth
 // the extra work because it fills the screen. Moves and their timing come from duel.js and the unit tables in anim.js.
 import * as THREE from 'three';
-import { ANIM, unitGeo, unitMaterial, shadowMaterial } from './anim.js';
+import { ANIM, LOADED, unitGeo, unitMaterial, shadowMaterial } from './anim.js';
 import { sample, bend, nlerp, hasClip } from './rig.js';
 import { Cape } from './cape.js';
 import { groundY } from './world.js';
@@ -63,6 +63,7 @@ export class LiveFigure {
     if (o.spec) { const h = D.spec?.[o.spec] || EXTRA[o.spec], a = h && blow(h, 'spec' + u.specAt, (o.specT || 0) - (o.specT > 0 ? this.lag : 0), Math.max(.1, u.blowW || .4)); if (a) { a.full = o.spec === 'leap' || o.spec === 'kick' || o.spec === 'slam'; return a; } }
     if (D.ranged) { // draw while you aim, loose, draw again
       const bow = D.ranged === 'bow', c = this.clip(D.clips.aim); if (o.swT >= 0 && o.swT < .3) return { key: 'loose', c, t: Math.min(c.dur, (bow ? .08 : .12) + o.swT * 1.2), fade: .05 };
+      const L = D.clips.load && o.aim > .3 && (o.draw || 0) < LOADED && this.clip(D.clips.load); if (L) return { key: 'load', c: L, t: Math.max(0, ((o.draw || 0) - .13) / (LOADED - .13)) * L.dur, fade: .12 };
       if (o.aim > .3) return { key: 'aim', c, t: bow ? Math.min(c.dur, .15 + (o.draw || 0) * (c.dur - .2)) : now % c.dur, fade: .2 };
     } else if (D.hits?.length && o.swT < 1.2) { const a = blow(D.hits[Math.max(0, u.combo || 0) % D.hits.length], 'blow' + (u.blowN || 0), o.swT > 0 ? Math.max(0, o.swT - this.lag) : o.swT, u.blowW || .2); if (a) return a; }
     if (o.block && this.block) return { key: 'block', c: this.block, t: now % this.block.dur, fade: .09 };
@@ -121,7 +122,7 @@ export class LiveFigure {
   touch(o, u, dt, view, act, s, sy, cy, riding) {
     const sk = this.sk, ease = 1 - Math.exp(-dt * 9), dy = clamp(angDiff(o.yaw, view.yaw), -1.15, 1.15), far = Math.abs(angDiff(o.yaw, view.yaw)) > 2, busy = act && act.key !== 'aim' && act.key !== 'block';
     // aim: bows and spells point where you look, up or down; swordsmen follow a little
-    const aim = clamp(view.pitch, -.7, .6) * (this.def.ranged || u.d.magic ? (act ? .85 : .15) : act && !act.full ? .4 : .1), turn = act && act.key === 'aim' ? dy : 0; this.aimP = (this.aimP || 0) + (aim - (this.aimP || 0)) * ease; this.aimY = (this.aimY || 0) + (turn - (this.aimY || 0)) * ease;
+    const aim = clamp(view.pitch, -.7, .6) * (this.def.ranged || u.d.magic ? (act && act.key !== 'load' ? .85 : .15) : act && !act.full ? .4 : .1), turn = act && act.key === 'aim' ? dy : 0; this.aimP = (this.aimP || 0) + (aim - (this.aimP || 0)) * ease; this.aimY = (this.aimY || 0) + (turn - (this.aimY || 0)) * ease;
     // a jolt when he is hit: a push away from the blow that springs back
     const J = this.jolt; if (o.hurt < dt * 1.5 + .001 && u.flinchAt !== this.fl0) { this.fl0 = u.flinchAt; const k = 2.6; J[2] += (o.fell === 'b' ? 1 : o.fell === 'f' ? -1 : 0) * k; J[3] += (o.fell === 'l' ? -1 : o.fell === 'r' ? 1 : 0) * k; } // (hit in the front: thrown back; from his left: thrown to his right)
     for (const i of [0, 1]) { J[i + 2] += (-J[i] * 130 - J[i + 2] * 13) * dt; J[i] += J[i + 2] * dt; }

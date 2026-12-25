@@ -31,9 +31,22 @@ const ease = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))
 const SPEAR_REST = { hand: [-.3, 1.02, .1], dir: [.05, .2, 1], turn: -.12, lean: .04 };
 const mixPose = (a, b, k) => ({ hand: a.hand.map((v, i) => v + (b.hand[i] - v) * k), dir: a.dir.map((v, i) => v + (b.dir[i] - v) * k), turn: a.turn + (b.turn - a.turn) * k, lean: a.lean + (b.lean - a.lean) * k });
 const stab = (draw, hit) => t => t < .28 ? mixPose(SPEAR_REST, draw, ease(0, .28, t)) : t < .42 ? mixPose(draw, hit, ease(.27, .42, t)) : mixPose(hit, SPEAR_REST, ease(.52, .92, t));
+// both hands on a crossbow: hand + dir = where its grip is and where it points, top = which way its upper side faces, left = the other hand
+const XBOW = {
+  up: { hand: [-.17, 1.34, .3], dir: [.1, .02, 1], top: [0, 1, 0], left: [.03, 1.36, .62], turn: -.35, lean: .02, nod: 0 },
+  down: { hand: [-.06, .86, .36], dir: [.02, -1, .2], top: [0, .2, 1], left: [.12, .74, .5], turn: 0, lean: .5, nod: .5 },
+  hook: { hand: [-.05, .8, .38], dir: [0, -1, .14], top: [0, .14, 1], left: [.08, .5, .5], turn: 0, lean: .82, nod: .5 },
+  haul: { hand: [-.05, .86, .33], dir: [0, -1, .16], top: [0, .16, 1], left: [.05, .86, .44], turn: 0, lean: .3, nod: .6 },
+  bolt: { hand: [-.12, 1.04, .34], dir: [.3, -.3, 1], top: [0, 1, .3], left: [.3, .92, -.06], turn: .1, lean: .12, nod: .45 },
+  lay: { hand: [-.14, 1.14, .34], dir: [.24, -.08, 1], top: [0, 1, .1], left: [.02, 1.24, .54], turn: -.1, lean: .12, nod: .35 },
+};
+const mixHands = (a, b, k) => ({ ...mixPose(a, b, k), nod: a.nod + (b.nod - a.nod) * k, top: a.top.map((v, i) => v + (b.top[i] - v) * k), left: a.left.map((v, i) => v + (b.left[i] - v) * k) });
+const keys = L => t => { let i = 0; while (i < L.length - 2 && t > L[i + 1][0]) i++; const [a, p] = L[i], [b, q] = L[i + 1]; return mixHands(p, q, ease(a, b, t)); };
 export const SYNTH = {
   '~spear_idle': { base: 'ss_idle', dur: 2.5, at: t => { const s = Math.sin(t / 2.5 * Math.PI * 2); return { ...SPEAR_REST, hand: [-.3, 1.02 + s * .012, .1 + s * .01] }; } },
   '~spear_thrust': { base: 'ss_idle', dur: .95, at: stab({ hand: [-.36, 1.08, -.22], dir: [.08, .06, 1], turn: -.55, lean: 0 }, { hand: [-.1, 1.2, .62], dir: [.06, -.02, 1], turn: .5, lean: .26 }) },
+  // a crossbow spanned: its nose goes down, both hands haul the string up to the nut, a bolt comes from the quiver, and up it goes again
+  '~xb_load': { base: 'xb_idle', dur: 1.5, at: keys([[0, XBOW.up], [.24, XBOW.down], [.36, XBOW.hook], [.66, XBOW.haul], [.74, XBOW.haul], [.95, XBOW.bolt], [1.02, XBOW.bolt], [1.2, XBOW.lay], [1.5, XBOW.up]]) },
   '~spear_high': { base: 'ss_idle', dur: .95, at: stab({ hand: [-.34, 1.5, -.12], dir: [.06, -.12, 1], turn: -.5, lean: -.04 }, { hand: [-.12, 1.42, .6], dir: [.06, -.34, 1], turn: .45, lean: .24 }) },
 };
 
@@ -177,11 +190,17 @@ function astride(sk, q, h) {
 function place(sk, o, seated) {
   const m = sk.m, V = () => new THREE.Vector3(), hy = sk.wp[sk.hips * 3 + 1], q = _qc.setFromEuler(new THREE.Euler(o.lean, o.turn, 0)).clone();
   sk.spin(sk.below('mixamorigSpine'), sk.at('mixamorigSpine', V()), q); sk.spin(sk.below('mixamorigNeck'), sk.at('mixamorigNeck', V()), q.clone().invert()); // the head keeps looking ahead
+  if (o.nod) sk.spin(sk.below('mixamorigNeck'), sk.at('mixamorigNeck', V()), _qb.setFromAxisAngle(_ve.set(1, 0, 0), o.nod).clone()); // or down at his hands
   const tgt = new THREE.Vector3(o.hand[0] * m + sk.wp[sk.hips * 3], o.hand[1] * m + (seated ? hy - m : 0), o.hand[2] * m + sk.wp[sk.hips * 3 + 2]);
   const a = sk.at('mixamorigRightArm', V()), b = sk.at('mixamorigRightForeArm', V()), c = sk.at('mixamorigRightHand', V()), nb = bend(a, b, c, tgt, new THREE.Vector3(-.55, -.35, -.9), V());
   sk.spin(sk.below('mixamorigRightArm'), a, new THREE.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), nb.clone().sub(a).normalize()));
   const b2 = sk.at('mixamorigRightForeArm', V()), c2 = sk.at('mixamorigRightHand', V()); sk.spin(sk.below('mixamorigRightForeArm'), b2, new THREE.Quaternion().setFromUnitVectors(c2.sub(b2).normalize(), tgt.clone().sub(b2).normalize()));
-  aimHand(sk, o.dir);
+  if (!o.top) { aimHand(sk, o.dir); return; }
+  // held like a gun: it runs along the fingers, its upper side is the back of the thumb (see MXG in anim.js); the left hand goes where it is told
+  const Y = new THREE.Vector3(...o.dir).normalize(), X = new THREE.Vector3(...o.top); X.addScaledVector(Y, -Y.dot(X)).normalize(); _qa.setFromRotationMatrix(_mb.makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y))).toArray(sk.wq, sk.id.mixamorigRightHand * 4);
+  const L = new THREE.Vector3(o.left[0] * m + sk.wp[sk.hips * 3], o.left[1] * m + (seated ? hy - m : 0), o.left[2] * m + sk.wp[sk.hips * 3 + 2]), la = sk.at('mixamorigLeftArm', V()), lb = sk.at('mixamorigLeftForeArm', V()), le = bend(la, lb, sk.at('mixamorigLeftHand', V()), L, new THREE.Vector3(.7, -.5, -.6), V());
+  sk.spin(sk.below('mixamorigLeftArm'), la, new THREE.Quaternion().setFromUnitVectors(lb.clone().sub(la).normalize(), le.clone().sub(la).normalize()));
+  const l2 = sk.at('mixamorigLeftForeArm', V()), h2 = sk.at('mixamorigLeftHand', V()); sk.spin(sk.below('mixamorigLeftForeArm'), l2, new THREE.Quaternion().setFromUnitVectors(h2.sub(l2).normalize(), L.clone().sub(l2).normalize()));
 }
 /** An empty arm swings as people walk and run: forward with the opposite leg, the elbow bent more the faster he goes. s = -1 (back) .. 1 (forward), g = 0 (strolling) .. 1 (running). */
 function swingArm(sk, side, s, g) {

@@ -73,7 +73,7 @@ const KINDS = {
   halberd: { model: 'cguard2', look: 'black', gear: ['halberd', 'crest'], clips: GS, hits: [GO, G1, G2], hurts: GHURT },
   berserker: { model: 'brute', clips: GS, hits: quick([G2, G3, G4, G1, GO], 1.45), hurts: GHURT },
   archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: BOW, hurts: GHURT },
-  crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
+  crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: { ...XB, load: '~xb_load' }, hurts: GHURT },
   repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow', 'magazine'], ranged: 'xbow', clips: XB, hurts: GHURT },
   healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
   // villagers: a tool and a move for every job (tools = pieces shown only while they are in use: see TOOL)
@@ -545,6 +545,7 @@ export function setView(camera, h, px, mix) {
 }
 
 const WIND = .3; // a blow starts this long before it lands
+export const LOADED = .84; // a crossbowman has his weapon up again when this much of the wait for the next shot is over
 const TOOL = { chop: 1, mine: 2, build: 3, farm: 4, hunt: 1 }, LOAD = { w: 5, g: 6, s: 6, f: 7 }; // villagers: which of KINDS.peasant.tools is in use, by job and by what is being carried home
 const FADE = { blow: .1, hurt: .07, dead: .16, rest: .28, move: .17 }; // seconds to blend into each kind of move
 let _c = null, _t = 0, _f = .1; // pick()'s answer: the clip, the moment in it, how long to blend into it
@@ -562,7 +563,7 @@ export class AnimBatch {
     if (this.far && shadows) { const f = this.far; f.onBeforeShadow = () => { f.count = f.all; }; f.onAfterShadow = () => { f.count = f.some; }; } // near units are at the end of the light mesh's list: they only cast their shadow there
     // the clips by use
     const T = rig.table, c = n => T[def.clips[n]] || null, idle = c('idle') || Object.values(T)[0], blow = ([n, at, end, rate = 1]) => T[n] && { c: T[n], at, end: Math.min(end, T[n].dur), rate, from: Math.max(0, at - WIND * rate) }, list = l => (l || []).map(blow).filter(Boolean);
-    this.C = { idle, guard: c('guard') || idle, walk: c('walk') || idle, jog: c('jog'), run: c('run') || c('jog') || c('walk') || idle, carry: c('carry'), block: c('block'), aim: c('aim'), shoot: c('shoot'), berries: c('berries'), butcher: c('butcher') };
+    this.C = { idle, guard: c('guard') || idle, walk: c('walk') || idle, jog: c('jog'), run: c('run') || c('jog') || c('walk') || idle, carry: c('carry'), block: c('block'), aim: c('aim'), shoot: c('shoot'), load: c('load'), berries: c('berries'), butcher: c('butcher') };
     this.H = list(def.hits); this.S = {}; for (const k in def.spec || {}) { const b = blow(def.spec[k]); if (b) this.S[k] = b; }
     this.hurts = (def.hurts || []).filter(h => T[h[0]]).map(([n, from, to]) => ({ c: T[n], from, to })); this.W = {}; for (const k in def.work || {}) { const [n, at, from, to] = def.work[k]; if (T[n]) this.W[k] = { c: T[n], at, from, to: Math.min(to, T[n].dur) }; }
     const D = deathsOf(def).filter(d => T[d[0]]).map(([n, from, rate, side]) => ({ c: T[n], from, rate, side })); this.D = {}; for (const s of ['f', 'b', 'l', 'r', '']) { const l = D.filter(d => d.side === s); this.D[s] = l.length ? l : D; }
@@ -586,7 +587,7 @@ export class AnimBatch {
     if (o.dead) { const L = this.D[o.fell || ''], d = L[(i * 5 + this.ci[i]) % L.length]; _f = FADE.dead; if (!d) { _c = C.idle; _t = 0; return true; } _c = d.c; _t = Math.min(d.c.dur, d.from + (o.dT || 0) * d.rate); return true; }
     const s = o.spec && this.S[o.spec]; if (s) { const t = s.at + (o.specT || 0) * s.rate; if (t < s.end) { _c = s.c; _t = Math.max(0, t); _f = FADE.blow; return true; } } // a special attack plays its own clip
     if (C.aim && (o.aim || 0) > .35 && spd < .15) { // archers: draw in time with the reload, loose when the game shoots
-      const bow = this.def.ranged === 'bow'; _f = FADE.blow; if (C.shoot && swT < .32) { _c = C.shoot; _t = Math.min(_c.dur, (bow ? .08 : .12) + swT * 1.2); } else { _c = C.aim; _t = bow ? Math.min(_c.dur, .15 + (o.draw || 0) * (_c.dur - .2)) : (this.t[i] += o.dt || 0) % _c.dur; } return true;
+      const bow = this.def.ranged === 'bow'; _f = FADE.blow; if (C.shoot && swT < .32) { _c = C.shoot; _t = Math.min(_c.dur, (bow ? .08 : .12) + swT * 1.2); } else if (C.load && o.draw < LOADED) { _c = C.load; _t = Math.max(0, (o.draw - .13) / (LOADED - .13)) * _c.dur; } else { _c = C.aim; _t = bow ? Math.min(_c.dur, .15 + (o.draw || 0) * (_c.dur - .2)) : (this.t[i] += o.dt || 0) % _c.dur; } return true;
     }
     if (H.length && !o.work) { // blows: the weapon goes up just before the game says the blow lands, and follows through after it
       if (wind < WIND && !o.block) { if (this.ph[i] !== 1) { this.next(i, o); this.ph[i] = 1; } const h = H[this.ci[i] % H.length]; this.lsw[i] = swT; _c = h.c; _t = Math.max(h.from, h.at - wind * h.rate); _f = FADE.blow; return true; }

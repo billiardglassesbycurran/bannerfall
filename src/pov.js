@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { heightAt, groundY, N, WL, animals } from './world.js';
 import { nearestWalkable } from './path.js';
+import { bldAt } from './game.js';
 import { ENTERABLE, interiorGeo, SHIP_LEN, TEAM } from './models.js';
 import { NAT } from './nature.js';
 import { M } from './geo.js';
@@ -261,6 +262,10 @@ export class POVView {
       const ux = len > .01 ? wx / len * sp : 0, uz = len > .01 ? wz / len * sp : 0, k = 1 - Math.exp(-dt * (len > .01 ? 11 : 15)); this.vx += (ux - this.vx) * k; this.vz += (uz - this.vz) * k; let vx = this.vx, vz = this.vz;
       if (this.lunge) { vx = vx * .3 + this.lunge.x; vz = vz * .3 + this.lunge.z; if ((this.lunge.t -= dt) <= 0) this.lunge = null; } // stepping into a blow
       if (u.dodgeT > T) { const q = Math.min(1, (u.dodgeT - T) / DODGE.time * 1.6); vx = u.dashX * DODGE.speed * q; vz = u.dashZ * DODGE.speed * q; }
+      if (u.d.horse && !this.room) { // a horse is long: its head stops short of a wall instead of going through it, and it turns along it
+        const wk = g.walkFor(u), l = 1.25 / (Math.hypot(vx, vz) || 1), wall = (x, z) => { const cx = u.x + x * l | 0, cz = u.z + z * l | 0; return !!bldAt[cz * N + cx] && !wk(cx, cz); };
+        if (wall(vx, vz)) { if (!wall(vx, 0)) vz = 0; else if (!wall(0, vz)) vx = 0; else vx = vz = 0; }
+      }
       const v = Math.hypot(vx, vz), x0 = u.x, z0 = u.z;
       if (this.room) { // walking around inside a building
         const r = this.room, [lx, lz] = this.local(); if (v > .05) { const c = Math.cos(r.ry), sn = Math.sin(r.ry), ax = vx * .7 * dt, az = vz * .7 * dt, nx = lx + ax * c - az * sn, nz = lz + ax * sn + az * c;

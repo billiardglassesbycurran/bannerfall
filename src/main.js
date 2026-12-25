@@ -188,11 +188,12 @@ let composer = null, bloomPass = null, aoPass = null, fxaaPass = null;
 function setAO(on) {
   if (!composer || !HI) return;
   if (on && !aoPass) try { aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight); aoPass.blendIntensity = .8;
-    const far = 'vec3 viewNormal = getViewNormal(vUv);'; aoPass.gtaoMaterial.fragmentShader = aoPass.gtaoMaterial.fragmentShader.replace(far, 'if (viewPos.z < -90.0) { discard; return; }\n' + far); // far away the depth is too coarse: it drew a dotted pattern on the mountains
+    const far = 'vec3 viewNormal = getViewNormal(vUv);'; aoPass.gtaoMaterial.uniforms.aoFar = { value: 90 };
+    aoPass.gtaoMaterial.fragmentShader = 'uniform float aoFar;\n' + aoPass.gtaoMaterial.fragmentShader.replace(far, 'if (viewPos.z < -aoFar) { discard; return; }\n' + far).replace('ao = pow(ao, scale);', 'ao = mix(pow(ao, scale), 1.0, smoothstep(aoFar * 0.5, aoFar, -viewPos.z));'); // far away the depth is too coarse: it drew a dotted pattern on the mountains (in hero view already on a cliff 40 m off)
     aoPass.updateGtaoMaterial?.({ radius: .5, distanceExponent: 1.5, thickness: 1, scale: 1 });
     // it reads the depth of the picture just drawn (instead of drawing the whole scene a second time, which cost half the frame and put animated figures in the wrong pose), at half size
     const draw = aoPass.render, size = aoPass.setSize; aoPass.normalRenderTarget.dispose(); aoPass.setGBuffer(composer.renderTarget1.depthTexture);
-    aoPass.render = function (r, write, read, ...more) { this.gtaoMaterial.uniforms.tDepth.value = this.pdMaterial.uniforms.tDepth.value = read.depthTexture; draw.call(this, r, write, read, ...more); };
+    aoPass.render = function (r, write, read, ...more) { this.gtaoMaterial.uniforms.aoFar.value = app.mode === 'pov' ? 34 : 90; this.gtaoMaterial.uniforms.tDepth.value = this.pdMaterial.uniforms.tDepth.value = read.depthTexture; draw.call(this, r, write, read, ...more); };
     aoPass.setSize = function (w, h) { size.call(this, w >> 1, h >> 1); };
     composer.insertPass(aoPass, 1); composer.setSize(innerWidth, innerHeight); } catch (e) { console.warn('AO unavailable', e); }
   if (aoPass) aoPass.enabled = !!on;

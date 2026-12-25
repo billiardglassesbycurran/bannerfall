@@ -107,13 +107,14 @@ C.fog_fragment += `
     if (fowV.x < 0.999) { // never seen
       vec2 fowQ = vFowW + vFowY * vec2(0.9, 0.5); // (the height keeps the billows from smearing down steep slopes)
       float puff = texture2D(fowPuff, fowQ * 0.011 + fowK.z * vec2(0.0017, 0.0011)).r * 0.62 + texture2D(fowPuff, fowQ * 0.019 + fowK.z * vec2(-0.0013, 0.0021)).g * 0.38;
-      vec3 veil = fowVeil.rgb * (1.0 + fowVeil.w * (puff - 0.5));
+      vec3 veil = fowVeil.rgb * (1.0 + fowVeil.w * (puff - 0.5)); float haze = mix(0.3, 0.95, smoothstep(8.0, 70.0, vFogDepth));
       #ifdef FOW_RELIEF
       { vec3 fowN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); // hill shading, lit from the top left as on a map
-        veil *= 1.0 + fowVeil.w * clamp(dot(fowN, vec3(-0.45, 0.82, -0.35)) - 0.82, -0.32, 0.18); }
+        veil *= 1.0 + fowVeil.w * clamp(dot(fowN, vec3(-0.45, 0.82, -0.35)) - 0.82, -0.32, 0.18);
+        haze = max(haze, 0.92 - 0.92 * smoothstep(0.35, 0.8, fowN.y)); } // (a cliff whose crags aren't drawn yet is no more than a pale shape)
       #endif
       veil = mix(veil, fogColor, 0.5 * smoothstep(80.0, 260.0, vFogDepth));
-      if (fowK.y > 0.001) veil = mix(veil, mix(gl_FragColor.rgb, fogColor, mix(0.3, 0.95, smoothstep(8.0, 70.0, vFogDepth))), fowK.y); // hero view: haze, thicker with distance
+      if (fowK.y > 0.001) veil = mix(veil, mix(gl_FragColor.rgb, fogColor, haze), fowK.y); // hero view: haze, thicker with distance
       gl_FragColor.rgb = mix(veil, gl_FragColor.rgb, fowV.x);
       #ifdef FOW_LAND
       gl_FragColor.a = mix(1.0, gl_FragColor.a, max(fowV.x, fowK.y)); // the mist hides the river bed too
