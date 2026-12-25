@@ -59,7 +59,7 @@ export class Summary {
   /** h: again(strength) = the same game afresh, mission(number, strength) = open that mission (main.js) */
   constructor(app, h) { this.a = app; this.h = h; this.N = this.res = this.ease = this.next = null; }
   /** A new game begins (setupGame). */
-  begin(g) { tally(g); this.N = this.res = null; if (g === this.a.game && this.a.multi) this.a.online.link?.on('sum', m => this.take(m)); }
+  begin(g) { tally(g); this.N = this.res = this.stars = null; if (g === this.a.game && this.a.multi) this.a.online.link?.on('sum', m => this.take(m)); }
   /** The match is decided: the numbers as they are now, the stars kept at once (the page may be closed before the end screen is up). */
   over(res) {
     const a = this.a, g = a.game, c = a.campaign; if (g.puppet) return; this.N = numbers(g); this.stars = null;
