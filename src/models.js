@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Builder, P, M, TEXMAT } from './geo.js';
 import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
+import { catapultParts, bombardParts, warwagonParts, battlecarParts } from './siege.js';
 import { GM, buildingParts } from './gltfmodels.js';
 import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure } from './anim.js';
 import { NAT } from './nature.js';
@@ -407,32 +408,7 @@ function horseParts(team, heavy, coat = C.horse) {
 }
 
 // ---------------- siege & ships ----------------
-function catapultParts(team) {
-  const b = new Builder(), tc = TEAM[team], arm = new Builder();
-  for (const s of [-1, 1]) { box(b, C.wood, s * .45, .4, 0, .14, .14, 2.0); box(b, C.wood, s * .45, .95, -.15, .12, 1.1, .12, -.35); box(b, C.wood, s * .45, .95, .35, .12, 1.0, .12, .3); }
-  for (const z of [-.8, .2, .85]) box(b, C.wood, 0, .42, z, 1.0, .12, .12);
-  box(b, C.wood, 0, 1.42, .1, 1.05, .14, .14);
-  for (const [x, z] of [[-.58, -.65], [.58, -.65], [-.58, .65], [.58, .65]]) { b.add(P.cyl(.3, .3, .08, 14), C.dwood, x, .3, z, 0, 0, Math.PI / 2); b.m(P.cyl(.07, .07, .1, 8), C.dsteel, x, .3, z, 0, 0, Math.PI / 2); }
-  b.add(P.cyl(.025, .025, 1.6, 5), C.wood, .55, 1.6, -.7); box(b, tc, .78, 2.15, -.7, .45, .3, .02);
-  b.add(P.ball(.25, 10, 8), C.linen, 0, .6, -.2, 0, 0, 0, 1.6, .6, 1); // rope bundle / counter
-  box(arm, C.wood, 0, 0, -.8, .12, .12, 1.7); arm.add(P.cyl(.2, .15, .14, 10), C.dwood, 0, .05, -1.6); arm.add(P.ball(.15, 8, 6), 0x7a766e, 0, .15, -1.6);
-  return [{ ...b.split(), pivot: [0, 0, 0], anim: null }, { ...arm.split(), pivot: [0, .9, .2], anim: 'cat' }];
-}
-/** A gunpowder bombard: a fat iron-banded barrel on a heavy wooden carriage with two big wheels. Faces +Z. */
-function bombardParts(team) {
-  const b = new Builder(), tc = TEAM[team];
-  for (const s of [-1, 1]) box(b, C.wood, s * .32, .55, -.35, .12, .3, 2.0, .12); // carriage cheeks, tail on the ground
-  box(b, C.dwood, 0, .45, -1.2, .7, .14, .3); box(b, C.dwood, 0, .62, .25, .78, .16, .5);
-  for (const s of [-1, 1]) { b.add(P.cyl(.52, .52, .1, 16), C.dwood, s * .55, .52, .25, 0, 0, Math.PI / 2); b.m(P.cyl(.12, .12, .14, 8), C.dsteel, s * .55, .52, .25, 0, 0, Math.PI / 2); for (let i = 0; i < 6; i++) box(b, C.wood, s * .55, .52, .25, .06, .9, .06, i * Math.PI / 6); }
-  b.m(P.cyl(.24, .3, 1.9, 14), 0x3a3836, 0, 1.0, .35, Math.PI / 2 - .08, 0, 0);              // the barrel, tipped up a little
-  for (const z of [-.35, .05, .45, .85, 1.18]) b.m(P.cyl(.32, .32, .08, 14), 0x23211f, 0, 1.0 + z * .08, z + .35, Math.PI / 2 - .08, 0, 0); // iron hoops
-  b.m(P.cyl(.18, .18, .04, 12), 0x0c0b0a, 0, 1.11, 1.31, Math.PI / 2 - .08, 0, 0);             // the dark muzzle
-  b.m(P.ball(.27, 10, 8), 0x2e2c2a, 0, .93, -.6);                                            // breech
-  for (let i = 0; i < 3; i++) b.m(P.ball(.12, 8, 6), 0x1c1b1a, -.25 + i * .12, .52, -1.0);    // a few cannonballs
-  b.add(P.cyl(.025, .025, 1.5, 5), C.wood, .4, 1.35, -1.1); box(b, tc, .62, 1.9, -1.1, .42, .28, .02); // team pennant
-  return [{ ...b.split(), pivot: [0, 0, 0], anim: null }];
-}
-// ---------------- God mode: dragon, war wagon, battle car ----------------
+// ---------------- God mode: dragon ----------------
 /** A big winged dragon (stand-in until a model file is present): scaled body, long neck and tail, horned head; wings flap. */
 function dragonParts(team) {
   const b = new Builder(), sc = 0x5a2418, dk = 0x2e120c, belly = 0xb08a5a, horn = 0xd8d0b8, tc = TEAM[team];
@@ -455,29 +431,6 @@ function dragonParts(team) {
     const back = g.clone(); const p = back.attributes.position; for (let i = 0; i < p.count; i += 3) { const x = p.getX(i + 1), y = p.getY(i + 1), z = p.getZ(i + 1); p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, x, y, z); } back.computeVertexNormals(); w.add(back, 0x6a2618, 0, 0, 0);
     return { ...w.split(), pivot: [s * .6, .55, .5], anim: s < 0 ? 'wingL' : 'wingR', axis: 'z' }; };
   return [{ ...b.split(), pivot: [0, 0, 0], anim: null }, wing(-1), wing(1)];
-}
-/** An armoured war wagon with a ballista on top: no horses, it rolls by itself (God mode). */
-function warwagonParts(team) {
-  const b = new Builder(), tc = TEAM[team];
-  box(b, C.dwood, 0, .75, 0, 1.5, .5, 2.6); for (const s of [-1, 1]) { box(b, tc, s * .78, 1.15, 0, .08, .6, 2.5); box(b, C.dsteel, s * .8, .9, 0, .06, .12, 2.6); }
-  for (const z of [-1.3, 1.3]) box(b, tc, 0, 1.15, z, 1.5, .6, .08);
-  for (const [x, z] of [[-.85, -.9], [.85, -.9], [-.85, .9], [.85, .9]]) { b.add(P.cyl(.42, .42, .14, 14), C.dwood, x, .42, z, 0, 0, Math.PI / 2); b.m(P.cyl(.1, .1, .16, 8), C.dsteel, x, .42, z, 0, 0, Math.PI / 2); }
-  box(b, C.wood, 0, 1.55, .2, .14, .5, .14); box(b, C.wood, 0, 1.85, .4, .16, .12, 1.7); box(b, C.wood, 0, 1.9, 1.0, 1.6, .1, .1, 0, 0, 0);
-  b.m(P.cone(.06, .3, 6), C.steel, 0, 1.85, 1.35, Math.PI / 2, 0, 0); box(b, C.dsteel, 0, 1.1, 1.35, 1.3, .2, .05);
-  for (const s of [-1, 1]) box(b, C.wood, s * .42, .86, 2.2, .07, .07, 1.9, -.06); box(b, C.dwood, 0, .8, 1.42, 1.0, .1, .1); // the shafts for the horse
-  b.add(P.cyl(.025, .025, 1.6, 5), C.wood, -.6, 2.0, -1.1); box(b, tc, -.38, 2.6, -1.1, .45, .3, .02);
-  return [{ ...b.split(), pivot: [0, 0, 0], anim: null }];
-}
-/** A battle car: a modern open-top car with a rapid-fire crossbow gun on a roll bar. Deliberately out of place (God mode). */
-function battlecarParts(team) {
-  const b = new Builder(), tc = TEAM[team], tyre = 0x1c1c1c;
-  box(b, tc, 0, .65, 0, 1.6, .45, 3.0); box(b, tc, 0, .95, .9, 1.55, .25, 1.0); box(b, 0x222428, 0, .62, 1.52, 1.4, .3, .08);
-  box(b, 0x9fb4c4, 0, 1.25, .3, 1.4, .45, .06, -.5, 0, 0); for (const s of [-1, 1]) { box(b, 0x2a2a2a, s * .6, 1.0, -.2, .5, .1, .5); box(b, 0xffe9a0, s * .55, .72, 1.52, .25, .14, .04); }
-  for (const [x, z] of [[-.85, -1.0], [.85, -1.0], [-.85, 1.0], [.85, 1.0]]) { b.add(P.cyl(.4, .4, .32, 14), tyre, x, .4, z, 0, 0, Math.PI / 2); b.m(P.cyl(.18, .18, .34, 10), C.steel, x, .4, z, 0, 0, Math.PI / 2); }
-  for (const s of [-1, 1]) b.m(P.cyl(.04, .04, 1.0, 6), C.dsteel, s * .6, 1.3, -.9); b.m(P.cyl(.04, .04, 1.2, 6), C.dsteel, 0, 1.8, -.9, 0, 0, Math.PI / 2);
-  b.m(P.box, C.dsteel, 0, 2.0, -.7, 0, 0, 0, .3, .25, .5); for (const s of [-1, 1]) b.m(P.cyl(.035, .035, .9, 6), C.steel, s * .07, 2.0, -.15, Math.PI / 2, 0, 0);
-  box(b, C.wood, 0, 2.05, -.4, .9, .06, .06);
-  return [{ ...b.split(), pivot: [0, 0, 0], anim: null }];
 }
 // ---------------- ships ----------------
 /** A real boat hull: pointed bow and stern, rounded bilge, sheer line rising at both ends. UVs follow the planks. */
@@ -664,11 +617,11 @@ export const SHIP_LEN = { fishboat: 3.2, transport: 5.4, warship: 7.2, fireship:
 function figureParts(team, kind, style) {
   const d = UD[kind];
   if (d.ship) return shipParts(team, kind);
-  if (kind === 'catapult') return catapultParts(team);
-  if (kind === 'bombard') return bombardParts(team);
+  if (kind === 'catapult') return catapultParts(TEAM[team], hullMat());
+  if (kind === 'bombard') return bombardParts(TEAM[team], hullMat());
   if (kind === 'dragon') return dragonParts(team);
-  if (kind === 'warwagon') return warwagonParts(team);
-  if (kind === 'battlecar') return battlecarParts(team);
+  if (kind === 'warwagon') return warwagonParts(TEAM[team], hullMat());
+  if (kind === 'battlecar') return battlecarParts(TEAM[team], hullMat());
   if (d.horse) {
     const heavy = kind === 'knight' || kind === 'crusader' || kind === 'khanguard' || kind === 'herohorse';
     const coat = kind === 'crusader' ? 0xd8d0c0 : kind === 'lightcav' || kind === 'horsearcher' ? 0x7a5634 : C.horse;
@@ -720,6 +673,7 @@ class FigureBatch {
           : -.3 + s * .35 - strike * 1.7 + (sw > .5 ? .3 * strike : 0); break;
         case 'hA': a = s * 1.2; break; case 'hB': a = -s * 1.2; break;
         case 'cat': a = .25 + strike * 1.65; break;
+        case 'wheel': a = (o.odo || 0) / p.r; break; // wheels turn as it rolls
         case 'wingL': a = -Math.sin(o.fl || 0) * .75 - .15; break; case 'wingR': a = Math.sin(o.fl || 0) * .75 + .15; break;
       }
       let mtx = _root;
@@ -1125,7 +1079,7 @@ export function interiorGeo(kind, team) {
     for (let i = 0; i < 6; i++) crate(-W / 2 + .45 + (i % 3) * .5, -D / 2 + .4 + Math.floor(i / 3) * .5); crate(-W / 2 + .7, -D / 2 + .4, .4);
     for (let i = 0; i < 3; i++) barrel(W / 2 - .35, -D / 2 + .4 + i * .55); b.add(P.ball(.25, 8, 6), C.linen, .2, .2, -.3, 0, 0, 0, 1.2, .7, 1); lights.push([0, 2.0, 0]);
   } else if (kind === 'workshop') {
-    b.put(catapultParts(team)[0], 0, 0, -.3, 0, .4, 0, .85); for (let i = 0; i < 4; i++) box(b, C.wood, W / 2 - .35, .1 + i * .14, .2, .3, .12, 2.0);
+    { const p = catapultParts(TEAM[team], null)[0], g = p.extra[0].geo, c = g.attributes.color.array; for (let i = 0; i < c.length; i += 3) { c[i] *= .3; c[i + 1] *= .2; c[i + 2] *= .13; } b.put(p, 0, 0, -.3, 0, .4, 0, .85); b.put({ c: g }, 0, 0, -.3, 0, .4, 0, .85); } // one being built for (let i = 0; i < 4; i++) box(b, C.wood, W / 2 - .35, .1 + i * .14, .2, .3, .12, 2.0);
     b.add(P.cyl(.32, .32, .08, 14), C.dwood, -W / 2 + .3, .35, .8, 0, 0, Math.PI / 2 + .3); lights.push([0, 2.1, .5]);
   } else if (kind === 'tower') {
     for (let i = 0; i < 9; i++) box(b, C.dwood, -W / 2 + .3, .2 + i * .38, -.2 + i * .08, .5, .05, .2); // ladder

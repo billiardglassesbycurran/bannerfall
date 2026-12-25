@@ -124,8 +124,8 @@ Object.assign(KINDS, {
 const CREWS = {
   catapult: [{ k: 'c_crew', roll: [.46, 0, -1.5], rest: [1.12, 0, -.75], face: -.5 }, { k: 'c_crew', roll: [-.46, 0, -1.5], rest: [-1.12, 0, -.35], face: .6 }],
   bombard: [{ k: 'c_crew', roll: [.42, 0, -1.75], rest: [1.05, 0, -.9], face: -.3 }, { k: 'c_crew', roll: [-.42, 0, -1.75], rest: [-1.05, 0, -.7], face: .3 }],
-  warwagon: [{ k: 'h_bay', roll: [0, 0, 2.5], on: 1 }, { k: 'c_gunner', roll: [0, .95, -.55], on: 1 }],
-  battlecar: [{ k: 'c_driver', roll: [.38, .62, -.12], on: 1 }, { k: 'c_gunner', roll: [0, .82, -1.15], on: 1 }],
+  warwagon: [{ k: 'h_bay', roll: [0, 0, 2.5], on: 1 }, { k: 'c_gunner', roll: [0, .78, -.62], on: 1 }],
+  battlecar: [{ k: 'c_driver', roll: [.38, .5, -.18], on: 1 }, { k: 'c_gunner', roll: [0, .78, -1.12], on: 1 }],
 };
 export const ANIM = { on: false, ready: false, kinds: KINDS, mounts: MOUNTS, crews: CREWS, rigs: {}, pbr: true, ground: null }; // ground(x, z) = height of the land (set by main.js)
 
