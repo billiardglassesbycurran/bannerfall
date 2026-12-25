@@ -20,8 +20,8 @@ function waterNear(x, z, r) {
 export const STYLES = {
   balanced: {},
   rusher: { first: .7, a: 1.1, bar: .6, bold: .8, army: 1.2, share: 1, mix: { inf: .65, arch: .25, cav: .1, siege: 0 }, barracks: 2 },   // foot soldiers at your door early, thin economy
-  boomer: { first: 1.5, every: 1.1, peas: 6, a: .82, bar: 1.3, towers: 1, mix: { inf: .3, arch: .25, cav: .3, siege: .15 } },             // big economy, quick ages, a late heavy army
-  raider: { first: 1.1, bar: .9, mix: { inf: .25, arch: .15, cav: .55, siege: .05 }, raids: 1 },                                           // riders, and constant raids on your workers
+  boomer: { first: 1.5, every: 1.1, peas: 3, a: .82, bar: 1.3, towers: 1, mix: { inf: .3, arch: .25, cav: .3, siege: .15 } },             // big economy, quick ages, a late heavy army
+  raider: { first: 1.1, bar: .9, army: .85, mix: { inf: .25, arch: .15, cav: .55, siege: .05 }, raids: 1 },                                // riders, and constant raids on your workers (fewer men: every one of them rides)
   fortress: { first: 1.35, every: 1.15, bar: 1.1, towers: 3, mix: { inf: .3, arch: .45, cav: .05, siege: .2 } },                           // towers, archers and siege
 };
 // what each people is best at: it fields more of it (times the plan's mix)
