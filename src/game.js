@@ -7,7 +7,7 @@ import { crowd } from './crowd.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
 import { M } from './geo.js';
 import { stepEnv, isNight } from './sky.js';
-import { angDiff, clamp, dist } from './util.js';
+import { angDiff, clamp, dist, oops } from './util.js';
 import { strike, stepBlow, dodge, guard } from './duel.js';
 
 const CARRY = 10, RATE = { f: .9, w: .75, g: .65, s: .6 };
@@ -347,6 +347,10 @@ export class Game {
   amove(u, x, z) { this.setTask(u, { type: 'amove', x, z }); }
   /** Where a building sends its new units: a spot, or something to gather. */
   setRally(b, x, z, res) { b.rally = res ? { x, z, res } : { x, z }; }
+  /** How eagerly troops chase: 'aggressive', 'defensive' or 'hold'. (Orders are methods, so that an online guest's buttons can send them: net.js.) */
+  setStance(units, s) { for (const u of units) u.stance = s; }
+  /** Pull down one of your own buildings (never the last Town Hall). */
+  demolish(b) { if (b.type === 'hall' && !this.blds.some(o => o !== b && o.alive && o.team === b.team && o.type === 'hall')) return false; this.kill(b); return true; }
   gather(u, res) {
     if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z);
     if (!this.reaches(u, res)) { this.cantReach(u, res.x, res.z); res = u.team === 0 ? null : this.nearestRes(u.x, u.z, res.rt, 40, !!res.fish, u); if (!res) return false; } // (the player's villagers carry on with what they were doing)
@@ -421,7 +425,7 @@ export class Game {
     }
     this.formation(sel, x, z); return 'move';
   }
-  formation(sel, x, z) {
+  formation(sel, x, z, fight) { // fight: attack whatever they meet on the way
     if (!sel.length) return;
     let to = null, off = 1e9, lead = null; const seen = new Set(), taken = new Set(); // can't be walked to: as near as those who get nearest can (asked once for each island or shore they stand on)
     for (const u of sel) if (!u.d.fly) {
@@ -444,7 +448,7 @@ export class Game {
       const csp = u.d.horse ? 1 : sp;
       let tx = x + rx * c * csp - fx * r * sp, tz = z + rz * c * csp - fz * r * sp;
       if (!u.d.fly) ({ x: tx, z: tz } = reachable(this.walkFor(u), u.x, u.z, tx, tz, taken));
-      this.moveTo(u, tx, tz); u.task.face = a;
+      this.moveTo(u, tx, tz); u.task.face = a; if (fight) u.task.type = 'amove';
     });
   }
   train(b, type) {
@@ -726,7 +730,7 @@ export class Game {
       const k2 = Math.min(1, k + .02); q.set(s.f.x + (s.tx - s.f.x) * k2, s.f.y + (s.ty - s.f.y) * k2 + Math.sin(k2 * Math.PI) * s.arc, s.f.z + (s.tz - s.f.z) * k2);
       s.mesh.position.copy(p); s.mesh.lookAt(q); if (s.kind === 'magic' || s.kind === 'fireball') this.onTrail?.(s.kind, p);
       if (s.k >= 1) {
-        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (s.kind === 'stone' || s.kind === 'fireball') this.onSplash?.(s.tx, s.tz, s.kind); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
+        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (!s.homing) this.onSplash?.(s.tx, s.tz, s.kind); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
         s.mesh.removeFromParent(); this.shots.splice(i, 1);
       }
     }
@@ -1044,7 +1048,7 @@ export class Game {
     }
   }
   update(dt) {
-    this.stepZones(dt);
+    try { this.stepZones(dt); } catch (e) { oops(e); this.zones = null; } // (every part below is guarded on its own: one fault must not stop the rest of the game)
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.over && this.over !== 'continue') { /* keep animating */ }
     this.time += dt;
@@ -1052,13 +1056,13 @@ export class Game {
     this.rebuildHash(); pathTick();
     if ((this.moraleT = (this.moraleT || 0) + dt) >= 1) { this.moraleT = 0; this.moraleTick(); this.envNews(); }
     if (this.cycle) stepEnv(this.env, dt);
-    updateAnimals(dt, this.time); this.bears(dt);
-    this.field?.update(dt); this.fow?.update(dt); if (this.mission && !this.over) { this.mission.tick?.(this, dt); if ((this.misT = (this.misT || 0) + dt) > 1) { this.misT = 0; this.checkEnd(); } }
+    try { updateAnimals(dt, this.time); this.bears(dt); } catch (e) { oops(e); }
+    try { this.field?.update(dt); this.fow?.update(dt); if (this.mission && !this.over) { this.mission.tick?.(this, dt); if ((this.misT = (this.misT || 0) + dt) > 1) { this.misT = 0; this.checkEnd(); } } } catch (e) { oops(e); }
     for (const b of this.blds) b.nbNow = 0;
-    for (const u of this.units) if (u.alive) { if (u.boarded) { u.x = u.boarded.x; u.z = u.boarded.z; continue; } this.updateUnit(u, dt); }
-    crowd(this, dt); // elbow room
-    for (const b of this.blds) { b.nb = b.nbNow || 0; if (b.alive) this.updateBuilding(b, dt); }
-    this.updateShots(dt);
+    for (const u of this.units) if (u.alive) { if (u.boarded) { u.x = u.boarded.x; u.z = u.boarded.z; continue; } try { this.updateUnit(u, dt); } catch (e) { oops(e); u.task = { type: 'idle' }; u.path = null; u.blow = u.cast = null; } } // (whatever it was doing, it stops)
+    try { crowd(this, dt); } catch (e) { oops(e); } // elbow room
+    for (const b of this.blds) { b.nb = b.nbNow || 0; if (b.alive) try { this.updateBuilding(b, dt); } catch (e) { oops(e); } }
+    try { this.updateShots(dt); } catch (e) { oops(e); this.shots.pop()?.mesh.removeFromParent(); }
     if (this.hero && !this.hero.alive && this.heroRespawn > 0 && !this.over) {
       this.heroRespawn -= dt;
       if (this.heroRespawn <= 0) { const hall = this.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); if (hall) { this.hero = this.spawnUnit(0, this.heroType(0), hall.x + 3.5, hall.z + 3.5); this.recount(); this.toast(`Your ${this.hero.d.name} has returned.`, undefined, { x: this.hero.x, z: this.hero.z, kind: 'good', pri: 2 }); this.onHero?.(this.hero); } }
@@ -1095,11 +1099,11 @@ export class Game {
     this.blds = this.blds.filter(b => b.alive);
   }
   /** An arrow/bolt/stone for show only (online guest): flies, but hurts nobody. */
-  shootVisual(src, t, as) { (this._shoot || this.shoot.bind(this))(src, t, 0, undefined, as); this.shots[this.shots.length - 1].visual = true; }
+  shootVisual(src, t, as, from) { (this._shoot || this.shoot.bind(this))(src, t, 0, from, as); this.shots[this.shots.length - 1].visual = true; }
   /** Write every unit's pose into the instanced meshes. */
   syncVisuals(dt, hideId) {
     if (!this.rings && this.scene) this.rings = new TeamRings(this.scene);
-    for (const u of this.units) {
+    for (const u of this.units) try {
       u.y = u.d.ship ? WL : groundY(u.x, u.z);
       const k = Math.min(1, u.speedNow / 3); u.phase += dt * (4 + u.speedNow * 2.2);
       const sw = u.swingT < .35 ? u.swingT / .35 : 0;
@@ -1136,7 +1140,7 @@ export class Game {
         if (!u.ring) { u.ring = new THREE.Mesh(ringGeo, ringMats[u.team]); this.scene.add(u.ring); }
         u.ring.position.set(u.x, u.y + .06, u.z); u.ring.scale.setScalar(u.d.rad / .45 * 1.1);
       } else if (u.ring) { u.ring.removeFromParent(); u.ring = null; }
-    }
+    } catch (e) { oops(e); }
     for (const b of this.blds) {
       if (b.selected) {
         if (!b.ring) { b.ring = new THREE.Mesh(ringGeo, ringMats[b.team]); this.scene.add(b.ring); b.ring.scale.setScalar(b.size * .95); b.ring.position.set(b.x, b.y + .12, b.z); }

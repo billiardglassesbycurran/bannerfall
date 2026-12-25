@@ -11,13 +11,22 @@
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <title>Bannerfall</title>
 <script>
-  // Show any error on screen so problems are visible on a phone (no dev tools there).
-  window.addEventListener('error', function (e) {
-    var d = document.getElementById('err'); if (!d || (e.target && e.target.rel === 'modulepreload')) return; // (only asked for early: if the game really can't load, src/boot.js says so)
-    var src = e.target && e.target.src ? ' (failed to load ' + e.target.src + ')' : '';
-    d.classList.remove('hide');
-    d.textContent += 'Error: ' + (e.message || 'resource failed') + src + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : '') + '\n';
-  }, true);
+  // Show any error on screen so problems are visible on a phone (no dev tools there). The game goes on after a fault (oops() in src/util.js),
+  // so each message is shown once, five at most, and the box closes by itself or with a tap (not while the game is still loading).
+  (function () {
+    var seen = {}, n = 0, timer = 0, box = function () { return document.getElementById('err'); };
+    function hide() { clearTimeout(timer); if (document.getElementById('loading')) timer = setTimeout(hide, 10000); else box().classList.add('hide'); }
+    window.BF_ERR = function (msg) {
+      var d = box(); if (!d || seen[msg] || n >= 5) return; seen[msg] = 1; n++;
+      d.textContent += 'Error: ' + msg + '\n'; d.classList.remove('hide'); clearTimeout(timer); timer = setTimeout(hide, 10000);
+    };
+    window.addEventListener('error', function (e) {
+      if (e.target && e.target.rel === 'modulepreload') return; // (only asked for early: if the game really can't load, src/boot.js says so)
+      var src = e.target && e.target.src ? ' (failed to load ' + e.target.src + ')' : '';
+      window.BF_ERR((e.message || 'resource failed') + src + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : ''));
+    }, true);
+    window.addEventListener('pointerdown', function (e) { if (e.target && e.target.id === 'err') { e.stopPropagation(); hide(); } }, true);
+  })();
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
@@ -27,7 +36,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -168,7 +177,7 @@
     <p id="modeDesc"></p>
     <div class="sgrid">
       <div class="scol">
-        <div class="sec hide" id="online"><h4>Play a friend</h4><div class="srow"><button class="btn" id="bHost">Host a game</button><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="bJoin">Join</button></div><p id="onlineMsg" class="hide"></p></div>
+        <div class="sec hide" id="online"><h4>Play a friend</h4><div class="srow" id="onlPick"><button class="btn" id="bHost">Host a game</button><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="bJoin">Join</button></div><p id="onlineMsg" class="hide"></p><div class="srow hide" id="onlBusy"><button class="btn go hide" id="bInvite">Send invite</button><button class="btn" id="bOnlCancel">Cancel</button></div></div>
         <div class="sec hide" id="misSec"><h4>Mission</h4><div class="chips" id="missions"></div></div>
         <div class="sec" id="mapSec"><h4>Battlefield</h4><div class="chips" id="maps"></div><p id="mapDesc" class="sdesc"></p></div>
         <div class="sec" id="diffSec"><h4>Enemy strength</h4><div class="seg"><button class="btn sb dh" data-d="0"><span class="mi" data-sym="helm1"></span><span class="dt">Squire<small>easy</small></span></button><button class="btn sb dh" data-d="1"><span class="mi" data-sym="helm2"></span><span class="dt">Knight<small>normal</small></span></button><button class="btn sb dh" data-d="2"><span class="mi" data-sym="helm3"></span><span class="dt">Warlord<small>hard</small></span></button></div></div>
@@ -188,8 +197,12 @@
     <div class="bbody" id="helpBody"></div>
   </div>
 </div>
+<div id="wait" class="scr hide">
+  <h1 id="waitT">Waiting for your friend…</h1><h2 id="waitS"></h2><div id="waitC"></div>
+  <div class="row"><button class="btn go hide" id="bWaitMore">Keep waiting</button><button class="btn hide" id="bWaitAI">Play on against the computer</button><button class="btn" id="bWaitLeave">Leave match</button></div>
+</div>
 <div id="pause" class="scr hide">
-  <h1>PAUSED</h1>
+  <h1 id="pauseT">PAUSED</h1>
   <button class="btn go" id="bResume">Resume</button>
   <div class="row"><button class="btn" id="bSettings2">Settings</button><button class="btn" id="bHelp2">Help</button><button class="btn" id="bSound">Sound</button><button class="btn" id="bFs">Fullscreen</button></div>
   <div class="row leave"><button class="btn" id="bRestart">Restart</button><button class="btn" id="bQuit">Main menu</button></div>

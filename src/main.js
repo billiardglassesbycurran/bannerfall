@@ -8,7 +8,7 @@ import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
-import { Link, HostSync, GuestSync, newCode } from './net.js';
+import { Online } from './online.js';
 import { initIcons, symbolHtml, portrait, newPortrait } from './icons.js';
 import { MISSIONS, progress, saveProgress } from './campaign.js';
 import { initSession, cleanCfg, cleanSettings } from './session.js';
@@ -23,6 +23,7 @@ import { PovHud } from './povhud.js';
 import { HUD } from './hud.js';
 import { initMaterials, U, M } from './geo.js';
 import { runestone } from './looks.js';
+import { oops } from './util.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
 import { loadModels, loadRest, MODELS, GM } from './gltfmodels.js';
@@ -87,10 +88,20 @@ scene.fog = new THREE.Fog(0xd5e0e2, 110, 380);
 CLOUDS.value = cloudTexture();
 const camera = new THREE.PerspectiveCamera(48, 1, .2, 900); camera.layers.enable(1); // layer 1 = grass (skipped in reflections)
 // sky reflections: render the sky once into an environment map that lights and reflects off every surface
-if (qLevel !== 'low') {
-  const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(); envScene.add(buildSky());
-  scene.environment = pmrem.fromScene(envScene, .04, .1, 1000).texture; scene.environmentIntensity = .75; pmrem.dispose();
+let envRT = null, envScene = null;
+function buildEnv() {
+  if (qLevel === 'low') return; if (!envScene) { envScene = new THREE.Scene(); envScene.add(buildSky()); scene.environmentIntensity = .75; }
+  const pmrem = new THREE.PMREMGenerator(renderer), old = envRT; envRT = pmrem.fromScene(envScene, .04, .1, 1000); scene.environment = envRT.texture; pmrem.dispose(); old?.dispose();
 }
+buildEnv();
+// Phones sometimes take the graphics memory away for a moment. three.js brings everything back by itself except this reflection map, which
+// was only ever painted on the graphics chip: without painting it again the world came back dark and yellowish.
+let glLost = false;
+canvas.addEventListener('webglcontextlost', () => {
+  glLost = true; saveGame(app); if (!app.multi) app.hold = true; app.toast?.('Restoring the picture…', 4);
+  setTimeout(() => { if (glLost) app.toast?.('The picture did not come back. Reload the page: your game is saved.', 60); }, 6000);
+});
+canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { glLost = false; if (!app.multi) app.hold = false; try { buildEnv(); renderer.shadowMap.needsUpdate = true; } catch (e) { oops(e); } }, 0));
 const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6a5838, qLevel === 'low' ? 1.2 : .58); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffecd0, qLevel === 'low' ? 2.8 : 3.3);
 const SUN_DIR = new THREE.Vector3(-.5, .62, .35).normalize();
@@ -413,7 +424,7 @@ app.pendingAt = (x, z, ent, shift) => {
   if (p.type === 'place') { moveGhost(x, z, isTouch ? 3 : 1); if (!isTouch) confirmPlace(shift); return; }
   if (p.type === 'amove') {
     const units = app.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive && e.type !== 'peasant');
-    g.formation(units, x, z); for (const u of units) u.task.type = 'amove';
+    g.formation(units, x, z, true);
     showMarker(x, z, 0xff6a4a);
   } else if (p.type === 'patrol') {
     const units = app.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive && e.type !== 'peasant');
@@ -454,7 +465,7 @@ app.infoText = () => {
   const g = app.game; if (!g) return '';
   if (g.mode === 'survival') { const ai = app.ai; return ai.wave >= 10 ? 'Final wave!' : `Wave ${ai.wave}/10 · next in ${Math.max(0, Math.ceil(ai.nextWave - g.time))}s`; }
   if (g.mode === 'battle') { const n = t => g.units.filter(u => u.alive && u.team === t).length; return `${g.civ[0].name} ${n(0)} · ${g.civ[1].name} ${n(1)}` + envIcon(g); }
-  return `${AGES[g.T[0].age]} · ${g.civ[0].name} vs ${g.civ[1].name}` + (g.pvp ? '' : ` (${DIFF[g.diff].name})`) + envIcon(g);
+  return `${AGES[g.T[0].age]} · ${g.civ[0].name} vs ${g.civ[1].name}` + ` (${g.pvp ? 'your friend' : DIFF[g.diff].name})` + envIcon(g);
 };
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');
 app.hint = () => {
@@ -465,6 +476,7 @@ app.hint = () => {
 
 // ---------------- modes ----------------
 function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
+  if (!app.multi) online.cancel(); // (still waiting for a friend in the lobby? then nobody may drop into this game)
   const tut = mode === 'tutorial'; if (tut) { mode = 'skirmish'; diff = 0; }
   const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) { mode = 'skirmish'; diff = mis.diff; }
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
@@ -529,7 +541,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onPose = (u, o, dt) => pov.pose(u, o, dt); g.muzzle = u => pov.muzzle(u);
   g.onBlow = (u, m, wind) => { if (m === 'shot' || m === 'heal') return; setTimeout(() => { if (u.alive) app.sfx(m === 'cut' ? 'swing' : m === 'kick' ? 'dodge' : 'heavy', u.x, u.z, .75); }, Math.max(0, wind - .13) * 1000); };
   g.onLand = (u, hits, m) => {
-    if (m === 'kick' && hits.length) app.sfx('kick', u.x, u.z, .9); if (u !== pov.unit) return; const big = m === 'last' || m === 'leap'; if (g.puppet) app.pvh.watch(hits, big); if (!hits.length) return;
+    if (m === 'kick' && hits.length) app.sfx('kick', u.x, u.z, .9); if (u !== pov.unit) return; const big = m === 'last' || m === 'leap'; if (!hits.length) return;
     app.pvh.tick(); app.buzz?.(big ? 30 : 14); app.shake(big ? .4 : m === 'kick' ? .3 : .18); app.slow(big ? .1 : .05); if (big) fx.dust(hits[0].x, hits[0].y ?? u.y, hits[0].z, 6, .8);
   };
   g.onParry = (t, src) => { fx.sparks(t.x + Math.sin(t.yaw) * .7, t.y + 1.35, t.z + Math.cos(t.yaw) * .7, 16); app.sfx('parry', t.x, t.z, 1); if (t === pov.unit) { app.pvh.word('Parried!'); app.slow(.38, .28); app.shake(.3); app.buzz?.(40); } };
@@ -589,17 +601,17 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.recount();
   app.ai = new AI(g, 1);
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
-  g.fow = new FogOfWar(g, mode !== 'battle' && app.settings.fog !== false, resources);
+  g.fow = new FogOfWar(g, mode !== 'battle' && (!!app.multi || app.settings.fog !== false), resources); // (online both players have fog, whatever their settings)
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
   rts.yaw = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
   app.mode = 'rts'; app.select([]); groups.clear();
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
-  if (!tut && !mis) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
+  if (!tut && !mis && !app.multi) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
 function showEnd(res) {
-  session.ended(); $('bReplay').classList.toggle('hide', !!app.multi);
+  session.ended(); // (an online match leaves the game behind "Continue" alone)
   if (app.mode === 'pov') exitPOV();
   const cm = app.campaign;
   $('bNext').classList.toggle('hide', !(cm && res === 'win' && cm.id < MISSIONS.length - 1));
@@ -675,8 +687,8 @@ onBtn('bMap', () => { app.settings.mapOff = !app.settings.mapOff; applySettings(
 $('miniw').addEventListener('pointerdown', e => e.stopPropagation());
 onBtn('bResume', () => { goFullscreen(); setPause(false); });
 session.sure('bRestart', () => { if (app.slot === 'online') session.replace('solo', () => reloadTo(playHash())); else reloadTo(playHash()); });
-session.sure('bQuit', () => session.toMenu(), () => !app.kept); // (a game that can't be kept is not left by a slip of the thumb)
-onBtn('bReplay', () => reloadTo(playHash()));
+session.sure('bQuit', () => (app.multi ? online.leave() : session.toMenu()), () => app.multi || !app.kept); // (a game that can't be kept is not left by a slip of the thumb)
+onBtn('bReplay', () => { if (app.multi) online.again(true); else reloadTo(playHash()); });
 onBtn('bNext', () => reloadTo(misHash(app.campaign.id + 1, app.game.civKeys[0])));
 // campaign goals, top-right; on a phone only the next one, and a tap shows them all
 let allGoals = false; onBtn('goals', () => { allGoals = !allGoals; showGoals(); });
@@ -692,9 +704,9 @@ onBtn('bLook', () => $('end').classList.add('hide'));
 onBtn('bFs', () => session.toggleFull());
 onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' : 'Sound: off'; });
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
-function setPause(v) {
-  if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; sound.setPaused(v); $('pause').classList.toggle('hide', !v); if (!v) return;
-  app.kept = !!session.keep(); $('pauseS').textContent = app.kept ? 'Your game is saved. In the main menu, Continue brings it back.' : 'This one is not saved: if you leave, it starts again from the beginning.';
+function setPause(v) { // (online the battle goes on behind the menu)
+  app.paused = v && !app.multi; if (v) online.menu(); sound.setPaused(app.paused); $('pause').classList.toggle('hide', !v); if (!v) return;
+  app.kept = !!app.multi || !!session.keep(); $('pauseS').textContent = app.multi ? 'The battle goes on while this menu is open.' : app.kept ? 'Your game is saved. In the main menu, Continue brings it back.' : 'This one is not saved: if you leave, it starts again from the beginning.';
 }
 const goFullscreen = () => session.full(); // (phones only; not when the player has switched it off)
 
@@ -755,8 +767,7 @@ for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('cl
 for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click', () => { app.cfg.diff = +b.dataset.d; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } app.toast?.(b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 3.5); });
 for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click', () => {
-  if (b.dataset.q === qLevel) return;
-  if (app.multi) { app.toast('Graphics can be changed after this online game.', 3); return; }
+  if (b.dataset.q === qLevel) return; if (app.multi) { b.parentElement.querySelector('.lbl').textContent = 'Graphics (can be changed after the match)'; return; } // (it reloads the page)
   try { localStorage.setItem('bf.quality', b.dataset.q); localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
   session.keep(); reloadTo(''); // (a running game comes back by itself, with the new graphics)
 });
@@ -784,7 +795,7 @@ onBtn('hPlay', () => showSetup(['skirmish', 'battle', 'survival', 'castle'].incl
 onBtn('hCamp', () => showSetup('campaign'));
 onBtn('hOnline', () => showSetup('online'));
 onBtn('hTut', () => session.replace('tut', () => { try { localStorage.setItem('bf.tutSeen', '1'); } catch { /* ignore */ } goFullscreen(); app.withTown(() => setupGame('tutorial', 0, app.cfg.civ)); }));
-onBtn('bBack', showHome);
+onBtn('bBack', () => { online.cancel(); showHome(); });
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
   for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_buzz').checked = S.buzz !== false; $('rowBuzz').classList.toggle('hide', !isTouch || !navigator.vibrate); $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
@@ -869,56 +880,8 @@ onBtn('godAge', () => { if (app.game?.god?.on) app.game.cheatAge(0); });
 for (const b of document.querySelectorAll('#godN [data-n]')) b.addEventListener('click', e => { e.stopPropagation(); godN = +b.dataset.n; for (const o of document.querySelectorAll('#godN [data-n]')) o.classList.toggle('on', o === b); });
 $('godOn').addEventListener('change', e => { app.cfg.god = e.target.checked; try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } });
 
-// ---------------- online play (see net.js) ----------------
-const onlineMsg = html => { $('onlineMsg').innerHTML = html; $('onlineMsg').classList.remove('hide'); };
-function startOnline(role, link, civs, god = false, heroes) {
-  app.multi = { role, link };
-  setupGame('skirmish', 1, civs[0], civs[1], god, heroes);
-  app.game.pvp = true; // a person on each side: both play by the same rules
-  app.multi.sync = role === 'host' ? new HostSync(app, link) : new GuestSync(app, link);
-  app.toast(role === 'host' ? 'Your friend has joined. Destroy their Town Hall!' : 'Connected! Destroy your friend\'s Town Hall!', 4);
-  link.on('close', () => {
-    if (!app.multi || app.game?.over) return;
-    if (role === 'host') { app.toast('Your friend left. The computer takes over their side.', 5); app.multi = null; app.game.pvp = false; session.begun('online'); } // (kept apart from your own saved game)
-    else { app.toast('Lost the connection to the host.', 5); app.game.over = 'lose'; showEnd('lose'); $('endS').textContent = 'The connection to the host was lost.'; }
-  });
-}
-onBtn('bHost', async () => {
-  const want = MAP_LIST[app.cfg.map] ? app.cfg.map : 'riverlands';
-  if (want !== MAP.id) { // maps are built at page load: switch to the chosen one first, then host
-    try { localStorage.setItem('bf.map', want); if (want === 'random') localStorage.setItem('bf.mapSeed', String(1 + Math.random() * 99998 | 0)); localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
-    reloadTo('host'); return;
-  }
-  const link = new Link(), code = newCode(); onlineMsg('Setting up…'); await app.town();
-  try { await link.host(code); } catch (e) { onlineMsg(e.message); return; }
-  const waiting = `Your code: <b>${code}</b><br>Tell your friend to pick Online, type this code and press Join. Waiting…`; onlineMsg(waiting);
-  link.on('trying', () => onlineMsg(`Your code: <b>${code}</b><br>Your friend found the game. Connecting…`));
-  link.on('failed', msg => { onlineMsg(`${msg}<br><br>${waiting}`); link.conn = null; });
-  link.on('hello', m => {
-    if (m.ver !== window.BF_VERSION) { app.otherVersion(m.ver, 'host'); link.send({ k: 'bad', ver: window.BF_VERSION, msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
-    link.guestCiv = CIVS[m.civ] ? m.civ : 'romans'; link.guestGod = !!m.god; link.guestHero = HERO_KINDS.includes(m.hero) ? m.hero : 'hero'; link.send({ k: 'map', map: MAP.id, seed: MAP.seed });
-  });
-  link.on('ready', () => {
-    const god = !!app.cfg.god && link.guestGod, asked = !!app.cfg.god || link.guestGod; // God mode only if both players ticked it
-    const mine = HERO_KINDS.includes(app.cfg.hero) ? app.cfg.hero : 'hero';
-    link.send({ k: 'start', civs: [link.guestCiv, app.cfg.civ], god, asked, heroes: [link.guestHero, mine] }); goFullscreen(); startOnline('host', link, [app.cfg.civ, link.guestCiv], god, [mine, link.guestHero]);
-    if (asked && !god) app.toast('God mode is off: both players have to tick it.', 4);
-  });
-});
-async function joinGame(code) {
-  code = (code || '').trim().toUpperCase(); if (code.length < 5) { onlineMsg('Type the 5-letter code your friend sees.'); return; }
-  const link = new Link(); onlineMsg('Looking for the game…'); await app.town();
-  try { await link.join(code); } catch (e) { onlineMsg(e.message); return; }
-  link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); app.otherVersion(m?.ver, 'join=' + code); }); // plain text: never run what the other side sends
-  link.on('map', m => {
-    if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { try { localStorage.setItem('bf.map', m.map); localStorage.setItem('bf.mapSeed', String(m.seed)); } catch { /* ignore */ } link.close(); reloadTo('join=' + code); return; }
-    link.send({ k: 'ready' }); onlineMsg('Starting…');
-  });
-  link.on('start', m => { const civs = (Array.isArray(m.civs) ? m.civs : []).map(c => CIVS[c] ? c : 'romans'); while (civs.length < 2) civs.push('romans'); goFullscreen(); const heroes = [0, 1].map(i => (Array.isArray(m.heroes) && HERO_KINDS.includes(m.heroes[i]) ? m.heroes[i] : 'hero')); startOnline('guest', link, civs, !!m.god, heroes); if (m.asked && !m.god) app.toast('God mode is off: both players have to tick it.', 4); });
-  link.send({ k: 'hello', ver: window.BF_VERSION, civ: app.cfg.civ, god: !!app.cfg.god, hero: HERO_KINDS.includes(app.cfg.hero) ? app.cfg.hero : 'hero' });
-}
-onBtn('bJoin', () => joinGame($('joinCode').value));
-$('joinCode').addEventListener('keydown', e => { if (e.key === 'Enter') joinGame(e.target.value); });
+// ---------------- online play (lobby, waiting for a friend, coming back: online.js; what travels between the two: net.js) ----------------
+const online = app.online = new Online(app, { setupGame, showEnd, reloadTo, goFullscreen, showSetup, isTouch, begun: s => session.begun(s), otherVersion: app.otherVersion });
 
 app.pvh = new PovHud(app, pov);
 
@@ -934,9 +897,9 @@ addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => { app.keys = {}; rts.cancel(); pov.cancel(); });
 addEventListener('keydown', e => {
   app.keys[e.code] = true;
-  if (app.mode === 'menu' || e.repeat) return;
+  if (app.mode === 'menu' || e.repeat || app.hold) return;
   if (e.code === 'Tab') { e.preventDefault(); app.mode === 'pov' ? exitPOV() : enterPOV(rideTarget()); return; }
-  if (e.code === 'KeyP') { setPause(!app.paused); return; }
+  { const shut = $('pause').classList.contains('hide'); if (e.code === 'KeyP' || (e.code === 'Escape' && !shut && app.mode === 'rts')) { setPause(shut); return; } }
   if (app.mode === 'rts') {
     if (e.code === 'Escape') { app.back(); return; }
     if ((e.code === 'KeyA' && (e.ctrlKey || e.metaKey)) || e.code === 'F2') { e.preventDefault(); $('bAll').click(); return; }
@@ -983,10 +946,18 @@ addEventListener('resize', resize); resize();
 const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
 let menuYaw = 0;
 const MENU_ENV = { tod: DAY * .625, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // late-afternoon gold with a little valley mist
+// A fault must never stop the game: each step that could fail is caught and reported once (oops), and if a frame still breaks off
+// halfway, the picture is drawn anyway. (Three.js only asks for the next frame when this one comes back without an error.)
+let drawn = false;
 renderer.setAnimationLoop(() => {
-  const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused || app.turned ? 0 : real * (slowT > 0 ? slowK : 1), t = clock.elapsedTime; if (slowT > 0 && !app.paused) slowT -= real;
+  drawn = false;
+  try { frame(); } catch (e) { oops(e); if (!drawn) try { renderer.shadowMap.needsUpdate = false; renderer.render(scene, camera); } catch (e2) { oops(e2); } }
+});
+function frame() {
+  const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused || app.hold || (app.turned && !app.multi) ? 0 : real * (slowT > 0 ? slowK : 1), t = clock.elapsedTime; if (slowT > 0 && !app.paused) slowT -= real;
   const g = app.game;
-  if (g) { g.update(dt); app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); }
+  if (g) try { g.update(dt); } catch (e) { oops(e); }
+  if (g) try { app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); } catch (e) { oops(e); }
   updateViewOffset();
   if (app.mode === 'pov') pov.update(dt);
   else if (app.mode === 'rts') rts.update(real);
@@ -1018,7 +989,7 @@ renderer.setAnimationLoop(() => {
     water.userData.update(t, ws);
   }
   U.time.value = t; updateFish(t);
-  if (g) emitEffects(dt);
+  if (g) try { emitEffects(dt); } catch (e) { oops(e); }
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, Q.ultra ? 240 : HI ? 170 : 130, Q.ultra ? 110 : HI ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
@@ -1034,13 +1005,13 @@ renderer.setAnimationLoop(() => {
   }
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);
-  hud.update(real);
+  try { hud.update(real); } catch (e) { oops(e); }
   water.userData.reflect?.(renderer, scene, camera); // mirror image for the water (High quality)
   renderer.shadowMap.needsUpdate = true;
   camera.updateMatrixWorld(); FOW.cam.value.copy(camera.matrixWorld); { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
   if (composer) composer.render(real); else renderer.render(scene, camera);
-  camera.position.sub(shakeOff);
-});
+  camera.position.sub(shakeOff); drawn = true;
+}
 
 // ---------------- ambient effects: smoke & fire from damaged buildings, chimneys, forges, ship spray ----------------
 let emitT = 0;
@@ -1071,11 +1042,11 @@ $('ver').textContent = 'v' + VERSION;
 onBtn('bContinue', () => session.continueGame());
 { // what this page load is for (see start.js). The address is cleared first: a reload comes back to the running game instead of starting it over
   const h = location.hash, all = location.href, mh = /mission=(\d)(?:,(\w+))?/.exec(h), m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(h), hero = /[?&#]hero=(\w+)/.exec(all)?.[1];
-  setHash('');
+  app.bootSetup = !START.resume && online.boot(); // an invite link, or back into an online match after a reload
+  if (!app.bootSetup) setHash('');
   if (START.resume) session.open(START.resume, true); // paused: loading takes a while, and the tap on Resume also brings back full screen and sound
-  else if (h === '#host' || h.startsWith('#join=')) { // came back after loading the right map
-    app.bootSetup = true; showSetup('online'); if (h === '#host') $('bHost').click(); else { $('joinCode').value = h.slice(6); joinGame(h.slice(6)); }
-  } else if (mh && MISSIONS[+mh[1]]) { app.cfg = cleanCfg({ ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ }); startMission(+mh[1], app.cfg.civ); }
+  else if (app.bootSetup) { /* online.js has taken over */ }
+  else if (mh && MISSIONS[+mh[1]]) { app.cfg = cleanCfg({ ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ }); startMission(+mh[1], app.cfg.civ); }
   else if (m && MODES[m[1]]) {
     app.cfg = cleanCfg({ mode: m[1], diff: +m[2], civ: m[3], map: MAP.id, god: /[?&#]god=0/.test(all) ? false : app.cfg.god || /[?&#]god/.test(all), hero: /[?&#]wizard/.test(all) ? 'wizard' : hero || app.cfg.hero });
     setupGame(m[1], app.cfg.diff, m[3], m[4]);
