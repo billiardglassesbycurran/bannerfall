@@ -9,6 +9,7 @@ import { N, SIZE, resources, minimapColors, heightAt, WL, BEASTS } from './world
 const $ = id => document.getElementById(id);
 const HK = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'];
 const HKL = ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/'];
+navigator.keyboard?.getLayoutMap?.().then(m => HK.forEach((c, i) => { const k = m.get(c); if (k) HKL[i] = k.toUpperCase(); }), () => {}); // what is printed on those keys here (Z and Y change places on a German keyboard)
 /** A price in little coloured counters; given what you have (T), the ones you can't pay are red. */
 export const costHtml = (c, T) => !c ? '' : ['f', 'w', 'g', 's'].filter(k => c[k]).map(k => `<span class="${k}${T && c[k] > (T[k] || 0) ? ' no' : ''}"><i class="ic ${k}"></i>${c[k]}</span>`).join(' ');
 /** "Need 30 more wood, 20 more gold" */
@@ -40,7 +41,7 @@ export class HUD {
     this.pings = []; this.floats = []; // "+10 wood" pop-ups over drop-off buildings
     this.cardT = 0; this.miniT = 0; this.selT = 0; this.buttons = []; this.els = [];
     this.v = new THREE.Vector3();
-    $('card').addEventListener('pointerdown', e => e.stopPropagation());
+    $('card').addEventListener('pointerdown', e => e.stopPropagation()); $('selq').addEventListener('wheel', e => { $('selq').scrollLeft += e.deltaY; }, { passive: true }); // (a mouse has no finger to push the row of pictures along)
     const mm = e => { const r = this.mini.getBoundingClientRect(); this.a.rts.lookAt((e.clientX - r.left) / r.width * SIZE, (e.clientY - r.top) / r.height * SIZE); };
     this.miniDrag = null; // which finger is dragging on the map
     this.mini.addEventListener('pointerdown', e => { this.miniDrag = e.pointerId; mm(e); });
@@ -111,7 +112,7 @@ export class HUD {
     if (e.kind === 'res' && e.animal) { name.textContent = e.hp > 0 ? 'Elk' : 'Elk (hunted)'; desc.textContent = e.hp > 0 ? `Send peasants or soldiers to hunt it for meat (${Math.ceil(e.hp)}/${e.maxHp || 8} health). It kicks anyone who strikes it up close, then runs.` : `${Math.ceil(e.amt)} meat left. Peasants gather it fast.`; return; }
     if (e.kind === 'res') { name.textContent = e.fish ? 'Fish' : { f: 'Berry bush', w: 'Tree', g: 'Gold mine', s: 'Stone quarry' }[e.rt]; desc.textContent = `${Math.ceil(e.amt)} ${RN[e.rt]} left. ` + (e.fish ? 'Fishing boats (from a Dock) can catch it.' : 'Send peasants to gather it.'); return; }
     if (e.kind === 'bld') {
-      name.textContent = (e.team ? 'Enemy ' : '') + e.d.name;
+      name.textContent = (e.team ? 'Enemy ' : '') + this.a.game.bldName(e);
       let t = '';
       if (!e.built) t += ` · Under construction ${Math.floor(e.progress * 100)}%` + (e.team === 0 ? ` · ${e.nb || 0} builder${e.nb === 1 ? '' : 's'}` : '');
       else if (e.team === 0 && e.queue[0]?.t >= 1 && !e.queue[0].tech && this.a.game.full(0)) t += this.a.game.T[0].cap >= MAX_POP ? ` · Waiting: all ${MAX_POP} places are taken` : ' · Waiting for room: build a House';
@@ -238,7 +239,7 @@ export class HUD {
         if (b.type === 'hall' && g.mode !== 'battle') btns.push({ grp: 'Actions', label: T.bell ? 'All Clear' : 'Bell', sub: 'hide all', badge: b.cargo?.length || '', on: () => { const n = g.ringBell(0); a.toast(n < 0 ? 'All clear! Back to work.' : n ? `${n} peasants run for the Town Hall!` : 'No peasants nearby.', 2); } });
         if (b.d.trains) btns.push({ grp: 'Actions', label: 'Rally', sub: 'point', on: () => a.setPending({ type: 'rally', b }) });
       }
-      if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? 'tap again' : '', ask: this.confirmDel === b.id, on: () => { if (this.confirmDel === b.id) { g.demolish(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; }, 3000); } } });
+      if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? (touch ? 'tap again' : 'click again') : '', ask: this.confirmDel === b.id, on: () => { if (this.confirmDel === b.id) { g.demolish(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; }, 3000); } } });
     }
     if (btns.length > max) btns.length = max; // build pages: all ten economy buildings + Back
     // grouped into labelled sections (Gather / Build / Orders, Train / Research / Actions...), in the order they first appear

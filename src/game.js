@@ -1021,21 +1021,27 @@ export class Game {
   }
   gatherMul(team) { return team === 1 && !this.pvp && (this.mode === 'skirmish' || this.mode === 'castle') ? this.diffD.gather : 1; }
 
+  /** Its name: the Guard Towers and Keeps upgrades change what a Watchtower is. */
+  bldName(b) { const t = b.type === 'tower' ? this.T[b.team].techs : null; return t?.has('keeps') ? 'Keep' : t?.has('guardtower') ? 'Guard Tower' : b.d.name; }
+  /** What a building of this kind shoots with, upgrades included (its info card says the same). */
+  bldAtk(team, type) {
+    const d = BD[type], t = this.T[team].techs, n = (k, v) => t.has(k) ? v : 0, tw = type === 'tower';
+    return { dmg: d.atk.dmg + n('fletching', 2) + n('bodkin', 2) + (tw ? n('guardtower', 4) + n('keeps', 4) : 0) + (type === 'hall' ? n('fortify', 3) : 0) + (d.wtower ? n('fortresswalls', 4) : 0), rng: d.atk.rng + n('fletching', 1) + n('bodkin', 1) + (tw ? n('guardtower', 2) + n('keeps', 1) : 0) };
+  }
+
   updateBuilding(b, dt) {
     if (!b.built) return;
     if (b.d.mend && ((b.mendT = (b.mendT || 0) - dt) <= 0)) { // a well: nearby buildings of the same side slowly mend
       b.mendT = 1; for (const o of this.blds) if (o.alive && o.built && o.team === b.team && o.hp < o.maxHp && Math.hypot(o.x - b.x, o.z - b.z) < b.d.mend + o.size / 2) o.hp = Math.min(o.maxHp, o.hp + Math.max(2, o.maxHp * .004));
     }
     if (b.d.atk && (b.atkCd -= dt) <= 0) {
-      const T0 = this.T[b.team], xr = (b.type === 'tower' && T0.techs.has('guardtower') ? 2 : 0) + (b.type === 'tower' && T0.techs.has('keeps') ? 1 : 0) + (T0.techs.has('fletching') ? 1 : 0) + (T0.techs.has('bodkin') ? 1 : 0);
-      b.atkCd = .5; const e = this.nearestEnemy({ x: b.x, z: b.z, team: b.team }, b.d.atk.rng + xr + b.size / 2, false);
+      const atk = this.bldAtk(b.team, b.type); b.atkCd = .5; const e = this.nearestEnemy({ x: b.x, z: b.z, team: b.team }, atk.rng + b.size / 2, false);
       if (e) {
         const T = this.T[b.team], guard = b.type === 'tower' && T.techs.has('guardtower'), fort = b.type === 'hall' && T.techs.has('fortify');
-        const keep = b.type === 'tower' && T.techs.has('keeps'), cw = b.d.wtower && T.techs.has('fortresswalls');
-        const bonus = (T.techs.has('fletching') ? 2 : 0) + (T.techs.has('bodkin') ? 2 : 0) + (guard ? 4 : 0) + (keep ? 4 : 0) + (fort ? 3 : 0) + (cw ? 4 : 0);
+        const keep = b.type === 'tower' && T.techs.has('keeps');
         const arrows = 1 + (b.cargo ? Math.floor(b.cargo.length / 3) : 0) + (fort ? 1 : 0);
         b.atkCd = b.d.atk.cd;
-        for (let i = 0; i < arrows; i++) this.shoot(b, e, b.d.atk.dmg + bonus, new THREE.Vector3(b.x + (i - arrows / 2) * .4, b.y + (b.type === 'tower' ? (keep ? 6.6 : guard ? 5.6 : 4.6) : b.d.wtower ? 2.8 : 3), b.z));
+        for (let i = 0; i < arrows; i++) this.shoot(b, e, atk.dmg, new THREE.Vector3(b.x + (i - arrows / 2) * .4, b.y + (b.type === 'tower' ? (keep ? 6.6 : guard ? 5.6 : 4.6) : b.d.wtower ? 2.8 : 3), b.z));
       }
     }
     if (b.cargo && this.time >= (b.lookT || 0)) {

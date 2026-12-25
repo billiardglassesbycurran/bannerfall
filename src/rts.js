@@ -166,7 +166,7 @@ export class RTSView {
     this.a.order(ent, p ? p.x : ent.x, p ? p.z : ent.z);
   }
   tap(sx, sy, touch, btn, shift, ctrl) {
-    const a = this.a;
+    const a = this.a; if (!touch && btn === 1) return; // the wheel button only turns the view
     if (a.pending) { if (!touch && btn === 2) { a.back(); return; } const p = this.pickGround(sx, sy); if (p) a.pendingAt(p.x, p.z, this.pick(sx, sy, touch).ent, shift); return; }
     if (!touch && btn === 2) { const b = a.sel.length === 1 && a.sel[0]; if (b && b.kind === 'bld' && b === a.rally.owner()) { const { ent, p } = this.pick(sx, sy, false); if (p) a.rally.set(b, p.x, p.z, ent); return; } this.orderAt(sx, sy, false); return; } // right-click: always an order (for a building: send its new troops there)
     // a tap or left-click does the "smart" thing: with your troops selected, tap an enemy to attack it,
@@ -221,7 +221,8 @@ export class RTSView {
         p.vx = (p.vx || 0) * .6 + dx / dtm * .4; p.vy = (p.vy || 0) * .6 + dy / dtm * .4;
       }
     } else {
-      if (!p.mode && moved > 6) p.mode = (p.alt || p.btn === 1 || p.btn === 2) ? 'rotate' : !this.a.pending ? 'box' : 'none'; // Option/Alt-drag, middle- or right-drag = rotate & tilt
+      const turn = p.alt || p.btn === 1 || p.btn === 2, slack = p.alt || p.btn === 1 ? 6 : performance.now() - p.t < 250 ? 24 : 10; // Option/Alt-drag, middle- or right-drag = rotate & tilt
+      if (!p.mode && (turn || !this.a.pending) && moved > slack) p.mode = turn ? 'rotate' : 'box'; // (a quick click with a moving hand is still a click; while you choose a place every click is one)
       if (p.mode === 'rotate') { this.yawGoal = null; this.yaw -= dx * .006; this.pitch = clamp(this.pitch + dy * .004, .5, 1.45); }
       this.a.hoverAt(e.clientX, e.clientY);
     }
@@ -246,7 +247,7 @@ export class RTSView {
     if (p.mode === 'line') this.a.lineDrag('end', p.x, p.y);
     else if (p.grab?.flag) { if (p.mode === 'ghost') this.a.rally.drop(p.grab); else if (!p.mode) { if (p.armed) this.box.classList.add('hide'); this.a.toast(`Drag the flag to where new ${p.grab.flag.d.dock ? 'ships' : 'troops'} should gather.`, 2.5); } }
     else if (p.mode === 'box') { this.boxSelect(p.x0, p.y0, p.x, p.y, e.shiftKey); this.box.classList.add('hide'); if (touch) this.setBoxMode(false); } // one box, then dragging moves the map again
-    else if (!p.mode) { if (p.armed) this.box.classList.add('hide'); this.tap(p.x, p.y, touch, p.btn, e.shiftKey, e.ctrlKey || e.metaKey); }
+    else if (!p.mode) { if (p.armed) this.box.classList.add('hide'); const at = !touch && !this.a.pending; this.tap(at ? p.x0 : p.x, at ? p.y0 : p.y, touch, p.btn, e.shiftKey, e.ctrlKey || e.metaKey); } // (where the button went down)
     if (this.ptrs.size < 2) this.pinch = null;
     if (p.mode === 'multi') this.box.classList.add('hide');
     if (p.mode === 'multi') for (const q of this.ptrs.values()) q.mode = 'done';

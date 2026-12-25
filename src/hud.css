@@ -32,6 +32,7 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 /* small pictures under the name: what a building is training (tap = cancel), or who is in a mixed group (tap = only those) */
 #selq { display:flex; gap:4px; margin-top:auto; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; } #selq, #selq * { touch-action:pan-x; } #selq::-webkit-scrollbar { display:none; } #selq:empty { display:none; }
 #selp:has(.qi:nth-child(6)) { flex-basis:372px; } #selp:has(.qi:nth-child(7)) { flex-basis:420px; } #selp:has(.qi:nth-child(8)) { flex-basis:468px; } /* many kinds in one group: the panel makes room if there is any */
+@media (min-width:1100px) { #selp:has(.qi:nth-child(9)) { flex-basis:516px; } #selp:has(.qi:nth-child(10)) { flex-basis:564px; } #selp:has(.qi:nth-child(11)) { flex-basis:612px; } #selp:has(.qi:nth-child(12)) { flex-basis:660px; } } /* (a mouse cannot push the row along as a finger does) */
 #selq .qi { position:relative; flex:none; width:44px; height:44px; padding:0; min-width:0; min-height:0; border-radius:8px; overflow:hidden; }
 #selq .qi .bi { width:36px; height:36px; margin:0 auto; } #selq .qi .n { position:absolute; right:2px; bottom:0; font:700 13px/15px system-ui,sans-serif; color:#fff; text-shadow:0 1px 2px #000, 0 0 3px #000; }
 #selq .qi .bar { position:absolute; left:0; bottom:0; height:5px; background:#ffd56a; box-shadow:0 0 0 1px rgba(0,0,0,.6); } #selq .qi .x { position:absolute; right:0; top:0; width:16px; height:16px; border-radius:0 0 0 7px; background:rgba(20,10,4,.82); font:700 12px/16px system-ui,sans-serif; color:#ffb9a8; }
@@ -63,7 +64,7 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #quick { position:fixed; right:calc(8px + var(--sr)); bottom:calc(var(--bh) + 9px + var(--sb)); display:grid; grid-template-columns:auto repeat(2,74px); grid-template-rows:46px 46px; gap:5px; z-index:5; pointer-events:auto; }
 #quick .btn { min-width:0; min-height:0; padding:1px 2px; gap:0; font-size:12.5px; line-height:1.02; border-radius:11px; background:linear-gradient(180deg, #5b4329f0 0%, #38291af0 47%, #24180df0 53%, #32230ff0 100%); } #quick .btn small { display:block; font-size:12px; opacity:.95; }
 #quick .btn .bi { width:22px; height:22px; margin:0; } #quick #bLead .bi { width:18px; height:18px; }
-#quick #bRide { grid-area:1 / 1 / 3 / 2; width:86px; gap:4px; } #quick #bRide .bi { width:28px; height:28px; } #quick #bRide small { font-size:13px; line-height:1.1; color:var(--gold2); opacity:1; } #quick #bRide.dis { display:none; } /* tall, at the left: the four others never move */
+#quick #bRide { grid-area:1 / 1 / 3 / 2; width:86px; gap:4px; } #quick #bRide .bi { width:28px; height:28px; } #quick #bRide small { white-space:normal; font-size:13px; line-height:1.1; color:var(--gold2); opacity:1; } #quick #bRide.dis { display:none; } /* tall, at the left: the four others never move */
 #quick .btn.hide { display:none; } #quick #bIdle, #quick #bBox { grid-column:2; } body:not(.touch) #quick #bLead { grid-column:2 / 4; flex-direction:row; justify-content:flex-start; gap:8px; padding:1px 10px; text-align:left; }
 @media (min-width:1000px) and (min-height:600px) { #quick { grid-template-columns:auto repeat(2,78px); grid-template-rows:50px 50px; } }
 

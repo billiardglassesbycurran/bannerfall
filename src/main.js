@@ -336,7 +336,7 @@ app.order = (ent, x, z) => {
 app.setPending = p => {
   app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
   $('ptxt').classList.remove('bad'); $('pok').classList.remove('dis'); offerAnother(null);
-  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : an(UD[p.unit].name)} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
+  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? `${isTouch ? 'Tap' : 'Click'} where to attack` : p.type === 'patrol' ? `${isTouch ? 'Tap' : 'Click'} the far end of the patrol` : p.type === 'repair' ? `${isTouch ? 'Tap' : 'Click'} a damaged building` : p.type === 'unload' ? `${isTouch ? 'Tap' : 'Click'} the shore to land your troops` : p.type === 'spawn' ? `${isTouch ? 'Tap' : 'Click'} the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : an(UD[p.unit].name)} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
 };
 /** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
 app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
@@ -399,13 +399,14 @@ function clearLineGhosts() { for (const m of lineGhosts) m.removeFromParent(); l
 function showWallLine(p) {
   clearLineGhosts(); if (!p.a) return;
   const cells = wallCells(p.a, { cx: p.cx, cz: p.cz }); p.cells = cells;
-  let w = app.game.T[0].w; const cost = BD[p.btype].cost.w, on = [];
+  let w = app.game.T[0].w; const cost = BD[p.btype].cost.w, on = [], at = new Set(cells.map(c => c.join()));
+  const conn = (x, z) => (at.has(`${x + 1},${z}`) | at.has(`${x},${z + 1}`) << 1 | at.has(`${x - 1},${z}`) << 2 | at.has(`${x},${z - 1}`) << 3) || 5; // which neighbours it joins (as game.js wallConn)
   for (const [cx, cz] of cells) {
     const ok = app.game.canPlace(p.btype, cx, cz) && w >= cost; if (ok) w -= cost; on.push([cx, cz, ok]);
-    const m = ghostObject(p.btype, { ...app.game.look(0), conn: 5 }, marker.material); paintGhost(m, ok); m.position.set(cx + .5, heightAt(cx + .5, cz + .5) + .05, cz + .5); scene.add(m); lineGhosts.push(m);
+    const m = ghostObject(p.btype, { ...app.game.look(0), conn: conn(cx, cz) }, marker.material); paintGhost(m, ok); m.position.set(cx + .5, heightAt(cx + .5, cz + .5) + .05, cz + .5); scene.add(m); lineGhosts.push(m);
   }
   squares.line(on);
-  $('ptxt').textContent = `${cells.length} ${p.btype} pieces · ${cells.length * cost} wood` + (p.drag ? ' · let go to build' : isTouch ? ' · tap to move the end, then ✓' : ' · click to build');
+  const n = on.filter(o => o[2]).length; $('ptxt').textContent = `${n} ${p.btype} piece${n === 1 ? '' : 's'} · ${n * cost} wood` + (p.drag ? ' · let go to build' : isTouch ? ' · tap to move the end, then ✓' : ' · click to build');
 }
 /** Put the preview at (x, z). snap = how many squares it may slip aside by itself onto a spot where the building fits (for fingers). */
 function moveGhost(x, z, snap = 0) {
@@ -913,9 +914,10 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); view()?.wheel(e); },
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => { app.keys = {}; rts.cancel(); pov.cancel(); });
 addEventListener('keydown', e => {
-  app.keys[e.code] = true;
+  const shut = $('pause').classList.contains('hide'), combo = e.ctrlKey || e.metaKey; if (shut && !combo) app.keys[e.code] = true; // (Ctrl+A must not move the view, and a Mac never says when a letter pressed with Command is let go)
   if (app.mode === 'menu' || e.repeat || app.hold) return;
-  { const shut = $('pause').classList.contains('hide'); if (e.code === 'KeyP' || (e.code === 'Escape' && !shut)) { setPause(shut); return; } if (!shut) return; } // (under the menu no other key does anything to the game)
+  if ((e.code === 'KeyP' && !combo) || (e.code === 'Escape' && !shut)) { setPause(shut); return; }
+  if (!shut || (combo && !/^(Digit|KeyA)/.test(e.code))) return; // (the pause page is in front: the game behind it hears nothing; and the browser's own shortcuts are not ours)
   if (e.code === 'Tab') { e.preventDefault(); app.mode === 'pov' ? exitPOV() : enterPOV(rideTarget()); return; }
   if (app.mode === 'rts') {
     if (e.code === 'Escape') { app.back(); return; }
@@ -943,7 +945,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyJ' || e.code === 'Enter') { e.preventDefault(); pov.holding = true; pov.strike(); }
   }
 });
-addEventListener('keyup', e => { app.keys[e.code] = false; if (e.code === 'KeyJ' || e.code === 'Enter') pov.holding = false; });
+addEventListener('keyup', e => { if (e.key === 'Meta') app.keys = {}; app.keys[e.code] = false; if (e.code === 'KeyJ' || e.code === 'Enter') pov.holding = false; });
 document.addEventListener('mouseleave', () => { rts.mouse.in = false; });
 addEventListener('blur', () => { rts.mouse.in = false; });
 
@@ -1000,7 +1002,7 @@ function frame() {
   if (g) try { app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); } catch (e) { oops(e); }
   updateViewOffset();
   if (app.mode === 'pov') pov.update(dt);
-  else if (app.mode === 'rts') rts.update(real);
+  else if (app.mode === 'rts') rts.update($('pause').classList.contains('hide') ? real : 0); // (the map stands still behind the pause page)
   else { // main menu: a slow, low cinematic sweep over the valley at golden hour
     if (stage?.on) stage.fly(dt, camera, rts.focus); // (stage.js: a castle town at golden hour)
     else {
