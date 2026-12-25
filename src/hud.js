@@ -228,7 +228,7 @@ export class HUD {
         }
         for (const k of g.techsFor(b)) {
           const t = TECH[k], old = (t.age || 0) > T.age;
-          btns.push({ grp: 'Research', ic: 't:' + k, cost: t.cost, label: (t.toAge ? '&#9733; ' : '') + short(t.name), sub: old ? ageName(t.age) + ' Age' : costHtml(t.cost, T), dis: old || !g.afford(0, t.cost) || b.queue.length >= 5, why: old ? `Requires the ${AGES[t.age]}.` : null, tech: 1, on: () => { const r = g.research(b, k); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'no') a.toast('Already advancing.', 2); this.updateSel(); }, tip: t.desc });
+          btns.push({ grp: 'Research', ic: 't:' + k, cost: t.cost, label: short(t.name), sub: old ? ageName(t.age) + ' Age' : costHtml(t.cost, T), dis: old || !g.afford(0, t.cost) || b.queue.length >= 5, why: old ? `Requires the ${AGES[t.age]}.` : null, tech: 1, on: () => { const r = g.research(b, k); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'no') a.toast('Already advancing.', 2); this.updateSel(); }, tip: t.desc });
         }
         if (b.type === 'hall' && g.mode !== 'battle') { const pc = g.stat(0, 'peasant').cost, n = Math.min(5, 5 - b.queue.length), c5 = { f: (pc.f || 0) * Math.max(1, n) }; btns.push({ grp: 'Train', cost: c5, label: 'Peasant ×5', sub: costHtml(c5, T), dis: n <= 0 || !g.afford(0, c5), why: n <= 0 ? 'The queue is full (5).' : null, on: () => { let k = 0; for (let i = 0; i < n; i++) if (g.train(b, 'peasant') === 'ok') k++; a.toast(`${k} peasant${k === 1 ? '' : 's'} queued.`, 1.5); this.updateSel(); } }); }
         if (b.d.market && g.mode !== 'battle') for (const rt of ['f', 'w', 's']) {

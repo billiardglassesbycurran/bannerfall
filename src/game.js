@@ -386,6 +386,11 @@ export class Game {
   }
   /** Can u walk (or sail) to where this can be gathered? (Animals move about, so they always count as within reach.) */
   reaches(u, r) { return !!(u.boarded || (r.animal && r.hp > 0)) || canReach(this.walkFor(u), u.x, u.z, r.x, r.z, r.r + (u.d.ship ? 1.6 : .95)); }
+  /** Nothing of that kind is left nearby: the people wait for new work, and their lord is told (once in a while). */
+  usedUp(u, r) {
+    const D = this.dryT || (this.dryT = {}); if (u.team !== 0 || this.time - (D[r.rt] ?? -99) < 45) return; D[r.rt] = this.time;
+    this.onAlert?.(r.x, r.z, 'info', r.fish ? 'The fish here are gone: your boats need new waters.' : `The ${{ f: 'food', w: 'wood', g: 'gold', s: 'stone' }[r.rt]} here is used up: your peasants need new work.`, 1, 4);
+  }
   /** Still can't get at it after a while: something else of the kind near by, or stop. */
   otherRes(u, r) { const q = this.nearestRes(u.x, u.z, r.rt, 25, !!r.fish, u, r); if (q) this.gather(u, q); else this.setTask(u, { type: 'idle' }); }
   cantReach(u, x, z) { if (u.team === 0) this.farT = this.time; if (u.team === 0 && !u.d.ship && this.time - (this.lastFar ?? -9) > 5) { this.lastFar = this.time; const past = ok => freeWay((cx, cz) => { const b = bldAt[cz * N + cx]; return cellWalk(cx, cz) || !!b && ok(b); }, u.x, u.z, x, z), mine = b => b.team === u.team;
@@ -950,7 +955,7 @@ export class Game {
       }
       case 'gather': {
         let r = t.res;
-        if (!r.alive) { r = (t.hunt && this.huntTarget(r.x, r.z, 40)) || this.nearestRes(r.x, r.z, r.rt, r.fish ? 40 : 15, !!r.fish); if (!r) { if (u.carry) this.setTask(u, { type: 'return' }); else this.setTask(u, { type: 'idle' }); break; } t.res = r; u.path = null; }
+        if (!r.alive) { r = (t.hunt && this.huntTarget(r.x, r.z, 40)) || this.nearestRes(r.x, r.z, r.rt, r.fish ? 40 : 15, !!r.fish); if (!r) { this.usedUp(u, t.res); if (u.carry) this.setTask(u, { type: 'return' }); else this.setTask(u, { type: 'idle' }); break; } t.res = r; u.path = null; }
         if (u.carry && (u.carry.rt !== r.rt || u.carry.amt >= this.T[u.team].carry)) { this.setTask(u, { type: 'return', back: t }); break; }
         if (r.animal && r.hp > 0) { // hunting: walk up and strike with the peasant's own weapon and stats (big animals fight back: see bears())
           const reach = (u.d.rng || 1.2) + (r.r || .5);
@@ -1077,7 +1082,7 @@ export class Game {
           const fish = u.d.fisher && !b.rally && this.nearestRes(u.x, u.z, 'f', 60, true); if (u.d.ship) launch(this, b, u, !b.rally && !fish); if (fish) this.gather(u, fish);
           this.recount();
           if (b.rally) {
-            const o = b.rally.res, q = o && !o.alive && this.nearestRes(o.x, o.z, o.rt, o.fish ? 40 : 15, !!o.fish, u); if (q) this.setRally(b, q.x, q.z, q); // (that tree has been felled: on to the next one)
+            const o = b.rally.res, q = o && !o.alive && this.nearestRes(o.x, o.z, o.rt, o.fish ? 40 : 15, !!o.fish, u); if (q) this.setRally(b, q.x, q.z, q); else if (o && !o.alive) this.usedUp(u, o); // (that tree has been felled: on to the next one)
             if (b.rally.res?.alive && (b.rally.res.fish ? u.d.fisher : u.type === 'peasant')) this.gather(u, b.rally.res);
             else if (u.d.ship) this.formation([u], b.rally.x, b.rally.z); else this.moveTo(u, b.rally.x, b.rally.z);
           } else if (u.type === 'peasant' && (b.team === 0 || this.pvp)) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }
