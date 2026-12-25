@@ -30,7 +30,8 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #selhp.mid i { background:linear-gradient(#f2d26a,#c9a034); } #selhp.low i { background:linear-gradient(#ff8a6a,#c0442c); }
 #seldesc { font-size:12.5px; line-height:1.24; color:#efe3c6; text-shadow:0 1px 0 #000; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; } #seldesc.long { -webkit-line-clamp:6; } @media (max-height:380px) { #seldesc { -webkit-line-clamp:3; } }
 /* small pictures under the name: what a building is training (tap = cancel), or who is in a mixed group (tap = only those) */
-#selq { display:flex; gap:4px; margin-top:auto; } #selq:empty { display:none; }
+#selq { display:flex; gap:4px; margin-top:auto; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; } #selq, #selq * { touch-action:pan-x; } #selq::-webkit-scrollbar { display:none; } #selq:empty { display:none; }
+#selp:has(.qi:nth-child(6)) { flex-basis:372px; } #selp:has(.qi:nth-child(7)) { flex-basis:420px; } #selp:has(.qi:nth-child(8)) { flex-basis:468px; } /* many kinds in one group: the panel makes room if there is any */
 #selq .qi { position:relative; flex:none; width:44px; height:44px; padding:0; min-width:0; min-height:0; border-radius:8px; overflow:hidden; }
 #selq .qi .bi { width:36px; height:36px; margin:0 auto; } #selq .qi .n { position:absolute; right:2px; bottom:0; font:700 13px/15px system-ui,sans-serif; color:#fff; text-shadow:0 1px 2px #000, 0 0 3px #000; }
 #selq .qi .bar { position:absolute; left:0; bottom:0; height:5px; background:#ffd56a; box-shadow:0 0 0 1px rgba(0,0,0,.6); } #selq .qi .x { position:absolute; right:0; top:0; width:16px; height:16px; border-radius:0 0 0 7px; background:rgba(20,10,4,.82); font:700 12px/16px system-ui,sans-serif; color:#ffb9a8; }
@@ -78,6 +79,18 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #tip .th b { font:700 1.15em/1.15 'Cinzel',Georgia,serif; color:var(--gold2); } #tip .cost { font:700 .95em/1.3 Georgia,serif; margin-top:2px; } #tip .cost .ic { width:11px; height:11px; } #tip .cost .no { color:#ff8f78; } #tip p { margin:6px 0 0; }
 #tip .st { display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:7px; padding-top:6px; border-top:1px solid rgba(216,180,90,.35); color:#d9caa4; } #tip .st b { color:#fff; } #tip .vs { margin-top:4px; } #tip .good { color:#a9e58c; } #tip .bad { color:#ffb09a; } #tip .ft { color:#d9caa4; } #tip .no { color:#ff9f88; }
 
+#quick #bIdle .q { top:-7px; right:-5px; min-width:20px; height:20px; padding:0 4px; border-radius:10px; font:700 13px/19px system-ui,sans-serif; background:#c8402c; color:#fff; } #quick #bIdle.dis { opacity:.6; }
+
+/* ---- numbered groups of soldiers, under the map (groups.js) ---- */
+#groups { position:fixed; z-index:5; left:calc(6px + var(--sl)); top:calc(48px + var(--map) + var(--st)); display:flex; gap:5px; } #groups.hide { display:none; } #miniw.off ~ #groups, #miniw.bottom ~ #groups { top:calc(44px + var(--st)); }
+#groups .btn { width:46px; height:46px; min-width:0; min-height:0; padding:0; overflow:hidden; } #groups .btn.hide { display:none; } #groups .bi { width:42px; height:42px; margin:0; } #groups b { position:absolute; left:4px; top:2px; font:700 14px/1 'Cinzel',Georgia,serif; color:var(--gold2); text-shadow:0 1px 2px #000, 0 0 4px #000; }
+#groups i { position:absolute; right:3px; bottom:1px; font:700 13px/15px system-ui,sans-serif; color:#fff; text-shadow:0 1px 2px #000, 0 0 3px #000; } #groups .on { border-color:#fff3c4; box-shadow:0 0 0 2px rgba(255,224,102,.55); }
+#groups .empty { border-style:dashed; background:rgba(26,18,10,.62); box-shadow:none; opacity:.85; } #groups .empty .bi { display:none; } #groups .empty b { position:static; font-size:19px; }
+
+/* ---- the buttons at the top right: low to look at, but a thumb finds them ---- */
+#top .btn.sm::after { content:''; position:absolute; inset:-6px -5px -12px; } #goals small { display:block; color:#d9caa4; font-size:12px; }
+@media (max-height:480px) { #goals.all { background:rgba(15,18,24,.96); } #goals { pointer-events:auto; cursor:pointer; max-width:225px; min-height:34px; } #goals b { font:700 13px/1.35 'Cinzel',Georgia,serif; } }
+
 /* ---- one line of help when nothing is selected; it fades away ---- */
 #hint { position:fixed; left:50%; bottom:calc(12px + var(--sb)); transform:translateX(-50%); width:max-content; max-width:min(620px, 72vw); padding:7px 16px; border-radius:18px; z-index:4; pointer-events:none; font-size:13.5px; line-height:1.25; text-align:center; color:#f6e9cc; background:rgba(20,13,7,.74); border:1px solid rgba(216,180,90,.55); text-shadow:0 1px 0 #000; transition:opacity .8s; } #hint.gone { opacity:0; } body:not(.nosel) #hint, body.povon #hint { display:none; } #hint b { color:var(--gold2); font-weight:600; }
 
@@ -85,7 +98,7 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #miniw.bottom { top:auto; bottom:calc((var(--bh) + 8px) * var(--bz) + var(--sb)); }
 
 /* small phones held sideways: a little less of everything so all buttons fit */
-@media (max-width:800px) { :root { --pic:28px; --nm:12.5px; --ct:12px; } #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } #selname { font-size:14px; letter-spacing:0; } #selp { min-width:160px; } #card .grp.back { display:none; } }
+@media (max-width:800px) { #top { gap:9px; } #selp:has(.qi) #seldesc { display:none; } :root { --pic:28px; --nm:12.5px; --ct:12px; } #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } #selname { font-size:14px; letter-spacing:0; } #selp { min-width:160px; } #card .grp.back { display:none; } }
 @media (max-width:1000px) { body.bigui #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } body.bigui #selp { min-width:160px; } body.bigui #card .grp.back { display:none; } } /* the ◀ under the portrait goes back too */
 
 /* messages (hud.js seat() puts them where there is room); those about a place are buttons that take you there */
@@ -94,6 +107,24 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 .toast.go.danger { border-color:#ff7a5c; background:linear-gradient(180deg, rgba(96,28,16,.95), rgba(48,14,8,.95)); } .toast.go:active { filter:brightness(1.25); }
 .toast.go small { display:flex; align-items:center; gap:4px; margin-left:auto; padding-left:10px; font-size:12px; color:var(--gold2); white-space:nowrap; border-left:1px solid rgba(255,235,190,.25); align-self:stretch; } .toast.go small .bi { width:18px; height:18px; margin:0; } .toast.go small svg { width:18px; height:18px; display:block; }
 body.povon .toast.go { min-height:0; pointer-events:none; } body.povon .toast.go small { display:none; }
+
+/* ---- the tutorial's box: a slim strip beside the map; only its button takes taps, the land behind it stays reachable ---- */
+#tutor { pointer-events:none; display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 10px; } #tutor .tn { font-size:12px; } #tutor .tt { grid-area:2 / 1 / 3 / 3; margin:2px 0; }
+#tutor #bTutSkip { pointer-events:auto; position:relative; float:none; margin:0; min-height:30px; font-size:12px; } #tutor #bTutSkip::after { content:''; position:absolute; inset:-7px -8px -7px -10px; }
+@media (max-height:460px) { #tutor { left:calc(198px + var(--sl)); right:calc(8px + var(--sr)); transform:none; margin:0 auto; width:auto; max-width:560px; padding:4px 6px 5px 12px; font-size:13px; line-height:1.28; } }
+
+/* ---- pages: Help and Settings (help.js) keep their title, tabs and close button in view while the text scrolls; Pause has one big way back ---- */
+#help { z-index:21; } .panel.book { width:min(940px, 100%); max-width:none; height:min(660px, 100vh - 20px); height:min(660px, 100dvh - 20px); max-height:none; padding:0; gap:0; overflow:hidden; background:linear-gradient(180deg, rgba(52,36,20,.98), rgba(22,14,7,.98)); box-shadow:0 14px 50px rgba(0,0,0,.7); }
+.bhead { flex:none; display:flex; align-items:center; gap:10px; padding:6px 7px 6px 16px; border-bottom:1px solid var(--gold); background:rgba(0,0,0,.28); } .bhead h3 { margin:0; font:700 19px/1.1 'Cinzel',Georgia,serif; color:var(--gold2); letter-spacing:.03em; } .bhead .x { flex:none; width:48px; min-width:0; min-height:46px; padding:0; font-size:19px; margin-left:auto; }
+.tabs { flex:1 1 auto; min-width:0; display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; } .tabs * , .tabs { touch-action:pan-x; } .tabs::-webkit-scrollbar { display:none; } .tabs .btn { flex:0 1 auto; min-width:0; min-height:46px; padding:4px 12px; font:600 14px/1.1 'Cinzel',Georgia,serif; white-space:nowrap; background:none; border-color:transparent; box-shadow:none; opacity:.8; } .tabs .btn.on { opacity:1; border-color:var(--gold); background:linear-gradient(#6b4a22,#3a2712); color:#ffe9b8; }
+.bbody { flex:1 1 auto; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:10px 14px 14px; font-size:14.5px; line-height:1.4; } .bbody { color-scheme:dark; } .bbody [data-sec] { max-width:640px; margin:0 auto; } .bbody label.set input { flex:none; } .bbody label.set { min-height:46px; font-size:15px; border-bottom:1px solid rgba(216,180,90,.14); } .bbody .qrow { margin:4px 0 8px; } .bbody .qrow .btn { min-height:46px; }
+#helpBody { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap:4px 20px; align-content:start; } #helpBody .lead { grid-column:1 / -1; color:#d9caa4; }
+.hc { display:flex; gap:11px; align-items:flex-start; padding:8px 0; border-bottom:1px solid rgba(216,180,90,.18); } .hc .bi { flex:none; width:36px; height:36px; margin:1px 0 0; } .hc .bi.sym { padding:6px; border:1px solid rgba(216,180,90,.55); border-radius:9px; color:var(--gold2); background:rgba(0,0,0,.25); } .hc img.bi { width:58px; height:58px; border:1px solid rgba(216,180,90,.6); border-radius:9px; background:radial-gradient(circle at 50% 40%, #8a754f, #3b2a1c); }
+.hc b { font:700 15px/1.25 'Cinzel',Georgia,serif; color:var(--gold2); } .hc p i { color:#ffe9b8; } .hc small { display:block; font-size:12.5px; color:#d9caa4; } .hc .cost { font:700 13px/1.4 Georgia,serif; opacity:1; margin:0; } .hc .cost .ic { width:11px; height:11px; } .hc .cost:empty { display:none; } .hc .vs { font-size:13px; line-height:1.35; } .hc .good { color:#a9e58c; } .hc .bad { color:#ffb09a; }
+.keys { grid-column:1 / -1; border-collapse:collapse; } .keys td:first-child { width:1%; padding-right:22px; } .keys td { padding:4px 0; border-bottom:1px solid rgba(216,180,90,.15); vertical-align:top; } kbd { display:inline-block; padding:2px 9px; border:1px solid var(--gold); border-bottom-width:3px; border-radius:7px; background:rgba(0,0,0,.35); font:600 13.5px/1.4 system-ui,sans-serif; white-space:nowrap; }
+#pause { gap:12px; } #pause .btn { min-width:128px; min-height:50px; font-size:15px; } #pause #bResume { width:min(420px, 88vw); min-height:62px; font:700 22px/1.1 'Cinzel',Georgia,serif; } #pause .leave { margin-top:6px; padding-top:12px; border-top:1px solid rgba(216,180,90,.35); min-width:min(420px, 88vw); } #pause .leave .btn { min-width:180px; } #pause .btn.ask { background:linear-gradient(180deg,#a83a24,#5a160c); border-color:#ffb08a; } #pauseS { margin:0; font-size:13.5px; opacity:.85; text-align:center; } #pauseS:empty { display:none; }
+@media (max-height:460px) { #pause { gap:8px; } #pause .btn { min-height:46px; } #pause #bResume { min-height:56px; } #pause .leave { margin-top:2px; padding-top:8px; } }
+@media (max-width:800px) { .bhead { padding-left:10px; gap:6px; } .bhead h3 { font-size:16px; } .tabs .btn { padding:4px 8px; font-size:13px; } }
 
 /* phone held upright: first a picture that asks to turn it (turn.js); for those who play on: what is selected on top, the buttons under it (slide them sideways) */
 #turn { position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; text-align:center; color:var(--ink); background:radial-gradient(circle at 50% 38%, #3d2a17 0%, #1c1209 60%, #0c0703 100%); } #turn.hide { display:none; }
@@ -105,7 +136,7 @@ body.povon .toast.go { min-height:0; pointer-events:none; } body.povon .toast.go
   #selq { position:absolute; right:8px; bottom:122px; } #seltxt { padding-right:4px; } #selp:has(.qi) #seltxt { padding-right:min(48%, 200px); } #selp:has(.qi) #selq { max-width:200px; overflow-x:auto; scrollbar-width:none; }
   #card { flex:0 0 118px; width:100%; border-left:none; border-top:none; border-radius:0; --bp:0 7px 0 4px; --gp:7px; --gc:4px; padding-bottom:calc(5px + var(--sb)); } #card .grp:first-child { margin-left:auto; } #card .grp:last-child { margin-right:auto; }
   #place { width:calc(100vw - 16px); justify-content:space-between; } #ptxt { flex:1; max-width:none; } #hint { max-width:88vw; } #tip { max-width:86vw; }
-  #goals { top:calc(230px + var(--st)); }
+  #goals { top:calc(230px + var(--st)); } #tutor { left:8px; right:8px; top:calc(240px + var(--st)); width:auto; margin:0; transform:none; } .bhead { flex-wrap:wrap; } .bhead .tabs { order:3; flex:1 0 100%; } #pause .btn { min-width:44%; } #pause .leave .btn { min-width:44%; }
 }
 
 /* ---- learning the game: the lesson box (tutorial.js) and the gold arrow over what it is about (guide.js) ---- */

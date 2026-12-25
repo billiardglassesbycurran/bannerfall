@@ -71,7 +71,7 @@ export function initSession(app, ui) {
     } catch (e) { broken(slot, e); }
   };
   /** Continue: at once when this page already shows the right map, otherwise by loading it. */
-  const resume = i => { if (!app.game && i.map === MAP.id && (i.map !== 'random' || i.seed === MAP.seed)) { full(); open(i.slot, false); } else go(`resume=${i.slot}&map=${own(MAP_LIST, i.map) ? i.map : 'riverlands'},${i.seed}`); };
+  const resume = i => { if (!app.game && i.map === MAP.id && (i.map !== 'random' || i.seed === MAP.seed)) { full(); app.withTown(() => open(i.slot, false)); } else go(`resume=${i.slot}&map=${own(MAP_LIST, i.map) ? i.map : 'riverlands'},${i.seed}`); };
   const refreshContinue = () => {
     const L = savedGames(); show('bContinue', L.length > 0); if (L.length) $('contInfo').textContent = label(L[0]) + (L.length > 1 ? ` (and ${L.length - 1} more)` : '');
   };
@@ -84,10 +84,10 @@ export function initSession(app, ui) {
     const i = savedGames().find(s => s.slot === slot); if (!i || i.time < 60) { start(); return; }
     ask('You have a saved game', `${label(i)}. A new game takes its place.`, [['Continue the saved game', () => resume(i), 'go'], ['Start a new game', start], ['Cancel']]);
   };
-  /** A button that asks for a second tap (like Demolish). */
-  const sure = (id, fn, sub = app.isTouch ? 'tap again' : 'click again') => {
-    const b = $(id); let was = null, t = 0; const calm = () => { clearTimeout(t); if (was !== null) b.textContent = was; was = null; };
-    b.addEventListener('click', e => { e.stopPropagation(); if (was === null) { was = b.textContent; b.textContent = `Sure? ${sub}`; t = setTimeout(calm, 3000); } else { calm(); fn(); } });
+  /** A button that asks for a second tap (like Demolish); `need`: only when this says so. */
+  const sure = (id, fn, need) => {
+    const b = $(id); let was = null, t = 0; const calm = () => { clearTimeout(t); if (was !== null) b.textContent = was; was = null; b.classList.remove('ask'); };
+    b.addEventListener('click', e => { e.stopPropagation(); if (was === null && (!need || need())) { was = b.textContent; b.textContent = `Sure? ${app.isTouch ? 'Tap' : 'Click'} again`; b.classList.add('ask'); t = setTimeout(calm, 3000); } else { calm(); fn(); } });
   };
 
   // ---------- full screen ----------

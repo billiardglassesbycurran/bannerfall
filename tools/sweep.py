@@ -18,6 +18,7 @@ SWEEP = r"""async () => {
     for (let i = 0; i < 6; i++) { g.update(.05); a.ai.update(.05); g.syncVisuals(.05, -1); a.hud.update(.05); a.pov.unit && a.pov.update(.05); }
     const eb = errBox(); if (eb !== lastErr) { log.push({ what, err: eb.slice(lastErr.length, lastErr.length + 400) }); lastErr = eb; }
   };
+  const tap = id => { for (const t of ['pointerdown', 'pointerup']) document.getElementById(id).dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1 })); }; // hero view: like a finger (a bare click right after a touch is ignored there)
   const cardButtons = () => [...document.querySelectorAll('#card .btn')];
   const pressAll = async (label, selFn) => {
     a.select(selFn()); a.hud.page = null; a.hud.sig = ''; a.hud.updateCard();
@@ -55,17 +56,17 @@ SWEEP = r"""async () => {
   for (const t of [...types, 'hero']) {
     const u = t === 'hero' ? g.hero : made[t]; if (!u || !u.alive) continue;
     await step(`play as ${t}`, () => { a.select([u]); document.getElementById('bRide').click(); if (a.mode !== 'pov') throw new Error('did not enter 3rd person'); });
-    await step(`${t}: strike`, () => document.getElementById('bStrike').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-    if (u.d.hero) for (const id of ['bSpin', 'bSlam', 'bSpear']) await step(`${t}: special ${id}`, () => document.getElementById(id).click()); // Commander attacks / Wizard spells
+    await step(`${t}: strike`, () => tap('bStrike'));
+    if (u.d.hero) for (const id of ['bSpin', 'bSlam', 'bSpear']) await step(`${t}: special ${id}`, () => tap(id)); // Commander attacks / Wizard spells
     await step(`${t}: walk`, () => { a.keys.KeyW = true; }); await step(`${t}: stop`, () => { a.keys.KeyW = false; });
     await step(`${t}: act`, () => a.pov.act()); await step(`${t}: act again`, () => a.pov.act());
-    await step(`${t}: mount`, () => a.pov.toggleMount()); await step(`${t}: 1st person`, () => document.getElementById('bView').click());
-    await step(`${t}: back to 3rd`, () => document.getElementById('bView').click());
-    await step(`${t}: follow me`, () => document.getElementById('bFollow').click());
-    await step(`${t}: exit`, () => { document.getElementById('bExit').click(); if (a.mode !== 'rts') throw new Error('did not return to command view'); });
+    await step(`${t}: mount`, () => a.pov.toggleMount()); await step(`${t}: 1st person`, () => tap('bView'));
+    await step(`${t}: back to 3rd`, () => tap('bView'));
+    await step(`${t}: follow me`, () => tap('bFollow'));
+    await step(`${t}: exit`, () => { tap('bExit'); if (a.mode !== 'rts') throw new Error('did not return to command view'); });
   }
   for (const code of ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash', 'KeyI', 'Home', 'KeyH', 'Tab', 'Escape', 'KeyP', 'KeyP']) {
-    await step('key ' + code, () => { a.select([h]); dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); if (a.mode === 'pov') document.getElementById('bExit').click(); if (a.pending) a.cancelPending(); });
+    await step('key ' + code, () => { a.select([h]); dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); if (a.mode === 'pov') tap('bExit'); if (a.pending) a.cancelPending(); });
   }
   await step('fast-forward 5 minutes', () => { for (let i = 0; i < 6000 && !g.over; i++) { g.update(.05); a.ai.update(.05); if (i % 20 === 0) { g.syncVisuals(.05, -1); a.hud.update(.05); } } });
   return { problems: log, report };

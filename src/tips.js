@@ -1,6 +1,6 @@
 // The info card: hold a finger on any button, or rest the mouse on it, and it says what the thing does, what it costs and
 // what it is good against. It never gets in the way: a normal tap works as always, taps go through the card, and the next touch closes it.
-import { UD, BD, TECH } from './data.js';
+import { UD, BD, TECH, MAX_POP } from './data.js';
 import { counterMul } from './game.js';
 import { costHtml, missing } from './hud.js';
 
@@ -34,12 +34,12 @@ const DO = {
   'Peasant ×5': 'Five villagers in a row, or as many as fit in the queue.', Back: 'One step back.',
 };
 const FIXED = {
-  bAll: ['Army', 'Select all your soldiers.'], bIdle: ['Idle villagers', 'Jump to the next villager with nothing to do.'], bBox: ['Box', 'Then drag a box round the troops you want. Quicker: hold a finger on the map for a moment, then drag.'],
+  bAll: ['Army', 'Select all your soldiers. To pick one kind only, tap one of them twice (three times: wherever they are).'], bIdle: ['Idle villagers', 'Jump to the next villager with nothing to do. The number says how many there are.'], bBox: ['Box', 'Then drag a box round the troops you want. Quicker: hold a finger on the map for a moment, then drag.'],
   bRide: ['Play as this one', 'Walk, look round and fight as this unit yourself. The rest of your people carry on.'], bLead: ['Play as your hero', 'Walk, ride and fight as your hero. Soldiers near him fight harder, and you can give orders from there too.'],
   bMap: ['Minimap', 'Show or hide the small map.'], bPause: ['Pause', 'Stop the clock: settings, restart or leave.'], bGod: ['God mode', 'Free resources, fast building, dragons and other creatures.'],
   bRotL: ['Turn the view', 'On a phone two fingers turning on the map do the same.'], bRotR: ['Turn the view', 'On a phone two fingers turning on the map do the same.'], bNorth: ['Reset the view', 'Back to the usual angle and height.'], bClose: ['One step back', 'Leave the build page, or let go of what you have selected.'],
   rf: ['Food', 'From berry bushes, farms, hunting and fishing. Feeds new villagers and soldiers.'], rw: ['Wood', 'From trees. For buildings, ships and bows.'], rg: ['Gold', 'From gold mines, or sell goods at a Market. For the better soldiers and upgrades.'], rs: ['Stone', 'From quarries. For towers, strong walls and the Castle.'],
-  rp: ['Population', 'How many people you have, and how many you have room for. Build Houses for more room (up to 200).'],
+  rp: ['Population', `How many people you have, and how many you have room for. Build Houses for more room (up to ${MAX_POP}).`],
 };
 const secs = s => `${Math.round(s)} s`, num = v => Math.round(v * 10) / 10, cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -61,7 +61,7 @@ export class Tips {
   stop() { clearTimeout(this.t); this.held = false; }
   wait(el, ms, held = false) {
     this.stop(); this.held = held;
-    this.t = setTimeout(() => { this.held = false; if (!el.isConnected || !el.offsetWidth) return; if (this.show(el) && held) { this.eat = true; try { navigator.vibrate?.(12); } catch { /* ignore */ } } }, ms);
+    this.t = setTimeout(() => { this.held = false; if (!el.isConnected || !el.offsetWidth) return; if (((held && el.hold?.()) || this.show(el)) && held) { this.eat = true; try { navigator.vibrate?.(12); } catch { /* ignore */ } } }, ms);
   }
   hide() { if (!this.cur) return; this.cur = null; clearTimeout(this.t2); this.el.classList.add('hide'); }
   /** Called a few times a second: the thing it is about may have gone. */
@@ -81,6 +81,7 @@ export class Tips {
     const i = hud.els.indexOf(el); if (i >= 0) return this.button(hud.buttons[i], el);
     if (el.classList.contains('qi')) { const k = hud.rowIds?.[[...el.parentNode.children].indexOf(el)], key = k?.tech ? 't:' + k.tech : 'u:' + (k?.type || k); return this.thing(key, el, k?.type || k?.tech ? 'Tap to cancel it: everything it cost comes back.' : 'Tap to pick only these.'); }
     if (el.id === 'selpic' || el.id === 'seltxt') { const e = a.sel[0]; return !e || e.kind === 'res' ? '' : this.thing((e.kind === 'unit' ? 'u:' : 'b:') + e.type, null, '', e); }
+    if (el.parentNode.id === 'groups') { const n = el.firstChild.textContent, touch = a.isTouch; return this.html({ name: `Group ${n}`, text: el.classList.contains('empty') ? `Select some troops, then tap here to keep them as group ${n}.` : `${touch ? 'Tap' : `Click, or press ${n},`} to call these troops, once more to look at them. ${touch ? 'To change the group, select others and hold this button' : `Ctrl+${n} keeps what you have selected`}.` }); }
     const f = FIXED[el.id] || FIXED[el.querySelector('span[id]')?.id]; return f ? this.html({ name: f[0], text: f[1] }) : '';
   }
   button(b, el) {

@@ -17,3 +17,11 @@ export function fbm(x, y, o = 4) { let s = 0, a = .5, f = 1, n = 0; for (let i =
 export function angDiff(a, b) { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }
 export function segDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1; const t = clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const told = new Set();
+/** A fault the game can carry on from: it goes to the console and the red box once, and is never thrown further, so one bad unit,
+ *  effect or message can't freeze the game. */
+export function oops(e) {
+  const at = /([\w-]+\.js)[^\s()]*?:(\d+):\d+/.exec(e?.stack || ''), msg = String(e?.message || e).slice(0, 200) + (at ? ` (${at[1]} line ${at[2]})` : '');
+  if (told.has(msg) || told.size >= 40) return; told.add(msg);
+  console.error(e); globalThis.BF_ERR?.(msg);
+}

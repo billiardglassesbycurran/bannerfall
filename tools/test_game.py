@@ -31,6 +31,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 class Server(http.server.ThreadingHTTPServer):
     request_queue_size = 128  # the default 5 overflows when the game asks for ~60 files at once (connection resets)
+    def handle_error(self, *a): pass  # a page that is left while its last models are still coming cuts them off
 
 
 def serve():
@@ -255,7 +256,7 @@ def main():
             page, errors = open_game(p, base + 'index.html' + ('?wizard' if hero == 'wizard' else ''), 'play=skirmish,1', **desk)
             r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, W = await import(new URL('src/world.js', location.href).href), h = g.hero, out = { hero: h.type };
               document.getElementById('bLead').click();
-              for (const first of [false, true]) { const c = W.animals.filter(x => x.farm && x.alive && x.hp > 0).sort((p, q) => q.hp - p.hp)[0], hp = c.hp, d = h.d.ranged ? 5 : 2.3;
+              for (const first of [false, true]) { const c = W.animals.filter(x => x.farm && x.alive && x.hp > 0).sort((p, q) => q.hp - p.hp)[0], hp = c.hp, d = h.d.ranged ? 5 : 2.3; for (const o of W.animals) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 14) o.z += o.z > 128 ? -30 : 30; // (one that strays into the line would be the target)
                 let aimed = 0; for (let k = 0; k < 6 && c.hp > 0; k++) { h.x = c.x - d; h.z = c.z; h.cd = 0; a.pov.yaw = Math.PI / 2; a.pov.pitch = -.15; a.pov.setFirst(first); a.pov.update(.016); if (a.pov.target === c) aimed++; a.pov.strike(); for (let i = 0; i < 30; i++) { g.update(.05); a.pov.update(.05); } }
                 out[first ? 'first' : 'third'] = { aimed, hp, after: c.hp, held: a.pov.heldKind, plate: !document.getElementById('pvtgt').classList.contains('hide') || c.hp <= 0 }; }
               return out; }""")

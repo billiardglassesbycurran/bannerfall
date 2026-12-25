@@ -102,6 +102,8 @@ const P = {
   bolt: '<path d="M13.5 2L5 13.5h6L10 22l9-12h-6z"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
+  rotl: '<path d="M5.5 14a7 7 0 107-8.5H6"/><path d="M9.5 2L6 5.5 9.5 9"/>',
+  rotr: '<path d="M18.5 14a7 7 0 11-7-8.5H18"/><path d="M14.5 2L18 5.5 14.5 9"/>',
   door: '<path d="M12 4h7v16h-7M3 12h11M10 8l4 4-4 4"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.star}</svg>`;

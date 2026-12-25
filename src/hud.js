@@ -49,7 +49,10 @@ export class HUD {
     addEventListener('blur', () => { this.miniDrag = null; });
     this.resize();
   }
-  resize() { this.ov.width = innerWidth; this.ov.height = innerHeight; }
+  /** Sharp lettering: as many dots as the screen has (at most 2 per pixel, 1.5 on Low). */
+  resize() { const k = Math.min(devicePixelRatio || 1, this.a.low ? 1.5 : 2); this.ov.width = Math.round(innerWidth * k); this.ov.height = Math.round(innerHeight * k); this.ctx.setTransform(k, 0, 0, k, 0, 0); }
+  /** Your villagers who have nothing to do. */
+  idle() { return this.a.game.units.filter(u => u.alive && u.team === 0 && u.type === 'peasant' && u.task.type === 'idle' && !u.boarded && !u.possessed); }
   /** A message at the top. Said again while it still stands there, it stays longer and counts up instead of filling the screen
    *  (pressing a button twice only nudges it). With a place, at = {x, z, kind: 'danger' | 'good' | 'info'}, it is a button that takes you there. */
   toast(msg, secs = 3.5, at = null) {
@@ -163,6 +166,7 @@ export class HUD {
 
   // ---------------- command card ----------------
   updateCard() {
+    this.a.groups?.update(); { const el = $('bIdle'), n = this.idle().length; if (el.dataset.n !== String(n)) { el.dataset.n = n; el.classList.toggle('dis', !n); el.querySelector('.q')?.remove(); if (n) el.insertAdjacentHTML('beforeend', `<span class="q">${n}</span>`); } }
     { const l = document.getElementById('bLead'), hn = UD[this.a.game?.heroType?.(0) || 'hero']?.name || 'Commander', sm = l?.querySelector('small'); if (sm && sm.textContent !== hn) sm.textContent = hn; } // "Play as Commander" or "Play as Wizard"
     { const f = this.a.sel.find(e => e.kind === 'unit' && e.team === 0 && e.alive), el = document.getElementById('bRide'); if (el) { const n = f ? f.d.name : 'selected'; if (el.dataset.n !== n) { el.dataset.n = n; el.innerHTML = `${symbolHtml('eye')}<span>Play as<small>${n}</small></span>`; el.classList.toggle('dis', !f || !!f.d.hero); } } } // (the hero has a button of his own)
     const a = this.a, g = a.game, sel = a.sel, card = $('card'), btns = []; let max = this.page ? 12 : 10;
@@ -175,7 +179,7 @@ export class HUD {
     if (a.pending) { /* the panel steps aside: the bar at the bottom says what to do, and has the ✕ */ }
     else if (!mine.length && sel[0]?.kind === 'res' && !sel[0].fish && g.mode !== 'battle') {
       const r = sel[0];
-      for (const n of [1, 3, 5]) btns.push({ grp: 'Send', label: `+${n}`, sub: n === 1 ? 'peasant' : 'peasants', on: () => { const k = g.sendPeasants(0, r, n); a.toast(k ? `${k} peasant${k > 1 ? 's' : ''} sent.` : 'No free peasants.', 1.5); } });
+      for (const n of [1, 3, 5]) btns.push({ grp: 'Send', label: `+${n}`, sub: n === 1 ? 'peasant' : 'peasants', on: () => { const k = g.sendPeasants(0, r, n); if (k || g.farT !== g.time) a.toast(k ? `${k} peasant${k > 1 ? 's' : ''} sent.` : 'No free peasants.', 1.5); } });
     } else if (mine.length && mine[0].kind === 'unit') {
       const peas = mine.filter(u => u.type === 'peasant'), mil = mine.filter(u => u.type !== 'peasant' && !u.d.ship), ships = mine.filter(u => u.d.ship);
       if (peas.length && g.mode !== 'battle' && (this.page === 'eco' || this.page === 'mil' || this.page === 'def')) {
@@ -198,7 +202,7 @@ export class HUD {
           btns.push({ grp: 'Orders', label: 'Attack', sub: 'move', on: () => a.setPending({ type: 'amove' }) });
           btns.push({ grp: 'Orders', label: 'Patrol', sub: 'pick point', on: () => a.setPending({ type: 'patrol' }) });
           const st = (mil[0] || ships[0]).stance || 'aggressive', next = { aggressive: 'defensive', defensive: 'hold', hold: 'aggressive' }[st];
-          btns.push({ grp: 'Orders', label: { aggressive: 'Aggressive', defensive: 'Defensive', hold: 'Hold' }[st], sub: 'stance &#8635;', on: () => { for (const u of [...mil, ...ships]) u.stance = next; a.toast(`Stance: ${next === 'hold' ? 'hold ground (no chasing)' : next === 'defensive' ? 'defensive (chase a little, then return)' : 'aggressive (chase enemies)'}.`, 2); } });
+          btns.push({ grp: 'Orders', label: { aggressive: 'Aggressive', defensive: 'Defensive', hold: 'Hold' }[st], sub: 'stance &#8635;', on: () => { g.setStance([...mil, ...ships], next); a.toast(`Stance: ${next === 'hold' ? 'hold ground (no chasing)' : next === 'defensive' ? 'defensive (chase a little, then return)' : 'aggressive (chase enemies)'}.`, 2); } });
           const hero = mil.find(u => u.d.hero), hg = hero?.d.magic ? 'Wizard' : 'Commander';
           if (hero && !hero.d.magic) btns.push({ grp: hg, label: hero.d.horse ? 'Dismount' : 'Mount', sub: 'horse', on: () => g.setMount(hero, !hero.d.horse) });
           if (hero) for (const k of abilsOf(hero)) { const ab = ABIL[k], left = Math.ceil(g.abilityLeft(hero, k)); btns.push({ grp: hg, label: ab.name, sub: '', left, dis: left > 0, why: `${ab.name} is recharging (${left}s).`, tip: ab.desc, on: () => (a.useAbility ? a.useAbility(hero, k) : g.useAbility(hero, k)) }); }
@@ -234,7 +238,7 @@ export class HUD {
         if (b.type === 'hall' && g.mode !== 'battle') btns.push({ grp: 'Actions', label: T.bell ? 'All Clear' : 'Bell', sub: 'hide all', badge: b.cargo?.length || '', on: () => { const n = g.ringBell(0); a.toast(n < 0 ? 'All clear! Back to work.' : n ? `${n} peasants run for the Town Hall!` : 'No peasants nearby.', 2); } });
         if (b.d.trains) btns.push({ grp: 'Actions', label: 'Rally', sub: 'point', on: () => a.setPending({ type: 'rally', b }) });
       }
-      if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? 'tap again' : '', ask: this.confirmDel === b.id, on: () => { if (this.confirmDel === b.id) { g.kill(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; }, 3000); } } });
+      if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? 'tap again' : '', ask: this.confirmDel === b.id, on: () => { if (this.confirmDel === b.id) { g.demolish(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; }, 3000); } } });
     }
     if (btns.length > max) btns.length = max; // build pages: all ten economy buildings + Back
     // grouped into labelled sections (Gather / Build / Orders, Train / Research / Actions...), in the order they first appear
@@ -329,7 +333,7 @@ export class HUD {
   // ---------------- health bars ----------------
   drawBars() {
     const c = this.ctx, g = this.a.game, cam = this.a.camera, v = this.v;
-    c.clearRect(0, 0, this.ov.width, this.ov.height);
+    c.clearRect(0, 0, innerWidth, innerHeight);
     if (this.a.mode !== 'rts' || !g) return;
     const bar = (x, y, w, f, col, bg = 'rgba(0,0,0,.6)') => { c.fillStyle = bg; c.fillRect(x - w / 2 - 1, y - 1, w + 2, 5); c.fillStyle = col; c.fillRect(x - w / 2, y, w * Math.max(0, f), 3); };
     const scr = (x, y, z) => { v.set(x, y, z).project(cam); return v.z < 1 && v.x > -1.1 && v.x < 1.1 && v.y > -1.1 && v.y < 1.1 ? [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight] : null; };
@@ -352,7 +356,7 @@ export class HUD {
         if (b.team === 0) {
           const nb = b.nb || 0, left = nb ? Math.ceil((1 - b.progress) * b.d.time / nb / (g.civ[0].build || 1)) : 0;
           const txt = `${Math.floor(b.progress * 100)}% · ` + (nb ? `${nb} builder${nb > 1 ? 's' : ''} · ${left}s` : 'no builders');
-          c.font = 'bold 11px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(txt, p[0], p[1] - 4);
+          c.font = 'bold 12.5px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(txt, p[0], p[1] - 4);
           c.fillStyle = nb ? '#ffe9a8' : '#ff9a7a'; c.fillText(txt, p[0], p[1] - 4);
         }
       }
