@@ -46,7 +46,7 @@ export class Feel {
     if (kind !== 'danger' || !horn) return;
     const on = now - this.dangerT < 12000; this.dangerT = now; // the same trouble still going on?
     if (!away && pri < 3 && this.heat > 1) return; // no horn for a fight you are watching
-    if (now - this.hornT < (pri > this.hornP ? 7000 : on ? 25000 : 12000)) return; // and not again and again, unless something more important is hit
+    if (now - this.hornT < (pri > this.hornP ? 3000 : on ? 25000 : 12000)) return; // and not again and again, unless something more important is hit
     this.hornT = now; this.hornP = pri; a.sfx('horn'); if (away) this.buzz(40);
   }
 

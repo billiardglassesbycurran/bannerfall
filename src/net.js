@@ -127,6 +127,7 @@ export class HostSync {
     const oz = g.onZone; g.onZone = z => { oz?.(z); this.fx.push(['z', z.kind, +z.x.toFixed(1), +z.z.toFixed(1), z.r, z.life]); };
     const oc = g.onCast; g.onCast = (u, k, w) => { oc?.(u, k, w); this.fx.push(['c', u.id, k]); }; // the swing or gesture before it lands
     g.onAbility = (u, k) => { oa?.(u, k); this.fx.push(['a', u.id, k, k === 'chain' && u.boltPts ? u.boltPts.flat().map(v => +v.toFixed(1)) : 0]); };
+    const oq = g.onHeal; g.onHeal = u => { oq?.(u); this.fx.push(['q', u.id]); };
     link.on('rpc', m => this.rpc(m)).on('pov', m => this.pov(m));
   }
   /** An order from the guest. Never trust it: the guest's page could be modified to send anything, so every argument is checked
@@ -226,6 +227,7 @@ export class GuestSync {
     for (const [id, type, team, cx, cz, built, progress, hp, maxHp, queue, cargo] of m.b) {
       seenB.add(id); let b = g.blds.find(x => x.id === id);
       if (!b) { b = g.placeBuilding(team, type, cx, cz, !!built); b.id = id; }
+      if (team === 0 && built && hp < b.hp - 2) g.warn(b);
       const wasBuilt = b.built; Object.assign(b, { built: !!built, progress, hp, maxHp, queue: queue.map(([type, tech, t]) => (tech ? { tech, t } : { type, t })) });
       b.cargo = b.cargo ? Array(cargo).fill(null) : b.cargo;
       if (!wasBuilt && b.built) { b.mesh.isMesh && g.refreshLooks(b.team); g.onBuilt?.(b); } g.setBuildVisual(b);
@@ -239,7 +241,7 @@ export class GuestSync {
       if (!u) { u = g.spawnUnit(team, type, x, z); u.id = id; u.x = x; u.z = z; u.yaw = yaw; if (team === 0 && u.d.hero) g.hero = u; }
       if (u.type !== type) { u.batch.release(u.slot); u.type = type; u.d = g.stat(team, type); u.batch = g.figures.get(team, type); u.slot = u.batch.alloc(); if (team === 0 && u.d.hero) g.hero = u; }
       if (!u.possessed) { u.nx = x; u.nz = z; u.nyaw = yaw; }
-      const lost = team === 0 && hp < u.hp - 2; if (lost && performance.now() - (this.alertT || 0) > 6000) { this.alertT = performance.now(); g.onAlert?.(x, z); }
+      if (team === 0 && hp < u.hp - 2) g.warn(u); // (the same warnings as the host gets)
       if (hp < u.hp - 2) { u.hitT = g.time; if (u.hp - hp > maxHp * .03 && g.time - (u.flinchAt ?? -9) > 1.1) { u.flinchAt = g.time; u.flinchN = Math.random() * 8 | 0; } } if (wind > 0) { u.cd = wind; u.engT = g.time; }
       Object.assign(u, { hp, maxHp, speedNow: spd, morale, vet, kills, routed: fl & 2 ? 1 : 0, inspired: !!(fl & 8), aimK: aim, drawK: draw, boarded: fl & 4 ? u.boarded || {} : null });
       if (!u.possessed) { if (swingT < u.swingT) u.swingT = swingT; else if (swingT > u.swingT + .3) u.swingT = swingT; } // (the one I play as swings when I say so)
@@ -253,6 +255,7 @@ export class GuestSync {
     for (const f of m.fx) {
       if (f[0] === 's') { const s = g.units.find(u => u.id === f[1]), t = f[2] > 0 ? g.units.find(u => u.id === f[2]) : g.blds.find(b => b.id === -f[2]); if (s && t) g.shootVisual(s, t, f[3] === 1 ? 'fireball' : undefined); }
       else if (f[0] === 'z') { const [, kind, x, z, r, life] = f; if (['fire', 'ice', 'scorch'].includes(kind) && [x, z, r, life].every(Number.isFinite) && r > 0 && r < 8 && life >= 0 && life < 20) g.onZone?.({ kind, x, z, r, life }); } // a spell's mark on the ground, for show
+      else if (f[0] === 'q') { const u = g.units.find(v => v.id === f[1]); if (u) g.onHeal?.(u); } // a healer at work
       else if (f[0] === 'c') { // a hero begins a special attack: the wind-up
         const u = g.units.find(v => v.id === f[1]), k = f[2];
         if (u && Object.prototype.hasOwnProperty.call(ABIL, k)) { const w = ABIL[k].wind || 0; u.spec = k === 'spear' ? null : k; u.specAt = g.time + w; if (k === 'spear') u.swingT = -w; g.onCast?.(u, k, w); }
