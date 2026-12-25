@@ -165,7 +165,7 @@ void main() {
 const GFRAG = `
 varying vec2 vQ; varying vec4 vS; varying vec3 vC; varying float vF; uniform sampler2D tN; uniform float uT, uFire; uniform vec3 uSun;
 void main() {
-  float k = vS.z, s = vS.w, a = 0.0; vec3 c = vC;
+  float k = vS.z, s = vS.w; vec3 c = vC; if (k > 0.5) c *= mix(k > 1.5 && k < 2.5 ? 0.17 : 0.42, 1.0, uFire); // (uFire 0, on Low: added straight onto the finished picture, light counts for much more)
   if (k < 0.5) { // flame
     float y = vQ.y * 0.5 + 0.5, big = smoothstep(0.12, 0.5, vS.y); vec2 q = vec2(vQ.x * 0.16 + s * 3.0, y * 0.35 - uT * (0.35 + 0.25 * big)); float n = texture2D(tN, q).r - 0.5, m = texture2D(tN, q * 2.3 + 0.4).g - 0.5;
     float x = vQ.x + (n * 1.5 + m * 0.7) * y * mix(0.25, 1.15, big), w = mix(0.62, 0.8, big) * sqrt(max(0.0, min(1.0, y * 5.0))) * pow(1.0 - y, 0.62) * (1.0 + m * 1.1 * big);
@@ -173,7 +173,7 @@ void main() {
     gl_FragColor = vec4(c * d * (1.1 + 1.7 * hot), 0.0);
   } else if (k < 1.5) { float r = length(vQ), g = max(0.0, 1.0 - r); gl_FragColor = vec4(c * g * g * (0.9 + 0.1 * sin(uT * 8.0 + s * 20.0)), 0.0); } // soft light in the air round it
   else if (k < 2.5) { float e = (1.0 - vQ.x * vQ.x) * (1.0 - smoothstep(0.1, 1.0, vQ.y)); gl_FragColor = vec4(uSun * c * e * 0.62 * (0.75 + 0.5 * texture2D(tN, vQ * 0.3 + vec2(s, uT * 0.01)).r), 0.0); } // sunbeam
-  else if (k < 3.5) { float r = length(vQ); gl_FragColor = vec4((uSun * 0.35 + c) * max(0.0, 1.0 - r) * (0.55 + 0.45 * sin(uT * 0.7 + s * 60.0)), 0.0); } // dust in the light
+  else if (k < 3.5) { float r = length(vQ); gl_FragColor = vec4((uSun * mix(0.1, 0.35, uFire) + c) * max(0.0, 1.0 - r) * (0.55 + 0.45 * sin(uT * 0.7 + s * 60.0)), 0.0); } // dust in the light
   else { float r = length(vQ), g = max(0.0, 1.0 - r) * vF * 0.30; gl_FragColor = vec4(c * g, g); } // smoke
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -241,7 +241,8 @@ class Room {
   /** The camera: high in the corner behind him, never through a wall, looking at what lies ahead of him rather than at his back. */
   look(p, dt) {
     const cam = p.a.camera, u = p.unit, it = this.it, sc = u.scale, cp = Math.cos(p.pitch); _d.set(Math.sin(p.yaw) * cp, Math.sin(p.pitch), Math.cos(p.yaw) * cp); this.at(this.x, 1.62 * sc, this.z, _v); p.snap = false; FOW.cut.value.w = 0;
-    if (this.fresh) p.piv.copy(_v); else p.piv.lerp(_v, 1 - Math.exp(-dt * (p.first ? 45 : 14))); p.a.setFov?.(p.first ? 68 : 60);
+    if (this.fresh) p.piv.copy(_v); else p.piv.lerp(_v, 1 - Math.exp(-dt * (p.first ? 45 : 14))); p.a.setFov?.(Math.min(p.first ? 66 : 60, Math.atan((p.first ? 1.28 : 1.235) / cam.aspect) * 114.6)); // (on a wide phone screen no more than about 104 degrees across: people at the edges would look squat)
+   
     if (p.first) { p.bob = (p.bob || 0) + (u.speedNow || 0) * dt * 2.1; _w.copy(p.piv).addScaledVector(_d, .22); _w.y -= Math.abs(Math.cos(p.bob)) * .03 * Math.min(1, (u.speedNow || 0) / 4); cam.position.copy(_w); cam.lookAt(_w.add(_d)); this.fresh = true; return; }
     const a = p.yaw - this.ry, fx = Math.sin(a), fz = Math.cos(a), far = clamp(p.camDist * .7, 1.8, 5), near = Math.min(far, 2.6); // (room directions)
     const c = Math.cos(this.ry), s = Math.sin(this.ry), wx = p.piv.x - this.b.x, wz = p.piv.z - this.b.z, hx = wx * c - wz * s, hz = wx * s + wz * c;
@@ -264,7 +265,7 @@ export class Rooms {
     const own = { tN: { value: noiseTex() }, tWall: pick(A.wall), tPlaster: pick(A.plaster), tThatch: pick(A.thatch), tDirt: pick(A.dirt), tCob: pick(A.cobble), tOcc: { value: null }, tOut: { value: white() }, uEye: V(), uBox: V(), uLo: V(), uHi: V(), uKd: V(), uKc: V(), uSd: V(), uSun: V(), uTeam: V(), uTrim: V(), uDay: V(), uSkyA: V(), uSkyB: V(), uGnd: V(), uT: U.time, uRound: { value: 0 }, uOut: { value: 0 }, uNight: { value: 0 }, uLp: N(NL, () => new THREE.Vector4(0, 0, 0, 1)), uLc: N(NL, () => new THREE.Vector3()), uSw: N(NW, () => new THREE.Vector4()), uSk: { value: new Array(NW).fill(-1) } };
     this.u = own; const u = THREE.UniformsUtils.clone(THREE.UniformsLib.lights); Object.assign(u, own);
     this.walls = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, lights: true, fog: false }); this.walls.shadowSide = THREE.FrontSide;
-    this.glow = new THREE.ShaderMaterial({ uniforms: { tN: own.tN, uT: own.uT, uEye: own.uEye, uSd: own.uSd, uBox: own.uBox, uSun: own.uSun, uFire: { value: 1 } }, vertexShader: GVERT, fragmentShader: GFRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide });
+    this.glow = new THREE.ShaderMaterial({ uniforms: { tN: own.tN, uT: own.uT, uEye: own.uEye, uSd: own.uSd, uBox: own.uBox, uSun: own.uSun, uFire: { value: this.low ? 0 : 1 } }, vertexShader: GVERT, fragmentShader: GFRAG, transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide });
     const veil = this.veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#070402;opacity:0;pointer-events:none;transition:opacity .13s ease-out'; app.canvas.after(veil); this.env();
   }
   /** What blades and helmets mirror in here: a dim warm room with a fire on one side and the door on the other, painted once. */
@@ -345,7 +346,7 @@ export class Rooms {
     this.day.setRGB(sk.r * .5 + .55 * this.sun.color.r, sk.g * .5 + .52 * this.sun.color.g, sk.b * .5 + .46 * this.sun.color.b).multiplyScalar(day); u.uDay.value.set(this.day.r, this.day.g, this.day.b).multiplyScalar(1.15);
     const night = U.glow.value; u.uSun.value.set(this.sun.color.r, this.sun.color.g, this.sun.color.b).multiplyScalar(4.6 * k * dim * (night > .5 ? .5 : 1)); if (u.uOut.value) u.uOut.value = 1.55 * ex * clamp((this.sun.intensity + this.sky.intensity) / this.shot, .1, 3);
     const it = r.it, amb = (it.amb || 1) * (1 - .3 * night); u.uHi.value.set(.112, .096, .08).addScaledVector(u.uDay.value, .06).multiplyScalar(amb); u.uLo.value.set(.098, .074, .053).addScaledVector(u.uDay.value, .035).multiplyScalar(amb);
-    let hr = 0, hg = 0, hb = 0; for (let i = 0; i < set.lights.length; i++) { const l = set.lights[i], f = l.day ? 1 : 1 - l.flick + l.flick * (Math.sin(T * 9.1 + l.s) * Math.sin(T * 5.3 + l.s * 2.1) + .5 * Math.sin(T * 21 + l.s * 3)), w = l.power * f, c = l.day ? u.uDay.value : null, R = (c ? c.x : l.c[0]) * w, G = (c ? c.y : l.c[1]) * w, B = (c ? c.z : l.c[2]) * w; u.uLc.value[i].set(R, G, B); const d2 = (l.p[0] - r.x) ** 2 + (l.p[1] - 1.2) ** 2 + (l.p[2] - r.z) ** 2, q = Math.max(0, 1 - d2 / (l.range * l.range)) ** 2 / (.8 + d2); hr += R * q; hg += G * q; hb += B * q; }
+    let hr = 0, hg = 0, hb = 0; for (let i = 0; i < set.lights.length; i++) { const l = set.lights[i], f = l.day ? 1 : 1 - l.flick + l.flick * (Math.sin(T * 9.1 + l.s) * Math.sin(T * 5.3 + l.s * 2.1) + .5 * Math.sin(T * 21 + l.s * 3)), w = l.power * f * (this.low ? .82 : 1), c = l.day ? u.uDay.value : null, R = (c ? c.x : l.c[0]) * w, G = (c ? c.y : l.c[1]) * w, B = (c ? c.z : l.c[2]) * w; u.uLc.value[i].set(R, G, B); const d2 = (l.p[0] - r.x) ** 2 + (l.p[1] - 1.2) ** 2 + (l.p[2] - r.z) ** 2, q = Math.max(0, 1 - d2 / (l.range * l.range)) ** 2 / (.8 + d2); hr += R * q; hg += G * q; hb += B * q; }
     const kp = (it.kp || 1) * (this.low ? .55 : .8) * (1 - .3 * night); this.key.color.set(it.kc || 0xffd0a0); u.uKc.value.set(this.key.color.r, this.key.color.g, this.key.color.b).multiplyScalar(kp); this.key.intensity = kp * Math.PI * .8;
     this.hemi.color.setRGB(.36 + hr * .55, .3 + hg * .55, .235 + hb * .55); this.hemi.groundColor.setRGB(.2 + hr * .25, .14 + hg * .25, .09 + hb * .25); this.hemi.intensity = this.low ? 2 : 1.5; // people take on the light of the place where the hero stands
     const e = this.a.camera.position, c = Math.cos(r.ry), s = Math.sin(r.ry), ex_ = e.x - r.b.x, ez = e.z - r.b.z; u.uEye.value.set(ex_ * c - ez * s, e.y - r.y, ex_ * s + ez * c);

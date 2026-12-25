@@ -75,9 +75,9 @@ const KINDS = {
   crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
   repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow', 'magazine'], ranged: 'xbow', clips: XB, hurts: GHURT },
   healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'm_idle*idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
-  // people you meet in the rooms (rooms.js): a palace guard at ease with his halberd upright, and townsfolk with empty hands
+  // people you meet in the rooms (rooms.js): a palace guard at ease with his halberd upright, townsfolk with empty hands, a priest leaning on his staff
   watch: { model: 'cguard1', look: 'steel', gear: ['pole', 'crest'], clips: { idle: 'idle' }, size: 1.06 },
-  folk: { model: 'mxpeasant', clips: { idle: 'idle' } },
+  folk: { model: 'mxpeasant', clips: { idle: 'idle' } }, priest: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle' } },
   // villagers: a tool and a move for every job (tools = pieces shown only while they are in use: see TOOL)
   peasant: { model: 'brute', hide: ['Weapon'], tools: ['axe', 'pick', 'hammer', 'hoe', 'logs', 'sack', 'basket'],
     clips: { idle: 'idle', guard: 'gs_idle', walk: 'ss_walk*idle&LR', jog: JOG + '*idle&LR', run: 'ss_run*idle&LR', carry: JOG + '*xb_walk', berries: 'f_pull', butcher: 'f_dig' },
