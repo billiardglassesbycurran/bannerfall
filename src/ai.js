@@ -19,7 +19,7 @@ function waterNear(x, z, r) {
 // bar = times how late its first Barracks comes, army = times how many soldiers it keeps, mix = its army, towers = extra towers, raids = riders keep hunting your workers.
 export const STYLES = {
   balanced: {},
-  rusher: { first: .6, a: 1.1, bar: .6, bold: .8, army: 1.3, share: 1, mix: { inf: .65, arch: .25, cav: .1, siege: 0 }, barracks: 2 },   // foot soldiers at your door early, thin economy
+  rusher: { first: .7, a: 1.1, bar: .6, bold: .8, army: 1.2, share: 1, mix: { inf: .65, arch: .25, cav: .1, siege: 0 }, barracks: 2 },   // foot soldiers at your door early, thin economy
   boomer: { first: 1.5, every: 1.1, peas: 6, a: .82, bar: 1.3, towers: 1, mix: { inf: .3, arch: .25, cav: .3, siege: .15 } },             // big economy, quick ages, a late heavy army
   raider: { first: 1.1, bar: .9, mix: { inf: .25, arch: .15, cav: .55, siege: .05 }, raids: 1 },                                           // riders, and constant raids on your workers
   fortress: { first: 1.35, every: 1.15, bar: 1.1, towers: 3, mix: { inf: .3, arch: .45, cav: .05, siege: .2 } },                           // towers, archers and siege
@@ -315,7 +315,8 @@ export class AI {
   /** Upgrades: first the ones the army we have can use. */
   research(hall, s, saving) {
     const g = this.g, T = g.T[this.team]; this.nextTech = null; if (saving) return;
-    if (g.diff < 2) { const you = g.T[1 - this.team].techs.size; let n = T.techs.size; for (const b of s.blds) for (const q of b.queue) if (q.tech) n++; if (n > (g.diff ? you + 1 : Math.max(you, g.time / 500))) return; } // (a Squire learns about as much as you do, a Knight is only an upgrade or two ahead of somebody who doesn't care for them)
+    const you = g.T[1 - this.team].techs.size; let n = T.techs.size; for (const b of s.blds) for (const q of b.queue) if (q.tech) n++; // (a Squire learns about as much as you do; a Knight is an upgrade or two ahead of somebody who doesn't care for them, a Warlord three or four)
+    if (n > (g.diff ? you + g.diff * 2 - 1 : Math.max(you, g.time / 500))) return;
     let foot = 0, bows = 0, ride = 0; for (const u of s.mil) u.d.cls === 'cav' ? ride++ : u.d.ranged ? bows++ : foot++; const melee = foot + ride;
     const v = { wheelbarrow: 9, handcart: 7, axe: 5, plough: 4, goldmining: 3, forging: melee, chainmail: melee * .9, fletching: bows * 1.2, veterans: foot * .8, ironcast: melee, plate: melee, bodkin: bows, pikemen: foot * .4, marksmen: bows, chivalry: ride, elite: 5, masonry: 2, guardtower: (s.nb.tower || 0) * 2, champions: foot, paladins: ride, royalbows: bows, blastfurnace: melee, gillnets: s.boats.length, careening: s.fleet.length, watch: 1 };
     let best = null, bb = null, bv = 2.5;
