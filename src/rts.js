@@ -85,9 +85,12 @@ export class RTSView {
     this.ray.setFromCamera(new THREE.Vector2(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1), this.cam);
     const meshes = this.a.game.blds.filter(b => b.alive && !b.fowHidden).map(b => b.mesh);
     const hit = this.ray.intersectObjects(meshes, true)[0]; // custom models are groups of meshes
-    if (hit) return this.a.game.blds.find(b => b.mesh === hit.object || b.mesh === hit.object.parent);
-    const B = this.siteBox || (this.siteBox = new THREE.Box3()); // a building site is mostly air between poles: all of its box counts
-    return this.a.game.blds.find(b => { if (!b.alive || b.built || b.fowHidden) return false; const s = b.size / 2; B.min.set(b.x - s, b.y, b.z - s); B.max.set(b.x + s, b.y + s * 1.3, b.z + s); return this.ray.ray.intersectsBox(B); }) || null;
+    const B = this.siteBox || (this.siteBox = new THREE.Box3()), at = new THREE.Vector3(); let best = null, bd = hit ? hit.distance : 1e9; // a building site is mostly air between poles: the whole scaffolding counts, also in front of another building
+    for (const b of this.a.game.blds) if (b.alive && !b.built && !b.fowHidden) {
+      const s = b.size / 2, h = b.scaffold ? b.scaffold.geometry.boundingBox?.max.y ?? (b.scaffold.geometry.computeBoundingBox(), b.scaffold.geometry.boundingBox.max.y) : s * 1.3;
+      B.min.set(b.x - s, b.y, b.z - s); B.max.set(b.x + s, b.y + h, b.z + s); if (this.ray.ray.intersectBox(B, at)) { const d = at.distanceTo(this.ray.ray.origin); if (d < bd) { bd = d; best = b; } }
+    }
+    return best || (hit ? this.a.game.blds.find(b => b.mesh === hit.object || b.mesh === hit.object.parent) : null);
   }
   /** Screen distance from (sx, sy) to the upright shape of an object (a line from its foot to its top), in units of `allow`
    * pixels (wider for big or near objects). <1 = the tap is on it or close enough. */
