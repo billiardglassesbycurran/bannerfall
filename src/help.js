@@ -67,7 +67,7 @@ export class Help {
   troops() {
     const g = this.a.game, from = (k, d) => {
       const c = Object.values(CIVS).find(x => x.unique.type === k), b = c ? BD[c.unique.at] : Object.values(BD).find(x => x.trains?.includes(k)); // (special soldiers: only one people has them)
-      return [b?.name, d.age ? AGES[d.age] : '', c && `only ${c.name}`].filter(Boolean).join(' · ');
+      return [b?.name, d.age ? AGES[d.age] : '', c && `${c.name} only`].filter(Boolean).join(' · ');
     };
     return `<p class="lead">&#9650; good against &nbsp; &#9660; weak against</p>` + Object.entries(UD).filter(([k, d]) => !d.god && k !== 'herohorse').map(([k, d]) => this.entry('u:' + k, d, from(k, d), d.cost && (g ? g.stat(0, k).cost : d.cost), versus(k))).join('');
   }
