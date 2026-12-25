@@ -21,7 +21,7 @@ const DYED = [.78, .88, .45, 1, 1]; // the magenta that tools/blender/mixamo.py 
 const MODELS = {
   // realistic characters from Mixamo (Adobe; free for use inside games): realistic proportions, motion-captured clips (mx_clips.glb)
   paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.7, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
-  mxarcher: { file: 'mx_archer.glb', mixamo: 1, team: [DYED] }, // leather tunic and boots; hood, tabard and sash dyed
+  mxarcher: { file: 'mx_archer.glb', mixamo: 1, team: [DYED, [.74, .95, .14, .97, .92]] }, // leather tunic and boots; hood, tabard and sash dyed
   mxpeasant: { file: 'mx_peasant.glb', mixamo: 1, team: [[.03, .1, .35, .62, .85]] },              // striped trousers
   // God mode only: loaded when a God-mode game starts (lazy), so ordinary players never download them
   warrok: { file: 'mx_warrok.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },        // troll
