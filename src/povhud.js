@@ -39,7 +39,7 @@ export class PovHud {
     this.nums = Array.from({ length: 10 }, () => { const e = document.createElement('span'); e.className = 'dmg'; $('pov').append(e); return { e, t: 9 }; }); this.ni = 0;
     this.warns = Array.from({ length: 3 }, () => { const e = document.createElement('div'); e.className = 'warn hide'; $('pov').append(e); return e; });
     tap('bHeir', () => { const s = this.heir?.alive ? this.heir : this.next(this.u); app.exitPOV(); if (s) app.enterPOV(s); }); tap('bLeave', () => app.exitPOV());
-    $('miniw').addEventListener('pointerdown', e => { if (app.mode !== 'pov') return; e.stopPropagation(); e.preventDefault(); $('miniw').classList.toggle('wide'); }, true); // in hero view a tap makes the map bigger or smaller
+    $('miniw').addEventListener('pointerdown', e => { if (app.mode !== 'pov') return; e.stopPropagation(); e.preventDefault(); $('miniw').classList.toggle('wide'); app.hud.miniT = 0; }, true); // in hero view a tap makes the map bigger or smaller
   }
   who(w) { this.p.who = w; for (const b of document.querySelectorAll('[data-who]')) b.classList.toggle('on', b.dataset.who === w); }
   /** An order for your troops, by button or key (mission III asks whether one was given). */
@@ -68,7 +68,7 @@ export class PovHud {
   top(t) { return t.kind === 'bld' ? t.y + t.size * .7 + 1 : (t.y ?? heightAt(t.x, t.z)) + (t.animal ? (t.farm === 'sheep' || t.sp === 'fox' ? 1.1 : 1.9) : (t.d.horse ? 3 : 2.15) * (t.scale || 1) + (t.d.fly ? 5 : 0)); }
   put(el, p) { el.style.transform = `translate3d(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px,0)`; }
   update(dt) {
-    const u = this.u, p = this.p, g = this.a.game; if (!u) return; const T = g.time; this.buttons(u);
+    const u = this.u, p = this.p, g = this.a.game; if (!u) return; const T = g.time; this.buttons(u); if (!(Math.abs(p.yaw - this.yaw0) < .003)) { this.yaw0 = p.yaw; $('miniw').style.setProperty('--a', (p.yaw - Math.PI).toFixed(3) + 'rad'); } // (the round map turns with you: up is where you look)
     if (this.hpU === u.id && u.hp < this.hpWas - .4) this.hurt(this.hpWas - u.hp, this.src); this.hpU = u.id; this.hpWas = u.hp; this.src = null;
     if (this.eyes?.length) this.eyes = this.eyes.filter(w => { if (w.t.hp < w.hp - .5) { this.number(w.t, w.hp - w.t.hp, w.big); return false; } return T < w.T; });
     const hp = Math.max(0, u.hp / u.maxHp); this.lag = Math.max(hp, this.lag - dt * (this.lagW > 0 ? 0 : .35)); this.lagW = Math.max(0, (this.lagW || 0) - dt); if (hp !== this.hp0 || this.lag !== this.lag0) { this.hp0 = hp; this.lag0 = this.lag; $('pvhp').style.width = hp * 100 + '%'; $('pvhp').className = hp < .3 ? 'low' : ''; $('pvlag').style.width = this.lag * 100 + '%'; $('pvnum').textContent = `${Math.ceil(u.hp)} / ${Math.round(u.maxHp)}`; }

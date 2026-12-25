@@ -22,6 +22,8 @@ const SHORT = { 'Chain Lightning': 'Lightning', Crossbowman: 'Crossbow', 'Royal 
   'Stone Walls': 'St. Walls', 'Castle Walls': 'C. Walls', 'Fortified Hall': 'Fortify', 'Double-Bit Axe': 'Axe', 'Gold Mining': 'Gold Mine', 'Heavy Plough': 'Plough', 'Iron Casting': 'Casting', 'Bodkin Arrows': 'Bodkin',
   'Chain Mail': 'Chainmail', 'Plate Armour': 'Plate', 'Veteran Infantry': 'Veterans', 'Elite Guard': 'Elite', 'Royal Bowmen': 'R. Bowmen', 'Blast Furnace': 'Furnace', 'Guard Towers': 'Guard Tw.', "Khan's Guard": 'Khan Guard' };
 
+const NEAR = 32; // how far the round map of the hero view reaches, in metres
+
 export class HUD {
   constructor(app) {
     this.a = app; this.ov = $('ov'); this.ctx = this.ov.getContext('2d');
@@ -90,7 +92,7 @@ export class HUD {
     $('info').textContent = this.a.infoText();
     if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); this.a.tips?.check(); if (this.msgs.length) this.seat(); }
     if ((this.cardT -= dt) <= 0) { this.cardT = .5; this.updateCard(); }
-    if ((this.miniT -= dt) <= 0) { this.miniT = .25; this.drawMini(); }
+    if ((this.miniT -= dt) <= 0) { this.miniT = this.a.mode === 'pov' ? .12 : .25; this.drawMini(); }
     this.a.rally?.update(dt); this.drawBars(); this.a.guide?.update(dt);
   }
 
@@ -298,22 +300,37 @@ export class HUD {
     if (kind !== 'info') this.lastAt = { x, z, kind }; if (words && m && !m.at && now - m.t < 30 && this.msgs.includes(m)) { this.lead(m, { x, z, kind }); clearTimeout(m.timer); m.timer = setTimeout(() => this.unsay(m, true), 6000); }
   }
   drawMini() {
-    const c = this.mctx, g = this.a.game, K = this.mini.width / N; c.drawImage(this.bg, 0, 0, N * K, N * K);
+    // in hero view it is a round map of the land about you, close up (povhud.js turns it the way you look); a tap there opens the whole map
+    const c = this.mctx, g = this.a.game, W = this.mini.width, K = W / N, me = this.a.mode === 'pov' ? this.a.pov.unit : null, near = !!me && !this.mini.parentNode.classList.contains('wide'), Z = near ? W / (2 * NEAR * K) : 1, big = near ? 1.3 : 1, now = performance.now();
+    c.setTransform(1, 0, 0, 1, 0, 0); if (near) { c.fillStyle = '#8b8575'; c.fillRect(0, 0, W, W); c.setTransform(Z, 0, 0, Z, W / 2 - me.x * K * Z, W / 2 - me.z * K * Z); } c.drawImage(this.bg, 0, 0, N * K, N * K);
     for (const r of resources) if (r.alive && !r.fowHidden && (r.rt === 'g' || r.rt === 's' || r.fish || r.animal)) { c.fillStyle = r.fish ? '#cfefff' : r.bear ? '#5a3418' : r.animal ? '#c08a50' : r.rt === 's' ? '#d8d4ca' : '#ffd84a'; c.beginPath(); c.arc(r.x * K, r.z * K, r.fish || r.animal ? 2.6 : 4, 0, 6.3); c.fill(); }
     const F = g.fow?.on ? g.fow : null;
     for (const b of g.blds) if (b.alive && (!F || !b.team || F.explored(b.x, b.z))) { c.fillStyle = (TEAM_CSS[b.team] || TEAM_CSS[1]).map; c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 1; c.fillRect(b.cx * K, b.cz * K, b.size * K, b.size * K); c.strokeRect(b.cx * K + .5, b.cz * K + .5, b.size * K - 1, b.size * K - 1); }
-    for (const u of g.units) if (u.alive && !u.boarded && !u.fowHidden) {
+    for (const u of g.units) if (u.alive && !u.boarded && !u.fowHidden && u !== me) {
       c.fillStyle = u.selected ? '#ffffff' : (TEAM_CSS[u.team] || TEAM_CSS[1]).dot; c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineWidth = 1;
-      const r = u.d.ship ? 4.5 : 2.8; c.beginPath(); c.arc(u.x * K, u.z * K, r, 0, 6.3); c.fill(); c.stroke();
+      const r = (u.d.ship ? 4.5 : 2.8) * big; c.beginPath(); c.arc(u.x * K, u.z * K, r, 0, 6.3); c.fill(); c.stroke();
     }
     if (F) { // fog of war on the minimap: mist over unexplored land, out of sight dimmed
-      const img = this.fogImg || (this.fogImg = c.createImageData(N, N)); F.mini(img.data);
-      const fc = this.fogCan || (this.fogCan = Object.assign(document.createElement('canvas'), { width: N, height: N }));
-      fc.getContext('2d').putImageData(img, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(fc, 0, 0, N * K, N * K);
+      const img = this.fogImg || (this.fogImg = c.createImageData(N, N)), fc = this.fogCan || (this.fogCan = Object.assign(document.createElement('canvas'), { width: N, height: N }));
+      if (!(now - this.fogT < 230)) { this.fogT = now; F.mini(img.data); fc.getContext('2d').putImageData(img, 0, 0); } c.imageSmoothingEnabled = true; c.drawImage(fc, 0, 0, N * K, N * K);
     }
-    this.a.rally?.dot(c, K); this.a.guide?.dot(c, K);
-    // where you're looking: a small white square (turned with the camera, an arrow shows which way you face), sized to
-    // the width of the view across the middle of the screen
+    // (on the round map, what lies further off sits on the rim and so shows the way)
+    const at = (x, z) => { const dx = near ? x - me.x : 0, dz = near ? z - me.z : 0, l = Math.hypot(dx, dz), k = l > NEAR * .85 ? NEAR * .85 / l : 1; return near ? [(me.x + dx * k) * K, (me.z + dz * k) * K, k < 1] : [x * K, z * K, false]; };
+    const spot = ([x, z], r, fill, line = '#fff', w = 1.8) => { c.beginPath(); c.arc(x, z, r, 0, 6.3); c.fillStyle = fill; c.strokeStyle = line; c.lineWidth = w; c.fill(); c.stroke(); };
+    for (const f of g.battle?.flags || []) spot(at(f.x, f.z), near ? 5 : 7, f.own < 0 || f.own == null ? '#8d8a80' : TEAM_CSS[f.own].dot); // the banners of Battle mode
+    if (near) {
+      const home = g.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'), h = home && at(home.x, home.z), f = this.a.guide?.flag; if (h?.[2]) spot(h, 4.6, TEAM_CSS[0].map); if (f) spot(at(f.x, f.z), 5, '#ffd040', '#2a1a06', 2);
+    } else { this.a.rally?.dot(c, K); this.a.guide?.dot(c, K); }
+    if (me && !near) { // the whole map in hero view: here you are, and that way you look
+      const a = this.a.pov.yaw, fx = Math.sin(a), fz = Math.cos(a), x = me.x * K, z = me.z * K, p = (f, s) => [x + fx * f - fz * s, z + fz * f + fx * s]; c.beginPath(); [p(15, 0), p(-9, 9), p(-4, 0), p(-9, -9)].forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); c.lineJoin = 'round'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.8)'; c.stroke(); c.fillStyle = '#fff'; c.fill();
+    }
+    if (!me) this.miniView(c, K);
+    // pulses where something happens: red where you're under attack
+    this.pings = this.pings.filter(p => now - p.t < 3000);
+    for (const p of this.pings) { const k = ((now - p.t) % 1000) / 1000, [x, z] = at(p.x, p.z); c.strokeStyle = `rgba(${p.kind === 'good' ? '255,215,90' : p.kind === 'info' ? '205,228,255' : '255,70,50'},${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(x, z, 4 + k * 14, 0, 6.3); c.stroke(); }
+  }
+  /** Where you're looking: a small white square, turned with the camera (an arrow shows which way you face) and as big as the view across the middle of the screen. */
+  miniView(c, K) {
     const rts = this.a.rts, cam = this.a.camera, ray = this.ray || (this.ray = new THREE.Raycaster()), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -rts.focus.y);
     const topY = (document.getElementById('top')?.offsetHeight || 0) / innerHeight, botY = 1 - (document.getElementById('bottom')?.offsetHeight || 0) / innerHeight, midY = (topY + botY) / 2;
     const at = (sx, sy) => { ray.setFromCamera(new THREE.Vector2(sx * 2 - 1, -(sy * 2 - 1)), cam); const h = new THREE.Vector3(); return ray.ray.intersectPlane(plane, h) ? h : null; };
@@ -329,9 +346,6 @@ export class HUD {
       c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(ax + fx * 10, az + fz * 10); c.lineTo(ax + rx * 7, az + rz * 7); c.lineTo(ax - rx * 7, az - rz * 7); c.closePath(); c.fill();
       c.restore();
     }
-    // pulses where something happens: red where you're under attack
-    const now = performance.now(); this.pings = this.pings.filter(p => now - p.t < 3000);
-    for (const p of this.pings) { const k = ((now - p.t) % 1000) / 1000; c.strokeStyle = `rgba(${p.kind === 'good' ? '255,215,90' : p.kind === 'info' ? '205,228,255' : '255,70,50'},${1 - k})`; c.lineWidth = 2; c.beginPath(); c.arc(p.x * K, p.z * K, 4 + k * 14, 0, 6.3); c.stroke(); }
   }
 
   // ---------------- health bars ----------------
