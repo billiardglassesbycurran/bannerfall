@@ -2,7 +2,7 @@
 // the squares, once, and everybody going there walks downhill on it. A whole map takes about a millisecond, so a hundred soldiers cost no more
 // than one. The squares are also grouped into connected pieces (the mainland, each island, a walled yard), so a place nobody can walk to is
 // swapped for the nearest one they can reach before any searching is done.
-import { N, cellWalk, opened } from './world.js';
+import { N, cellWalk, opened, water } from './world.js';
 
 const NN = N * N, FAR = 65535, KEEP = 10, WORK = 60000; // WORK = squares searched per game step before the next one has to wait for the next step
 const NONE = [], stack = new Int32Array(NN), grids = new Map(); // walk function -> its grid (each side's land: only your own gates let you through; and the water)
@@ -71,10 +71,10 @@ class Grid {
     if (!a || (e && e !== a) || (w && w !== a) || (s && s !== a) || (o && o !== a)) this.stale = true; else P[c] = a;
     return true;
   }
-  /** The square of piece pc nearest to a point. */
-  close(tx, tz, pc) {
+  /** The square of piece pc nearest to a point (leaving out the ones in `taken`). */
+  close(tx, tz, pc, taken) {
     const P = this.piece, cx = tx | 0, cz = tz | 0; let best = -1, bd = 1e9, r = 0;
-    const look = (x, z) => { if (x > 0 && z > 0 && x < N - 1 && z < N - 1 && P[z * N + x] === pc) { const d = (x + .5 - tx) ** 2 + (z + .5 - tz) ** 2; if (d < bd) { bd = d; best = z * N + x; } } };
+    const look = (x, z) => { if (x > 0 && z > 0 && x < N - 1 && z < N - 1 && P[z * N + x] === pc && !(taken && taken.has(z * N + x))) { const d = (x + .5 - tx) ** 2 + (z + .5 - tz) ** 2; if (d < bd) { bd = d; best = z * N + x; } } };
     for (; r < N && (r - 1) * (r - 1) < bd; r++) { for (let k = -r; k <= r; k++) { look(cx + k, cz - r); if (r) look(cx + k, cz + r); } for (let k = 1 - r; k < r; k++) { look(cx - r, cz + k); look(cx + r, cz + k); } }
     left -= r * r >> 2; return best;
   }
@@ -170,11 +170,17 @@ export function nearestWalkable(x, z, maxR = 8, walk = cellWalk) {
   }
   return null;
 }
-/** The spot nearest to (x,z) that somebody standing at (sx,sz) can get to on their own feet (or keel). */
-export function reachable(walk, sx, sz, x, z) {
+/** The spot nearest to (x,z) that somebody standing at (sx,sz) can get to on their own feet (or keel). `taken` = squares given to others already. */
+export function reachable(walk, sx, sz, x, z, taken) {
   const G = gridOf(walk); let s = cellOf(sx, sz); if (!G.p[s]) { const f = nearestWalkable(sx, sz, 5, walk); if (!f) return { x, z }; s = cellOf(f.x, f.z); }
-  if (G.piece[cellOf(x, z)] === G.piece[s]) return { x, z };
-  const c = G.close(x, z, G.piece[s]); return { x: c % N + .5, z: (c / N | 0) + .5 };
+  let c = cellOf(x, z); if (G.piece[c] === G.piece[s] && !(taken && taken.has(c))) { taken?.add(c); return { x, z }; }
+  c = G.close(x, z, G.piece[s], taken); if (c < 0) return { x, z }; taken?.add(c); return { x: c % N + .5, z: (c / N | 0) + .5 };
+}
+/** Is the place at (x,z) across the water (a big enough piece of land with a shore), rather than shut in by rocks, trees or walls? */
+export function overWater(walk, x, z) {
+  const P = gridOf(walk).piece, q = nearestWalkable(x, z, 4, walk), pc = q ? P[cellOf(q.x, q.z)] : 0; let n = 0, shore = 0;
+  if (pc) for (let c = N * 3; c < NN - N * 3; c++) if (P[c] === pc) { n++; if (water[c + 3] || water[c - 3] || water[c + N * 3] || water[c - N * 3]) shore++; }
+  return n > 60 && shore > 8;
 }
 /** Can somebody standing at (sx,sz) walk to within `reach` metres of (tx,tz)? Only compares the pieces of land, so it costs next to nothing. */
 export function canReach(walk, sx, sz, tx, tz, reach = 0) {

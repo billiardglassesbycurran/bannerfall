@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { UD, BD, DIFF, CIVS, TECH, AGES } from './data.js';
 import { N, SIZE, WL, heightAt, groundY, blocked, resCell, cellWalk, navCell, navBlock, water, resources, takeRes, BASES, updateAnimals, hurtAnimal, animals, BEASTS, packJoin } from './world.js';
-import { route, look, regrid, pathTick, nearestWalkable } from './path.js';
+import { route, look, regrid, pathTick, nearestWalkable, reachable, canReach, overWater } from './path.js';
 import { crowd } from './crowd.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
 import { M } from './geo.js';
@@ -273,7 +273,7 @@ export class Game {
   }
   edgeDist(p, b) { const h = b.size / 2, dx = Math.max(Math.abs(p.x - b.x) - h, 0), dz = Math.max(Math.abs(p.z - b.z) - h, 0); return Math.hypot(dx, dz); }
   reachDist(u, t) { return t.kind === 'bld' ? this.edgeDist(u, t) : dist(u, t) - (t.d?.rad ?? t.r ?? .5) - u.d.rad * .5; }
-  nearestDrop(u) { let best = null, bd = 1e9; for (const b of this.blds) if (b.alive && b.built && b.team === u.team && b.d.drop && (typeof b.d.drop !== 'string' || !u.carry || b.d.drop.includes(u.carry.rt)) && (!u.d.ship || b.d.dock)) { const d = this.edgeDist(u, b); if (d < bd) { bd = d; best = b; } } return best; }
+  nearestDrop(u) { let best = null, bd = 1e9, any = null, ad = 1e9; for (const b of this.blds) if (b.alive && b.built && b.team === u.team && b.d.drop && (typeof b.d.drop !== 'string' || !u.carry || b.d.drop.includes(u.carry.rt)) && (!u.d.ship || b.d.dock)) { const d = this.edgeDist(u, b); if (d < bd && (u.boarded || canReach(this.walkFor(u), u.x, u.z, b.x, b.z, b.size / 2 + (u.d.ship ? 1.6 : .9)))) { bd = d; best = b; } else if (d < ad) { ad = d; any = b; } } return best || any; }
   /** Bears, wolves and boars: notice anyone who wanders close (boars only when hurt), and maul whoever they are chasing. */
   bears(dt) {
     if ((this.bearT = (this.bearT || 0) + dt) > .5) { this.bearT = 0; for (const a of animals) if (a.bear && a.alive && a.hp > 0 && !a.angry && !(a.calmT > this.time) && BEASTS[a.sp || 'bear'].sense) { let best = null, bd = BEASTS[a.sp || 'bear'].sense; this.unitsNear(a.x, a.z, bd, u => { if (u.alive && !u.d.ship && !u.d.fly && !u.boarded) { const d = Math.hypot(u.x - a.x, u.z - a.z); if (d < bd) { bd = d; best = u; } } }); if (best) { a.angry = best; packJoin(a, best); this.onBear?.(a, best); } } }
@@ -287,7 +287,7 @@ export class Game {
       }
     }
   }
-  nearestRes(x, z, rt, r = 18, fish = false) { let best = null, bd = r; for (const s of resources) if (s.alive && s.rt === rt && !!s.fish === fish && !(s.bear && s.hp > 0)) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } } return best; }
+  nearestRes(x, z, rt, r = 18, fish = false, by = null, not = null) { let best = null, bd = r; for (const s of resources) if (s.alive && s.rt === rt && !!s.fish === fish && !(s.bear && s.hp > 0)) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd && s !== not && (!by || this.reaches(by, s))) { bd = d; best = s; } } return best; }
   recount() {
     for (const t of this.T) { t.pop = 0; t.cap = 0; }
     for (const u of this.units) if (u.alive) this.T[u.team].pop++;
@@ -313,7 +313,23 @@ export class Game {
   moveTo(u, x, z) { this.setTask(u, { type: 'move', x, z }); }
   attack(u, t, resume) { this.setTask(u, { type: 'attack', t, resume }); }
   amove(u, x, z) { this.setTask(u, { type: 'amove', x, z }); }
-  gather(u, res) { if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z); this.setTask(u, { type: 'gather', res }); }
+  gather(u, res) {
+    if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z);
+    if (!this.reaches(u, res)) { this.cantReach(u, res.x, res.z); res = u.team === 0 ? null : this.nearestRes(u.x, u.z, res.rt, 40, !!res.fish, u); if (!res) return; } // (the player's villagers carry on with what they were doing)
+    this.setTask(u, { type: 'gather', res });
+  }
+  /** Can u walk (or sail) to where this can be gathered? (Animals move about, so they always count as within reach.) */
+  reaches(u, r) { return !!(u.boarded || (r.animal && r.hp > 0)) || canReach(this.walkFor(u), u.x, u.z, r.x, r.z, r.r + (u.d.ship ? 1.6 : .95)); }
+  cantReach(u, x, z) { if (u.team === 0 && !u.d.ship && this.time - (this.lastFar ?? -9) > 5) { this.lastFar = this.time; this.toast(overWater(this.walkFor(u), x, z) ? 'They can\'t walk there. Build a Dock and take them over the water in a Transport Ship.' : 'They can\'t get there: something is in the way.', 4); } }
+  /** A free place to work at, round a mine, a bush or a tree: the nearest one nobody else has taken (null = all taken). */
+  seat(u, r) {
+    const R = r.r + .75, n = Math.max(6, Math.round(R * 6.6)), S = r.seats || (r.seats = []), wk = this.walkFor(u); let best = null, bi = 0, bd = 1e9;
+    for (let i = 0; i < n; i++) {
+      const o = S[i]; if (o && o !== u && o.alive && o.task.res === r && o.task.at === i) continue;
+      const x = r.x + Math.sin(i / n * 6.283) * R, z = r.z + Math.cos(i / n * 6.283) * R, d = Math.hypot(x - u.x, z - u.z); if (d < bd && wk(x | 0, z | 0)) { bd = d; bi = i; best = { x, z }; }
+    }
+    if (best) { S[bi] = u; u.task.at = bi; } return best;
+  }
   /** Game for a villager Hunt order: fallen animals with meat left come first, then deer, foxes and farm animals. Never a living bear, wolf or boar
    *  (tap one yourself to take it on). */
   huntTarget(x, z, r = 70) { let best = null, bd = r; for (const a of animals) if (a.alive && a.amt > 0 && !(a.bear && a.hp > 0)) { const d = Math.hypot(a.x - x, a.z - z) - (a.hp <= 0 ? 8 : 0); if (d < bd) { bd = d; best = a; } } return best; }
@@ -371,10 +387,12 @@ export class Game {
   }
   formation(sel, x, z) {
     if (!sel.length) return;
+    { const u = sel.find(u => !u.d.fly), p = u && reachable(this.walkFor(u), u.x, u.z, x, z), off = p ? Math.hypot(p.x - x, p.z - z) : 0; // can't be walked to: as near as they can get
+      if (off > 4 && cellWalk(x | 0, z | 0)) this.cantReach(u, x, z); if (off > .8) { x = p.x; z = p.z; } }
     const cx = sel.reduce((s, u) => s + u.x, 0) / sel.length, cz = sel.reduce((s, u) => s + u.z, 0) / sel.length;
     const a = Math.atan2(x - cx, z - cz), fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
     const cols = Math.ceil(Math.sqrt(sel.length * 1.6)), sp = 1.15;
-    const walk0 = this.walkFor(sel[0]);
+    const taken = new Set();
     sel.sort((p, q) => ((p.x - cx) * rx + (p.z - cz) * rz) - ((q.x - cx) * rx + (q.z - cz) * rz));
     // battle line: infantry in front, archers behind, siege at the back, cavalry out on the wings; all face the march direction
     const cav = sel.filter(u => u.d.horse && !u.d.hero && !u.d.ship), foot = sel.filter(u => !cav.includes(u));
@@ -386,8 +404,7 @@ export class Game {
     slots.forEach(([u, c, r]) => {
       const csp = u.d.horse ? 1 : sp;
       let tx = x + rx * c * csp - fx * r * sp, tz = z + rz * c * csp - fz * r * sp;
-      const wk = this.walkFor(u); void walk0;
-      if (!wk(tx | 0, tz | 0)) { const p = nearestWalkable(tx, tz, u.d.ship ? 12 : 4, wk) || { x, z }; tx = p.x; tz = p.z; }
+      if (!u.d.fly) ({ x: tx, z: tz } = reachable(this.walkFor(u), u.x, u.z, tx, tz, taken));
       this.moveTo(u, tx, tz); u.task.face = a;
     });
   }
@@ -653,8 +670,8 @@ export class Game {
   }
 
   // ---------------- movement ----------------
-  goTo(u, x, z, reach, dt) {
-    // returns true when arrived
+  /** Walk (or sail) to within `reach` of a place; true = arrived, or as near as one can get. `ease`: how late to slow down for the last steps. */
+  goTo(u, x, z, reach, dt, ease = 5) {
     if (u.d.fly) { // dragons fly straight over walls, woods and water
       const dx = x - u.x, dz = z - u.z, d = Math.hypot(dx, dz); if (d <= (reach || .3) + .05) { u.path = null; return true; }
       const sp = u.d.spd * dt; if (d <= sp) { u.x = x; u.z = z; } else { u.x += dx / d * sp; u.z += dz / d * sp; }
@@ -681,7 +698,7 @@ export class Game {
       if ((u.lookT -= dt) <= 0 || (near < .5 && j < R.c.length)) { u.lookT = .25 + u.id % 8 * .02; if (!look(R, u.x, u.z, u.id * .618 % 1)) u.path = null; else if (R.j === j && near < .5) R.tight = true; }
       const d = Math.hypot(wx = R.ax - u.x, wz = R.az - u.z), togo = (R.c.length - R.j) * 1.42 + d, last = R.j >= R.c.length;
       if (togo < R.best - .25) { R.best = togo; R.t = T; } else if (T - R.t > 1.2 && !last) { R.t = T; u.slipT = T + 1; } // wedged in a gateway or a crowd: squeeze through for a moment
-      if (last) { if (d < Math.max(.07, Math.hypot(u.vx, u.vz) * dt * .6) || ((reach <= 1.6 || R.short) && d < 3 && T - R.t > .7)) return this.arrive(u, x, z); if (reach <= .6 || R.short) want = Math.min(sp, d * 5 + .25); a *= Math.min(1, d / 2); } // near enough when others stand there; slow down for the last step
+      if (last) { if (d < Math.max(.07, Math.hypot(u.vx, u.vz) * dt * .6) || ((reach <= 1.6 || R.short) && d < 3 && T - R.t > .7)) return this.arrive(u, x, z); if (reach <= .6 || R.short) want = Math.min(sp, d * ease + .2); a *= Math.min(1, d / 2); } // near enough when others stand there; slow down for the last step
     }
     // speed and direction change smoothly, so the legs always match the ground
     const l = Math.hypot(wx, wz) || 1, c = Math.cos(a) * want / l, s = Math.sin(a) * want / l, ax = wx * c - wz * s - u.vx, az = wz * c + wx * s - u.vz, k = Math.min(1, sp * 7 * dt / (Math.hypot(ax, az) || 1)); u.vx += ax * k; u.vz += az * k;
@@ -735,7 +752,7 @@ export class Game {
           const L = t.leader; if (!L.alive) { this.setTask(u, { type: 'idle' }); break; }
           const ox = Math.sin(L.yaw + Math.PI + t.off.a) * t.off.d, oz = Math.cos(L.yaw + Math.PI + t.off.a) * t.off.d;
           const tx = L.x + ox, tz = L.z + oz;
-          if (Math.hypot(tx - u.x, tz - u.z) > 1.2) { u.repath = Math.min(u.repath || 0, .5); this.goTo(u, tx, tz, .6, dt); } else u.path = null;
+          if (Math.hypot(tx - u.x, tz - u.z) > (u.path ? .2 : 1.1)) { u.repath = Math.min(u.repath || 0, .5); this.goTo(u, tx, tz, .15, dt, 2.8); } else u.path = null; // (once on the way he keeps pace right up to his place, instead of stopping and starting)
         } else if (this.goTo(u, t.x, t.z, 1.5, dt)) { if (Math.hypot(u.x - t.x, u.z - t.z) < 4 || !this.breach(u, t.x, t.z)) this.setTask(u, { type: 'idle' }); }
         break;
       }
@@ -791,7 +808,7 @@ export class Game {
           const add = Math.min(b.maxHp - b.hp, b.maxHp / (b.d.time * 3) * dt), cost = add * .08;
           if (T.w < cost) { if (u.team === 0 && this.time - (this.lastRepWarn || 0) > 8) { this.lastRepWarn = this.time; this.toast('Not enough wood to repair.', 2); } this.setTask(u, { type: 'idle' }); break; }
           T.w -= cost; b.hp += add; b.nbNow = (b.nbNow || 0) + 1;
-        } else if (this.goTo(u, b.x, b.z, b.size / 2 + (b.d.dock ? 1.8 : .6), dt)) u.near = b;
+        } else if (this.goTo(u, b.x, b.z, b.size / 2 + (b.d.dock ? 1.8 : .6), dt)) { if (this.edgeDist(u, b) < 3.2) u.near = b; else { this.setTask(u, { type: 'idle' }); this.cantReach(u, b.x, b.z); } }
         break;
       }
       case 'board': {
@@ -816,13 +833,22 @@ export class Game {
           else { u.repath = Math.min(u.repath || 0, .6); this.goTo(u, r.x, r.z, reach * .8, dt); }
           break;
         }
-        if (Math.hypot(u.x - r.x, u.z - r.z) <= r.r + (u.d.ship ? 1.9 : .95)) {
+        const by = Math.hypot(u.x - r.x, u.z - r.z) <= r.r + (u.d.ship ? 1.9 : .95);
+        if (t.seatOf !== r && !u.d.ship) { t.seatOf = r; t.on = false; t.seat = this.seat(u, r); t.late = 0;
+          if (!t.seat && !(r.animal && r.hp > 0)) { // no room left at this tree: take the one beside it. Can't be reached at all (built round, or on an island): something else of the kind, or stop
+            const ok = this.reaches(u, r), q = ok && (t.moves = (t.moves || 0) + 1) > 3 ? null : this.nearestRes(r.x, r.z, r.rt, ok ? 6 : 25, false, u, r); if (q) { t.res = q; break; }
+            if (!ok) { this.setTask(u, { type: 'idle' }); this.cantReach(u, r.x, r.z); break; }
+          }
+        }
+        if (by && (t.on || !t.seat)) {
           u.path = null; this.face(u, Math.atan2(r.x - u.x, r.z - u.z), dt);
           const got = takeRes(r, RATE[r.rt] * (r.animal ? 1.4 : 1) * dt * this.gatherMul(u.team) * (this.civ[u.team].gather?.[r.rt] || 1) * this.T[u.team].gm[r.rt] * (r.fish ? this.T[u.team].fish : 1));
           u.carry = u.carry || { rt: r.rt, amt: 0 }; u.carry.amt += got; u.work = true;
           if (u.swingT > WORK_BEAT) { u.swingT = 0; this.onWork?.(u, r.rt === 'w' ? 'chop' : r.rt === 'g' || r.rt === 's' ? 'stone' : null); }
-        } else if (this.goTo(u, r.x, r.z, r.r + (u.d.ship ? 1.6 : .8), dt)) { // the path ended just short (a carcass or bush off the cell grid): walk straight in
-          const dx = r.x - u.x, dz = r.z - u.z, l = Math.hypot(dx, dz) || 1, sp = Math.min(u.d.spd * dt, l); this.step(u, dx / l * sp, dz / l * sp); this.face(u, Math.atan2(dx, dz), dt);
+        } else if (t.seat ? this.goTo(u, t.seat.x, t.seat.z, .25, dt) : this.goTo(u, r.x, r.z, r.r + (u.d.ship ? 1.6 : .92), dt)) {
+          if (by) t.on = true; else if (t.seat) t.seat = null; // his place is walled in or taken: simply get as near as he can
+          else if (this.time - (t.late = t.late || this.time) > 2) { const q = this.nearestRes(u.x, u.z, r.rt, 25, !!r.fish, u, r); if (q) this.gather(u, q); else this.setTask(u, { type: 'idle' }); } // still not there: something else of the kind
+          else { const dx = r.x - u.x, dz = r.z - u.z, l = Math.hypot(dx, dz) || 1, sp = Math.min(u.d.spd * dt, l); this.step(u, dx / l * sp, dz / l * sp); this.face(u, Math.atan2(dx, dz), dt); } // the path ended just short (a carcass or bush off the cell grid): walk straight in
         }
         break;
       }
@@ -843,7 +869,7 @@ export class Game {
         if (this.edgeDist(u, drop) <= (u.d.ship || drop.d.dock ? 2.4 : 1.0) || (u.near === drop && this.edgeDist(u, drop) < 3.2)) {
           const got = Math.floor(u.carry.amt + .001); this.T[u.team][u.carry.rt] += got; this.onDeposit?.(u, drop, u.carry.rt, got); u.carry = null;
           this.setTask(u, t.back || { type: 'idle' });
-        } else if (this.goTo(u, drop.x, drop.z, drop.size / 2 + (u.d.ship ? 1.6 : .7), dt)) u.near = drop;
+        } else if (this.goTo(u, drop.x, drop.z, drop.size / 2 + (u.d.ship ? 1.6 : .7), dt)) { if (this.edgeDist(u, drop) < 3.2) u.near = drop; else { t.drop = this.nearestDrop(u); if (t.drop === drop) this.setTask(u, { type: 'idle' }); } }
         break;
       }
       case 'build': {
@@ -862,7 +888,7 @@ export class Game {
           const add = dt / b.d.time * (this.civ[u.team].build || 1) * (this.cheatOn(u.team, 'build') ? 40 : 1); b.progress = Math.min(1, b.progress + add); b.hp = Math.min(b.maxHp, b.hp + add * b.maxHp);
           if (b.progress >= 1) { b.built = true; if (b.mesh.isMesh) b.mesh.geometry = buildingGeo(b.type, b.team, { ...this.look(b.team), conn: this.wallConn(b) }); this.onBuilt?.(b); this.recount(); if (b.team === 0 && (!b.d.wall || b.d.gate)) this.toast(`${b.d.name} complete.`); }
           this.setBuildVisual(b);
-        } else if (this.goTo(u, b.x, b.z, b.size / 2 + (b.d.dock ? 1.8 : .6), dt)) u.near = b; // as close as we can get
+        } else if (this.goTo(u, b.x, b.z, b.size / 2 + (b.d.dock ? 1.8 : .6), dt)) { if (this.edgeDist(u, b) < 3.2) u.near = b; else { this.setTask(u, { type: 'idle' }); this.cantReach(u, b.x, b.z); } } // as close as we can get
         break;
       }
     }
