@@ -70,7 +70,7 @@ export class AI {
     const ringOK = (cx, cz, n) => { for (let z = cz; z < cz + n; z++) for (let x = cx; x < cx + n; x++) { if (x > cx && x < cx + n - 1 && z > cz && z < cz + n - 1) continue; const v = blocked[z * N + x]; if (v === 4 || v === 3) return false; } return true; };
     for (let r = rMin; r <= rMax; r += 1) for (let a = 0; a < 24; a++) {
       const ang = a / 24 * Math.PI * 2 + r * .7, cx = Math.round(near.x + Math.cos(ang) * r - s / 2), cz = Math.round(near.z + Math.sin(ang) * r - s / 2);
-      if (g.canPlace(type, cx, cz) && ringOK(cx - 1, cz - 1, s + 2)) return [cx, cz];
+      if (g.canPlace(type, cx, cz, this.team) && ringOK(cx - 1, cz - 1, s + 2)) return [cx, cz];
     }
     return null;
   }
@@ -79,7 +79,7 @@ export class AI {
     let best = null, bd = 1e9;
     for (let cz = 4; cz < SIZE - 4; cz++) for (let cx = 4; cx < SIZE - 4; cx++) {
       const d = Math.hypot(cx - hall.x, cz - hall.z); if (d >= bd || d > 70) continue;
-      if (this.g.canPlace('dock', cx, cz)) { bd = d; best = [cx, cz]; }
+      if (this.g.canPlace('dock', cx, cz, this.team)) { bd = d; best = [cx, cz]; }
     }
     return best;
   }

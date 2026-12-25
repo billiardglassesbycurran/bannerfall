@@ -142,12 +142,12 @@ export class Game {
     const scaleB = (b, k) => { b.maxHp *= k; b.hp *= k; };
     if (e.bldHp) { T.bldHp *= e.bldHp; for (const b of this.blds) if (b.alive && b.team === team) scaleB(b, e.bldHp); }
     if (e.hallUp) for (const b of this.blds) if (b.alive && b.team === team && b.type === 'hall') scaleB(b, 1.5);
-    if (e.wallUp) { this.T[team].wallHp = 2.5; for (const b of this.blds) if (b.alive && b.team === team && b.d.wall) scaleB(b, 2.5); }
+    if (e.wallUp) for (const b of this.blds) if (b.alive && b.team === team && b.d.wall) scaleB(b, 2.5);
     if (e.towerUp) for (const b of this.blds) if (b.alive && b.team === team && b.type === 'tower') scaleB(b, 1.6);
     if (e.towerUp2) for (const b of this.blds) if (b.alive && b.team === team && b.type === 'tower') scaleB(b, 1.6);
-    if (e.wallUp2) { this.T[team].wallHp = (this.T[team].wallHp || 1) * 2; for (const b of this.blds) if (b.alive && b.team === team && b.d.wall) scaleB(b, 2); }
+    if (e.wallUp2) for (const b of this.blds) if (b.alive && b.team === team && b.d.wall) scaleB(b, 2); // (buildings placed later get the same through bldMul)
     this.statCache.clear();
-    for (const u of this.units) if (u.alive && u.team === team) { const nd = this.stat(team, u.type); u.hp = u.hp * nd.hp / u.maxHp; u.maxHp = nd.hp; u.d = nd; }
+    for (const u of this.units) if (u.alive && u.team === team) { const nd = this.stat(team, u.type), hp = nd.hp * (1 + .1 * (u.vet || 0)); u.hp = u.hp * hp / u.maxHp; u.maxHp = hp; u.d = nd; } // (veterans keep the extra health of their rank)
     if (t.toAge || e.hallUp || e.towerUp || e.towerUp2 || e.wallUp || e.wallUp2) this.refreshLooks(team);
     this.onTech?.(team, key);
   }
@@ -163,7 +163,7 @@ export class Game {
     const nt = on ? 'herohorse' : 'hero'; if (!u.alive || !u.d.hero || u.d.magic || u.type === nt) return false; // the Wizard walks
     const f = u.hp / u.maxHp; u.batch.release(u.slot);
     u.type = nt; u.d = this.stat(u.team, nt); u.batch = this.figures.get(u.team, nt); u.slot = u.batch.alloc();
-    u.maxHp = u.d.hp; u.hp = f * u.maxHp; u.scale = u.d.scale || 1; this.onMount?.(u, on); return true;
+    u.maxHp = u.d.hp * (1 + .1 * (u.vet || 0)); u.hp = f * u.maxHp; u.scale = u.d.scale || 1; this.onMount?.(u, on); return true;
   }
   /** Send the nearest available peasants (idle first) to gather a resource. Returns how many went. */
   sendPeasants(team, res, n = 1) {
@@ -205,7 +205,7 @@ export class Game {
     };
     this.units.push(u); return u;
   }
-  canPlace(type, cx, cz) {
+  canPlace(type, cx, cz, team = 0) {
     const s = BD[type].size; let lo = 1e9, hi = -1e9;
     if (BD[type].dock) { // docks sit on the shoreline: part on the bank, part over the water, with boat-deep water alongside
       let w = 0, l = 0;
@@ -227,16 +227,21 @@ export class Game {
       const h = heightAt(x + .5, z + .5); lo = Math.min(lo, h); hi = Math.max(hi, h);
     }
     if (hi - lo > 1.3) return false;
-    for (const u of this.units) if (u.alive && !BD[type].walk && u.x > cx - .3 && u.x < cx + s + .3 && u.z > cz - .3 && u.z < cz + s + .3 && u.team !== 0) return false;
+    for (const u of this.units) if (u.alive && !BD[type].walk && u.x > cx - .3 && u.x < cx + s + .3 && u.z > cz - .3 && u.z < cz + s + .3 && u.team !== team) return false; // (your own people step aside)
     return true;
   }
+  /** How much stronger than the plain one a side's new building is: its people, Masonry, and the wall, tower and Town Hall upgrades it has researched. */
+  bldMul(team, type) {
+    const T = this.T[team], up = (k, v) => (T.techs.has(k) ? v : 1);
+    return (this.civ[team].bld || 1) * T.bldHp * (BD[type].wall ? up('stonewalls', 2.5) * up('fortresswalls', 2) : type === 'tower' ? up('guardtower', 1.6) * up('keeps', 1.6) : type === 'hall' ? up('fortify', 1.5) : 1);
+  }
   placeBuilding(team, type, cx, cz, built = false) {
-    const d = BD[type], s = d.size, x = cx + s / 2, z = cz + s / 2;
+    const d = BD[type], s = d.size, maxHp = Math.round(d.hp * this.bldMul(team, type)), x = cx + s / 2, z = cz + s / 2;
     let y = 1e9; for (let k = 0; k <= s; k++) y = Math.min(y, heightAt(cx + k, cz), heightAt(cx + k, cz + s), heightAt(cx, cz + k), heightAt(cx + s, cz + k));
     if (d.dock) y = WL + .02;
     const mesh = buildingMesh(type, team, this.Q.shadow > 0, this.look(team)); mesh.position.set(x, y + .05, z);
     mesh.rotation.y = team === 0 || d.wall ? 0 : Math.PI; this.scene.add(mesh);
-    const b = { id: nextId++, kind: 'bld', type, team, d, x, z, y, cx, cz, size: s, hp: built ? d.hp * (this.civ[team].bld || 1) * this.T[team].bldHp * (d.wall ? this.T[team].wallHp || 1 : 1) : 1, maxHp: d.hp * (this.civ[team].bld || 1) * this.T[team].bldHp * (d.wall ? this.T[team].wallHp || 1 : 1), built, progress: built ? 1 : 0, queue: [], rally: null, mesh, alive: true, atkCd: 1, food: (d.food || 0) * (this.civ[team].farm || 1) * this.T[team].farm, farmer: null, cargo: type === 'hall' ? [] : null, selected: false };
+    const b = { id: nextId++, kind: 'bld', type, team, d, x, z, y, cx, cz, size: s, hp: built ? maxHp : 1, maxHp, built, progress: built ? 1 : 0, queue: [], rally: null, mesh, alive: true, atkCd: 1, food: (d.food || 0) * (this.civ[team].farm || 1) * this.T[team].farm, farmer: null, cargo: type === 'hall' ? [] : null, selected: false };
     b.prev = [];
     for (let zz = cz; zz < cz + s; zz++) for (let xx = cx; xx < cx + s; xx++) { const i = zz * N + xx; b.prev.push([i, blocked[i]]); blocked[i] = d.walk ? 7 : d.gate ? 8 : 4; bldAt[i] = b; if (d.dock) navBlock[i] = 1; }
     // push units out of the footprint
@@ -402,9 +407,10 @@ export class Game {
   startBuilding(team, type, cx, cz, builders) {
     const d = BD[type];
     if (d.one && this.blds.some(b => b.alive && b.team === team && b.type === type)) return null; // only one Castle each
-    if (type === 'gate' || type === 'walltower') { const w = this.gateSpot(team, cx, cz); if (w && this.afford(team, d.cost)) { this.unplace(w); this.blds.splice(this.blds.indexOf(w), 1); } } if (!this.afford(team, d.cost) || !this.canPlace(type, cx, cz) || !this.ageOK(team, d)) return null;
-    if (d.req && !this.has(team, d.req)) return null;
-    this.pay(team, d.cost); const b = this.placeBuilding(team, type, cx, cz, false);
+    if (!this.afford(team, d.cost) || !this.ageOK(team, d) || (d.req && !this.has(team, d.req))) return null;
+    const w = type === 'gate' || type === 'walltower' ? this.gateSpot(team, cx, cz) : null; // takes the place of this piece of your own wall (nobody can stand in it, so an enemy beside it doesn't matter)
+    if (w) { this.unplace(w); this.blds.splice(this.blds.indexOf(w), 1); } else if (!this.canPlace(type, cx, cz, team)) return null;
+    this.pay(team, d.cost); const b = this.placeBuilding(team, type, cx, cz, false); if (w) b.hp = Math.min(b.maxHp, w.hp); // no weak spot while it's being built: it starts as strong as the wall was
     for (const u of builders) if (u.type === 'peasant') this.build(u, b);
     return b;
   }

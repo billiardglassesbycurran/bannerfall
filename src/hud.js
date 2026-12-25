@@ -84,7 +84,7 @@ export class HUD {
     if (e.kind === 'res') { name.textContent = e.fish ? 'Fish' : { f: 'Berry bush', w: 'Tree', g: 'Gold mine', s: 'Stone quarry' }[e.rt]; desc.textContent = `${Math.ceil(e.amt)} ${RN[e.rt]} left. ` + (e.fish ? 'Fishing boats (from a Dock) can catch it.' : 'Send peasants to gather it.'); return; }
     if (e.kind === 'bld') {
       name.textContent = (e.team ? 'Enemy ' : '') + e.d.name;
-      let t = `HP ${Math.ceil(e.hp)}/${e.maxHp}`;
+      let t = `HP ${Math.ceil(e.hp)}/${Math.round(e.maxHp)}`;
       if (!e.built) t += ` · Under construction ${Math.floor(e.progress * 100)}%` + (e.team === 0 ? ` · ${e.nb || 0} builder${e.nb === 1 ? '' : 's'}` : '');
       else if (e.cargo?.length) t += ` · ${e.cargo.length} peasants sheltering`;
       else if (e.type === 'farm') t += ` · ${Math.ceil(e.food)} food left`;

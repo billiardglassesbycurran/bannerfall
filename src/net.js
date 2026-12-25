@@ -221,16 +221,16 @@ export class GuestSync {
     // resources
     for (const [id, x, z, yaw, hp, mv] of m.an || []) { const a = animals.find(a => a.id === id); if (a) Object.assign(a, { x, z, yaw, hp, moving: !!mv, y: undefined }); }
     for (const [id, a] of m.r) { const r = resources.find(r => r.id === id); if (!r) continue; if (a <= 0 && r.alive) takeRes(r, r.amt + 1); else r.amt = a; }
-    // buildings
-    const seenB = new Set();
+    // buildings: the lost ones go first, so a gate that takes the place of a wall finds its spot free
+    const seenB = new Set(m.b.map(r => r[0]));
+    for (const b of [...g.blds]) if (b.alive && !seenB.has(b.id)) { if (b.d.wall && m.b.some(r => r[3] === b.cx && r[4] === b.cz)) { g.unplace(b); g.blds.splice(g.blds.indexOf(b), 1); } else g.kill(b); }
     for (const [id, type, team, cx, cz, built, progress, hp, maxHp, queue, cargo] of m.b) {
-      seenB.add(id); let b = g.blds.find(x => x.id === id);
+      let b = g.blds.find(x => x.id === id);
       if (!b) { b = g.placeBuilding(team, type, cx, cz, !!built); b.id = id; }
       const wasBuilt = b.built; Object.assign(b, { built: !!built, progress, hp, maxHp, queue: queue.map(([type, tech, t]) => (tech ? { tech, t } : { type, t })) });
       b.cargo = b.cargo ? Array(cargo).fill(null) : b.cargo;
       if (!wasBuilt && b.built) { b.mesh.isMesh && g.refreshLooks(b.team); g.onBuilt?.(b); } g.setBuildVisual(b);
     }
-    for (const b of [...g.blds]) if (b.alive && !seenB.has(b.id)) g.kill(b);
     // units
     const seenU = new Set();
     for (const row of m.u) {
