@@ -104,7 +104,7 @@ buildEnv();
 // was only ever painted on the graphics chip: without painting it again the world came back dark and yellowish.
 let glLost = false;
 canvas.addEventListener('webglcontextlost', () => {
-  glLost = true; saveGame(app); if (!app.multi) app.hold = true; app.toast?.('Restoring the picture…', 4);
+  glLost = true; if (!app.multi) app.hold = true; try { session.keep(); } catch { /* still loading */ } app.toast?.('Restoring the picture…', 4);
   setTimeout(() => { if (glLost) app.toast?.('The picture did not come back. Reload the page: your game is saved.', 60); }, 6000);
 });
 canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { glLost = false; if (!app.multi) app.hold = false; try { buildEnv(); renderer.shadowMap.needsUpdate = true; } catch (e) { oops(e); } }, 0));
@@ -341,7 +341,7 @@ const squares = new Footprint(scene); // the ground it will stand on
 marker.material.fog = false; // orders must also show over land nobody has seen (the fog of war hides what has scene fog)
 app.startPlace = type => {
   app.setPending({ type: 'place', btype: type });
-  ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); scene.add(ghost);
+  ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); if (app.game.puppet && !BD[type].wall) ghost.rotation.y = Math.PI; scene.add(ghost);
   ghostHome();
 };
 const placeHelp = p => p.btype === 'gate' || p.btype === 'walltower' ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : isTouch ? `Drag the ${BD[p.btype].name} where you want it, then ✓` : 'Click to place (Shift: place several)';
@@ -621,7 +621,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.fow = new FogOfWar(g, mode !== 'battle' && (!!app.multi || app.settings.fog !== false), resources); // (online both players have fog, whatever their settings)
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
-  rts.yaw = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
+  rts.yaw = rts.home = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
   app.mode = 'rts'; app.select([]); groups.clear();
   pace.fresh(); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');

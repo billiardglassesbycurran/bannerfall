@@ -8,7 +8,7 @@ export class RTSView {
   constructor(app) {
     this.a = app;
     this.focus = new THREE.Vector3(34, 0, 94);
-    this.yaw = -Math.PI / 4; this.pitch = .92; this.dist = 32; this.distT = 32;
+    this.yaw = this.home = -Math.PI / 4; this.pitch = .92; this.dist = 32; this.distT = 32; // (home: toward the enemy; an online guest's is the other way round)
     this.vel = { x: 0, y: 0 }; this.mouse = { x: -1, y: -1, in: false }; this.boxMode = false;
     this.ptrs = new Map(); this.lastTap = { t: 0, id: null };
     this.box = document.getElementById('box');
@@ -25,7 +25,7 @@ export class RTSView {
   zoom(f, smoothly = false) { this.distT = clamp(this.distT * f, 9, 80); if (!smoothly) this.dist = this.distT; }
   lookAt(x, z) { this.focus.x = x; this.focus.z = z; }
   rotateBy(a) { this.yawGoal = (this.yawGoal ?? this.yaw) + a; }
-  resetView() { this.yawGoal = -Math.PI / 4 + Math.round((this.yaw + Math.PI / 4) / (Math.PI * 2)) * Math.PI * 2; this.pitch = .92; this.distT = 32; }
+  resetView() { this.yawGoal = this.home + Math.round((this.yaw - this.home) / (Math.PI * 2)) * Math.PI * 2; this.pitch = .92; this.distT = 32; }
   update(dt) {
     const keys = this.a.keys, [fx, fz] = this.fwd(), rx = -fz, rz = fx;
     let mx = 0, my = 0;

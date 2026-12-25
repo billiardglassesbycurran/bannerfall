@@ -80,7 +80,7 @@ export class POVView {
     const u = this.unit; u.onShip = sh; sh.possessed = true; this.g.setTask(sh, { type: 'idle' }); sh.path = null;
     this.camDist0 = this.camDist; this.camDist = Math.max(this.camDist, 6.5); this.a.toast(`You steer the ${sh.d.name}: ${this.a.isTouch ? 'push the stick forward to sail, sideways to turn' : 'W and S to sail, A and D to turn, G to go ashore'}.`, 4); this.a.sfx?.('knock');
   }
-  getOff(sh) { const u = this.unit; u.onShip = null; u.yOver = null; sh.possessed = false; sh.speedNow = 0; if (this.camDist0) this.camDist = this.camDist0; }
+  getOff(sh) { const u = this.unit; u.onShip = null; u.yOver = null; sh.possessed = false; sh.speedNow = 0; if (this.camDist0) { this.camDist = this.camDist0; this.camDist0 = 0; } }
   disembark(quiet) {
     const u = this.unit, sh = u.onShip; if (!sh) return false;
     const p = this.landNear(sh); if (!p) { if (!quiet) this.a.toast('Sail closer to the shore to step off.', 2); return false; }
@@ -253,7 +253,7 @@ export class POVView {
       } else if (v > .05 && u.alive) { moved = g.step(u, vx * dt, vz * dt); if (!moved) this.vx = this.vz = 0; if (!u.d.ship && len > .3) this.autoEnter(wx / len, wz / len); }
       u.speedNow = moved ? v * (this.room ? .7 : 1) : 0;
     }
-    if (u.onShip && !u.onShip.alive) this.getOff(u.onShip);
+    if (u.onShip && !u.onShip.alive) this.getOff(u.onShip); if (this.camDist0 && !u.onShip) { this.camDist = this.camDist0; this.camDist0 = 0; } // his ship is gone (Game.kill lets him go): the view comes in again
     u.aimHold = !!(u.d.ranged && this.target);
     // which way he faces: where you look (1st person, aiming, right after a blow), at the enemy he is squared up to, or simply where he walks
     this.faceT = Math.max(0, (this.faceT || 0) - dt);
