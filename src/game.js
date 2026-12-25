@@ -360,7 +360,7 @@ export class Game {
         if (!tgt.built) this.build(u, tgt);
         else if (tgt.hp < tgt.maxHp && tgt.type !== 'farm') this.setTask(u, { type: 'repair', b: tgt });
         else if (tgt.type === 'farm') { if (!this.farm(u, tgt)) this.moveTo(u, x, z); }
-        else if (tgt.d.drop && u.carry) this.setTask(u, { type: 'return', drop: tgt });
+        else if (tgt.d.drop && u.carry) this.setTask(u, { type: 'return', drop: tgt, back: u.task.type === 'gather' || u.task.type === 'farm' ? u.task : u.task.back }); // (then back to the same work)
         else this.moveTo(u, x, z);
       }
       this.formation(rest, x, z); return peas.length ? 'build' : 'move';

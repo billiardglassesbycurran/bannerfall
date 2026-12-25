@@ -149,7 +149,7 @@ export class HUD {
           btns.push({ grp: 'Gather', label: 'Food', sub: 'gather', on: go('f') }, { grp: 'Gather', label: 'Hunt', sub: 'animals', on: hunt, tip: 'Hunt the nearest deer, fox or farm animal, then the next one. Bears, wolves and boars fight back: send soldiers for those.' }, { grp: 'Gather', label: 'Wood', sub: 'chop', on: go('w') }, { grp: 'Gather', label: 'Gold', sub: 'mine', on: go('g') }, { grp: 'Gather', label: 'Stone', sub: 'quarry', on: go('s') });
           btns.push({ grp: 'Build', label: 'Economy', sub: 'build &#9654;', on: () => { this.page = 'eco'; } }, { grp: 'Build', label: 'Military', sub: 'build &#9654;', on: () => { this.page = 'mil'; } }, { grp: 'Build', label: 'Defences', sub: 'build &#9654;', on: () => { this.page = 'def'; } });
           btns.push({ grp: 'Build', label: 'Repair', sub: 'pick one', on: () => a.setPending({ type: 'repair' }) });
-          if (peas.some(u => u.carry)) btns.push({ grp: 'Orders', label: 'Return', sub: 'goods', on: () => { for (const u of peas) if (u.carry) g.setTask(u, { type: 'return' }); } });
+          if (peas.some(u => u.carry)) btns.push({ grp: 'Orders', label: 'Return', sub: 'goods', on: () => { for (const u of peas) if (u.carry) g.setTask(u, { type: 'return', back: u.task.type === 'gather' || u.task.type === 'farm' ? u.task : u.task.back }); } });
         }
         if (mil.length || ships.some(u => u.d.dmg > 0)) {
           btns.push({ grp: 'Orders', label: 'Attack', sub: 'move', on: () => a.setPending({ type: 'amove' }) });

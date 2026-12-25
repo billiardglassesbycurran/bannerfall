@@ -173,8 +173,9 @@ export class RTSView {
     if (ent && ent.kind === 'unit' && ent.team === 0 && ent.d.carry && mine.some(u => !u.d.ship)) { this.orderAt(sx, sy, touch); return; } // board the transport
     if (ent && ent.kind === 'unit' && ent.team === 0) { this.selectClick(sx, sy, touch); return; }
     if (ent && ent.kind === 'bld' && ent.team === 0) {
-      const peas = mine.some(u => u.type === 'peasant');
-      if (peas && (!ent.built || ent.type === 'farm' || ent.d.drop || ent.hp < ent.maxHp || (ent.d.gate && mine.some(u => u.type !== 'peasant')))) { this.orderAt(sx, sy, touch); return; }
+      const peas = mine.filter(u => u.type === 'peasant'), hall = ent.type === 'hall';
+      // villagers are sent to finish, mend or farm it, or to bring in what they carry. The Town Hall is where you train, so it opens instead (unless an idle villager can mend it)
+      if (peas.length && (!ent.built || ent.type === 'farm' || (ent.d.drop && !hall && peas.some(u => u.carry)) || (ent.hp < ent.maxHp && (!hall || peas.some(u => u.task.type === 'idle'))) || (ent.d.gate && mine.length > peas.length))) { this.orderAt(sx, sy, touch); return; }
       if (ent.d.gate || ent.d.wall) { this.orderAt(sx, sy, touch); return; } // march through your own gate
       this.selectClick(sx, sy, touch); return;
     }
