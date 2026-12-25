@@ -10,6 +10,7 @@ A unit that wins (or loses) nearly everything for its cost needs a look. Counter
 --mixed: are ranged units worth their cost behind a sword line? Archers should score about +.1 against swords, +.4 against spears, -.3 against knights.
 --up: with every upgrade researched on both sides.
 Luck: with 40 battles a pair a people's share is only good to about 6 points either way; use 200 before changing a number.
+The Iron Age armies bring no Royal Guards or Halberdiers: with both, every people comes closer to 50 %, which can hide a special soldier that is too strong.
 """
 import json, sys, threading, http.server, socketserver, functools
 from pathlib import Path
