@@ -36,7 +36,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -137,7 +137,7 @@
 <div id="battlebar" class="hide"></div>
 <div id="goals" class="hide"></div>
 <div id="toasts" aria-live="polite"></div>
-<div id="tutor" class="hide"><div class="tn"></div><div class="tt"></div><button class="btn sm" id="bTutSkip">Skip tutorial</button></div>
+<div id="tutor" class="hide"><div class="tb"><div class="tn"></div><div class="tt"></div></div><div class="tbs"><button class="btn go hide" id="bTutGo">Start mission I</button><button class="btn sm" id="bTutSkip">Skip tutorial</button></div></div>
 
 <!-- ============ screens ============ -->
 <div id="home" class="scr hide">
@@ -227,7 +227,7 @@
       <div data-sec="graphics" class="hide">
         <div class="row qrow"><span class="lbl">Quality</span><button class="btn sb" data-q="low">Low</button><button class="btn sb" data-q="med">Medium</button><button class="btn sb" data-q="high">High</button><button class="btn sb" data-q="ultra">Ultra</button></div>
         <label class="set">Automatic sharpness (a softer picture instead of a choppy one) <input type="checkbox" id="s_pace"></label>
-        <label class="set">Animated soldiers and villagers <input type="checkbox" id="sAnim"></label>
+        <label class="set">Animated soldiers and peasants <input type="checkbox" id="sAnim"></label>
         <label class="set">Team colour rings under soldiers <input type="checkbox" id="s_rings"></label>
         <label class="set">Screen shake on big hits (catapults, falling buildings, your hero's blows) <input type="checkbox" id="s_shake"></label>
         <label class="set">Blood &amp; gore (blood from wounds, pools where the fallen lie) <input type="checkbox" id="s_gore"></label>

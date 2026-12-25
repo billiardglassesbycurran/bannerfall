@@ -10,11 +10,11 @@ const card = ([sym, title, text]) => `<div class="hc">${symbolHtml(sym)}<div><b>
 const pages = touch => ({
   basics: [
     ['eye', 'Look around', touch ? 'Drag with one finger, pinch to zoom, turn two fingers to turn the view. N straightens it. Tap the map to jump there.' : 'Move with W A S D, the arrow keys or the edge of the screen. The wheel zooms, Q and E turn, drag with the right button to tilt. Click the map to jump there.'],
-    ['box', 'Select', touch ? 'Tap a villager, a soldier or a building. Tap a soldier twice for all of his kind that you see. For a box hold your finger still for a moment, then drag.' : 'Click a villager, a soldier or a building. Drag a box for several, Shift adds more, a double click takes all of that kind that you see.'],
+    ['box', 'Select', touch ? 'Tap a peasant, a soldier or a building. Tap a soldier twice for all of his kind that you see. For a box hold your finger still for a moment, then drag.' : 'Click a peasant, a soldier or a building. Drag a box for several, Shift adds more, a double click takes all of that kind that you see.'],
     ['flag', 'Give orders', `With people selected, ${touch ? 'tap' : 'right-click'} where they should go, whom they should fight or what they should gather: a tree, a bush, an animal, gold or stone.`],
-    ['house', 'Build', touch ? 'Tap a villager, then Economy, Military or Defences. Drag the green building to its place and press ✓.' : 'Click a villager, then Economy, Military or Defences, then the place. Shift places several, right-click or Esc stops.'],
+    ['house', 'Build', touch ? 'Tap a peasant, then Economy, Military or Defences. Drag the green building to its place and press ✓.' : 'Click a peasant, then Economy, Military or Defences, then the place. Shift places several, right-click or Esc stops.'],
     ['people', 'Train', `${touch ? 'Tap' : 'Click'} a building: its buttons train people and research upgrades. The flag shows where new people gather, and you can drag it.`],
-    ['wheat', 'Grow', 'Villagers bring in food, wood, gold and stone all by themselves once they have work. Houses make room for more people. The ★ button in the Town Hall leads to the next Age, with better soldiers and buildings.'],
+    ['wheat', 'Grow', 'Peasants bring in food, wood, gold and stone all by themselves once they have work. Houses make room for more people. The ★ button in the Town Hall leads to the next Age, with better soldiers and buildings.'],
     ['help', 'What does this do?', touch ? 'Hold your finger on any button and a card explains it. A short tap works as always.' : 'Rest the mouse on any button and a card explains it.'],
     ['castle', 'How to win', '<i>Skirmish:</i> destroy the enemy Town Hall. <i>Castle:</i> keep a Castle standing for 5 minutes. <i>Battle:</i> hold the three banners. <i>Survival:</i> live through 10 waves.'],
     ['globe', 'Play with a friend', 'Choose Online. One of you presses Host a game and reads out the five letters, the other types them in and presses Join.'],
@@ -25,7 +25,7 @@ const pages = touch => ({
     ['attack', 'Attack or march', `Press Attack, then a place: they fight everything on the way. ${touch ? 'A plain tap' : 'A right-click'} on the ground only marches them there.`],
     ['up', 'Side, back and hill', 'Blows from the side or from behind hurt more, and so do blows from higher ground.'],
     ['heart', 'Courage', 'Troops who see too many friends fall will run. Keep your hero close: soldiers near him fight harder, and those who flee come back.'],
-    ['bell', 'Alarm!', `A red message tells you where something happens: ${touch ? 'tap it' : 'click it or press the space bar'} to look there. The Bell in the Town Hall hides your villagers inside.`],
+    ['bell', 'Alarm!', `A red message tells you where something happens: ${touch ? 'tap it' : 'click it or press the space bar'} to look there. The Bell in the Town Hall hides your peasants inside.`],
     ['wall', 'Walls', 'Draw a wall in one stroke and add a Gate: only your own people can pass it. Towers shoot at whoever comes near.'],
     ['hammer', 'Take a town', 'Arrows hardly scratch a building, and swords take their time. Catapults from the Siege Workshop, and later the Bombard, bring down walls and castles.'],
     ['people', 'Groups', touch ? 'Three buttons under the map keep groups. Select troops and tap an empty one to store them, tap it later to call them, once more to look at them. Hold it to change the group.' : 'Ctrl and a number keep the selected troops as a group. The number calls them, twice looks at them.'],
@@ -41,7 +41,7 @@ const pages = touch => ({
     ['heart', 'If you fall', 'Your hero comes back to the Town Hall after half a minute. Until then you can play as anyone else.'],
   ],
 });
-const KEYS = [['W A S D, arrows', 'move the view'], ['Q  E', 'turn the view'], ['Wheel, R  F', 'zoom'], ['Home', 'straighten the view'], ['Z X C V B N M , .', 'the buttons of the panel, in order'], ['Esc', 'one step back'], ['Space', 'look where something last happened'], ['I', 'next idle villager'], ['Ctrl+A or F2', 'the whole army'],
+const KEYS = [['W A S D, arrows', 'move the view'], ['Q  E', 'turn the view'], ['Wheel, R  F', 'zoom'], ['Home', 'straighten the view'], ['Z X C V B N M , .', 'the buttons of the panel, in order'], ['Esc', 'one step back'], ['Space', 'look where something last happened'], ['I', 'next idle peasant'], ['Ctrl+A or F2', 'the whole army'],
   ['Ctrl+1 to 9', 'keep a group'], ['1 to 9', 'call a group (twice: look at it)'], ['H', 'play as your hero'], ['Tab', 'play as the one you selected, and back'], ['P', 'pause'], ['Shift', 'add to the selection, place several buildings'], ['Ctrl+click', 'all of that kind that you see']];
 
 export class Help {

@@ -88,8 +88,8 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #groups .empty { border-style:dashed; background:rgba(26,18,10,.62); box-shadow:none; opacity:.85; } #groups .empty .bi { display:none; } #groups .empty b { position:static; font-size:19px; }
 
 /* ---- the buttons at the top right: low to look at, but a thumb finds them ---- */
-#top .btn.sm::after { content:''; position:absolute; inset:-6px -5px -12px; } #goals small { display:block; color:#d9caa4; font-size:12px; }
-@media (max-height:480px) { #goals.all { background:rgba(15,18,24,.96); } #goals { pointer-events:auto; cursor:pointer; max-width:225px; min-height:34px; } #goals b { font:700 13px/1.35 'Cinzel',Georgia,serif; } }
+#top .btn.sm::after { content:''; position:absolute; inset:-6px -5px -12px; }
+
 
 /* ---- one line of help when nothing is selected; it fades away ---- */
 #hint { position:fixed; left:50%; bottom:calc(12px + var(--sb)); transform:translateX(-50%); width:max-content; max-width:min(620px, 72vw); padding:7px 16px; border-radius:18px; z-index:4; pointer-events:none; font-size:13.5px; line-height:1.25; text-align:center; color:#f6e9cc; background:rgba(20,13,7,.74); border:1px solid rgba(216,180,90,.55); text-shadow:0 1px 0 #000; transition:opacity .8s; } #hint.gone { opacity:0; } body:not(.nosel) #hint, body.povon #hint { display:none; } #hint b { color:var(--gold2); font-weight:600; }
@@ -138,3 +138,26 @@ body.povon .toast.go { min-height:0; pointer-events:none; } body.povon .toast.go
   #place { width:calc(100vw - 16px); justify-content:space-between; } #ptxt { flex:1; max-width:none; } #hint { max-width:88vw; } #tip { max-width:86vw; }
   #goals { top:calc(230px + var(--st)); } #tutor { left:8px; right:8px; top:calc(240px + var(--st)); width:auto; margin:0; transform:none; } .bhead { flex-wrap:wrap; } .bhead .tabs { order:3; flex:1 0 100%; } #pause .btn { min-width:44%; } #pause .leave .btn { min-width:44%; }
 }
+
+/* ---- learning the game: the lesson box (tutorial.js) and the gold arrow over what it is about (guide.js) ---- */
+#tutor { display:flex; align-items:center; gap:12px; padding:6px 8px 7px 13px; border:1.5px solid #9ad8a0; font-size:14px; line-height:1.3; background:linear-gradient(180deg, rgba(28,44,26,.95), rgba(14,22,13,.95)); }
+#tutor.new { animation:lesson .5s ease-out; } @keyframes lesson { 0% { box-shadow:0 0 0 0 rgba(170,255,160,.9); } 100% { box-shadow:0 0 0 16px rgba(170,255,160,0); } }
+#tutor .tb { flex:1; min-width:0; } #tutor .tn { font:600 11px/14px 'Cinzel',Georgia,serif; letter-spacing:.08em; color:#a9e0a4; } #tutor .tt { margin:1px 0 0; }
+#tutor .tbs { flex:none; display:flex; flex-direction:column; gap:6px; } #tutor .btn { min-height:44px; pointer-events:auto; } #tutor #bTutSkip { float:none; margin:0; width:76px; min-height:44px; font-size:12.5px; line-height:1.15; white-space:normal; } #tutor #bTutGo:not(.hide) + #bTutSkip { width:auto; }
+@media (orientation:landscape) { #tutor { width:min(620px, calc(100vw - 2 * 196px)); } body.povon #tutor { width:min(560px, calc(100vw - 236px)); } }
+@media (orientation:landscape) and (max-width:880px) { body:not(.povon) #tutor { left:calc(198px + var(--sl)); right:calc(8px + var(--sr)); width:auto; transform:none; } #povhelp { left:calc(50% - 45px); font-size:11.5px; padding:6px 10px; } }
+body.povon #tutor { top:calc(64px + var(--st)); } body.povon:has(#tutor:not(.hide)) #toasts { top:calc(150px + var(--st)); }
+#ptr { position:fixed; left:0; top:0; z-index:4; width:44px; height:44px; margin:0; padding:0; border:0; background:none; pointer-events:none; will-change:transform; filter:drop-shadow(0 2px 2px rgba(0,0,0,.65)); }
+#ptr span { display:block; width:44px; height:44px; } #ptr i { display:flex; justify-content:center; animation:ptr .55s ease-in-out infinite alternate; } @keyframes ptr { from { transform:translateY(-7px); } to { transform:translateY(2px); } }
+#ptr b { position:absolute; left:50%; top:-19px; transform:translateX(-50%); font:700 13px/16px system-ui,sans-serif; color:#ffe9a8; text-shadow:0 1px 2px #000, 0 0 4px #000; white-space:nowrap; } #ptr.edge b { top:46px; }
+#ptr.edge { pointer-events:auto; cursor:pointer; } body.povon #ptr { pointer-events:none; }
+/* a mission's goals (goals.js): the list at the top right, and the line under the buttons of the hero view */
+#goals { position:fixed; right:calc(8px + var(--sr)); top:calc(42px + var(--st)); z-index:6; pointer-events:none; box-sizing:border-box; width:max-content; max-width:264px; padding:6px 10px 7px; border:1px solid rgba(216,180,90,.55); border-radius:10px; background:linear-gradient(180deg, rgba(34,24,14,.9), rgba(18,12,7,.9)); box-shadow:0 2px 8px rgba(0,0,0,.35); font-size:13px; line-height:1.3; color:#eadfc6; }
+#goals > b { display:block; margin-bottom:2px; font:700 13px/1.3 'Cinzel',Georgia,serif; color:var(--gold2); } #goals > small { display:block; margin:1px 0 0 19px; color:#c9b98f; font-size:11.5px; }
+#goals > div { display:flex; align-items:baseline; gap:6px; padding:1.5px 0; } #goals span { flex:1; } #goals em, #povgoal em { font-style:normal; font-weight:700; color:var(--gold2); } #goals, #povgoal { font-variant-numeric:lining-nums tabular-nums; } #goals em:empty, #povgoal em:empty { display:none; }
+#goals i, #povgoal i { flex:none; align-self:center; box-sizing:border-box; width:13px; height:13px; border:1.5px solid #a08a5c; border-radius:50%; } #goals .now { color:#fff4d6; } #goals .now i, #povgoal i { border-color:#ffd75a; background:radial-gradient(circle, #ffd75a 0 3px, transparent 3.6px); }
+#goals .keep i { border-radius:3px 3px 7px 7px; } #goals .ok { color:#a9d99a; } #goals .ok i, #povgoal.ok i { width:14px; height:14px; border-color:#1d4a16; background:#8fe07a url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M2.6 6.4l2.3 2.4 4.6-5.4" fill="none" stroke="%23143a0e" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>') center/11px no-repeat; }
+#goals .new { animation:goaldone .7s ease-out; } @keyframes goaldone { 0% { background-color:rgba(170,255,140,.75); } 100% { background-color:rgba(170,255,140,0); } } #povgoal.ok { animation:goalring .7s ease-out; } @keyframes goalring { 0% { box-shadow:0 0 0 0 rgba(170,255,140,.9); } 100% { box-shadow:0 0 0 14px rgba(170,255,140,0); } } #goals .new i, #povgoal.ok i { animation:goaltick .45s ease-out; } @keyframes goaltick { 0% { transform:scale(0); } 65% { transform:scale(1.5); } 100% { transform:scale(1); } }
+@media (max-height:480px) { #goals { max-width:228px; pointer-events:auto; cursor:pointer; min-height:44px; } #goals.all { background:rgba(24,16,9,.97); max-width:300px; } }
+#povgoal { position:fixed; left:50%; top:calc(64px + var(--st)); transform:translateX(-50%); z-index:4; display:flex; align-items:center; gap:8px; width:max-content; max-width:46vw; padding:4px 13px 4px 9px; border:1px solid rgba(216,180,90,.5); border-radius:14px; background-color:rgba(20,13,7,.72); color:#f6e9cc; font-size:13px; line-height:1.2; text-shadow:0 1px 0 #000; pointer-events:none; } #povgoal.ok { color:#c4f0b4; border-color:#8fe07a; }
+body.povon #goals, body:not(.povon) #povgoal { display:none; } body.povon:has(#povgoal:not(.hide)) #toasts { top:calc(98px + var(--st)); }

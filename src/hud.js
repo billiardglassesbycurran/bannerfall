@@ -90,7 +90,7 @@ export class HUD {
     if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); this.a.tips?.check(); if (this.msgs.length) this.seat(); }
     if ((this.cardT -= dt) <= 0) { this.cardT = .5; this.updateCard(); }
     if ((this.miniT -= dt) <= 0) { this.miniT = .25; this.drawMini(); }
-    this.a.rally?.update(dt); this.drawBars();
+    this.a.rally?.update(dt); this.drawBars(); this.a.guide?.update(dt);
   }
 
   // ---------------- selection panel ----------------
@@ -192,8 +192,8 @@ export class HUD {
       } else {
         if (peas.length && g.mode !== 'battle') {
           const go = rt => () => { let k = 0; for (const u of peas) { const r = rt === 'f' ? (g.blds.find(b => b.alive && b.built && b.team === 0 && b.type === 'farm' && (!b.farmer || !b.farmer.alive || b.farmer.task.b !== b)) || g.nearestRes(u.x, u.z, 'f', 60)) : g.nearestRes(u.x, u.z, rt, 70); if (r) { if (r.kind === 'bld') g.farm(u, r); else g.gather(u, r); k++; } } if (!k) a.toast('None nearby.', 1.5); };
-          const hunt = () => { let k = 0, prey = null; for (const u of peas) { const r = g.huntTarget(u.x, u.z); if (r) { g.hunt(u, r); k++; prey = prey || r; } } if (!k) { a.toast('No animals to hunt nearby. Deer roam the woods; sheep and cows graze behind your Town Hall.', 3); return; } a.showMarker?.(prey.x, prey.z, 0x9dff8a, prey); a.speak?.(peas[0], 'gather'); a.toast(`${k} villager${k > 1 ? 's' : ''} hunting.`, 1.5); };
-          btns.push({ grp: 'Gather', label: 'Food', sub: 'gather', on: go('f') }, { grp: 'Gather', label: 'Hunt', sub: 'animals', on: hunt, tip: 'Hunt the nearest deer, fox or farm animal, then the next one. Bears, wolves and boars fight back: send soldiers for those.' }, { grp: 'Gather', label: 'Wood', sub: 'chop', on: go('w') }, { grp: 'Gather', label: 'Gold', sub: 'mine', on: go('g') }, { grp: 'Gather', label: 'Stone', sub: 'quarry', on: go('s') });
+          const hunt = () => { let k = 0, prey = null; for (const u of peas) { const r = g.huntTarget(u.x, u.z); if (r) { g.hunt(u, r); k++; prey = prey || r; } } if (!k) { a.toast('No animals to hunt nearby. Elk roam the woods; sheep and cows graze behind your Town Hall.', 3); return; } a.showMarker?.(prey.x, prey.z, 0x9dff8a, prey); a.speak?.(peas[0], 'gather'); a.toast(`${k} peasant${k > 1 ? 's' : ''} hunting.`, 1.5); };
+          btns.push({ grp: 'Gather', label: 'Food', sub: 'gather', on: go('f') }, { grp: 'Gather', label: 'Hunt', sub: 'animals', on: hunt, tip: 'Hunt the nearest elk, fox or farm animal, then the next one. Bears, wolves and boars fight back: send soldiers for those.' }, { grp: 'Gather', label: 'Wood', sub: 'chop', on: go('w') }, { grp: 'Gather', label: 'Gold', sub: 'mine', on: go('g') }, { grp: 'Gather', label: 'Stone', sub: 'quarry', on: go('s') });
           btns.push({ grp: 'Build', label: 'Economy', sub: 'build &#9654;', on: () => { this.page = 'eco'; } }, { grp: 'Build', label: 'Military', sub: 'build &#9654;', on: () => { this.page = 'mil'; } }, { grp: 'Build', label: 'Defences', sub: 'build &#9654;', on: () => { this.page = 'def'; } });
           btns.push({ grp: 'Build', label: 'Repair', sub: 'pick one', on: () => a.setPending({ type: 'repair' }) });
           if (peas.some(u => u.carry)) btns.push({ grp: 'Orders', label: 'Return', sub: 'goods', on: () => { for (const u of peas) if (u.carry) g.setTask(u, { type: 'return', back: u.task.type === 'gather' || u.task.type === 'farm' ? u.task : u.task.back }); } });
@@ -309,7 +309,7 @@ export class HUD {
       const fc = this.fogCan || (this.fogCan = Object.assign(document.createElement('canvas'), { width: N, height: N }));
       fc.getContext('2d').putImageData(img, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(fc, 0, 0, N * K, N * K);
     }
-    this.a.rally?.dot(c, K);
+    this.a.rally?.dot(c, K); this.a.guide?.dot(c, K);
     // where you're looking: a small white square (turned with the camera, an arrow shows which way you face), sized to
     // the width of the view across the middle of the screen
     const rts = this.a.rts, cam = this.a.camera, ray = this.ray || (this.ray = new THREE.Raycaster()), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -rts.focus.y);

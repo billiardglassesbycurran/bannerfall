@@ -22,23 +22,23 @@ export function versus(type) {
 
 // ---- what the plain buttons do ----
 const STANCE = 'What they do when an enemy comes near. Aggressive: chase them. Defensive: chase a little, then come back. Hold: stand their ground. Tap to change.';
-const BELL = 'Raiders! Villagers nearby hide in the Town Hall until you tap this again.';
+const BELL = 'Raiders! Peasants nearby hide in the Town Hall until you tap this again.';
 const DO = {
   Food: 'The nearest food: a free farm first, then berry bushes.', Wood: 'Chop the nearest trees.', Gold: 'Dig at the nearest gold mine.', Stone: 'Break stone at the nearest quarry.',
   Economy: 'Houses, farms, drop-offs, the Market and the Dock.', Military: 'Barracks, stables and everything else for soldiers.', Defences: 'Walls, gates and towers.',
-  Repair: 'Then pick a damaged building: these villagers mend it.', Return: 'Bring in what they carry, then go back to work.',
+  Repair: 'Then pick a damaged building: these peasants mend it.', Return: 'Bring in what they carry, then go back to work.',
   Attack: 'Then pick a place: they march there and fight everything on the way.', Patrol: 'Then pick a place: they walk back and forth and attack what they meet.', Aggressive: STANCE, Defensive: STANCE, Hold: STANCE,
   Mount: 'On horseback the Commander is faster and reaches further.', Dismount: 'Back on foot.', Follow: 'They stay round your hero wherever he goes.', Stop: 'Stop and wait here.',
   Unload: 'Then pick a shore: the ship sails there and lands the troops.', Land: 'Everyone gets off right here, if there is land beside the ship.', Fish: 'Sail to the nearest shoal of fish.',
   Bell: BELL, 'All Clear': BELL, Rally: 'Then pick a place: new troops gather there, and a flag marks it. You can also drag the flag. Pick a tree or a mine and new peasants start work at once.', Demolish: 'Pull this building down. You get nothing back for it.', 'Sure?': 'Tap again to pull it down.',
-  'Peasant ×5': 'Five villagers in a row, or as many as fit in the queue.', Back: 'One step back.',
+  'Peasant ×5': 'Five peasants in a row, or as many as fit in the queue.', Back: 'One step back.',
 };
 const FIXED = {
-  bAll: ['Army', 'Select all your soldiers. To pick one kind only, tap one of them twice (three times: wherever they are).'], bIdle: ['Idle villagers', 'Jump to the next villager with nothing to do. The number says how many there are.'], bBox: ['Box', 'Then drag a box round the troops you want. Quicker: hold a finger on the map for a moment, then drag.'],
+  bAll: ['Army', 'Select all your soldiers. To pick one kind only, tap one of them twice (three times: wherever they are).'], bIdle: ['Idle peasants', 'Jump to the next peasant with nothing to do. The number says how many there are.'], bBox: ['Box', 'Then drag a box round the troops you want. Quicker: hold a finger on the map for a moment, then drag.'],
   bRide: ['Play as this one', 'Walk, look round and fight as this unit yourself. The rest of your people carry on.'], bLead: ['Play as your hero', 'Walk, ride and fight as your hero. Soldiers near him fight harder, and you can give orders from there too.'],
   bMap: ['Minimap', 'Show or hide the small map.'], bPause: ['Pause', 'Stop the clock: settings, restart or leave.'], bGod: ['God mode', 'Free resources, fast building, dragons and other creatures.'],
   bRotL: ['Turn the view', 'On a phone two fingers turning on the map do the same.'], bRotR: ['Turn the view', 'On a phone two fingers turning on the map do the same.'], bNorth: ['Reset the view', 'Back to the usual angle and height.'], bClose: ['One step back', 'Leave the build page, or let go of what you have selected.'],
-  rf: ['Food', 'From berry bushes, farms, hunting and fishing. Feeds new villagers and soldiers.'], rw: ['Wood', 'From trees. For buildings, ships and bows.'], rg: ['Gold', 'From gold mines, or sell goods at a Market. For the better soldiers and upgrades.'], rs: ['Stone', 'From quarries. For towers, strong walls and the Castle.'],
+  rf: ['Food', 'From berry bushes, farms, hunting and fishing. Feeds new peasants and soldiers.'], rw: ['Wood', 'From trees. For buildings, ships and bows.'], rg: ['Gold', 'From gold mines, or sell goods at a Market. For the better soldiers and upgrades.'], rs: ['Stone', 'From quarries. For towers, strong walls and the Castle.'],
   rp: ['Population', `How many people you have, and how many you have room for. Build Houses for more room (up to ${MAX_POP}).`],
 };
 const secs = s => `${Math.round(s)} s`, num = v => Math.round(v * 10) / 10, cap = s => s[0].toUpperCase() + s.slice(1);
@@ -88,7 +88,7 @@ export class Tips {
     if (!b) return ''; const T = this.a.game.T[0], need = b.dis && b.cost && missing(T, b.cost), no = b.dis ? b.why || (need ? `You need ${need}.` : '') : '';
     if (b.ic) return this.thing(b.ic, el, '', null, no);
     const l = b.label.replace(/<[^>]*>|&[^;]*;/g, '').trim(), m = /^(Buy|Sell) (\w+)/.exec(l);
-    const text = b.tip || DO[l] || (/^\+\d/.test(l) ? 'Send the nearest free villagers here to gather.' : m ? (m[1] === 'Buy' ? `Buy 100 ${m[2].toLowerCase()} with gold. Each time you buy, the price goes up.` : `Sell 100 ${m[2].toLowerCase()} for gold. Each time you sell, you get a little less.`) : '');
+    const text = b.tip || DO[l] || (/^\+\d/.test(l) ? 'Send the nearest free peasants here to gather.' : m ? (m[1] === 'Buy' ? `Buy 100 ${m[2].toLowerCase()} with gold. Each time you buy, the price goes up.` : `Sell 100 ${m[2].toLowerCase()} for gold. Each time you sell, you get a little less.`) : '');
     return text ? this.html({ el, name: l, text, no }) : '';
   }
   /** A unit ('u:sword'), building ('b:house') or upgrade ('t:forging'); e = the one that is selected. */

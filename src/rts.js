@@ -85,7 +85,9 @@ export class RTSView {
     this.ray.setFromCamera(new THREE.Vector2(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1), this.cam);
     const meshes = this.a.game.blds.filter(b => b.alive && !b.fowHidden).map(b => b.mesh);
     const hit = this.ray.intersectObjects(meshes, true)[0]; // custom models are groups of meshes
-    return hit ? this.a.game.blds.find(b => b.mesh === hit.object || b.mesh === hit.object.parent) : null;
+    if (hit) return this.a.game.blds.find(b => b.mesh === hit.object || b.mesh === hit.object.parent);
+    const B = this.siteBox || (this.siteBox = new THREE.Box3()); // a building site is mostly air between poles: all of its box counts
+    return this.a.game.blds.find(b => { if (!b.alive || b.built || b.fowHidden) return false; const s = b.size / 2; B.min.set(b.x - s, b.y, b.z - s); B.max.set(b.x + s, b.y + s * 1.3, b.z + s); return this.ray.ray.intersectsBox(B); }) || null;
   }
   /** Screen distance from (sx, sy) to the upright shape of an object (a line from its foot to its top), in units of `allow`
    * pixels (wider for big or near objects). <1 = the tap is on it or close enough. */
