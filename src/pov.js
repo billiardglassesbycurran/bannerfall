@@ -239,7 +239,7 @@ export class POVView {
     if (sh?.alive) { // steering a ship, from its deck or as the ship itself
       const L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4); sh.yaw += turn; this.yaw += turn;
       const ok = v && g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0; if (sh !== u) { u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14; u.speedNow = 0;
-      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .03 }[sh.type] ?? .02) + Math.sin(T * 1.6 + sh.id) * .04; }
+      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .03 }[sh.type] ?? .02) * sh.scale + Math.sin(T * 1.6 + sh.id) * .04; }
     } else {
       // a body has weight: it takes a moment to get going and a shorter one to stop
       const ux = len > .01 ? wx / len * sp : 0, uz = len > .01 ? wz / len * sp : 0, k = 1 - Math.exp(-dt * (len > .01 ? 11 : 15)); this.vx += (ux - this.vx) * k; this.vz += (uz - this.vz) * k; let vx = this.vx, vz = this.vz;
@@ -269,7 +269,7 @@ export class POVView {
     this.held.update(dt, u, this.first && !sh, angDiff(yaw0, this.yaw), this.pitch - pitch0); this.a.pvh?.update(dt);
   }
   camera(dt) {
-    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, sh = u.onShip || (u.d.ship ? u : null), base = u.d.ship ? WL + .6 : u.d.fly ? u.y + 4.4 : u.yOver ?? groundY(u.x, u.z);
+    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, sh = u.onShip || (u.d.ship ? u : null), base = u.d.ship ? WL + .6 * u.scale : u.d.fly ? u.y + 4.4 : u.yOver ?? groundY(u.x, u.z);
     if (!u.alive) { this.fell += dt; this.yaw += dt * .22; this.pitch += (-.5 - this.pitch) * Math.min(1, dt * 1.2); } // fallen: the camera draws back and circles slowly
     const cp = Math.cos(this.pitch); _d.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); const duck = u.dodgeT > this.g.time ? .22 : 0;
     _h.set(u.x, base + (u.alive ? 1.62 * sc - (first ? duck : 0) : .7), u.z); // the pivot follows him softly, the view turns at once

@@ -618,7 +618,7 @@ export function scaffoldGeo(size, h) {
   for (const s of [-1, 1]) { b.add(P.box, 0x7a5a32, 0, h / 2, s * r, 0, 0, Math.atan2(h, size) * s, Math.hypot(h, size) * .95, .04, .04); }
   g = b.build(); scaffoldCache.set(k, g); return g;
 }
-export const SHIP_LEN = { fishboat: 3.2, transport: 5.4, warship: 7.2, fireship: 5.8, cog: 7.2, galleon: 9.4 };
+export const SHIP_LEN = Object.fromEntries(Object.entries({ fishboat: 3.2, transport: 5.4, warship: 7.2, fireship: 5.8, cog: 7.2, galleon: 9.4 }).map(([k, l]) => [k, l * UD[k].scale])); // metres from bow to stern as drawn
 
 function figureParts(team, kind, style) {
   const d = UD[kind];

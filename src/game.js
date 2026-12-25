@@ -1088,7 +1088,7 @@ export class Game {
       const k = Math.min(1, u.speedNow / 3); u.phase += dt * (4 + u.speedNow * 2.2);
       const sw = u.swingT < .35 ? u.swingT / .35 : 0;
       let tilt = 0, roll = 0, y = u.y;
-      if (u.d.ship) { tilt = Math.sin(this.time * 1.1 + u.id) * .035; y += Math.sin(this.time * 1.6 + u.id) * .04 - (u.type === 'fishboat' ? .12 : u.type === 'galleon' || u.type === 'cog' ? .34 : .28); if (u.dead) { tilt += u.deathT * .2; y -= u.deathT * .7; } } // rocking / sinking
+      if (u.d.ship) { tilt = Math.sin(this.time * 1.1 + u.id) * .035; y += Math.sin(this.time * 1.6 + u.id) * .04 - (u.type === 'fishboat' ? .12 : u.type === 'galleon' || u.type === 'cog' ? .34 : .28) * u.scale; if (u.dead) { tilt += u.deathT * .2; y -= u.deathT * .7 * u.scale; } } // rocking / sinking
       else if (u.dead && u.d.cls === 'siege') { const w = Math.min(1, u.deathT * 3); tilt = .14 * w; roll = (u.id & 1 ? .4 : -.4) * w * (1.25 - .25 * w); y -= .14 * w + Math.max(0, u.deathT - 37) * .6; } // a wrecked machine slumps on a broken wheel
       else if (u.dead) { tilt = -Math.min(1, u.deathT * 2.5) * Math.PI / 2 * .95; y -= .12 * Math.min(1, u.deathT) + Math.max(0, u.deathT - 37) * .6; }
       if (u.yOver != null) y = u.yOver; // standing on a ship's deck or a building floor
