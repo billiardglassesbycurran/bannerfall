@@ -27,7 +27,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'start', 'session'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -225,8 +225,10 @@
 </div>
 <div id="end" class="scr hide">
   <h1 id="endT">VICTORY</h1><h2 id="endS"></h2>
-  <div class="row"><button class="btn hide" id="bNext">Next mission &#9654;</button><button class="btn" id="bAgain">Play again</button><button class="btn" id="bMenu">Main menu</button><button class="btn" id="bLook">Look around</button></div>
+  <div class="row"><button class="btn hide" id="bNext">Next mission &#9654;</button><button class="btn" id="bReplay">Play again</button><button class="btn" id="bMenu">Main menu</button><button class="btn" id="bLook">Look around</button></div>
 </div>
+
+<div id="ask" class="scr hide" role="alertdialog" aria-labelledby="askT" aria-describedby="askS"><div class="panel askp"><h3 id="askT"></h3><p id="askS"></p><div id="askB"></div></div></div>
 
 <div id="err" class="hide"></div>
 <script type="module">import './src/main.js';</script>
