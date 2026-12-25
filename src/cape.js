@@ -9,21 +9,26 @@ const BACK = [[.4, .13], [.3, .2], [.15, .235], [0, .2], [-.2, .2], [-.4, .27], 
 const deep = y => { for (let i = 0; i + 1 < BACK.length; i++) { const [a, p] = BACK[i], [b, q] = BACK[i + 1]; if (y >= b) return y >= a ? p : q + (p - q) * (y - b) / (a - b); } return .2; };
 /** The cloak at rest, in the space of the breastbone (x left, y up, z forward; before the figure is scaled). u across 0..1, v down 0..1. */
 function shape(u, v, riding, out) {
-  const s = u * 2 - 1, y = .34 - .05 * s * s * (1 - v) - LONG * v, w = .235 + .23 * v ** .8; let z = -deep(y) - .03 - .06 * v - .035 * Math.cos(u * Math.PI * 5) * ss(.1, .7, v) + .12 * s * s * (1 - v) * (1 - v), h = y;
+  const s = u * 2 - 1, y = .34 - .05 * s * s * (1 - v) - LONG * v, w = .25 + .25 * v ** .8; let z = -deep(y) - .03 - .06 * v - .042 * Math.cos(u * Math.PI * 5) * ss(.08, .6, v) + .12 * s * s * (1 - v) * (1 - v), h = y;
   if (riding && v > .27) { const a = (Math.min(v, .5) - .27) * LONG, b = Math.max(0, v - .5) * LONG; h = .34 - LONG * .27 - a * .1 - b * .5; z = -.29 - a - b * .86; } // over the high back of the saddle, and down over the horse's
   return out.set(s * w, h, z);
 }
+/** How dark the wool is dyed (dark yellow would be green). */
+const dye = c => (c.r > .3 && c.g > c.r * .4 ? .84 : .56);
+/** How much light a fold of the cloth catches, across the cloak. */
+const fold = u => .5 + .5 * Math.cos(u * Math.PI * 10);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
 /** The fixed cloak, ready to be merged into a figure: M = breastbone space to the figure's rest pose, idx = its bone numbers. */
 export function capeGeo(M, idx, team, riding, light) {
-  const nu = light ? 4 : 8, nv = light ? 5 : 10, n = (nu + 1) * (nv + 1), P = new Float32Array(n * 3), col = new Float32Array(n * 3), I = new Float32Array(n * 4), W = new Float32Array(n * 4), ix = [], cloth = new THREE.Color(team).multiplyScalar(.8), gold = new THREE.Color(0xc9a045);
+  const U = light ? [0, .06, .06, .5, .94, .94, 1] : [0, .05, .05, .16, .27, .38, .5, .62, .73, .84, .95, .95, 1], V = light ? [0, .25, .5, .75, .96, .96, 1] : [0, .08, .18, .28, .38, .48, .58, .68, .78, .87, .955, .955, 1]; // (a line that comes twice: the hem's sharp edge)
+  const nu = U.length - 1, nv = V.length - 1, n = (nu + 1) * (nv + 1), P = new Float32Array(n * 3), col = new Float32Array(n * 3), I = new Float32Array(n * 4), W = new Float32Array(n * 4), ix = [], tint = new THREE.Color(team), cloth = tint.clone().multiplyScalar(dye(tint) + .06), gold = new THREE.Color(0xb98f3a);
   const id = k => idx['mixamorig' + k];
   for (let j = 0, i = 0; j <= nv; j++) for (let k = 0; k <= nu; k++, i++) {
-    const u = k / nu, v = j / nv, rim = j === nv || k === 0 || k === nu; shape(u, riding ? v : v * .84, riding, _v).applyMatrix4(M).toArray(P, i * 3); // (a little shorter than the real one: the legs must not come through)
-    const c = rim ? gold : cloth, f = rim ? 1 : .8 + .25 * Math.abs(Math.cos(u * Math.PI * 5)); col.set([c.r * f, c.g * f, c.b * f], i * 3);
+    const u = U[k], v = V[j], rim = k < 2 || k > nu - 2 || j > nv - 2; shape(u, riding ? v : v * .84, riding, _v).applyMatrix4(M).toArray(P, i * 3); // (a little shorter than the real one: the legs must not come through)
+    const c = rim ? gold : cloth, f = rim ? 1 : (.62 + .5 * fold(u)) * (1 - .22 * v * v); col.set([c.r * f, c.g * f, c.b * f], i * 3);
     const low = ss(.15, .55, v), leg = riding ? 0 : .5 * ss(.5, 1, v) * low; I.set([id('Spine2'), id('Hips'), id('LeftUpLeg'), id('RightUpLeg')], i * 4); W.set([1 - low, low - leg, leg * u, leg * (1 - u)], i * 4);
-    if (j < nv && k < nu) { const a = i, b = i + 1, d = i + nu + 1, e = d + 1; ix.push(a, b, d, b, e, d); }
+    if (j < nv && k < nu && U[k + 1] > u && V[j + 1] > v) { const a = i, b = i + 1, d = i + nu + 1, e = d + 1; ix.push(a, b, d, b, e, d); }
   }
   const make = (flip, dark) => { const g = new THREE.BufferGeometry(), A = (k, a, s) => g.setAttribute(k, new THREE.BufferAttribute(a, s)); A('position', P.slice(), 3); A('uv', new Float32Array(n * 2).map((_, i) => (i & 1 ? 2 / 256 : -1)), 2); A('color', dark ? col.map(x => x * .4) : col, 3); A('aSkinI', I.slice(), 4); A('aSkinW', W.slice(), 4); g.setIndex(flip ? ix.slice().reverse() : ix); g.computeVertexNormals(); return g; };
   return [make(false, false), make(true, true)];
@@ -34,19 +39,19 @@ const looks = new Map();
 export function capeMaterials(team, civ, pbr) {
   const key = team + civ + pbr; if (looks.has(key)) return looks.get(key);
   const w = 256, h = 384, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d'), t = new THREE.Color(team), css = k => '#' + t.clone().multiplyScalar(k).getHexString(); let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  x.fillStyle = css(.72); x.fillRect(0, 0, w, h); for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(0,0,0,${r() * .08})`; x.fillRect(i, 0, 1, h); } for (let i = 0; i < h; i += 2) { x.fillStyle = `rgba(255,255,255,${r() * .035})`; x.fillRect(0, i, w, 1); }
-  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(0,0,0,.3)'); g.addColorStop(.35, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.22)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
-  const gold = '#c8a24a', dark = '#6f5220'; x.fillStyle = gold; x.fillRect(0, 0, 15, h); x.fillRect(w - 15, 0, 15, h); x.fillRect(0, h - 26, w, 26); x.fillStyle = dark; x.fillRect(15, 0, 2, h - 26); x.fillRect(w - 17, 0, 2, h - 26); x.fillRect(15, h - 28, w - 30, 2);
-  for (let i = 0; i < h; i += 12) for (const e of [4, w - 11]) x.fillRect(e, i, 7, 5); for (let i = 6; i < w; i += 14) { x.beginPath(); x.moveTo(i, h - 13); x.lineTo(i + 5, h - 20); x.lineTo(i + 10, h - 13); x.lineTo(i + 5, h - 6); x.fill(); }
-  x.save(); x.translate(w / 2, h * .5); x.fillStyle = x.strokeStyle = gold; x.lineWidth = 7; const ring = (rad, a = 0, b = 7) => { x.beginPath(); x.arc(0, 0, rad, a, b); x.stroke(); }, poly = (...p) => { x.beginPath(); p.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); };
+  x.fillStyle = css(dye(t)); x.fillRect(0, 0, w, h); for (let i = 0; i < w; i++) { const f = fold(i / w) - .5; x.fillStyle = f > 0 ? `rgba(255,255,255,${f * .16})` : `rgba(0,0,0,${-f * .42})`; x.fillRect(i, 0, 1, h); } for (let i = 0; i < w; i += 2) { x.fillStyle = `rgba(0,0,0,${r() * .08})`; x.fillRect(i, 0, 1, h); } for (let i = 0; i < h; i += 2) { x.fillStyle = `rgba(255,255,255,${r() * .035})`; x.fillRect(0, i, w, 1); }
+  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(0,0,0,.3)'); g.addColorStop(.35, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.36)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  const gold = '#b98f3a', dark = '#59401a', E = 11, B = 19; x.fillStyle = gold; x.fillRect(0, 0, E, h); x.fillRect(w - E, 0, E, h); x.fillRect(0, h - B, w, B); x.fillStyle = dark; for (const e of [E + 3, w - E - 5]) x.fillRect(e, 0, 2, h - B - 3); x.fillRect(E + 3, h - B - 5, w - 2 * E - 6, 2);
+  for (let i = 0; i < h; i += 10) for (const e of [3, w - 8]) x.fillRect(e, i, 5, 4); for (let i = 4; i < w; i += 12) { x.beginPath(); x.moveTo(i, h - 10); x.lineTo(i + 4, h - 15); x.lineTo(i + 8, h - 10); x.lineTo(i + 4, h - 5); x.fill(); }
+  x.save(); x.translate(w / 2, h * .53); x.scale(.8, .8); x.fillStyle = x.strokeStyle = t.r > .3 && t.g > t.r * .15 ? '#33200f' : gold; x.lineWidth = 7; const ring = (rad, a = 0, b = 7) => { x.beginPath(); x.arc(0, 0, rad, a, b); x.stroke(); }, poly = (...p) => { x.beginPath(); p.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); };
   if (civ === 'romans') { poly([0, -46], [10, -30], [10, 26], [0, 44], [-10, 26], [-10, -30]); for (const e of [-1, 1]) { poly([e * 8, -20], [e * 58, -40], [e * 50, -16], [e * 40, -4], [e * 28, 8], [e * 8, 12]); } x.lineWidth = 6; ring(66, .7, 2.44); }
-  else if (civ === 'chinese') { ring(50); x.lineWidth = 5; ring(38, .4, 5.4); poly([0, -26], [24, 0], [0, 26], [-24, 0]); x.fillStyle = css(.72); poly([0, -11], [11, 0], [0, 11], [-11, 0]); }
+  else if (civ === 'chinese') { ring(50); x.lineWidth = 5; ring(38, .4, 5.4); poly([0, -26], [24, 0], [0, 26], [-24, 0]); x.fillStyle = css(dye(t)); poly([0, -11], [11, 0], [0, 11], [-11, 0]); }
   else if (civ === 'norse') { for (const [a, b] of [[0, -26], [-25, 17], [25, 17]]) { x.beginPath(); x.moveTo(a, b - 32); x.lineTo(a + 30, b + 20); x.lineTo(a - 30, b + 20); x.closePath(); x.stroke(); } }
   else if (civ === 'mongols') { x.beginPath(); x.arc(0, -22, 19, 0, 7); x.fill(); x.lineWidth = 9; x.beginPath(); x.arc(0, -14, 40, .35, 2.79); x.stroke(); poly([0, -76], [9, -56], [0, -46], [-9, -56]); }
   else for (let i = 0; i < 4; i++) { x.rotate(Math.PI / 2); poly([-7, -8], [-20, -56], [20, -56], [7, -8]); }
   x.restore();
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  const S = o => (pbr ? new THREE.MeshStandardMaterial({ roughness: .86, metalness: 0, ...o }) : new THREE.MeshLambertMaterial(o)), l = [S({ map }), S({ color: t.clone().multiplyScalar(.3), side: THREE.BackSide })]; looks.set(key, l); return l;
+  const S = o => (pbr ? new THREE.MeshStandardMaterial({ roughness: .86, metalness: 0, ...o }) : new THREE.MeshLambertMaterial(o)), l = [S({ map }), S({ color: t.clone().multiplyScalar(.2), side: THREE.BackSide })]; looks.set(key, l); return l;
 }
 
 export class Cape {

@@ -34,13 +34,13 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.58.0';
+  window.BF_VERSION = '0.59.0';
   // Every game file is loaded as file.js?v=VERSION so phones never mix old and new files from the browser cache.
   // (On localhost a timestamp is used instead, so edits show up immediately while developing.)
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'rooms', 'furnish', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'oldmap', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals', 'nudge', 'summary', 'missions', 'raise'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'rooms', 'furnish', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'oldmap', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals', 'nudge', 'summary', 'missions', 'raise', 'regalia'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'

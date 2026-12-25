@@ -20,7 +20,7 @@ const SPEAR = {
 };
 const STAFF = { rest: P([.35, -.39, -.68], [-.02, .5, -.86]), low: P([.35, -.45, -.64], [.02, .7, -.71]), block: P([.2, -.36, -.6], [-.72, .68, -.15]), cuts: [[P([.4, -.36, -.52], [.1, .78, -.62]), P([.16, -.34, -.86], [-.06, .34, -.93]), P([.2, -.4, -.8], [-.04, .46, -.88])]] };
 const SET = { spear: SPEAR, halberd: SPEAR, staff: STAFF };
-const SWORDS = { greatsword: [1.22, .046, .3, 2], longsword: [.88, .037, .15, 1], gladius: [.64, .045, .14, 1] }; // blade length, half width, grip, hands
+const SWORDS = { greatsword: [1.22, .046, .3, 2], kingsword: [1.24, .054, .3, 2], longsword: [.88, .037, .15, 1], gladius: [.64, .045, .14, 1] }; // blade length, half width, grip, hands
 
 const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _x = new THREE.Vector3(), _z = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const ease = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -49,13 +49,17 @@ export class HeldWeapon {
   build(u, k) {
     const pbr = !!M.pbr, mats = this.mats = [], S = (color, metalness = 0, roughness = .8, more) => { const m = pbr ? new THREE.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity: metalness ? 1.25 : .6, ...more }) : new THREE.MeshLambertMaterial({ color, ...more }); mats.push(m); return m; };
     const g = this.g = new THREE.Group(), w = this.w = new THREE.Group(), add = (to, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); to.add(m); return m; };
-    const steel = S(0xd6ccb8, .9, .34, { envMapIntensity: 1 }), brass = S(0xb58d3d, .9, .36), dark = S(0x33241a, 0, .75), wood = S(0x6d4b2d, 0, .7), team = S(TEAM[u.team] ?? 0x888888, 0, .8);
-    const hero = u.d.hero && !u.d.magic, glove = k.arm === 'bare' ? S(0xb98a68, 0, .62) : k.arm === 'steel' ? S(hero ? 0x8a6c3c : 0x8d9299, .85, .42) : S(0x4a3221, 0, .78), leather = S(0x3e2a1c, 0, .8);
+    const king = k.w === 'kingsword', steel = S(0xd6ccb8, .9, .34, { envMapIntensity: 1 }), brass = S(0xb58d3d, .9, .36), dark = S(0x33241a, 0, .75), wood = S(0x6d4b2d, 0, .7), team = S(TEAM[u.team] ?? 0x888888, 0, .8);
+    const hero = u.d.hero && !u.d.magic, glove = k.arm === 'bare' ? S(0xb98a68, 0, .62) : k.arm === 'steel' ? S(hero ? 0x3f444f : 0x8d9299, .85, .4) : S(0x4a3221, 0, .78), leather = S(0x3e2a1c, 0, .8);
     const sw = SWORDS[k.w]; g.add(w);
     if (sw) { // sword: blade, guard with down-swept arms, bound grip, pommel
-      const [L, W, G] = sw; add(w, bladeGeo(L, W), steel, 0, .1, 0); add(w, new THREE.BoxGeometry(.1, .032, .042), brass, 0, .085, 0); const gw = k.w === 'greatsword' ? .19 : .1;
+      const [L, W, G] = sw; add(w, bladeGeo(L, W), steel, 0, .1, 0); add(w, new THREE.BoxGeometry(.1, .032, .042), brass, 0, .085, 0); const gw = king || k.w === 'greatsword' ? .19 : .1;
       if (k.w !== 'gladius') for (const s of [-1, 1]) { add(w, new THREE.CylinderGeometry(.011, .016, gw, 8), brass, s * (gw / 2 + .04), .075, 0, 0, 0, s * 1.42); add(w, new THREE.SphereGeometry(.02, 10, 8), brass, s * (gw + .045), .062, 0); }
       add(w, new THREE.CylinderGeometry(.0175, .021, G, 10), dark, 0, .075 - G / 2, 0); for (let i = 0; i < Math.round(G / .05); i++) add(w, new THREE.TorusGeometry(.0205, .0032, 5, 12), leather, 0, .06 - i * .05, 0, Math.PI / 2); add(w, new THREE.SphereGeometry(.033, 12, 10).scale(1, .82, 1), brass, 0, .062 - G, 0);
+      if (king) { // the Commander's: a dark groove, a heavier guard with upturned ends, and enamel in his side's colour
+        const iron = S(0x2c3038, .85, .4), gem = S(TEAM[u.team] ?? 0x888888, .2, .25); add(w, new THREE.BoxGeometry(W * .3, L * .6, .0165), iron, 0, .1 + L * .3, 0); add(w, new THREE.BoxGeometry(.07, .066, .05), brass, 0, .088, 0);
+        for (const s of [-1, 1]) { add(w, new THREE.OctahedronGeometry(.02).scale(1, 1.4, .8), gem, 0, .09, s * .024); add(w, new THREE.OctahedronGeometry(.017).scale(1, 1, .8), gem, 0, .062 - G, s * .027); add(w, new THREE.ConeGeometry(.017, .07, 8), brass, s * (gw + .05), .09, 0, 0, 0, s * -.5); }
+      }
     } else if (k.w === 'bow') { // bow: two limbs, a wrapped grip, a string in two halves and an arrow, all moved as you draw
       const R = .78, pts = [], n = 9; for (let i = 0; i <= n; i++) { const a = -.98 + 1.96 * i / n; pts.push(new THREE.Vector3(0, Math.sin(a) * R * .86, (Math.cos(a) - 1) * R * -.62 + (Math.abs(a) > .8 ? -.03 : 0))); }
       add(w, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 26, .0125, 7), wood); add(w, new THREE.CylinderGeometry(.018, .018, .13, 9), dark); this.nockY = pts[n].y; this.nockZ = pts[n].z;
@@ -69,7 +73,7 @@ export class HeldWeapon {
       else if (k.arm === 'bare') { T(.052, .038, .22, .28, glove); T(.06, .053, .5, .32, glove); T(.046, .043, .16, .07, leather); } else { T(.054, .042, .2, .22, leather); for (const y of [.13, .2, .27]) add(a, new THREE.TorusGeometry(.049, .004, 5, 14), dark, 0, y, 0, Math.PI / 2); T(.08, .056, .52, .44, team); } return a; };
     this.hands = []; const hand = (s, at, elbow, on = w) => { const h = fist(s); h.position.set(...at); on.add(h); const a = arm(); g.add(a); this.hands.push({ h, a, e: new THREE.Vector3(...elbow) }); };
     if (k.w === 'bow') { hand(-1, [0, 0, 0], [-.5, -.72, .1]); const h = fist(1); h.rotation.set(0, 0, Math.PI / 2); this.pull = h; w.add(h); const a = arm(); g.add(a); this.hands.push({ h, a, e: new THREE.Vector3(.62, -.5, .1) }); }
-    else { hand(1, [0, 0, 0], k.w === 'xbow' ? [.4, -.75, .15] : [.5, -.85, -.05]); if (sw?.[3] === 2 || k.w === 'bigaxe' || k.w === 'halberd' || k.w === 'xbow') hand(-1, k.w === 'xbow' ? [0, .34, -.03] : k.w === 'greatsword' ? [0, -.125, 0] : [0, k.w === 'halberd' ? .55 : .3, 0], [-.42, -.85, -.1]); }
+    else { hand(1, [0, 0, 0], k.w === 'xbow' ? [.4, -.75, .15] : [.5, -.85, -.05]); if (sw?.[3] === 2 || k.w === 'bigaxe' || k.w === 'halberd' || k.w === 'xbow') hand(-1, k.w === 'xbow' ? [0, .34, -.03] : king || k.w === 'greatsword' ? [0, -.125, 0] : [0, k.w === 'halberd' ? .55 : .3, 0], [-.42, -.85, -.1]); }
     if (k.shield) { // the inside of the shield: planks, rim, a boss and the strap your arm goes through
       const s = this.sh = new THREE.Group(), tall = k.shield === 'scutum', W2 = tall ? .33 : .27, H = tall ? .52 : .36, cols = 10, rows = 12, pos = [], idx = [], shape = v => (tall ? 1 : v < 0 ? 1 - (-v) ** 2.2 * .92 : 1), z = x => -.55 * x * x;
       for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) { const v = r / rows * 2 - 1, x = (c / cols * 2 - 1) * W2 * shape(v); pos.push(x, v * H, z(x / W2 * .42)); } for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c; idx.push(a, a + 1, a + cols + 1, a + 1, a + cols + 2, a + cols + 1); }

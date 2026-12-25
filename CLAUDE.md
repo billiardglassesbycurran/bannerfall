@@ -89,6 +89,8 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   tools we build ourselves, on the slots handslotr, handslotl, gripr, stafl, chest, head), `MOUNTS`, `CREWS`. `<file>_lo.glb` = light version for far figures and shadows.
 - `rig.js`: clip mixes, e.g. `ss_walk*bow_walk|idle%side&L` (legs*arms|left arm, how the weapon is carried, loose arm; the header explains the signs), `~name` = moves we made.
 - `live.js` = the one unit you play as, posed bone by bone. `cape.js` = cloaks (real cloth for that one). `horse.js` = coats, manes, tack.
+- `regalia.js` = the Commander's own gear (closed helm with mane, wolf's fur, `kingsword`), used through GEAR in anim.js. `helm: 1` in KINDS leaves the model's
+  own head out. Look 'regal' (`recolour`) keeps the gilt and turns the rest to dark steel. The owner found the bare-headed golden one dorky: keep him dark and helmeted.
   `~xb_load` is one of them (key poses in `XBOW`): crossbowmen span and load between shots (`LOADED` in anim.js = when they are ready again).
 - `recolour()` in anim.js dyes a body's picture in the team colour (plain arithmetic: three.js colour objects froze the game for each new kind of soldier); `coat`/`calm` in `MODELS` lighten dark fur or tone down a loud one.
   Helmet crests: `brush()` in `GEAR.plume`, `crest`, `tallcrest` ('team', 'team-' = darker). `upright` in rig.js straightens a marching back, `handOf`/`fist` close the hands.
@@ -117,12 +119,14 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   warnings, `ABIL` = the heroes' special attacks, `addZone` = burning or frozen ground. `Game.update(0)` runs while paused: never divide by `dt` without a guard.
 - With upgrades counted: `bldAtk(team, type)`, `bldName(b)`, `bldMul(team, type)` (tips.js uses the same). `usedUp` tells the player when a mine or a wood is empty. The gold line round a selected building is its plot (`plotLine`).
 - No blade reaches past a wall, a gate or a wall tower (`walled(a, b)`; arrows fly over, a fence is low): soldiers go round it or break it down (`breach`), and in hero view the wall itself is the target.
+- Group attack (`room`, `rebuildHash` in game.js): only as many men as fit round one enemy strike him; the rest get `task.loose` = take on his comrades, then march on to where he stood.
 - An army sent to attack keeps the pace of its slowest man (`pace()`). Men in flight obey nobody: every new order button must go through `heed(units)`. Only siege engines, walls' attackers and heroes do real damage to
   buildings (`RAZE`); a Town Hall takes no more from a hero than from a soldier, or he would win alone in the first minutes. Arrows bite into timber and thatch, hardly into castle and city walls (`damage`); at most 15 peasants
   find a window to shoot from in a Town Hall. `razeTold` = the one message that spears and arrows are the wrong tools for it.
 - Soldiers share out their enemies: `room(e, by)` = how many may go for one man (5, more round a horse or a hero, 4 more with bows), `e.onMe` counts them, `nearestEnemy(..., spread)`: 1 = rather somebody with room, 2 = only somebody
   with room (marching, patrolling or attacking a building). `command()` sends an army that is ordered at one man against his comrades as well. Before this, thirty men ran after one swordsman and forgot the Town Hall.
 - `path.js`: a "distance map" per destination, connected pieces of land (`pieceAt`, `canReach`), ships on water. Always ask before sending somebody (`g.reaches(u, res)`, `cantReach` tells the player why), and give up after a while (`t.late`). `crowd.js`: nobody stands inside anybody else (a hull is a long oval). In plain sight `findPath` gives a straight line. `fleet.js` = berths: every ship gets her own stretch of water.
+- A ship steered by hand never puts more of its hull on land (`aground`), and you board by the distance to the hull (`toHull`), both in fleet.js.
 - Hero kinds: 'hero' (the Commander) and 'wizard'; use `g.heroType(team)` wherever a hero is made. One Town Hall and one Castle per side, at most `MAX_POP` people.
 - Buildings: `drop` = what may be dropped off, `heal`, `mend`, `one` = one per side. Gates let their own side through (`blocked` = 8, `walkFor`).
 

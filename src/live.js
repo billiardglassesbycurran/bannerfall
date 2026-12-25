@@ -11,7 +11,7 @@ import { angDiff, clamp } from './util.js';
 
 const LEGS = { b: ['walk_b', 'run_b'], l: ['walk_l', 'run_l'], r: ['walk_r', 'run_r'] }; // backwards and sideways: the same legs for everybody
 const EXTRA = { kick: ['gs_kick', .75, 1.35, 1.7], leap: ['gs_leap', 1.16, 1.95, 1.5] }; // moves any soldier can make in hero view
-const BLADE = { greatsword: [.45, 1.42], longsword: [.35, .99], gladius: [.28, .75], spear: [1.1, 1.56], halberd: [1.15, 1.9], bigaxe: [.6, 1.1], axe: [.45, .85], hammer: [.2, .45] }; // where along the weapon the trail starts and ends
+const BLADE = { greatsword: [.45, 1.42], kingsword: [.45, 1.43], longsword: [.35, .99], gladius: [.28, .75], spear: [1.1, 1.56], halberd: [1.15, 1.9], bigaxe: [.6, 1.1], axe: [.45, .85], hammer: [.2, .45] }; // where along the weapon the trail starts and ends
 const step01 = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion();
 const _a = V(), _b = V(), _c = V(), _d = V(), _t = V(), _p = V(), _n = V(), _o = V(), _q = Qn(), _q2 = Qn(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), UP = new THREE.Vector3(0, 1, 0);
