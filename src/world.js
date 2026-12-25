@@ -107,7 +107,7 @@ function distToRoad(x, z) {
 function rawH(x, z) {
   let h = 1.0 + (fbm(x * .022 + 11 + MAP.off, z * .022 + MAP.off * .7) - .5) * MAP.hills + (fbm(x * .09 + 40 + MAP.off, z * .09) - .5) * 1.4;
   const e = Math.min(x, z, SIZE - x, SIZE - z);
-  if (e < 14) { const k = (14 - e) / 14; h += k * k * 20 * (.55 + .9 * fbm(x * .06 + 7, z * .06)); }
+  if (e < 14) { const k = (14 - e) / 14; h += k * k * 20 * (.55 + .9 * fbm(x * .06 + 7, z * .06)) * (MAP.river ? lerp(.12, 1, smooth(clamp((riverDist(x, z) - 6) / 24, 0, 1))) : 1); } // (the hills along the border sink towards a river that runs out between them)
   for (const b of BASES) { const d = Math.hypot(x - b.x, z - b.z); if (d < 20) h = lerp(h, 1.0, smooth(clamp((20 - d) / 8, 0, 1))); }
   h = Math.max(h, WL + .4);
   const rd = distToRoad(x, z); if (rd < 4) h = lerp(h, h * .7 + .35, smooth((4 - rd) / 4) * .7);

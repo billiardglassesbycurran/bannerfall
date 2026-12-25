@@ -346,7 +346,8 @@ export class Rooms {
     const u = this.u; u.uOut.value = 0; if (this.low || !this.land) return; const cam = this.a.camera, rd = this.a.renderer, rt = this.rt || (this.rt = new THREE.WebGLRenderTarget(512, 352, { type: THREE.HalfFloatType, generateMipmaps: false }));
     const p = cam.position.clone(), q = cam.quaternion.clone(), pm = cam.projectionMatrix.clone(), pi = cam.projectionMatrixInverse.clone(), was = rd.getRenderTarget();
     r.at(0, 0, r.b.size / 2 + .3, _v); cam.position.set(_v.x, r.y + 1.9, _v.z); r.at(0, 0, 99, _w); cam.lookAt(_w.x, r.y + 1.9, _w.z); const t = .5; cam.projectionMatrix.makePerspective(-1.05 * t, 1.05 * t, .72 * t, -.72 * t, t, 600); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); cam.updateMatrixWorld();
-    try { this.land(rd, rt); this.shot = Math.max(.05, this.sun.intensity + this.sky.intensity); u.tOut.value = rt.texture; u.uOut.value = 1; } finally { rd.setRenderTarget(was); cam.position.copy(p); cam.quaternion.copy(q); cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pi); cam.updateMatrixWorld(); }
+    const v = this.a.pov, f = v?.fig, me = [f?.mesh, f?.trail?.m, ...(f?.cape?.meshes || []), v?.held?.g].filter(o => o?.visible); for (const o of me) o.visible = false; // (the hero himself stands in that doorway)
+    try { this.land(rd, rt); this.shot = Math.max(.05, this.sun.intensity + this.sky.intensity); u.tOut.value = rt.texture; u.uOut.value = 1; } finally { for (const o of me) o.visible = true; rd.setRenderTarget(was); cam.position.copy(p); cam.quaternion.copy(q); cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pi); cam.updateMatrixWorld(); }
   }
   /** Light, people and time in the room. */
   update(p, dt) {

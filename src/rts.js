@@ -87,7 +87,7 @@ export class RTSView {
     const hit = this.ray.intersectObjects(meshes, true)[0]; // custom models are groups of meshes
     const B = this.siteBox || (this.siteBox = new THREE.Box3()), at = new THREE.Vector3(); let best = null, bd = hit ? hit.distance : 1e9; // a building site is mostly air between poles: the whole scaffolding counts, also in front of another building
     for (const b of this.a.game.blds) if (b.alive && !b.built && !b.fowHidden) {
-      const s = b.size / 2, h = b.scaffold ? b.scaffold.geometry.boundingBox?.max.y ?? (b.scaffold.geometry.computeBoundingBox(), b.scaffold.geometry.boundingBox.max.y) : s * 1.3;
+      const s = b.size / 2, h = b.scaffold ? b.scaffold.geometry.boundingBox?.max.y ?? (b.scaffold.geometry.computeBoundingBox(), b.scaffold.geometry.boundingBox.max.y) : b.type === 'farm' ? .4 : s * 1.3;
       B.min.set(b.x - s, b.y, b.z - s); B.max.set(b.x + s, b.y + h, b.z + s); if (this.ray.ray.intersectBox(B, at)) { const d = at.distanceTo(this.ray.ray.origin); if (d < bd) { bd = d; best = b; } }
     }
     return best || (hit ? this.a.game.blds.find(b => b.mesh === hit.object || b.mesh === hit.object.parent) : null);

@@ -311,10 +311,10 @@ export class Game {
   rebuildHash() {
     for (const l of this.hash.values()) l.length = 0; // (the lists are used again: no garbage)
     for (const u of this.units) { u.onMe = 0; if (u.alive && !u.boarded && !u.indoors) { const k = ((u.x / 8) | 0) + ((u.z / 8) | 0) * 32; let l = this.hash.get(k); if (!l) this.hash.set(k, l = []); l.push(u); } }
-    for (const u of this.units) if (u.alive && u.task.type === 'attack' && u.task.t.kind === 'unit') u.task.t.onMe++; // how many are after him
+    for (const u of this.units) if (u.alive && u.task.type === 'attack' && u.task.t.kind === 'unit' && dist(u, u.task.t) < u.d.rng + 8) u.task.t.onMe++; // how many are after him
   }
   /** How many can get at this one: round a man on foot there is room for five, round a horse or a hero for more; archers can stand behind. */
-  room(e, by) { return (e.d.hero ? 9 : 5 * Math.max(1, e.d.rad / .42)) + (by.d?.ranged ? 4 : 0); }
+  room(e, by) { return Math.max(e.d.hero ? 9 : 5 * Math.max(1, e.d.rad / .42), e.hp / 30) + (by.d?.ranged ? 4 : 0); }
   taken(e, by) { return (e.onMe || 0) >= this.room(e, by); }
   unitsNear(x, z, r, fn) {
     const G = SIZE / 8 - 1, x0 = Math.max(0, ((x - r) / 8) | 0), x1 = Math.min(G, ((x + r) / 8) | 0), z0 = Math.max(0, ((z - r) / 8) | 0), z1 = Math.min(G, ((z + r) / 8) | 0); // 8 m cells over the whole map
@@ -450,7 +450,7 @@ export class Game {
     if (tgt && tgt.team !== undefined && tgt.team !== sel[0].team) {
       const pace = this.pace(sel); let mates = false, n = 0; if (tgt.kind === 'unit' && sel.length > 5) this.unitsNear(tgt.x, tgt.z, 9, o => { if (o !== tgt && o.alive && o.team === tgt.team && o.d.acq && !o.d.ship === !tgt.d.ship && dist(o, tgt) < 9) mates = true; });
       for (const u of mates ? [...sel].sort((a, b) => dist(a, tgt) - dist(b, tgt)) : sel) { // a whole army sent at one man takes on his comrades as well
-        if (mates && n >= this.room(tgt, u)) this.amove(u, tgt.x, tgt.z); else { this.attack(u, tgt); n++; } if (pace) u.task.pace = pace; }
+        this.attack(u, tgt); if (mates && n++ >= this.room(tgt, u)) u.task.loose = true; if (pace) u.task.pace = pace; }
       return 'attack'; }
     // God-mode creatures and machines attack whatever they're pointed at, even your own side
     const gods = sel.filter(u => u.d.god && u !== tgt);
@@ -905,7 +905,7 @@ export class Game {
           } else { u.repath = Math.min(u.repath || 0, .6); this.goTo(u, e.x, e.z, Math.max(u.d.rng * .8, .9), dt); }
           break;
         }
-        if (!e.alive || e.boarded || e.indoors) { if (t.resume) this.setTask(u, t.resume); else { const n = u.d.acq && !u.routed && u.stance !== 'hold' ? this.nearestEnemy(u, u.d.acq + 4, true, false, 1) : null; if (n) this.setTask(u, { type: 'attack', t: n, auto: true, home: t.home || { x: u.x, z: u.z } }); else this.toPost(u, t); } u.think = 0; break; } // target down (or gone inside a building or a ship): take on the next enemy nearby
+        if (!e.alive || e.boarded || e.indoors) { if (t.resume) this.setTask(u, t.resume); else { const n = (u.d.acq || t.loose) && !u.routed && u.stance !== 'hold' ? this.nearestEnemy(u, (u.d.acq || 9) + 4, true, false, 1) : null; if (n) this.setTask(u, { type: 'attack', t: n, auto: true, home: t.home || { x: u.x, z: u.z } }); else if (t.loose && u.d.acq && !e.alive && !u.routed && u.stance !== 'hold') this.amove(u, e.x, e.z); else this.toPost(u, t); } u.think = 0; break; } // target down (or gone inside a building or a ship): take on the next enemy nearby
         if (t.resume && e.d?.ship && u.d.melee && !u.d.ship && !u.d.fly) { this.setTask(u, t.resume); break; } // on the march: no stopping for ships that can't be reached on foot
         const rng = u.d.rng;
         if (e.kind === 'bld' && u.think <= 0 && u.d.acq && !u.d.vsBld && u.stance !== 'hold') { // (whoever was sent to this very building looks up only when soldiers are close)
@@ -913,6 +913,7 @@ export class Game {
         }
         const past = !u.d.ranged && !u.d.fly && e.kind === 'unit' && this.reachDist(u, e) <= rng && this.walled(u, e); // he stands behind a wall: go round it, or through it
         if (u.stance === 'hold' && (past || this.reachDist(u, e) > rng)) { this.setTask(u, { type: 'idle' }); break; } // hold ground: never chase
+        if (t.loose && u.think <= 0 && (!u.d.horse || dist(u, e) < 3)) { u.think = .4; const n = this.nearestEnemy(u, u.d.acq || 9, false, false, 2); if (n && n !== e) { this.attack(u, n, t); break; } } // no room beside him: his comrades (riders look for them only once they are there)
         if (u.stance === 'defensive' && t.auto && t.home && Math.hypot(u.x - t.home.x, u.z - t.home.z) > 9) { this.moveTo(u, t.home.x, t.home.z); break; }
         if (!past && this.reachDist(u, e) <= rng) {
           t.late = 0; this.engage(u); u.path = null; this.face(u, Math.atan2(e.x - u.x, e.z - u.z), dt);
@@ -931,7 +932,7 @@ export class Game {
           const reach = e.kind === 'bld' ? e.size / 2 + rng * .8 : Math.max(rng * .8, .9);
           u.repath = Math.min(u.repath || 0, e.kind === 'unit' ? .8 : 99);
           if (this.goTo(u, e.x, e.z, reach, dt)) { if (e.d?.ship && !u.d.ranged) this.setTask(u, { type: 'idle' }); /* can't reach a boat on foot */
-            else if (!((past || this.reachDist(u, e) > rng + 1.5) && this.breach(u, e.x, e.z)) && this.time - (t.late = t.late || this.time) > 4) { this.setTask(u, t.resume || { type: 'idle' }); if (!t.auto) this.cantReach(u, e.x, e.z); } } // can't be got at (across the water, up on a rock, or his friends are in the way): don't stand there for ever
+            else if (!((past || this.reachDist(u, e) > rng + 1.5) && this.breach(u, e.x, e.z)) && this.time - (t.late = t.late || this.time) > 4) { this.setTask(u, t.resume || { type: 'idle' }); if (!t.auto && !t.resume) this.cantReach(u, e.x, e.z); } } // can't be got at (across the water, up on a rock, or his friends are in the way): don't stand there for ever
         }
         break;
       }
@@ -1082,7 +1083,7 @@ export class Game {
         if ((b.calm = foe ? 0 : (b.calm || 0) + 1) > 4) this.ungarrison(b);
       }
       if (b.team === 1 && !this.razeTold && !this.pvp) { // your men are at his Town Hall, but with the wrong weapons: say so, once
-        let n = 0, slow = 0, engine = false; for (const u of this.units) if (u.alive && u.team === 0 && u.task.type === 'attack' && u.task.t === b) { if (u.d.vsBld || u.d.god) engine = true; else if (this.reachDist(u, b) <= u.d.rng + 1) { n++; if (u.d.ranged || u.d.vsHorse) slow++; } }
+        let n = 0, slow = 0, engine = false; for (const u of this.units) if (u.alive && u.team === 0 && u.task.type === 'attack' && u.task.t === b) { if (u.d.vsBld || u.d.god) engine = true; else if (this.reachDist(u, b) <= u.d.rng + 1) { n++; if (u.d.ranged || u.d.vsHorse > 1) slow++; } }
         this.razeN = !engine && n > 4 && slow > n / 2 ? (this.razeN || 0) + 1 : 0;
         if (this.razeN > 7) { this.razeTold = true; this.toast('Arrows and spears are slow work against a Town Hall. Swordsmen and Knights break it faster, Catapults (Siege Workshop) fastest of all.', 7); }
       }
