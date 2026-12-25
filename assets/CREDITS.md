@@ -81,11 +81,6 @@ Models made with Tripo (tripo.com) go here too, with the account/plan they were 
 
 ## Animated characters
 
-- **KayKit Character Animations 1.1** by Kay Lousberg (www.kaylousberg.com), CC0. Skeleton, mannequin body and animation clips
-  in `assets/anim/` (slimmed with `tools/kaykit.py`; licence text in `assets/anim/LICENSE-KayKit.txt`).
-- **KayKit Adventurers Character Pack 1.0** by Kay Lousberg (www.kaylousberg.com), CC0, from the author's GitHub
-  (github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0). Knight, Rogue and Hooded Rogue in
-  `assets/anim/char_*.glb` (slimmed and re-proportioned in game; licence text in `assets/anim/LICENSE-KayKit-Adventurers.txt`).
 - **Mixamo** (Adobe, mixamo.com): the realistic soldiers and villagers since v0.31 — characters Paladin W/Prop J Nordstrom,
   Erika Archer With Bow/Arrow, Peasant Man, Brute (berserkers, villagers), Heraklios (light cavalry riders) and Castle Guard 01/02 (Royal Guard, Halberdier), and motion-captured clips (sword & shield, great sword, longbow, rifle, farming,
   sitting). Converted with `tools/blender/mixamo.py` into `assets/anim/mx_*.glb`. **Not CC0**: Mixamo's terms let them be used
@@ -99,8 +94,8 @@ Models made with Tripo (tripo.com) go here too, with the account/plan they were 
   https://sketchfab.com/3d-models/animated-dragon-three-motion-loops-eca98cf6cd084c1596cecf716e110c29 — licensed under
   **Creative Commons Attribution 4.0** (http://creativecommons.org/licenses/by/4.0/). Reduced to ~6,500 triangles with
   `tools/blender/mixamo.py creature` → `assets/anim/creature_dragon.glb`.
-- **Ultimate Animated Animal Pack** by Quaternius (quaternius.com), CC0. Horse and Deer with their walk/gallop/idle/death
-  clips in `assets/anim/animal_*.glb` (slimmed with `tools/kaykit.py --animals`; licence text in `assets/anim/LICENSE-Quaternius.txt`).
+- **Ultimate Animated Animal Pack** by Quaternius (quaternius.com), CC0. The horse with its walk/gallop/idle/death
+  clips in `assets/anim/animal_horse.glb` (licence text in `assets/anim/LICENSE-Quaternius.txt`).
 
 ## Animated animals (assets/anim)
 
