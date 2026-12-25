@@ -311,6 +311,8 @@ export class Game {
   moveTo(u, x, z) { this.setTask(u, { type: 'move', x, z }); }
   attack(u, t, resume) { this.setTask(u, { type: 'attack', t, resume }); }
   amove(u, x, z) { this.setTask(u, { type: 'amove', x, z }); }
+  /** Where a building sends its new units: a spot, or something to gather. */
+  setRally(b, x, z, res) { b.rally = res ? { x, z, res } : { x, z }; }
   gather(u, res) { if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z); this.setTask(u, { type: 'gather', res }); }
   /** Game for a villager Hunt order: fallen animals with meat left come first, then deer, foxes and farm animals. Never a living bear, wolf or boar
    *  (tap one yourself to take it on). */
@@ -884,7 +886,7 @@ export class Game {
           if (u.d.fisher && !b.rally) { const r = this.nearestRes(u.x, u.z, 'f', 60, true); if (r) this.gather(u, r); }
           this.recount();
           if (b.rally) {
-            if (b.rally.res && u.type === 'peasant' && b.rally.res.alive) this.gather(u, b.rally.res);
+            if (b.rally.res?.alive && (b.rally.res.fish ? u.d.fisher : u.type === 'peasant')) this.gather(u, b.rally.res);
             else this.moveTo(u, b.rally.x, b.rally.z);
           } else if (u.type === 'peasant' && b.team === 0) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }
           this.onTrained?.(u, b); this.onTrained2?.(u, b);

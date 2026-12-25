@@ -66,7 +66,7 @@ export class HUD {
     if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); this.a.tips?.check(); }
     if ((this.cardT -= dt) <= 0) { this.cardT = .5; this.updateCard(); }
     if ((this.miniT -= dt) <= 0) { this.miniT = .25; this.drawMini(); }
-    this.drawBars();
+    this.a.rally?.update(dt); this.drawBars();
   }
 
   // ---------------- selection panel ----------------
@@ -277,6 +277,7 @@ export class HUD {
       const fc = this.fogCan || (this.fogCan = Object.assign(document.createElement('canvas'), { width: N, height: N }));
       fc.getContext('2d').putImageData(img, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(fc, 0, 0, N * K, N * K);
     }
+    this.a.rally?.dot(c, K);
     // where you're looking: a small white square (turned with the camera, an arrow shows which way you face), sized to
     // the width of the view across the middle of the screen
     const rts = this.a.rts, cam = this.a.camera, ray = this.ray || (this.ray = new THREE.Raycaster()), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -rts.focus.y);
@@ -306,6 +307,7 @@ export class HUD {
     if (this.a.mode !== 'rts' || !g) return;
     const bar = (x, y, w, f, col, bg = 'rgba(0,0,0,.6)') => { c.fillStyle = bg; c.fillRect(x - w / 2 - 1, y - 1, w + 2, 5); c.fillStyle = col; c.fillRect(x - w / 2, y, w * Math.max(0, f), 3); };
     const scr = (x, y, z) => { v.set(x, y, z).project(cam); return v.z < 1 && v.x > -1.1 && v.x < 1.1 && v.y > -1.1 && v.y < 1.1 ? [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight] : null; };
+    this.a.rally?.line(c, scr);
     const zoomK = Math.max(.6, Math.min(1.2, 30 / this.a.rts.dist));
     for (const u of g.units) {
       if (!u.alive || u.fowHidden || (!u.selected && u.hp >= u.maxHp)) continue;

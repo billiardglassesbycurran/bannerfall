@@ -166,7 +166,7 @@ export class RTSView {
   tap(sx, sy, touch, btn, shift, ctrl) {
     const a = this.a;
     if (a.pending) { if (!touch && btn === 2) { a.back(); return; } const p = this.pickGround(sx, sy); if (p) a.pendingAt(p.x, p.z, this.pick(sx, sy, touch).ent, shift); return; }
-    if (!touch && btn === 2) { this.orderAt(sx, sy, false); return; } // right-click: always an order
+    if (!touch && btn === 2) { const b = a.sel.length === 1 && a.sel[0]; if (b && b.kind === 'bld' && b === a.rally.owner()) { const { ent, p } = this.pick(sx, sy, false); if (p) a.rally.set(b, p.x, p.z, ent); return; } this.orderAt(sx, sy, false); return; } // right-click: always an order (for a building: send its new troops there)
     // a tap or left-click does the "smart" thing: with your troops selected, tap an enemy to attack it,
     // the ground to march there, a tree/bush/deer/mine/quarry to gather it; tap your own units to select them
     const mine = a.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive);
@@ -193,7 +193,7 @@ export class RTSView {
   down(e) {
     this.vel.x = this.vel.y = 0;
     const p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button, type: e.pointerType, mode: null, alt: e.altKey };
-    this.ptrs.set(e.pointerId, p); if (p.type === 'touch' && this.ptrs.size === 1) p.grab = this.a.ghostGrab?.(p.x0, p.y0); // took hold of a building's preview
+    this.ptrs.set(e.pointerId, p); if (this.ptrs.size === 1 && p.btn === 0) p.grab = this.a.ghostGrab?.(p.x0, p.y0, p.type === 'touch'); // took hold of a building's preview, or of the flag where new troops gather
     if (p.type === 'touch' && this.ptrs.size === 2) { for (const q of this.ptrs.values()) q.mode = 'multi'; this.box.classList.add('hide'); this.pinch = null; }
     // touch: hold a finger still for a moment and the next drag draws a selection box (a short buzz tells you it's ready)
     if (p.type === 'touch' && this.ptrs.size === 1 && !this.a.pending) setTimeout(() => {
@@ -242,6 +242,7 @@ export class RTSView {
     const touch = p.type === 'touch';
     if (p.mode === 'pan' && touch && this.ptrs.size === 0 && performance.now() - (p.lt || 0) < 80) { this.vel.x = p.vx || 0; this.vel.y = p.vy || 0; }
     if (p.mode === 'line') this.a.lineDrag('end', p.x, p.y);
+    else if (p.grab?.flag) { if (p.mode === 'ghost') this.a.rally.drop(p.grab); else if (!p.mode) { if (p.armed) this.box.classList.add('hide'); this.a.toast(`Drag the flag to where new ${p.grab.flag.d.dock ? 'ships' : 'troops'} should gather.`, 2.5); } }
     else if (p.mode === 'box') { this.boxSelect(p.x0, p.y0, p.x, p.y, e.shiftKey); this.box.classList.add('hide'); if (touch) this.setBoxMode(false); } // one box, then dragging moves the map again
     else if (!p.mode) { if (p.armed) this.box.classList.add('hide'); this.tap(p.x, p.y, touch, p.btn, e.shiftKey, e.ctrlKey || e.metaKey); }
     if (this.ptrs.size < 2) this.pinch = null;
@@ -251,7 +252,7 @@ export class RTSView {
   /** The phone took the touch away (a call, a swipe from the edge, a notification): put everything back and do nothing. */
   abort(e) {
     const p = this.ptrs.get(e.pointerId); if (!p) return; this.ptrs.delete(e.pointerId); this.box.classList.add('hide');
-    if (p.mode === 'line') this.a.lineDrag('cancel');
+    if (p.mode === 'line') this.a.lineDrag('cancel'); if (p.grab?.flag) this.a.rally.drop(p.grab, false);
     for (const q of this.ptrs.values()) q.mode = 'done'; this.pinch = null; this.vel.x = this.vel.y = 0;
   }
   setBoxMode(on) { this.boxMode = on; document.getElementById('bBox')?.classList.toggle('on', on); }

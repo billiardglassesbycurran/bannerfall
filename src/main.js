@@ -29,6 +29,7 @@ import { Clutter } from './props.js';
 import { paintGhost, Footprint, spotOK, freeSpot, whyNot } from './place.js';
 import { Tips } from './tips.js';
 import { Turn } from './turn.js';
+import { RallyFlag, jobAt } from './rally.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -224,7 +225,7 @@ function animalCalls(dt) {
 app.sfx = (name, x, z, vol = 1) => sound.play(name, x === undefined ? vol : vol * Math.max(0, 1 - earDist(x, z) / (app.mode === 'pov' ? 45 : 30 + rts.dist)));
 addEventListener('pointerdown', () => sound.init(), { capture: true });
 addEventListener('keydown', () => sound.init(), { capture: true });
-const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app);
+const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app); const rally = app.rally = new RallyFlag(app);
 Object.assign(app, { rts, pov, hud });
 app.toast = (m, s) => hud.toast(m, s);
 
@@ -288,7 +289,7 @@ app.order = (ent, x, z) => {
 app.setPending = p => {
   app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
   $('ptxt').classList.remove('bad'); $('pok').classList.remove('dis'); offerAnother(null);
-  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : 'a ' + UD[p.unit].name} · ✕ when done` : 'Tap the rally point';
+  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : 'a ' + UD[p.unit].name} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
 };
 /** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
 app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
@@ -318,12 +319,12 @@ function placeSays() {
 }
 app.placeSays = placeSays;
 /** Dragging the preview: a finger that starts on it takes it along (rts.js). grab = how far from its middle you took hold of it; null = the finger is not on it. */
-app.ghostGrab = (sx, sy) => {
-  const p = app.pending; if (p?.type !== 'place' || LINE[p.btype] || !ghost) return null; const g = ghost.position, s = BD[p.btype].size;
+app.ghostGrab = (sx, sy, touch) => {
+  const p = app.pending; if (!p) return rally.grab(sx, sy, touch); if (!touch) return null; if (p?.type !== 'place' || LINE[p.btype] || !ghost) return null; const g = ghost.position, s = BD[p.btype].size;
   if (rts.hitScore(sx, sy, g.x, g.y, g.z, s * .6, s * .5, 34, new THREE.Vector3(), new THREE.Vector3()) > 1) return null;
   const at = rts.pickGround(sx, sy); return at ? { x: g.x - at.x, z: g.z - at.z } : null;
 };
-app.ghostTo = (sx, sy, grab) => { const at = rts.pickGround(sx, sy); if (at) moveGhost(at.x + grab.x, at.z + grab.z, 1.5); };
+app.ghostTo = (sx, sy, grab) => { if (grab.flag) { rally.drag(sx, sy, grab); return; } const at = rts.pickGround(sx, sy); if (at) moveGhost(at.x + grab.x, at.z + grab.z, 1.5); };
 /** The view moved and left the preview behind: bring it back into sight (called when the map has come to rest). */
 app.ghostBack = () => { const p = app.pending; if (p?.type === 'place' && !p.a && ghost && isTouch && !inView(ghost.position.x, ghost.position.z, 4)) ghostHome(); };
 /** You often want more than one house or farm: a button for the next one, for a few seconds (with a mouse, Shift does it). */
@@ -409,7 +410,7 @@ app.pendingAt = (x, z, ent, shift) => {
     else app.toast('Pick one of your damaged buildings.', 2);
   } else if (p.type === 'spawn') { const t = p.unit, n = godN; loadLazy().then(() => app.game === g && g.cheatSpawn(0, t, x, z, n)); showMarker(x, z, 0xffe066); app.sfx('horn'); return; // keep summoning until ✕
   } else if (p.type === 'unload') { g.setTask(p.ship, { type: 'unload', x, z }); showMarker(x, z, 0x8ab4ff);
-  } else if (p.type === 'rally') { p.b.rally = ent && ent.kind === 'res' ? { x, z, res: ent } : { x, z }; app.toast('Rally point set.', 2); showMarker(x, z, 0x8ab4ff); }
+  } else if (p.type === 'rally') { if (!rally.set(p.b, x, z, ent)) return; }
   app.cancelPending();
 };
 /** Press-and-drag line building (walls, fences): 'start' where the finger/mouse went down, 'move' while dragging, 'end' on release. */
@@ -423,7 +424,7 @@ app.lineDrag = (phase, sx, sy) => {
   confirmPlace(true); // stay in drawing mode so you can draw the next stretch; ✕ (or Esc / right-click) when done
   return true;
 };
-app.hoverAt = (sx, sy) => { if (app.pending?.type === 'place') { const p = rts.pickGround(sx, sy); if (p) moveGhost(p.x, p.z, 1); } };
+app.hoverAt = (sx, sy) => { if (!app.pending) { const on = rally.over(sx, sy, 10); if (on !== canvas.flagged) { canvas.flagged = on; canvas.style.cursor = on ? 'grab' : ''; } } if (app.pending?.type === 'place') { const p = rts.pickGround(sx, sy); if (p) moveGhost(p.x, p.z, 1); } };
 $('pok').addEventListener('click', e => { e.stopPropagation(); confirmPlace(false); });
 $('pno').addEventListener('click', e => { e.stopPropagation(); app.cancelPending(); });
 
@@ -431,7 +432,7 @@ app.resClick = res => {
   const g = app.game; if (!g || g.mode === 'battle' || res.fish) return;
   if (app.sel.some(e => e.kind === 'unit' && e.type === 'peasant' && e.alive)) return;
   const n = g.sendPeasants(0, res, 1);
-  app.toast(n ? `A peasant is on the way to ${{ f: 'gather berries', w: 'chop wood', g: 'mine gold' }[res.rt]}.` : 'No free peasants — train more at the Town Hall.', 2);
+  app.toast(n ? `A peasant is on the way to ${jobAt(res)}.` : 'No free peasants — train more at the Town Hall.', 2);
   if (n) showMarker(res.x, res.z, 0x9dff8a, res);
 };
 app.infoText = () => {
