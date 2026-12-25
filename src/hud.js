@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES } from './data.js';
 import { ABIL, RANKS, abilsOf } from './game.js';
-import { portrait, iconHtml, techSymbol, actionSymbol, symbolHtml } from './icons.js';
+import { portraitSoon, iconHtml, techSymbol, actionSymbol, symbolHtml } from './icons.js';
 import { TEAM_CSS } from './models.js';
 import { N, SIZE, resources, minimapColors, heightAt, WL, BEASTS } from './world.js';
 
@@ -113,8 +113,8 @@ export class HUD {
   head(e, n) {
     const pic = $('selpic'), hp = $('selhp'), g = this.a.game;
     const key = !e ? null : e.kind === 'unit' ? 'u:' + e.type : e.kind === 'bld' ? 'b:' + e.type : null;
-    const url = key ? portrait(key, e.team || 0, g.civKeys?.[e.team || 0] || 'franks', g.look ? g.look(e.team || 0) : { age: 1 }) : null;
-    pic.classList.toggle('hide', !url); if (url && pic.dataset.k !== key + (e.team || 0)) { pic.src = url; pic.dataset.k = key + (e.team || 0); }
+    const p = key ? portraitSoon(key, e.team || 0, g.civKeys?.[e.team || 0] || 'franks', g.look ? g.look(e.team || 0) : { age: 1 }) : null, k = p && (p.id || p.url);
+    pic.classList.toggle('hide', !p); if (p && pic.dataset.k !== k) { pic.src = p.url; pic.dataset.k = k; if (p.id) pic.dataset.pic = p.id; else delete pic.dataset.pic; } // (a picture still being drawn is put in when it is ready)
     const show = !!e && (e.kind === 'unit' || e.kind === 'bld') && n === 1; hp.classList.toggle('hide', !show);
     if (show) { const k = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1))); hp.firstChild.style.width = (k * 100).toFixed(1) + '%'; hp.classList.toggle('mid', k < .6 && k >= .3); hp.classList.toggle('low', k < .3); }
   }
@@ -214,11 +214,13 @@ export class HUD {
       secs[b.grp || ''].appendChild(el);
     });
   }
+  /** Have the pictures for the build pages and the Town Hall drawn before anyone opens them. */
+  prep() { const g = this.a.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); if (g.mode !== 'battle') for (const k of [...[...BUILD_ECO, ...BUILD_MIL, ...BUILD_DEF].map(t => 'b:' + t), ...(h ? g.trainsFor(h) : []).map(t => 'u:' + t)]) portraitSoon(k, 0, g.civKeys[0], g.look(0), true); }
   /** The small picture on a button: a portrait of the unit/building, or a drawn symbol. */
   pic(b) {
     const g = this.a.game;
     if (b.ic && b.ic.startsWith('t:')) { const k = b.ic.slice(2); return iconHtml({ sym: techSymbol(k, TECH[k]) }); }
-    if (b.ic) { const url = portrait(b.ic, 0, g.civKeys?.[0] || 'franks', g.look ? g.look(0) : { age: 1 }); if (url) return iconHtml({ url }); }
+    if (b.ic) { const p = portraitSoon(b.ic, 0, g.civKeys?.[0] || 'franks', g.look ? g.look(0) : { age: 1 }); if (p) return iconHtml(p); }
     const k = actionSymbol(b.label, b.sub || ''); return k ? iconHtml({ sym: k }) : '';
   }
   press(b) {

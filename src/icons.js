@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildingMesh, figureGroup, TEAM } from './models.js';
 import { UD } from './data.js';
+import { GM } from './gltfmodels.js';
 
 let R = null, scene = null, cam = null, rt = null;
 const cache = new Map(), PX = 96;
@@ -14,13 +15,26 @@ export function initIcons(renderer) {
   cam = new THREE.PerspectiveCamera(28, 1, .1, 200);
   rt = new THREE.WebGLRenderTarget(PX, PX, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
 }
-/** A portrait of a unit ('u:sword') or building ('b:barracks') as an image URL. */
-export function portrait(key, team = 0, style = 'franks', look = { age: 1 }) {
-  const ck = key + '|' + style + '|' + (look.age || 0) + '|' + TEAM[team]; if (cache.has(ck)) return cache.get(ck);
-  if (!R) return null;
-  const [kind, type] = key.split(':'); let obj;
-  try { obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { ...look, plain: 1 }); } catch { cache.set(ck, null); return null; }
-  scene.add(obj);
+export const iconStage = () => ({ scene, cam, rt });
+// a building's picture changes with its upgrades only if it is one of the built-in shapes (the 3D models and the people always look the same)
+const name = (key, team, style, look) => `${key}|${style}|${key[0] === 'b' && !GM[key.slice(2)] && !GM[key.slice(2) + '@' + look.civ] ? Object.values(look).join('.') : ''}|${TEAM[team]}`;
+// The 3D models' photos are 1000 pixels wide: far too much for a button, and sending them to the graphics card makes the game stop for a
+// moment. So the small pictures use plain materials with photos of 128 pixels, shrunk in the background.
+const tiny = new Map(), small = new Map(), T = 128;
+const bitmap = async img => { try { return await createImageBitmap(img, { resizeWidth: T, resizeHeight: T, resizeQuality: 'medium' }); } catch { return shrink(img); } };
+const shrink = img => { const cv = document.createElement('canvas'); cv.width = cv.height = T; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.imageSmoothingQuality = 'high'; cx.drawImage(img, 0, 0, T, T); return cv; };
+/** The plain copy of a model's material; img: its photo at button size. */
+function plainMat(m, img) {
+  let t = tiny.get(m); if (t) return t; let map = null;
+  if (img) { map = small.get(m.map.source); if (!map) { map = m.map.clone(); map.source = new THREE.Source(img); map.anisotropy = 1; map.needsUpdate = true; small.set(m.map.source, map); } }
+  tiny.set(m, t = new THREE.MeshLambertMaterial({ map, color: m.color, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side })); t.forceSinglePass = true; return t;
+}
+const photos = type => Object.keys(GM).filter(k => k === type || k.startsWith(type + '@')).flatMap(k => GM[k].parts.map(p => p.mat)).filter(m => !tiny.has(m));
+/** Draw the model into `rt`. */
+function draw(key, team, style, look) {
+  const [kind, type] = key.split(':'), obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { ...look, plain: 1 });
+  for (const m of photos(type)) plainMat(m, m.map && shrink(m.map.image)); // (not prepared: a picture that could not wait)
+  obj.traverse(o => { if (o.isMesh && tiny.has(o.material)) o.material = tiny.get(o.material); }); scene.add(obj);
   const box = new THREE.Box3().setFromObject(obj); let c = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3());
   let r = Math.max(s.x, s.y * 1.05, s.z) * .5;
   const ud = kind === 'u' && UD[type];
@@ -30,13 +44,45 @@ export function portrait(key, team = 0, style = 'franks', look = { age: 1 }) {
   cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld();
   const prevT = R.getRenderTarget(), prevC = R.getClearColor(new THREE.Color()), prevA = R.getClearAlpha(), prevTone = R.toneMapping, prevFog = scene.fog;
   R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(scene, cam);
-  const buf = new Uint8Array(PX * PX * 4); R.readRenderTargetPixels(rt, 0, 0, PX, PX, buf);
   R.setRenderTarget(prevT); R.setClearColor(prevC, prevA); R.toneMapping = prevTone; scene.fog = prevFog;
   scene.remove(obj); obj.traverse(o => { if (o.isMesh && o.geometry && kind === 'u') o.geometry.dispose(); });
+}
+function toCanvas(buf) {
   const cv = document.createElement('canvas'); cv.width = cv.height = PX; const cx = cv.getContext('2d'), img = cx.createImageData(PX, PX);
   for (let y = 0; y < PX; y++) img.data.set(buf.subarray((PX - 1 - y) * PX * 4, (PX - y) * PX * 4), y * PX * 4); // WebGL rows are upside down
-  cx.putImageData(img, 0, 0);
-  const url = cv.toDataURL('image/png'); cache.set(ck, url); return url;
+  cx.putImageData(img, 0, 0); return cv;
+}
+/** A portrait of a unit ('u:sword') or building ('b:barracks') as an image URL, at once (the game waits for it). */
+export function portrait(key, team = 0, style = 'franks', look = { age: 1 }) {
+  const id = name(key, team, style, look); if (cache.has(id)) return cache.get(id);
+  if (!R) return null;
+  try { draw(key, team, style, look); } catch { cache.set(id, null); return null; }
+  const buf = new Uint8Array(PX * PX * 4); R.readRenderTargetPixels(rt, 0, 0, PX, PX, buf);
+  const url = toCanvas(buf).toDataURL('image/png'); cache.set(id, url); return url;
+}
+/** The same without the wait: { url } when the picture is there, else { id, url: a stand-in } and it is drawn soon, one at a time between frames, and put into
+ * every <img data-pic="id">. ahead: nobody looks at it yet, so the others go first. */
+export function portraitSoon(key, team = 0, style = 'franks', look = { age: 1 }, ahead = false) {
+  const id = name(key, team, style, look); if (cache.has(id)) { const url = cache.get(id); return url ? { url } : null; }
+  if (!R) return null; const l = ahead ? idle : jobs; if (!l.some(j => j.id === id)) l.push({ id, a: [key, team, style, look] });
+  if (!busy) { busy = true; setTimeout(work, 0); }
+  return { id, url: old.get(key + style + team) || standIn(key[0] === 'u' ? 'helmet' : 'house') };
+}
+const jobs = [], idle = [], old = new Map(), stand = {}; let busy = false;
+const standIn = k => stand[k] || (stand[k] = 'data:image/svg+xml,' + encodeURIComponent(svg(k).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace('currentColor', '#8d7a50')));
+async function work() {
+  for (let j; (j = jobs.shift() || idle.shift());) {
+    if (!cache.has(j.id) && j.id === name(...j.a)) try { // (unless the side changed its colours meanwhile)
+      for (const m of photos(j.a[0].slice(2))) plainMat(m, m.map && (small.get(m.map.source)?.image || await bitmap(m.map.image)));
+      draw(...j.a);
+      const buf = new Uint8Array(PX * PX * 4), gl = R.getContext(), read = R.readRenderTargetPixelsAsync(rt, 0, 0, PX, PX, buf); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); // the graphics card hands it over when it is done; nothing waits
+      await read;
+      const blob = await new Promise(ok => toCanvas(buf).toBlob(ok)), url = blob && URL.createObjectURL(blob); cache.set(j.id, url); if (url) old.set(j.a[0] + j.a[2] + j.a[1], url);
+    } catch { cache.set(j.id, null); } // (no picture then: the stand-in stays)
+    const url = cache.get(j.id); if (url) for (const el of document.querySelectorAll('img[data-pic]')) if (el.dataset.pic === j.id) { el.src = url; delete el.dataset.pic; }
+    await new Promise(ok => setTimeout(ok, jobs.length ? 20 : 120));
+  }
+  busy = false;
 }
 
 // ---------- drawn symbols (24×24, drawn in the button's text colour) ----------
@@ -126,7 +172,7 @@ export function actionSymbol(label, sub = '') {
 /** HTML for a button picture: a portrait <img> or a drawn symbol. */
 export function iconHtml(ic) {
   if (!ic) return '';
-  if (ic.url) return `<img class="bi" src="${ic.url}" alt="">`;
+  if (ic.url) return `<img class="bi"${ic.id ? ` data-pic="${ic.id}"` : ''} src="${ic.url}" alt="">`;
   if (ic.sym) return `<span class="bi sym">${svg(ic.sym)}</span>`;
   return '';
 }

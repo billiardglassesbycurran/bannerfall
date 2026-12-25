@@ -8,11 +8,11 @@ import { Tutorial } from './tutorial.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Link, HostSync, GuestSync, newCode } from './net.js';
-import { initIcons, symbolHtml, portrait } from './icons.js';
+import { initIcons, iconStage, iconHtml, symbolHtml, portraitSoon } from './icons.js';
 import { MISSIONS, progress, saveProgress } from './campaign.js';
 import { saveGame, loadSave, applySave, saveInfo, clearSave } from './save.js';
 import { Sound } from './audio.js';
-import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN } from './models.js';
+import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN, TEAM } from './models.js';
 import { Game, ABIL, abilsOf, HERO_KINDS } from './game.js';
 import { AI } from './ai.js';
 import { RTSView } from './rts.js';
@@ -27,6 +27,7 @@ import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
 import { Town } from './town.js';
+import { warm, later, pictures } from './warm.js';
 import { initScenery, initGround, plant, simplify, hookShadows, cullScenery, shadeScenery, aimSun, waterInView, mirrorScenery, showMirror } from './scenery.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -60,6 +61,7 @@ const Q = QUALITY[qLevel], HI = qLevel === 'high' || qLevel === 'ultra';
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.dpr));
+renderer.debug.checkShaderErrors = !!navigator.webdriver || /[?&]debug/.test(location.search); // asking after every shader makes the browser wait for it: only in tests, or with ?debug in the address
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .95;
 const A = await loadAssets(renderer.capabilities.getMaxAnisotropy()); // photo textures (falls back to painted ones)
 initMaterials(qLevel !== 'low', A);
@@ -465,7 +467,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onTrained = (u, b) => { if (u.team === 0 && app.sel.includes(b)) app.sfx('chime', b.x, b.z, .5); };
   g.onTech = (team, key) => {
     const t = TECH[key];
-    if (team === 0) { if (t.toAge) { app.toast(`Your people enter the ${AGES[t.toAge]}! New buildings, units and upgrades unlocked.`, 5); app.sfx('fanfare'); for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
+    if (team === 0) { if (t.toAge) { hud.prep(); app.toast(`Your people enter the ${AGES[t.toAge]}! New buildings, units and upgrades unlocked.`, 5); app.sfx('fanfare'); for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
     else if (t.toAge) app.toast(`The enemy has reached the ${AGES[t.toAge]}.`, 3);
   };
   g.onZone = z => fx.zone(z);
@@ -538,7 +540,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0, noSave: true }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
   rts.yaw = -Math.PI / 4;
-  app.mode = 'rts'; app.select([]);
+  app.mode = 'rts'; app.select([]); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
   if (!tut && !mis) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
 }
@@ -700,8 +702,7 @@ function setupPictures() {
   const jobs = [];
   for (const b of document.querySelectorAll('[data-hero]')) jobs.push([b.querySelector('img'), 'u:' + b.dataset.hero, app.cfg.civ || 'franks', { age: 1 }]);
   for (const b of document.querySelectorAll('#civs [data-civ]')) jobs.push([b.querySelector('img'), 'u:' + CIVS[b.dataset.civ].unique.type, b.dataset.civ, { age: 2 }]);
-  const next = () => { const j = jobs.shift(); if (!j) return; const [img, key, civ, look] = j; if (img && !img.src) { const url = portrait(key, 0, civ, look); if (url) img.src = url; } setTimeout(next, 16); };
-  setTimeout(next, 30);
+  for (const [img, key, civ, look] of jobs) if (img && !img.src) { const p = portraitSoon(key, 0, civ, look); if (p?.id) img.dataset.pic = p.id; else if (p) img.src = p.url; }
 }
 function showSetup(mode) {
   if (mode) app.cfg.mode = mode;
@@ -762,8 +763,8 @@ function godReset() {
 function godUnits() {
   const box = $('godU'); box.innerHTML = '';
   for (const t of GOD_UNITS) {
-    const b = document.createElement('button'); b.className = 'btn'; const url = portrait('u:' + t, 0, app.game?.civKeys?.[0] || 'franks', app.game?.look ? app.game.look(0) : { age: 2 });
-    b.innerHTML = (url ? `<img class="bi" src="${url}" alt="">` : '') + `<span>${UD[t].name}</span>`; b.title = UD[t].desc || '';
+    const b = document.createElement('button'); b.className = 'btn'; const p = portraitSoon('u:' + t, 0, app.game?.civKeys?.[0] || 'franks', app.game?.look ? app.game.look(0) : { age: 2 });
+    b.innerHTML = iconHtml(p) + `<span>${UD[t].name}</span>`; b.title = UD[t].desc || '';
     b.addEventListener('click', e => { e.stopPropagation(); app.setPending({ type: 'spawn', unit: t }); $('godp').classList.add('hide'); });
     box.appendChild(b);
   }
@@ -1014,4 +1015,8 @@ const m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(location.hash);
 if (location.hash === '#resume' && loadSave()) { const d = loadSave(); app.cfg = { mode: d.mode, diff: d.diff, civ: d.civs[0], map: MAP.id }; setupGame(d.mode, d.diff, d.civs[0], d.civs[1]); applySave(app, d); app.toast('Welcome back! Your game has been restored.', 3); history.replaceState(null, '', location.pathname + location.search); }
 else if (m && MODES[m[1]]) { app.cfg = { mode: m[1], diff: +m[2], civ: m[3] || 'franks', god: app.cfg.god || /[?&#]god/.test(location.href), map: app.cfg.map, hero: /[?&#]wizard/.test(location.href) ? 'wizard' : app.cfg.hero }; setupGame(m[1], +m[2], m[3], m[4]); }
 else if (!app.bootSetup) showHome();
+{ // have the shaders for everything that is not on screen yet built in the background (warm.js)
+  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0), dark = new THREE.Scene(); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
+  warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, { list: cast, scene: dark, camera, target }]);
+}
 app.eagles = EAGLES; window.bannerfall = app; // handy for debugging in the browser console

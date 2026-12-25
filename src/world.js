@@ -581,7 +581,7 @@ export function buildWater(Q) {
   // High quality: real mirror reflections of the trees, hills and units (rendered at half resolution)
   if (Q.reflect) {
     const rt = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType }), cam = new THREE.PerspectiveCamera();
-    const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WL + .02), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
+    const clip = new THREE.Plane(), near = new THREE.Vector4(), q = new THREE.Vector4(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
     uniforms.tReflect.value = rt.texture; uniforms.uReflect.value = 1;
     m.userData.reflect = (renderer, scene, camera, fogCam) => {
       const k = Q.ultra ? .75 : .5, w = Math.max(1, renderer.domElement.width * k | 0), h = Math.max(1, renderer.domElement.height * k | 0); // half resolution (Ultra: three quarters)
@@ -595,9 +595,13 @@ export function buildWater(Q) {
       cam.projectionMatrix.copy(camera.projectionMatrix); cam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
       cam.layers.set(0); cam.updateMatrixWorld(); fogCam?.value.copy(cam.matrixWorld); // (the fog of war works out places on the map from the camera that draws)
       uniforms.uTexMat.value.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
-      const prevT = renderer.getRenderTarget(), prevC = renderer.clippingPlanes;
-      m.visible = false; renderer.clippingPlanes = [clip]; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
-      renderer.setRenderTarget(prevT); renderer.clippingPlanes = prevC; m.visible = true;
+      // what is under the water must not show: tilt this camera's near plane onto the water (Lengyel's oblique projection). A clipping plane would do it too, but then every material needs a second shader
+      clip.normal.set(0, 1, 0); clip.constant = .02 - WL; clip.applyMatrix4(cam.matrixWorldInverse); near.set(clip.normal.x, clip.normal.y, clip.normal.z, clip.constant);
+      const e = cam.projectionMatrix.elements; q.set((Math.sign(near.x) + e[8]) / e[0], (Math.sign(near.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); near.multiplyScalar(2 / near.dot(q));
+      e[2] = near.x; e[6] = near.y; e[10] = near.z + 1; e[14] = near.w; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      const prevT = renderer.getRenderTarget();
+      m.visible = false; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
+      renderer.setRenderTarget(prevT); m.visible = true;
     };
   }
   /** ships: [{ x, z, yaw, spd, len }] of the moving ones (nearest to the camera first) */
