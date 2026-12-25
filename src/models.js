@@ -1061,7 +1061,7 @@ export function buildingMesh(kind, team, shadows, look) {
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }
-    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null;
+    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null; if (kind === 'house') { box(fb, C.stone, .7, 4.4, -.9, .5, 1.6, .5); box(fb, C.dstone, .7, 5.16, -.9, .62, .12, .62); } // (this house came without a chimney)
     const f = new THREE.Mesh(fb.build(), M.stone); f.castShadow = shadows; g.add(f);
     return g;
   }

@@ -7,35 +7,52 @@ function spriteTex() {
   const g = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.4, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   c.fillStyle = g; c.fillRect(0, 0, S, S); return new THREE.CanvasTexture(cv);
 }
+/** A tongue of flame: pale at the heart, orange, then red wisps at the tip. */
+function flameTex() {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  const tongue = (w, h, x, col, a) => { // a soft teardrop standing on the lower edge of the picture
+    c.save(); c.filter = 'blur(3px)'; c.globalAlpha = a; c.fillStyle = col; c.beginPath(); c.moveTo(64 + x, 118 - h);
+    c.bezierCurveTo(64 + x + w * .25, 118 - h * .62, 64 + w, 118 - h * .42, 64 + w * .72, 112); c.quadraticCurveTo(64, 126, 64 - w * .72, 112); c.bezierCurveTo(64 - w, 118 - h * .42, 64 + x - w * .5, 118 - h * .55, 64 + x, 118 - h); c.fill(); c.restore();
+  };
+  tongue(30, 108, 7, '#a8300a', .55); tongue(25, 88, -5, '#e8590f', .7); tongue(18, 66, 4, '#ff9a24', .85); tongue(11, 42, 0, '#ffe08a', .95);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+/** A lumpy puff of smoke (each one is drawn turned a different way). */
+function smokeTex() {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  for (let i = 0; i < 22; i++) { const a = i * 2.4, d = i ? 10 + (i * 7) % 26 : 0, r = 20 + (i * 5) % 14, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,.34)'); g.addColorStop(.55, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, S, S); }
+  return new THREE.CanvasTexture(cv);
+}
 class Cloud {
   constructor(scene, additive, tex) {
     this.n = 0; this.p = new Float32Array(MAX * 3); this.col = new Float32Array(MAX * 4); this.size = new Float32Array(MAX);
     this.v = new Float32Array(MAX * 3); this.life = new Float32Array(MAX); this.max = new Float32Array(MAX); this.s0 = new Float32Array(MAX); this.s1 = new Float32Array(MAX);
-    this.base = new Float32Array(MAX * 4); this.grav = new Float32Array(MAX); this.drag = new Float32Array(MAX);
+    this.base = new Float32Array(MAX * 4); this.grav = new Float32Array(MAX); this.drag = new Float32Array(MAX); this.rot = new Float32Array(MAX);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aCol', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aRot', new THREE.BufferAttribute(this.rot, 1).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
       uniforms: { tex: { value: tex }, uScale: { value: 400 }, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) }, transparent: true, depthWrite: false, fog: true, defines: { FOW_LAND: '', FOW_FADE: '' },
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      vertexShader: `attribute vec4 aCol; attribute float aSize; uniform float uScale; varying vec4 vCol;
+      vertexShader: `attribute vec4 aCol; attribute float aSize; attribute float aRot; uniform float uScale; varying vec4 vCol; varying vec2 vRot;
         #include <fog_pars_vertex>
-        void main(){ vCol = aCol; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(0.1, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;
+        void main(){ vCol = aCol; vRot = vec2(cos(aRot), sin(aRot)); vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(0.1, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
         }`,
-      fragmentShader: `uniform sampler2D tex; varying vec4 vCol;
+      fragmentShader: `uniform sampler2D tex; varying vec4 vCol; varying vec2 vRot;
         #include <fog_pars_fragment>
-        void main(){ vec4 t = texture2D(tex, gl_PointCoord); gl_FragColor = vec4(vCol.rgb, vCol.a * t.a); if (gl_FragColor.a < .01) discard;
+        void main(){ vec2 q = gl_PointCoord - 0.5; vec4 t = texture2D(tex, vec2(0.5 + q.x * vRot.x - q.y * vRot.y, 0.5 - q.x * vRot.y - q.y * vRot.x)); gl_FragColor = vec4(vCol.rgb * t.rgb, vCol.a * t.a); if (gl_FragColor.a < .01) discard;
         #include <fog_fragment>
         }`,
     });
     this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
   }
-  add(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, grav = 0, drag = 0) {
+  add(x, y, z, vx, vy, vz, life, s0, s1, r, g, b, a, grav = 0, drag = 0, rot = 0) {
     if (this.n >= MAX) return; const i = this.n++;
     this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.life[i] = 0; this.max[i] = life; this.s0[i] = s0; this.s1[i] = s1;
-    this.base.set([r, g, b, a], i * 4); this.grav[i] = grav; this.drag[i] = drag;
+    this.base.set([r, g, b, a], i * 4); this.grav[i] = grav; this.drag[i] = drag; this.rot[i] = rot;
   }
   update(dt, wind) {
     for (let i = 0; i < this.n; i++) {
@@ -43,7 +60,7 @@ class Cloud {
       if (this.life[i] >= this.max[i]) { // swap-remove
         const j = --this.n; if (i === j) break;
         for (const [arr, k] of [[this.p, 3], [this.v, 3], [this.base, 4]]) for (let c = 0; c < k; c++) arr[i * k + c] = arr[j * k + c];
-        for (const arr of [this.life, this.max, this.s0, this.s1, this.grav, this.drag]) arr[i] = arr[j];
+        for (const arr of [this.life, this.max, this.s0, this.s1, this.grav, this.drag, this.rot]) arr[i] = arr[j];
         i--; continue;
       }
       const k = this.life[i] / this.max[i], d = Math.max(0, 1 - this.drag[i] * dt);
@@ -54,7 +71,7 @@ class Cloud {
       this.col[i * 4] = this.base[i * 4]; this.col[i * 4 + 1] = this.base[i * 4 + 1]; this.col[i * 4 + 2] = this.base[i * 4 + 2]; this.col[i * 4 + 3] = this.base[i * 4 + 3] * fade;
     }
     const g = this.pts.geometry; g.setDrawRange(0, this.n);
-    for (const k of ['position', 'aCol', 'aSize']) { g.attributes[k].needsUpdate = true; g.attributes[k].clearUpdateRanges?.(); }
+    for (const k of ['position', 'aCol', 'aSize', 'aRot']) { g.attributes[k].needsUpdate = true; g.attributes[k].clearUpdateRanges?.(); }
   }
 }
 const R = (a, b) => a + Math.random() * (b - a);
@@ -83,11 +100,16 @@ export class BloodPools {
 }
 
 export class FX {
-  constructor(scene) { const t = spriteTex(); this.scene = scene; this.soft = new Cloud(scene, false, t); this.glow = new Cloud(scene, true, t); this.wind = [.25, .1]; }
-  setScale(px) { this.soft.mat.uniforms.uScale.value = px; this.glow.mat.uniforms.uScale.value = px; }
-  smoke(x, y, z, dark = .3, big = 1) { const v = dark + R(-.05, .05); this.soft.add(x + R(-.2, .2), y, z + R(-.2, .2), R(-.1, .1), R(.6, 1.0), R(-.1, .1), R(2.5, 4), .5 * big, 2.6 * big, v, v, v * 1.02, .55, 0, .3); }
-  chimney(x, y, z) { this.soft.add(x, y, z, R(-.05, .05), R(.4, .6), R(-.05, .05), R(2.5, 3.5), .25, 1.4, .75, .74, .72, .35, 0, .2); }
-  fire(x, y, z, big = 1) { this.glow.add(x + R(-.3, .3) * big, y, z + R(-.3, .3) * big, R(-.1, .1), R(1.2, 2.0), R(-.1, .1), R(.4, .8), .9 * big, .2, 1.0, R(.35, .55), .08, .9, 0, 1); }
+  constructor(scene) { const t = spriteTex(); this.scene = scene; this.soft = new Cloud(scene, false, smokeTex()); this.glow = new Cloud(scene, true, t); this.flame = new Cloud(scene, false, flameTex()); this.wind = [.25, .1]; }
+  setScale(px) { for (const c of [this.soft, this.glow, this.flame]) c.mat.uniforms.uScale.value = px; }
+  smoke(x, y, z, dark = .3, big = 1) { const v = dark + R(-.05, .05); this.soft.add(x + R(-.2, .2), y, z + R(-.2, .2), R(-.1, .1), R(.6, 1.0), R(-.1, .1), R(2.5, 4), .5 * big, 2.6 * big, v, v, v * 1.02, .62, 0, .3, R(0, 6.28)); }
+  chimney(x, y, z) { this.soft.add(x, y, z, R(-.05, .05), R(.4, .6), R(-.05, .05), R(2.6, 3.8), .2, 1.5, .62, .61, .6, .34, 0, .2, R(0, 6.28)); }
+  /** Flames standing on (x, y, z): upright tongues that lick upward, over a soft glow. */
+  fire(x, y, z, big = 1) {
+    const s = big * R(.8, 1.35), k = R(.75, 1);
+    this.flame.add(x + R(-.14, .14) * big, y + s * .34, z + R(-.14, .14) * big, R(-.08, .08) * big, R(.5, 1.1) * big, R(-.08, .08) * big, R(.36, .62), s, s * .55, 1.7, 1.5 * k, k, 1, 0, .6); // (not added to the light behind them: against a sunlit roof that turned flames a pale pink)
+    if (Math.random() < .3) this.glow.add(x, y + big * .3, z, 0, R(.2, .5), 0, R(.4, .6), 1.7 * big, 1.1 * big, 1, .36, .07, .3, 0, 1);
+  }
   /** A dragon's breath: a roaring cone of flame from the jaws to the target. */
   breath(x, y, z, tx, ty, tz) {
     const dx = tx - x, dy = ty - y, dz = tz - z, d = Math.hypot(dx, dy, dz) || 1, sp = 24;
@@ -154,7 +176,7 @@ export class FX {
   dropZone(e) { for (const m of [e.mesh, e.spikes]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } }
   clearZones() { for (const e of this.zones || []) this.dropZone(e); this.zones = []; }
   update(dt) {
-    this.soft.update(dt, this.wind); this.glow.update(dt, this.wind); this.pools?.update(dt);
+    this.soft.update(dt, this.wind); this.glow.update(dt, this.wind); this.flame.update(dt, this.wind); this.pools?.update(dt);
     if (this.zones) for (let i = this.zones.length - 1; i >= 0; i--) {
       const e = this.zones[i]; e.t += dt; if (e.t >= e.life) { this.dropZone(e); this.zones.splice(i, 1); continue; }
       e.mesh.material.opacity = e.op * Math.min(1, e.t * 4, (e.life - e.t) / (e.kind === 'ice' ? 1.5 : 8));

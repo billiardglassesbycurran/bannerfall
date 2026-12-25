@@ -25,7 +25,7 @@ import { loadAssets } from './assets.js';
 import { loadModels, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
-import { Clutter } from './props.js';
+import { Clutter, firePoints, chimneyOf } from './props.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -964,11 +964,13 @@ function emitEffects(dt) {
   const g = app.game;
   for (const b of g.blds) {
     if (!b.alive || !b.built) continue;
-    const f = b.hp / b.maxHp, top = b.y + (b.type === 'tower' ? 4.5 : b.size * .7 + .8);
-    if (f < .6 && Math.random() < .7) fx.smoke(b.x + (Math.random() - .5) * b.size * .6, top, b.z + (Math.random() - .5) * b.size * .6, .18, 1 + b.size * .15);
-    if (f < .35) { fx.fire(b.x + (Math.random() - .5) * b.size * .7, top - .6, b.z + (Math.random() - .5) * b.size * .7, .8 + b.size * .1); if (Math.random() < .3) fx.ember(b.x, top, b.z); }
-    if ((b.type === 'house' || b.type === 'hall') && Math.random() < .12) fx.chimney(b.x + (b.type === 'house' ? .5 : -1), b.y + (b.type === 'house' ? 3.0 : 4.5), b.z - .3);
-    if (b.type === 'smith') { if (Math.random() < .35) fx.chimney(b.x + .8, b.y + 3.9, b.z - .8); if (Math.random() < .25) fx.ember(b.x - .3, b.y + .8, b.z - .15); }
+    const f = b.hp / b.maxHp;
+    if (f < .6) { // smoke, then flames, from spots measured on the building's own roof and front wall
+      const P = firePoints(b), p = P[Math.random() * Math.min(P.length, f < .35 ? 4 : 2) | 0]; for (let i = f < .35 ? 2 : 1; i--;) if (Math.random() < .75) fx.smoke(b.x + p[0], b.y + p[1] + .5, b.z + p[2], .12, 1 + b.size * .14);
+      if (f < .35) { for (const q of P) if (Math.random() < .8) fx.fire(b.x + q[0], b.y + q[1] - .08, b.z + q[2], .75 + b.size * .11); if (Math.random() < .5) fx.ember(b.x + p[0], b.y + p[1] + .5, b.z + p[2]); }
+    }
+    const c = b.type === 'smith' ? .35 : b.type === 'house' || b.type === 'hall' ? .14 : 0;
+    if (c && Math.random() < c) { const p = chimneyOf(b, g.civKeys?.[b.team]); if (p) fx.chimney(b.x + p[0], b.y + p[1], b.z + p[2]); }
   }
   if (pov.room) { const r = pov.room, c = Math.cos(r.ry), sn = Math.sin(r.ry); for (const [x, y, z] of r.it.fires) fx.fire(r.b.x + x * c + z * sn, r.b.mesh.position.y + y, r.b.z - x * sn + z * c, .45); }
   for (const u of g.units) if (u.alive && u.d.ship && u.speedNow > 0 && Math.random() < .5) { const fxx = Math.sin(u.yaw), fz = Math.cos(u.yaw), L = (SHIP_LEN[u.type] || 3.2) / 2; fx.splash(u.x + fxx * L, WL, u.z + fz * L, 2); }

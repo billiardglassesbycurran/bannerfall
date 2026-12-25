@@ -10,7 +10,8 @@ import { modelFor, fitK } from './gltfmodels.js';
 import { M, Builder, P as SHAPE } from './geo.js';
 import { heightAt, WL, SIZE } from './world.js';
 import { hash2 } from './util.js';
-import { gateAlongX, growOf } from './models.js';
+import { gateAlongX, growOf, TEAM } from './models.js';
+import { CHIMNEY } from './looks.js';
 
 // [prop, side of the building (F front = door side, B back, L, R), place along that side (-1..1), metres out from the wall, size, lean]
 const LAYOUT = {
@@ -42,6 +43,25 @@ function walls(b, civ) {
   const g = growOf(b.type), k = fitK(m, s / g, g);
   return [m.box.min.x * k, m.box.max.x * k, m.box.min.z * k, m.box.max.z * k];
 }
+
+// ---------------- where a building burns and smokes ----------------
+const ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), spots = new Map();
+/** Six spots measured on the building's own model, as [dx, dy, dz] from its middle: four spread over the roof, two on the front wall. Measured once per kind of building. */
+export function firePoints(b) {
+  const key = (b.mesh.isMesh ? b.mesh.geometry.uuid : b.type + b.team + TEAM[b.team]) + b.mesh.rotation.y.toFixed(1); let r = spots.get(key); if (r) return r;
+  const parts = b.mesh.isMesh ? [b.mesh] : b.mesh.children.slice(0, -1), n = 7, hits = []; b.mesh.updateMatrixWorld(true); // (a model's last part is its banner)
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = ((i + .5) / n - .5) * b.size * .92, z = ((j + .5) / n - .5) * b.size * .92; ray.set(_v.set(b.x + x, b.y + 40, b.z + z), DOWN);
+    const h = ray.intersectObjects(parts, false)[0]; if (h) hits.push([x, h.point.y - b.y, z]);
+  }
+  hits.sort((p, q) => q[1] - p[1]); const top = hits.length ? hits[hits.length >> 3][1] : 1, roof = hits.filter(h => h[1] <= top + .01 && h[1] > top * .5); // not the flags and spires, not the yard
+  r = roof.length ? [roof[0]] : [[0, .3, 0]];
+  while (r.length < 4 && r.length < roof.length) { let best = null, bd = -1; for (const h of roof) { const d = Math.min(...r.map(q => Math.hypot(q[0] - h[0], q[2] - h[2]))); if (d > bd) { bd = d; best = h; } } r.push(best); }
+  if (!b.d.wall && b.size > 1) { const s = Math.cos(b.mesh.rotation.y); for (const x of [-.24, .24]) { ray.set(_v.set(b.x + x * b.size, b.y + top * .34, b.z + s * b.size), new THREE.Vector3(0, 0, -s)); const h = ray.intersectObjects(parts, false)[0]; if (h && Math.abs(h.point.z - b.z) < b.size * .55) r.push([x * b.size, top * .34, h.point.z - b.z + s * .12]); } }
+  if (spots.size > 200) spots.clear(); spots.set(key, r); return r;
+}
+/** The top of the building's chimney or smoke hole ([dx, dy, dz] from its middle), or null. */
+export function chimneyOf(b, civ) { const p = CHIMNEY[b.type]?.[civ] || CHIMNEY[b.type]?.any; if (!p) return null; const k = growOf(b.type), s = Math.cos(b.mesh.rotation.y); return [p[0] * k * s, p[1] * k, p[2] * k * s]; }
 
 export class Clutter {
   constructor(scene, shadows, pbr) {

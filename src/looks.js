@@ -108,6 +108,9 @@ function ger(b, L, r, wall, top, x, y, z, tc) {
 }
 const lamp = (b, x, y, z) => { box(b, 0x3a3230, x, y + .15, z, .13, .04, .13); box(b, LANTERN, x, y, z, .1, .24, .1); };
 
+/** Chimney tops and smoke holes, at the size the shapes are drawn below (props.js chimneyOf). */
+export const CHIMNEY = { house: { franks: [.35, 2.62, -.45], norse: [-.35, 2.42, 0], mongols: [0, 1.46, 0] }, hall: { franks: [.38, 4.12, -.19], norse: [1.2, 4.92, 0], mongols: [0, 3.1, -.35] }, smith: { any: [.8, 3.75, -.8] } };
+
 // ---------------- buildings that are wholly a people's own ----------------
 /** Kinds each people has in its own shape below, or as the shared built-in shape, even though there is a model for them. */
 const OWN = { romans: ['house', 'hall'], chinese: ['house', 'hall', 'temple'], norse: ['house', 'hall', 'temple'], mongols: ['house', 'hall', 'temple'], franks: ['temple'] };
