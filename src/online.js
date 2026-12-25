@@ -97,7 +97,7 @@ export class Online {
     this.friend = { civ: civ(m.civ), god: m.god === true, hero: hero(m.hero) }; L.accept(c); L.send({ k: 'map', map: MAP.id, seed: MAP.seed }); this.say('Your friend is here. Getting ready…', this.code);
   }
   map(m) {
-    if (this.phase !== 'lobby' || !has(MAP_LIST, m.map) || !Number.isInteger(m.seed)) return;
+    if (this.phase !== 'lobby' || !has(MAP_LIST, m.map) || !(Number.isInteger(m.seed) && m.seed >= 0 && m.seed < 1e9)) return;
     if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { this.say('Loading the map…'); this.useMap(m.map, m.seed); const code = this.code; this.link.close(); this.link = null; this.h.reloadTo('join=' + code); return; }
     this.link.send({ k: 'ready' });
   }
