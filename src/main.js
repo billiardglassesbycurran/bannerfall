@@ -525,7 +525,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
     if (pov.unit === u) { app.slow(.7, .3); app.pvh.fallen(u); }
   };
-  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); feel.alert(a.x, a.z, 'danger', a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 2, 3, false); sound.voice('troll', 'attack'); } };
+  g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z, 'danger', false); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); feel.alert(a.x, a.z, 'danger', a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 2, 3, false); sound.voice('troll', 'attack'); } };
   g.onAlert = (...a) => feel.alert(...a); // (x, z, kind, text, importance, seconds)
   g.onHit = (t, src, amt) => {
     feel.hit(t, src); const y = t.y + 1.1;

@@ -290,10 +290,11 @@ export class HUD {
     if (f) { f.g[rt] = (f.g[rt] || 0) + n; return; }
     this.floats.push({ x, y, z, key, t: now, g: { [rt]: n } }); if (this.floats.length > 24) this.floats.shift();
   }
-  /** A pulsing ring on the minimap: red = danger, gold = good news, pale = look here. A message said in the same moment leads to this place. */
-  ping(x, z, kind = 'danger') {
+  /** A pulsing ring on the minimap: red = danger, gold = good news, pale = look here. A message said just before it leads to this place
+   *  (words = false: it has nothing to do with that message). */
+  ping(x, z, kind = 'danger', words = true) {
     const now = performance.now(), m = this.said; this.pings.push({ x, z, kind, t: now }); if (this.pings.length > 6) this.pings.shift();
-    if (kind !== 'info') this.lastAt = { x, z, kind }; if (m && !m.at && now - m.t < 30 && this.msgs.includes(m)) { this.lead(m, { x, z, kind }); clearTimeout(m.timer); m.timer = setTimeout(() => this.unsay(m, true), 6000); }
+    if (kind !== 'info') this.lastAt = { x, z, kind }; if (words && m && !m.at && now - m.t < 30 && this.msgs.includes(m)) { this.lead(m, { x, z, kind }); clearTimeout(m.timer); m.timer = setTimeout(() => this.unsay(m, true), 6000); }
   }
   drawMini() {
     const c = this.mctx, g = this.a.game, K = this.mini.width / N; c.drawImage(this.bg, 0, 0, N * K, N * K);
