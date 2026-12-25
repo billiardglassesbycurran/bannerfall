@@ -148,15 +148,15 @@ export const CIV_LIST = Object.keys(CIVS);
 // share = how much of the army goes along; nerve = it falls back when its attackers are weaker than this share of the defenders; press = how many of its soldiers go for you at once in hero view;
 // mix = the army it aims for; waveMul = size of Survival waves; desc / field / quest = what the setup page says about it (field: in Battle mode, quest: in the campaign).
 export const DIFF = [
-  { name: 'Squire', gather: .9, peas: [7, 40, 22], army: [3, 130, 20], bar: 190, a1: 330, a2: 840, a3: 1700, first: 450, every: 230, bold: 1, share: .6, nerve: .5, towers: 1, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .7,
+  { name: 'Squire', gather: .9, peas: [7, 40, 22], army: [3, 130, 20], bar: 190, a1: 330, a2: 840, a3: 1700, first: 450, every: 230, bold: 1, share: .6, nerve: .5, towers: 1, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .45,
     desc: 'Grows at your pace; small war parties from about minute 8.', field: 'Far fewer fresh men than you get; its riders simply charge.', quest: 'Smaller bands and weaker leaders: the right place to start.' },
-  { name: 'Knight', gather: 1, peas: [9, 27, 37], army: [1, 25, 58], bar: 155, a1: 270, a2: 600, a3: 1200, first: 420, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: 1,
+  { name: 'Knight', gather: 1, peas: [9, 31, 33], army: [1, 31, 46], bar: 155, a1: 270, a2: 600, a3: 1200, first: 420, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: .95,
     desc: 'Your equal. A new war plan every match; attacks from minute 6.', field: 'As many fresh men as you get; its riders hunt your archers.', quest: 'The missions as they are meant to be.' },
-  { name: 'Warlord', gather: 1.2, peas: [13, 18, 46], army: [4, 11, 90], bar: 125, a1: 210, a2: 450, a3: 900, first: 300, every: 110, bold: 1.05, share: .9, nerve: .6, towers: 2, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.4,
-    desc: 'Works a fifth faster; strikes again and again from minute 5.', field: 'More fresh men than you get; its riders hunt your archers.', quest: 'Bigger bands, stronger towers and tougher leaders.' },
+  { name: 'Warlord', gather: 1.1, peas: [11, 21, 40], army: [4, 14, 76], bar: 125, a1: 210, a2: 450, a3: 900, first: 300, every: 120, bold: 1.05, share: .9, nerve: .6, towers: 2, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.35,
+    desc: 'Works faster than you; strikes again and again from minute 5.', field: 'More fresh men than you get; its riders hunt your archers.', quest: 'Bigger bands, stronger towers and tougher leaders.' },
 ];
-/** Soldiers in the n-th of the ten Survival waves. */
-export const waveSize = (diff, n) => Math.round((3 + n * 2.2) * DIFF[diff].waveMul);
+/** Soldiers in the n-th of the ten Survival waves (they grow the way the defender's army does: slowly at first, then faster). */
+export const waveSize = (diff, n) => Math.round((3 + n * 1.6 + n * n * .35) * DIFF[diff].waveMul);
 
 export const MODES = {
   tutorial: { name: 'Tutorial', desc: 'New to Bannerfall? A guided first game: gather, build, train, fight, and ride into battle. The enemy waits until you are ready.' },

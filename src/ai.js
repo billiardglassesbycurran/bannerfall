@@ -3,7 +3,7 @@
 import { BD, TECH, UD, waveSize } from './data.js';
 import { clamp, dist } from './util.js';
 import { BASES, blocked, N, SIZE, MAP, navCell, walkable, resources } from './world.js';
-import { nearestWalkable, findPath } from './path.js';
+import { nearestWalkable, findPath, canReach } from './path.js';
 
 /** The nearest boat-deep water within r of (x, z), or null. */
 function waterNear(x, z, r) {
@@ -19,7 +19,7 @@ function waterNear(x, z, r) {
 // bar = times how late its first Barracks comes, army = times how many soldiers it keeps, mix = its army, towers = extra towers, raids = riders keep hunting your workers.
 export const STYLES = {
   balanced: {},
-  rusher: { first: .6, every: .8, a: 1.1, bar: .6, bold: .75, army: 1.3, mix: { inf: .65, arch: .25, cav: .1, siege: 0 }, barracks: 2 },   // foot soldiers at your door early, thin economy
+  rusher: { first: .6, a: 1.1, bar: .6, bold: .8, army: 1.3, share: 1, mix: { inf: .65, arch: .25, cav: .1, siege: 0 }, barracks: 2 },   // foot soldiers at your door early, thin economy
   boomer: { first: 1.5, every: 1.1, peas: 6, a: .82, bar: 1.3, towers: 1, mix: { inf: .3, arch: .25, cav: .3, siege: .15 } },             // big economy, quick ages, a late heavy army
   raider: { first: 1.1, bar: .9, mix: { inf: .25, arch: .15, cav: .55, siege: .05 }, raids: 1 },                                           // riders, and constant raids on your workers
   fortress: { first: 1.35, every: 1.15, bar: 1.1, towers: 3, mix: { inf: .3, arch: .45, cav: .05, siege: .2 } },                           // towers, archers and siege
@@ -42,11 +42,11 @@ export class AI {
   }
   setStyle(k) {
     const S = STYLES[k] || STYLES.balanced, B = this.g.diffD, a = S.a || 1; this.style = STYLES[k] ? k : 'balanced'; this.S = S;
-    this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: [B.peas[0] + (S.peas || 0), B.peas[1], B.peas[2] + (S.peas || 0)], bar: B.bar * (S.bar || 1), a1: B.a1 * a, a2: B.a2 * a, a3: B.a3 * a, bold: B.bold * (S.bold || 1), army: [B.army[0] * (S.army || 1), B.army[1] / (S.army || 1), B.army[2]], towers: B.towers + (S.towers || 0), mix: S.mix || B.mix };
+    this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: [B.peas[0] + (S.peas || 0), B.peas[1], B.peas[2] + (S.peas || 0)], bar: B.bar * (S.bar || 1), a1: B.a1 * a, a2: B.a2 * a, a3: B.a3 * a, bold: B.bold * (S.bold || 1), army: [B.army[0] * (S.army || 1), B.army[1] / (S.army || 1), B.army[2]], share: S.share || B.share, towers: B.towers + (S.towers || 0), mix: S.mix || B.mix };
   }
   /** "Continue": the plans have been read back (save.js); every man finds his band again, and the men sent after the army the band they are to join. */
   resume() {
-    this.setStyle(this.style); const main = this.bands.find(b => b.main);
+    this.awake = true; this.setStyle(this.style); const main = this.bands.find(b => b.main);
     for (const b of this.bands) { b.units = (b.units || []).filter(u => u?.alive); for (const u of b.units) u.band = b; if (b.join) b.join = b === main ? null : main; }
     if (this.land) for (const u of this.land.units) u.band = this;
   }
@@ -60,6 +60,9 @@ export class AI {
   update(dt) {
     if (this.g.over) return; if ((this.pressT = (this.pressT || 0) + dt) > .25) { this.pressT = 0; this.press(); }
     this.t += dt; if (this.t < 1) return; this.t = 0;
+    if (!this.awake) { // its first thought. In the middle of a match it takes over from a friend who left: the men heed it, no rush any more, and you get a moment's peace
+      this.awake = true; if (this.g.time > 60) { for (const u of this.my()) u.stance = undefined; this.setStyle('balanced'); this.nextAttack = Math.max(this.nextAttack, this.g.time + 90); }
+    }
     this.heroTactics();
     if (this.g.mission?.aiOff) { // campaign missions that script the enemy: troops only defend themselves and charge what they see
       for (const u of this.my(u => u.task.type === 'idle' && u.d.acq && !u.routed)) { let t = null, bd = 22; for (const f of this.g.units) if (f.alive && f.team !== this.team) { const d = dist(f, u); if (d < bd) { bd = d; t = f; } } if (t) this.g.amove(u, t.x, t.z); }
@@ -198,14 +201,15 @@ export class AI {
   sites(hall, s) {
     const g = this.g; if (this.siteAt > g.time && this.siteN === s.blds.length) return this.site; this.siteAt = g.time + 4; this.siteN = s.blds.length;
     const drops = {}, out = { f: [], w: [], g: [], s: [] }; for (const k of KINDS) drops[k] = s.blds.filter(b => b.built && b.d.drop && (typeof b.d.drop !== 'string' || b.d.drop.includes(k)));
-    const guns = s.foeB.filter(b => b.d.atk);
+    const guns = s.foeB.filter(b => b.d.atk), far = {}, wk = g.walkFor({ d: {}, team: this.team }); // far = the next vein to open once everything near is used up
     for (const r of resources) {
-      if (!r.alive || r.fish || Math.abs(r.x - hall.x) > 72 || Math.abs(r.z - hall.z) > 72) continue;
+      const ore = r.rt === 'g' || r.rt === 's', R = ore ? 130 : 72; if (!r.alive || r.fish || Math.abs(r.x - hall.x) > R || Math.abs(r.z - hall.z) > R) continue;
       if (r.animal && r.hp > 0 && !r.farm) continue; // tame animals and fallen game only: a chase through the woods isn't worth it
       let d = 1e9; for (const b of drops[r.rt]) { const e = g.edgeDist(r, b); if (e < d) d = e; }
-      if (d > 45 || guns.some(b => near2(b, r, 16)) || this.scare.some(c => near2(c, r, 14))) continue;
-      out[r.rt].push({ r, d, n: 0 });
+      if ((d > 45 && !(ore && d < (far[r.rt]?.d || 120))) || guns.some(b => near2(b, r, 16)) || this.scare.some(c => near2(c, r, 14))) continue;
+      if (d <= 45) out[r.rt].push({ r, d, n: 0 }); else if (canReach(wk, hall.x, hall.z, r.x, r.z, 2)) far[r.rt] = { r, d, n: 0 };
     }
+    for (const k in far) if (!out[k].length) out[k].push(far[k]);
     for (const k of KINDS) { out[k].sort((a, b) => a.d - b.d); if (out[k].length > 60) out[k].length = 60; }
     return this.site = out;
   }
@@ -271,9 +275,9 @@ export class AI {
     if (T.pop + Math.max(inQ, yards * 2) + 3 > roof && half('house') < (n > 20 ? 2 : 1) && !(T.cap < roof - half('house') * 10) && g.afford(this.team, BD.house.cost)) this.raise('house', hall, 8, 30, 1); // (T.cap below what the houses hold = the limit is reached)
     if (sites >= (n > 16 ? 3 : 2)) return;
     for (const k of ['w', 'f', 'g', 's']) { // a Lumber Camp by the woods, a Mill by the berries, a Mining Camp by the gold and stone: short walks
-      const kind = CAMP[k]; if (half(kind) || nOf(kind) >= (k === 'w' ? 4 : k === 'f' ? 2 : 3) || count[k] < (k === 'w' ? 3 : 4) || !this.can(BD[kind].cost)) continue;
-      const L = k === 'f' ? site.f.filter(c => !c.r.animal) : site[k], best = L[0]; if (!best || best.d < (k === 'f' ? 5 : 7)) continue;
-      const rich = L.filter(c => c.d < best.d + 14).map(c => [c, L.reduce((a, o) => a + (near2(o.r, c.r, 6) ? Math.min(o.r.amt, 200) : 0), 0)]).sort((a, b) => b[1] - b[0].d * 25 - a[1] + a[0].d * 25)[0]; // the thickest stand of trees (or the fullest patch) nearby
+      const kind = CAMP[k]; if (half(kind) || nOf(kind) >= 9 || count[k] < (k === 'w' ? 3 : 4) || !this.can(BD[kind].cost)) continue;
+      const L = k === 'f' ? site.f.filter(c => !c.r.animal) : site[k], best = L[0]; if (!best || best.d < (k === 'f' ? 5 : 7) || s.blds.filter(b => b.type === kind && L.some(c => near2(c.r, b, 14))).length >= (k === 'w' ? 4 : k === 'f' ? 2 : 3)) continue; // (camps with nothing left around them don't count)
+      const rich = L.filter(c => c.d < best.d + 14).map(c => [c, L.reduce((a, o) => a + (near2(o.r, c.r, 6) ? Math.min(o.r.amt, k === 'g' || k === 's' ? 1500 : 200) : 0), 0)]).sort((a, b) => b[1] - b[0].d * 25 - a[1] + a[0].d * 25)[0]; // the thickest stand of trees (or the fullest patch) nearby
       if (rich[1] < 300) continue;
       if (this.raise(kind, rich[0].r, 2, 9, 2)) return;
     }
@@ -281,7 +285,7 @@ export class AI {
     // ---- mend what the last raid broke (a Squire doesn't: what you broke in one attack is still broken in the next)
     if (g.diff && !danger && T.w > 120 && (this.mendT = (this.mendT || 0) + 1) % 5 === 0) { const b = s.blds.find(b => b.built && !b.d.walk && !b.d.wall && b.hp < b.maxHp * .8); if (b && peas.filter(p => p.task.type === 'repair').length < 2) { const p = peas.filter(u => !u.boarded && (u.task.type === 'gather' || u.task.type === 'idle')).sort((x, y) => dist(x, b) - dist(y, b))[0]; if (p) g.setTask(p, { type: 'repair', b }); } }
     this.research(hall, s, saving);
-    if (g.diff >= 1 && nOf('market') > half('market')) { const rich = ['f', 'w', 's'].find(k => (T[k] || 0) - this.keep[k] > 700), poor = ['f', 'w'].find(k => T[k] < 80); if (rich && T.g < 500) g.trade(this.team, rich, false); else if (poor && T.g > 500) g.trade(this.team, poor, true); }
+    if (g.diff >= 1 && nOf('market') > half('market')) { const rich = ['s', 'w', 'f'].find(k => (T[k] || 0) - this.keep[k] > (T.g < 100 ? 350 : 700)), poor = ['f', 'w'].find(k => T[k] < 80); if (rich && T.g < 500) g.trade(this.team, rich, false); else if (poor && T.g > 500) g.trade(this.team, poor, true); }
     if (nOf('dock') > half('dock')) { const dock = s.blds.find(b => b.built && b.type === 'dock'); this.ships(dock, s, T); }
   }
   /** What to build next (null = nothing for now). */
@@ -325,14 +329,14 @@ export class AI {
   /** How many soldiers to keep. A Squire takes its measure from you: a handful against a beginner, up to two for every three of somebody who arms
    *  quickly; and after twenty minutes it slowly grows tired of the war. */
   wantArmy() {
-    const A = this.D.army, t = this.g.time, n = A[0] + t / A[1]; if (this.g.diff) return Math.min(n, A[2]);
+    const A = this.D.army, t = this.g.time, n = A[0] + t / A[1]; if (this.g.diff) return Math.min(n, A[2] + Math.max(0, t - 1500) / 40); // (no match drags on for ever)
     const f = this.s.foes.length, q = f / clamp(t / 60 * 4 - 4, 4, 48); return Math.min(Math.max(n, f * clamp((q - .7) * 2.2, .1, .67)), A[2] - clamp((t - 1200) / 60, 0, A[2] - 7));
   }
   /** What a building could train now, each with how much we want it. */
   choices(b) {
     const g = this.g, uq = g.civ[this.team].unique?.type, mix = this.mix(), out = [];
     for (const t of g.trainsFor(b)) { const d = UD[t]; if (d.heal || !g.ageOK(this.team, d)) continue;
-      let w = mix[d.cls] || 0; if (d.cls === 'siege') { const w2 = this.s.foeB.reduce((a, o) => a + (o.d.wall ? .01 : o.type === 'tower' || o.type === 'castle' ? .05 : 0), 0); w = Math.min(.3, w + w2); }
+      let w = mix[d.cls] || 0; if (d.cls === 'siege') { const w2 = this.s.foeB.reduce((a, o) => a + (o.d.wall ? .01 : o.type === 'tower' || o.type === 'castle' ? .05 : 0), 0); w = Math.min(.3, w + w2 + this.late * .1); }
       if (t === uq) w *= 2.5; else if (d.age >= 2) w *= 1.4; if (g.diff >= 1) w *= this.counterW(t); if (w > 0) out.push([t, w]); }
     return out;
   }
@@ -344,12 +348,13 @@ export class AI {
     const yards = s.blds.filter(b => b.built && b.d.trains && b.type !== 'hall' && b.type !== 'dock'), share = {}, have = {}; let sum = 0;
     for (const b of yards) for (const [t, w] of this.choices(b)) if (share[t] === undefined) sum += share[t] = w;
     for (const u of s.mil) have[u.type] = (have[u.type] || 0) + 1; for (const b of yards) for (const q of b.queue) if (q.type) have[q.type] = (have[q.type] || 0) + 1;
-    const rich = T.f > 500 && T.g > 200, k0 = this.keep; if (danger) this.keep = { f: 0, w: 0, g: 0, s: 0 };
+    const rich = T.f > 500 && T.g > 200, bare = T.g < 60 && T.f > 250, k0 = this.keep; // (bare: no gold to be had, so rather more spearmen and light riders than nobody)
+    if (danger) this.keep = { f: 0, w: 0, g: 0, s: 0 };
     for (const b of yards) {
       if (total >= most) break; if (b.queue.length >= (rich ? 4 : 2)) continue;
       if (b.type === 'temple') { if (s.healers.length < 1 + g.diff && !b.queue.length && total >= 12 && this.can(UD.healer.cost)) g.train(b, 'healer'); continue; }
       const l = this.choices(b).map(([t]) => [t, share[t] / sum - (have[t] || 0) / (total + 4) + Math.random() * .08]).sort((x, y) => y[1] - x[1]);
-      for (const [t, lack] of l) { if (lack < -.12 && !rich && !danger) break; if (this.can(g.stat(this.team, t).cost) && g.train(b, t) === 'ok') { have[t] = (have[t] || 0) + 1; total++; break; } }
+      for (const [t, lack] of l) { if (lack < -.12 && !rich && !danger && !bare) break; if (this.can(g.stat(this.team, t).cost) && g.train(b, t) === 'ok') { have[t] = (have[t] || 0) + 1; total++; break; } }
     }
     this.keep = k0;
   }
@@ -408,13 +413,15 @@ export class AI {
     return this.danger = { x: lead.x, z: lead.z, d: bd, pT, pH, bad, n: guests.length };
   }
   goHome(b) { b.stage = 'home'; b.route = null; b.until = this.g.time + 40; }
+  /** 0 until minute 20, then up to 1 at minute 35: time to bring the war to an end (everybody marches, siege engines, straight at the Town Hall). */
+  get late() { return clamp((this.g.time - 1200) / 900, 0, 1); }
   /** The player's most exposed building: far from their soldiers and towers, near our army's path. */
   weakSpot(hall, s, from = hall) {
-    const g = this.g; let best = null, bs = 1e9;
+    const g = this.g, end = 4 + this.late * 9; let best = null, bs = 1e9;
     for (const b of s.foeB) if (!b.d.wall && b.type !== 'farm') {
       let def = 0; for (const f of s.foes) if (near2(f, b, 14)) def += might(f);
       def += this.guns(b.team, b.x, b.z) * 1.2;
-      const sc = def * 2 + Math.hypot(b.x - from.x, b.z - from.z) / 9 - (b.type === 'hall' ? 4 : b.d.trains || b.type === 'castle' ? 1.5 : 0);
+      const sc = def * 2 + Math.hypot(b.x - from.x, b.z - from.z) / 9 - (b.type === 'hall' ? end : b.d.trains || b.type === 'castle' ? 1.5 : 0);
       if (sc < bs) { bs = sc; best = b; }
     }
     return best || s.foeB[0] || this.nearestThing(from);
@@ -441,15 +448,15 @@ export class AI {
     }
     if (old || home.length < 4) return;
     if (g.diff === 0) return this.party(hall, s, home, P, Q);
-    const ready = hero && hero.hp > hero.maxHp * .55 && (this.wave >= 1 || g.diff >= 2), mine = P + (ready ? might(hero) : 0), full = g.T[this.team].pop >= g.T[this.team].cap - 2 && home.length >= 20;
+    const ready = hero && hero.hp > hero.maxHp * .55 && (this.wave >= 1 || g.diff >= 2 || this.S.share), mine = P + (ready ? might(hero) : 0), full = g.T[this.team].pop >= g.T[this.team].cap - 2 && home.length >= 20;
     const wait = time - (this.readyAt || (this.readyAt = time)); // the longer it waits, the bolder it gets
     if (mine < Q * (D.bold - wait / 600) && !full) return;
     this.readyAt = 0; const men = home.filter(u => !this.wantRaiders || !(u.type === 'lightcav' && home.filter(o => o.type === 'lightcav').indexOf(u) < 3)); if (men.length < 4) return;
-    if (!full) { const at = this.weakSpot(hall, s); men.sort((a, b) => dist(a, at) - dist(b, at)); men.length = Math.max(4, Math.ceil(men.length * D.share)); } // (somebody has to mind the town)
+    if (!full) { const at = this.weakSpot(hall, s); men.sort((a, b) => dist(a, at) - dist(b, at)); men.length = Math.max(4, Math.ceil(men.length * (D.share + (1 - D.share) * this.late))); } // (somebody has to mind the town)
     this.launch(ready ? [...men, hero] : men, this.weakSpot(hall, s)); this.nextAttack = time + D.every;
     g.toast(this.wave === 1 && this.style === 'rusher' ? 'The enemy rushes at you before your walls are up!' : 'The enemy army is marching on you!');
   }
-  launch(men, target) { this.wave++; return this.band(men, target, { main: true }); }
+  launch(men, target) { if (++this.wave === 2 && this.style === 'rusher') this.setStyle('balanced'); return this.band(men, target, { main: true }); } // (a rush that was beaten off is over: from then on it builds and arms like anybody else)
   band(units, target, o = {}) { const b = { units: [...units], target, stage: 'march', born: this.g.time, size: units.length, k: 0, ...o }; for (const u of units) u.band = b; this.bands.push(b); return b; }
   /** Squire: a small party, in proportion to what the player has to meet it with, sent at the edge of the town. It turns back after a while.
    *  Somebody who has just lost his army is left alone to recover; only after 35 minutes does everybody come at once, with a warning. */
@@ -661,7 +668,7 @@ export class AI {
     const g = this.g;
     if (this.wave < 10 && g.time >= this.nextWave) {
       this.wave++; this.nextWave = g.time + 70 + this.wave * 4;
-      const n = waveSize(g.diff, this.wave), B = BASES[1], A = BASES[0];
+      const n = waveSize(g.diff, this.wave), w = Math.max(6, Math.ceil(Math.sqrt(n * 1.6))), B = BASES[1], A = BASES[0];
       const S = nearestWalkable(B.x + (A.x - B.x) * .35, B.z + (A.z - B.z) * .35, 12) || B; // waves start part-way over (the map is big)
       for (let i = 0; i < n; i++) {
         const r = Math.random(); let type = 'sword';
@@ -669,7 +676,7 @@ export class AI {
         if (this.wave >= 4 && r > .82) type = r > .9 ? 'lightcav' : 'horsearcher'; if (this.wave >= 6 && r > .92) type = 'knight';
         if (this.wave >= 5 && i < this.wave - 4 && i < 3) type = g.civ[this.team].unique.type;
         if (this.wave >= 7 && i === n - 1) type = 'catapult';
-        const u = g.spawnUnit(this.team, type, S.x + (i % 6) * 1.1 - 3, S.z + Math.floor(i / 6) * 1.1);
+        const u = g.spawnUnit(this.team, type, S.x + (i % w - w / 2) * 1.1, S.z + Math.floor(i / w) * 1.1);
         const t = this.attackTarget(u); if (t) g.amove(u, t.x, t.z);
       }
       if (this.wave === 5 || this.wave === 10) { const h = g.spawnUnit(this.team, g.heroType(this.team), B.x, B.z - 2); const t = this.attackTarget(h); if (t) g.amove(h, t.x, t.z); }
