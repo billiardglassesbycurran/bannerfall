@@ -5,7 +5,7 @@ import { Builder, P, M, U, bake, jitter, shadeAO } from './geo.js';
 import { tileFbm, cloudTexture } from './textures.js';
 import { GM } from './gltfmodels.js';
 import { NAT } from './nature.js';
-import { plant, thin, simplify } from './scenery.js';
+import { plant, thin, simplify, sees } from './scenery.js';
 export const CLOUDS = { value: null };
 
 // The maps are laid out on a 128-wide "design" grid and stretched by K to the real size (256 = four times the land).
@@ -668,18 +668,17 @@ export function buildBridge(scene, shadows) {
 }
 const fishGeo = new THREE.SphereGeometry(.12, 8, 6).scale(.7, .5, 2.2);
 export function buildFish(scene) {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x3a4a4a, roughness: .4, metalness: .3 });
-  for (const r of resources.filter(r => r.fish)) {
-    const g = new THREE.Group(); g.position.set(r.x, WL - .18, r.z);
-    for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(fishGeo, mat); f.userData.a = i * 1.26; f.userData.rad = .4 + i * .15; g.add(f); }
-    scene.add(g); r.mesh = g;
-  }
+  shoals = resources.filter(r => r.fish); if (!shoals.length) return;
+  fishMesh = new THREE.InstancedMesh(fishGeo, new THREE.MeshStandardMaterial({ color: 0x3a4a4a, roughness: .4, metalness: .3 }), shoals.length * 5); fishMesh.frustumCulled = false; scene.add(fishMesh);
 }
-export function updateFish(t) {
-  for (const r of resources) if (r.fish && r.mesh) for (const f of r.mesh.children) {
-    const a = f.userData.a + t * (.6 + f.userData.rad * .3), rr = f.userData.rad * (r.amt / r.max * .5 + .5);
-    f.position.set(Math.cos(a) * rr, Math.sin(t * 2 + f.userData.a) * .04, Math.sin(a) * rr); f.rotation.y = -a;
+let shoals = [], fishMesh = null; const _fm = new THREE.Matrix4();
+export function updateFish(t) { // five fish circle in every shoal; all that are on screen are drawn in one go
+  let n = 0;
+  for (const r of shoals) if (r.alive && sees(r.x, WL, r.z, 5)) for (let i = 0; i < 5; i++) {
+    const p = i * 1.26, rad = .4 + i * .15, a = p + t * (.6 + rad * .3), rr = rad * (r.amt / r.max * .5 + .5);
+    fishMesh.setMatrixAt(n++, _fm.makeRotationY(-a).setPosition(r.x + Math.cos(a) * rr, WL - .18 + Math.sin(t * 2 + p) * .04, r.z + Math.sin(a) * rr));
   }
+  if (fishMesh) { fishMesh.count = n; fishMesh.visible = n > 0; fishMesh.instanceMatrix.needsUpdate = n > 0; }
 }
 
 // ---------------- trees, berries, gold, decor ----------------

@@ -8,6 +8,8 @@ const V = window.BF_VERSION || 'dev';
 /** slot -> { info (manifest entry), parts: [{ geo, mat }], box: Box3 } */
 export const GM = {};
 
+// Some files hold the same material several times over (the castle's four towers): what looks the same is drawn in one go.
+const MAPS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap'], sig = (m, pbr) => [m.type, ...(pbr ? MAPS : ['map']).map(k => m[k]?.source.uuid), m.color?.getHex(), m.emissive?.getHex(), m.roughness, m.metalness, m.opacity, m.transparent, m.alphaTest, m.side, m.vertexColors, /glass|roof/i.test(m.name) && m.name].join();
 function flatten(root, pbr, bright = 1) {
   root.updateMatrixWorld(true);
   const byMat = new Map();
@@ -20,7 +22,7 @@ function flatten(root, pbr, bright = 1) {
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       if (!g.attributes.normal) g.computeVertexNormals();
       if (g.index) g = g.toNonIndexed();
-      const key = mat.uuid; if (!byMat.has(key)) byMat.set(key, { mat, geos: [] }); byMat.get(key).geos.push(g);
+      const key = sig(mat, pbr); if (!byMat.has(key)) byMat.set(key, { mat, geos: [] }); byMat.get(key).geos.push(g);
     }
   });
   const parts = [];
@@ -30,6 +32,7 @@ function flatten(root, pbr, bright = 1) {
     // glTF 'blend' materials (e.g. the caravel ship) are see-through and don't write depth, so the water (drawn after) covered
     // the whole hull. Fully opaque-looking ones become solid; cut-out edges (leaves, rigging) keep a hard alpha cut instead.
     if (m.transparent && (m.opacity ?? 1) > .98) { m.transparent = false; m.depthWrite = true; m.alphaTest = Math.max(m.alphaTest || 0, .5); m.needsUpdate = true; }
+    if (m.transparent) m.forceSinglePass = true; // (glass: one pass is enough, and switching sides twice a frame costs time)
     if (m.map) m.map.anisotropy = 4;
     if (bright !== 1 && m.color) m.color.multiplyScalar(bright); // some packs bake their textures darker than the game's light
     parts.push({ geo: mergeGeometries(geos), mat: m });
@@ -69,5 +72,6 @@ export function buildingParts(kind, size, civ, grow = 1) {
   const m = (civ && GM[kind + '@' + civ]) || GM[kind]; if (!m) return null;
   // fit the footprint; small buildings (houses) may spill over it a little so they aren't dwarfed by the soldiers
   const k = fitK(m, size, grow);
-  return m.parts.map(p => ({ geo: k === 1 ? p.geo : p.geo.clone().scale(k, k, k), mat: p.mat }));
+  const fit = m.fit || (m.fit = new Map()); if (!fit.has(k)) fit.set(k, m.parts.map(p => (k === 1 ? p.geo : p.geo.clone().scale(k, k, k)))); // every building of a kind shares one set of shapes: town.js draws them together
+  return m.parts.map((p, i) => ({ geo: fit.get(k)[i], mat: p.mat }));
 }

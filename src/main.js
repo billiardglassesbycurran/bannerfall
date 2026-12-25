@@ -26,6 +26,7 @@ import { loadModels, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
+import { Town } from './town.js';
 import { initScenery, initGround, plant, simplify, hookShadows, cullScenery, shadeScenery, aimSun, waterInView, mirrorScenery, showMirror } from './scenery.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -901,19 +902,20 @@ addEventListener('resize', resize); resize();
 // Hero view looks across the whole map from the ground: there grass is drawn only near the camera, and low things (rocks, ferns) out
 // to `far`; beyond it they are tiny and deep in haze. lod: how far away trees and rocks get by with their lighter models.
 const LAND = Q.ultra ? { far: 240, grass: 110, lod: [160, 130] } : HI ? { far: 170, grass: 80, lod: [85, 62] } : { far: 130, grass: 55, lod: [48, 32] };
-app.land = LAND;
+app.land = LAND; const town = app.town = new Town(scene, Q.shadow > 0), NONE = [];
 const seenPos = new THREE.Vector3(1e9, 0, 0), seenDir = new THREE.Vector3(), nowDir = new THREE.Vector3(); let shadeT = 0;
 function drawLand(f) {
   const pov = app.mode === 'pov', px = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
   U.grassFar.value = pov ? LAND.grass : 1e5;
   cullScenery(camera, pov ? LAND.far : 1e9, pov ? LAND.grass : 1e9, LAND.lod[pov ? 1 : 0], px);
+  town.update(app.game ? app.game.blds : NONE, water.userData.reflect ? WL : undefined);
   if (water.userData.reflect && waterInView()) { mirrorScenery(px); showMirror(true); water.userData.reflect(renderer, scene, camera, FOW.cam); showMirror(false); } // mirror image for the water (High quality)
   if (!Q.shadow) { aimSun(sun, f.x, f.z, SUN_DIR, 1); return; }
   // Medium draws the shadow picture every second frame, and at once when the view jumps or turns quickly
   camera.getWorldDirection(nowDir); const jump = seenPos.distanceToSquared(camera.position) > 9 || seenDir.dot(nowDir) < .998;
   if (!HI && !jump && ++shadeT % 2) return;
   shadeT = 0; seenPos.copy(camera.position); seenDir.copy(nowDir);
-  aimSun(sun, f.x, f.z, SUN_DIR, 2 * (Q.box || 45) / Q.shadow); shadeScenery(); renderer.shadowMap.needsUpdate = true;
+  aimSun(sun, f.x, f.z, SUN_DIR, 2 * (Q.box || 45) / Q.shadow); shadeScenery(); town.shade(); renderer.shadowMap.needsUpdate = true;
 }
 
 // ---------------- loop ----------------

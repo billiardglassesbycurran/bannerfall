@@ -6,7 +6,7 @@ import { Builder, P, M, TEXMAT } from './geo.js';
 import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { GM, buildingParts } from './gltfmodels.js';
-import { ANIM, AnimBatch, MountBatch, animFigure } from './anim.js';
+import { ANIM, AnimBatch, MountBatch, animFigure, VIEW } from './anim.js';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
 
@@ -676,7 +676,7 @@ function figureParts(team, kind, style) {
   return humanParts(team, kind, false, style);
 }
 
-const _root = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _rx = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _root = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _rx = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 
 /** One batch of instanced meshes per (team, kind). */
 class FigureBatch {
@@ -692,16 +692,18 @@ class FigureBatch {
       }
       return { ...p, ms };
     });
-    this.cap = cap; this.used = 0; this.free = [];
+    this.cap = cap; this.used = 0; this.free = []; this.n = 0; this.R = (SHIP_LEN[kind] || 3) + 4; // (a little more than its size: its shadow may show when it does not)
   }
   /** Tint the weapons and armour (Stone Age bone-and-flint, Bronze, Iron, polished Castle Age steel). */
   setTint(hex) { this.tint = new THREE.Color(hex); for (const m of this.metal) { for (let i = 0; i < this.cap; i++) m.setColorAt(i, this.tint); m.instanceColor.needsUpdate = true; } }
-  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) throw new Error('too many units'); for (const m of this.meshes) m.count = Math.max(m.count, i + 1); return i; }
-  release(i) { for (const m of this.meshes) { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; } this.free.push(i); }
+  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) this.grow(); return i; }
+  release(i) { this.free.push(i); }
+  /** More units than expected: twice the room. */
+  grow() { this.cap *= 2; this.n = 0; for (const m of this.meshes) { m.dispose(); m.count = 0; m.instanceColor = null; m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 16), 16).setUsage(THREE.DynamicDrawUsage); } if (this.tint) this.setTint(this.tint.getHex()); }
   /** pose: {x,y,z,yaw,scale,hidden,tilt, s (walk swing -0.7..0.7), swing (attack 0..1)} */
   set(i, o) {
-    if (o.hidden) { for (const m of this.meshes) m.setMatrixAt(i, ZERO); return; }
-    const s = o.s, sw = o.swing, bob = Math.abs(s) * (this.mounted ? .09 : .05);
+    if (o.hidden || (VIEW.on && !VIEW.sees(o.x, o.y + 2, o.z, this.R))) return; // off screen: not drawn at all
+    i = this.n++; const s = o.s, sw = o.swing, bob = Math.abs(s) * (this.mounted ? .09 : .05);
     _q.setFromEuler(_e.set(o.tilt || 0, o.yaw, 0, 'YXZ'));
     _root.compose(_v.set(o.x, o.y + bob, o.z), _q, _s.setScalar(o.scale));
     const strike = Math.sin(sw * Math.PI), aim = o.aim || 0, draw = o.draw || 0, A = this.archer;
@@ -725,7 +727,8 @@ class FigureBatch {
       for (const m of p.ms) m.setMatrixAt(i, mtx);
     }
   }
-  flush() { for (const m of this.meshes) m.instanceMatrix.needsUpdate = true; }
+  /** Every unit was set once since the last flush: draw the ones on screen. */
+  flush() { for (const m of this.meshes) { m.count = this.n; m.visible = this.n > 0; if (this.n) m.instanceMatrix.needsUpdate = true; } this.n = 0; }
 }
 /**
  * A plain (non-instanced) copy of a unit, for exporting to Unity/Blender. Every moving part (legL/legR, armL/armR,
@@ -832,7 +835,12 @@ function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false, pla
   if (plain || !NAT.props?.leaf) for (const u of [-.15, .15]) { P2(u, .85, 0, .29, 1.7, .08, C.dwood); P2(u, .5, .045, .3, .07, .03, C.iron || 0x3a3a3a); P2(u, 1.25, .045, .3, .07, .03, C.iron || 0x3a3a3a); }
   P2(0, 1.75, .06, .5, .3, .02, tc);
 }
-export function buildingGeo(kind, team, look) { return grown(shapeGeo(kind, team, look), kind); } // the built-in shape, at today's size
+const shapeCache = new Map();
+/** The built-in shape, at today's size. Equal ones share one geometry (do not change it): town.js draws them together. */
+export function buildingGeo(kind, team, look = { age: 1 }) {
+  const l = BD[kind]?.wall ? [look.conn || 0, !!look.stone, !!look.castle, !!look.plain] : { conn: 0, plain: 0, ...look }, k = kind + TEAM[team] + JSON.stringify(l); // (all that shapeGeo looks at)
+  let g = shapeCache.get(k); if (!g) shapeCache.set(k, g = grown(shapeGeo(kind, team, look), kind)); return g;
+}
 function shapeGeo(kind, team, look = { age: 1 }) {
   const tc = TEAM[team], b = new Builder(), age = look.age || 0, roofC = age >= 1 ? C.tile : C.thatch;
   if (kind === 'wall' || kind === 'gate' || kind === 'walltower') { wallPiece(b, kind === 'gate', look.conn || 0, !!look.stone, tc, !!look.castle, kind === 'walltower', !!look.plain); return b.build(); }
@@ -1044,13 +1052,14 @@ export function ghostObject(kind, look, mat) {
   if (!custom) return new THREE.Mesh(buildingGeo(kind, 0, { ...look, plain: 1 }), mat);
   const g = new THREE.Group(); for (const p of custom) g.add(new THREE.Mesh(p.geo, mat)); g.userData.ghost = true; return g;
 }
+const flagCache = new Map();
 export function buildingMesh(kind, team, shadows, look) {
   const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ, growOf(kind));
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }
-    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3);
-    const f = new THREE.Mesh(fb.build(), M.stone); f.castShadow = shadows; g.add(f);
+    let fg = flagCache.get(TEAM[team]); if (!fg) { const fb = new Builder(); flag(fb, TEAM[team], 0, 0, 0, 3); flagCache.set(TEAM[team], fg = fb.build()); } // one flag for all, a little taller by big buildings
+    const f = new THREE.Mesh(fg, M.stone), s = (BD[kind]?.size || 3) / 2; f.position.set(s - .2, 0, s - .2); f.scale.y = (2.2 + s * .3) / 3; f.castShadow = shadows; g.add(f);
     return g;
   }
   const m = new THREE.Mesh(buildingGeo(kind, team, look), M.stone); m.castShadow = shadows; m.receiveShadow = true; return m;
