@@ -428,7 +428,7 @@ export class GuestSync {
     for (const u of this.fallen) this.fall(u); this.fallen.length = 0; for (const id of rows(m.ux)) { const u = this.ents.get(id); if (u?.kind === 'unit') this.bury(u); }
     if (this.pop) [g.T[0].pop, g.T[0].cap] = this.pop; if (!this.started) { this.started = true; g.fow?.refresh(); }
     if ((m.o === 1 || m.o === 2) && !g.over) { g.over = m.o === 1 ? 'win' : 'lose'; g.onEnd?.(g.over); }
-    if (!this.framed) { const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); if (h) { this.framed = true; this.a.rts.yaw = Math.PI * .75; this.a.rts.lookAt(h.x - 6, h.z + 6); } } // look at my own village first
+    if (!this.framed) { const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); if (h) { this.framed = true; this.a.rts.yaw = this.a.rts.home = Math.PI * .75; this.a.rts.lookAt(h.x - 6, h.z + 6); } } // look at my own village first
   }
   purseRow(v) {
     const g = this.g, T = g.T[0], E = g.T[1]; RT.forEach((r, i) => { T[r] = v[i]; }); T.bell = v[15] === 1; this.pop = [v[5], v[6]]; T.price = { f: v[7] / 100, w: v[8] / 100, s: v[9] / 100 }; g.heroRespawn = v[10]; for (let i = 0; i < 3; i++) this.ab[i] = v[11 + i] / 10;
