@@ -28,7 +28,7 @@ const LAYOUT = {
   workshop: [['torch', 'F', -.95, .3], ['crate', 'L', .3, .5, 1.25], ['barrel', 'R', .2, .45], ['crate', 'B', -.3, .5, 1.1]],
   temple: [['torch', 'F', -.45, .4], ['torch', 'F', .45, .4]],
   tower: [['torch', 'F', .7, .35]],
-  castle: [['torch', 'F', -.3, .5, 1.2], ['torch', 'F', .3, .5, 1.2], ['door', 'F', 0, .03, .55, .001], ['barrel', 'F', -.62, .5], ['barrel', 'F', -.76, .6, .9], ['crate', 'F', .66, .55, 1.25], ['shield', 'F', .42, .1, .8, .2]],
+  castle: [['torch', 'F', -.3, .5, 1.2], ['torch', 'F', .3, .5, 1.2], ['barrel', 'F', -.62, .5], ['barrel', 'F', -.76, .6, .9], ['crate', 'F', .66, .55, 1.25], ['shield', 'F', .42, .1, .8, .2]],
 };
 const HOUSE = [[['bucket', 'L', .3, .3, 1.2]], [['barrel', 'R', -.2, .4, .9]], [['crate', 'B', .2, .4, 1.1]], []]; // houses differ; some have nothing
 // buildings are drawn smaller than life next to the soldiers, so the props shrink a little too (real sizes: barrel .92 m tall, crate .83 m long)

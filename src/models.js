@@ -6,7 +6,7 @@ import { Builder, P, M, TEXMAT } from './geo.js';
 import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { GM, buildingParts } from './gltfmodels.js';
-import { CIV_LOOK, banner, roofStyle, peopleShape } from './looks.js';
+import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape } from './looks.js';
 import { ANIM, AnimBatch, MountBatch, animFigure } from './anim.js';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
@@ -70,6 +70,7 @@ const C = {
   stone: 0x9a958b, dstone: 0x726e66, plaster: 0xe2d8bf, timber: 0x55391f, thatch: 0xa88a4a, tile: 0x8a4632, dirt: 0x6b5236, crop: 0x8fae3c, hay: 0xd2b464,
 };
 // building colours that get a photo texture (see geo.js): 1 stone, 2 plaster, 3 roof tiles, 4 thatch, 5 wood
+const IRON = 0x3b3d42;
 for (const [k, id] of [['stone', 1], ['dstone', 1], ['plaster', 2], ['tile', 3], ['thatch', 4], ['timber', 5], ['wood', 5], ['dwood', 5]]) TEXMAT.set(C[k], id);
 const mixHex = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 
@@ -983,13 +984,14 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     }
     // gatehouse on the front (+z): two square towers, arch and a team-coloured portcullis banner
     for (const sx of [-1, 1]) { box(b, C.stone, sx * 1.0, 1.75, 2.75, 1.0, 3.5, 1.0); crenel(b, sx * 1.0, 3.6, 2.75, 1.0, 1.0); }
-    box(b, 0x231a12, 0, .95, 3.06, 1.1, 1.9, .1); box(b, C.stone, 0, 2.3, 2.8, 1.2, .5, .7); box(b, tc, 0, 2.05, 3.17, .7, .9, .03);
+    box(b, 0x231a12, 0, .95, 3.06, 1.1, 1.9, .1); box(b, C.stone, 0, 2.3, 2.8, 1.2, .5, .7); box(b, tc, 0, 2.42, 3.17, .7, .72, .03);
+    for (const sx of [-1, 1]) { box(b, C.wood, sx * .27, .72, 3.12, .51, 1.44, .06); for (const k of [-.13, .04]) box(b, C.dwood, sx * (.27 + k), .72, 3.15, .018, 1.44, .012); for (const y of [.3, 1.12]) box(b, IRON, sx * .27, y, 3.16, .5, .07, .02); box(b, IRON, sx * .07, .74, 3.16, .05, .14, .04); } // oak gates with iron bands
+    for (let i = -2; i <= 2; i++) box(b, IRON, i * .22, 1.72, 3.12, .035, .62, .035); for (const y of [1.56, 1.78]) box(b, IRON, 0, y, 3.13, 1.1, .035, .035); // the raised portcullis
     // the keep in the middle
     box(b, C.stone, 0, 2.4, -.2, 2.6, 4.8, 2.6); crenel(b, 0, 4.95, -.2, 2.6, 2.6);
     box(b, C.stone, .95, 3.0, -1.15, .8, 6.0, .8); crenel(b, .95, 6.1, -1.15, .8, .8); flag(b, tc, .95, 6.2, -1.15, 1.8);
-    for (const sx of [-1, 1]) { box(b, tc, sx * .7, 3.2, 1.12, .5, 1.6, .03); box(b, C.gold, sx * .7, 3.6, 1.14, .16, .16, .02); }
-    for (let i = 0; i < 2; i++) for (const sx of [-1, 1]) box(b, 0x2a2018, sx * .6, 2.2 + i * 1.3, 1.12, .3, .5, .04); // windows
-    b.add(P.cyl(.08, .1, .6, 6), C.wood, 0, 2.95, 2.8); // gate winch post
+    box(b, tc, 0, 3.5, 1.12, .7, 1.8, .03); box(b, C.gold, 0, 3.9, 1.14, .2, .2, .02);
+    for (let i = 0; i < 2; i++) for (const sx of [-1, 1]) box(b, 0x2a2018, sx * .85, 2.2 + i * 1.3, 1.12, .3, .5, .04); // windows
   } else if (kind === 'mill') { // a small windmill
     base(1.9, .3);
     b.add(P.cyl(.62, .78, 2.4, 8), age >= 1 ? C.stone : C.plaster, 0, 1.5, 0); b.add(P.cone(.85, 1.0, 8), roofC, 0, 3.2, 0);
@@ -1062,7 +1064,12 @@ export function buildingMesh(kind, team, shadows, look) {
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }
-    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null; if (kind === 'house') { box(fb, C.stone, .7, 4.4, -.9, .5, 1.6, .5); box(fb, C.dstone, .7, 5.16, -.9, .62, .12, .62); } // (this house came without a chimney)
+    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null; if (kind === 'house') { // (this house came without a chimney and with a blank front: a door with a step and a small roof, and a window in the gable)
+      const T = CIV_LOOK.franks; box(fb, C.stone, .7, 4.4, -.9, .5, 1.6, .5); box(fb, C.dstone, .7, 5.16, -.9, .62, .12, .62);
+      box(fb, T.timber, 0, 1.04, 1.93, 1.24, 2.08, .12); box(fb, C.wood, 0, .99, 1.98, .98, 1.94, .08); for (const x of [-.25, 0, .25]) box(fb, C.dwood, x, .99, 2.022, .02, 1.94, .01); for (const y of [.45, 1.5]) box(fb, IRON, -.12, y, 2.03, .7, .07, .02); box(fb, IRON, .36, .98, 2.04, .06, .12, .04);
+      box(fb, C.stone, 0, .08, 2.2, 1.5, .16, .5); box(fb, T.tile, 0, 2.3, 2.2, 1.6, .07, .72, .42); for (const x of [-.66, .66]) box(fb, T.timber, x, 2.06, 2.1, .08, .08, .5, -.6);
+      box(fb, T.timber, 0, 3.32, 1.97, .84, .9, .1); for (const x of [-.18, .18]) box(fb, WINDOW, x, 3.32, 2.0, .3, .7, .06);
+    }
     const f = new THREE.Mesh(fb.build(), M.stone); f.castShadow = shadows; g.add(f);
     return g;
   }
