@@ -8,6 +8,7 @@ import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { catapultParts, bombardParts, warwagonParts, battlecarParts } from './siege.js';
 import { GM, buildingParts } from './gltfmodels.js';
 import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape } from './looks.js';
+import { workShape, wallShape } from './works.js';
 import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure, VIEW } from './anim.js';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
@@ -752,55 +753,11 @@ function crenel(b, cx, y, cz, w, d, col = C.stone) {
   for (let i = 0; i < m; i++) for (const s of [-1, 1]) box(b, col, cx + s * w / 2, y, cz - d / 2 + (i + .5) * d / m, .22, .32, d / m * .55);
 }
 /**
- * Building models. look = { age: 0|1|2, fort, guard }: buildings grow from timber-and-thatch (Stone Age) to stone and
- * tile (Bronze) to grander, bannered halls (Iron and Castle Age); Fortified Hall and Guard Towers are visible upgrades.
+ * Building models. look = { age: 0|1|2|3, fort, guard, keep, stone, castle, conn }: buildings grow from timber-and-thatch (Stone Age) to stone and
+ * tile (Bronze) to grander, bannered ones (Iron and Castle Age). Most are drawn in works.js, the peoples' own houses, halls and temples in looks.js.
  */
-/**
- * One cell of wall. conn: which neighbours (1 E, 2 S, 4 W, 8 N) it joins, so lines and corners connect.
- * Wooden palisade (sharpened logs + rails) or, after Stone Walls, a crenellated stone curtain. Gates get two posts,
- * a lintel and banded doors in the team colour.
- */
-const SPROUT = P.cone(.085, .2, 5); // one young crop plant
 /** Does a gate with these joined sides run east-west? (props.js turns the photo door the same way) */
 export const gateAlongX = conn => !!(conn & 5) || !(conn & 10);
-function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false, plain = false) {
-  const arms = [[1, 0], [0, 1], [-1, 0], [0, -1]].filter((_, k) => conn & (1 << k));
-  const alongX = gate ? gateAlongX(conn) : false;
-  if (wtower) { // a tower in the wall line: wooden lookout, square stone tower, or round castle tower
-    for (const [dx, dz] of arms) { const h = castle ? 2.8 : stone ? 1.9 : 1.9; box(b, castle || stone ? C.stone : C.wood, dx * .35, h / 2, dz * .35, dx ? .3 : (castle ? .85 : .55), h, dz ? .3 : (castle ? .85 : .55)); }
-    if (castle) { b.add(P.cyl(.6, .66, 4.0, 12), C.stone, 0, 2.0, 0); b.add(P.cyl(.7, .7, .3, 12), C.dstone, 0, 4.05, 0); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; box(b, C.stone, Math.cos(a) * .62, 4.35, Math.sin(a) * .62, .2, .3, .2); } b.add(P.cone(.75, 1.1, 12), C.tile, 0, 4.95, 0); flag(b, tc, 0, 5.4, 0, .9); }
-    else if (stone) { box(b, C.stone, 0, 1.5, 0, .95, 3.0, .95); crenel(b, 0, 3.15, 0, .95, .95); box(b, tc, 0, 2.2, .49, .4, .6, .02); }
-    else { for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(P.cyl(.07, .08, 2.9, 6), C.wood, sx * .38, 1.45, sz * .38); box(b, C.dwood, 0, 2.3, 0, .95, .1, .95); for (const s2 of [-1, 1]) { box(b, C.wood, 0, 2.6, s2 * .45, .95, .45, .06); box(b, C.wood, s2 * .45, 2.6, 0, .06, .45, .95); } b.add(P.cone(.75, .6, 4), C.thatch, 0, 3.2, 0, 0, Math.PI / 4, 0); box(b, tc, 0, 1.4, .4, .4, .5, .02); }
-    return;
-  }
-  if (!gate) {
-    if (!arms.length) arms.push([1, 0], [-1, 0]);
-    if (castle) { // tall, thick castle wall with a walkway and big merlons
-      box(b, C.stone, 0, 1.4, 0, .9, 2.8, .9);
-      for (const [dx, dz] of arms) { box(b, C.stone, dx * .27, 1.4, dz * .27, dx ? .54 : .84, 2.8, dz ? .54 : .84); for (const t of [.12, .38]) for (const side of [-1, 1]) box(b, C.stone, dx * t + dz * side * .36, 3.0, dz * t + dx * side * .36, dx ? .16 : .14, .42, dz ? .16 : .14); }
-      box(b, C.dstone, 0, .12, 0, 1.0, .24, 1.0);
-    } else if (stone) {
-      box(b, C.stone, 0, .95, 0, .62, 1.9, .62);
-      for (const [dx, dz] of arms) { box(b, C.stone, dx * .27, .95, dz * .27, dx ? .52 : .54, 1.9, dz ? .52 : .54); for (const t of [.18, .42]) box(b, C.stone, dx * t, 2.05, dz * t, dx ? .14 : .54, .3, dz ? .14 : .54); }
-      box(b, C.dstone, 0, .1, 0, .7, .2, .7);
-    } else {
-      const log = (x, z, h) => { b.add(P.cyl(.085, .1, h, 6), C.wood, x, h / 2, z); b.add(P.cone(.095, .22, 6), C.dwood, x, h + .11, z); };
-      log(0, 0, 2.05);
-      for (const [dx, dz] of arms) {
-        for (const t of [.17, .34]) log(dx * t + dz * (t > .2 ? .03 : -.03), dz * t + dx * (t > .2 ? -.03 : .03), 1.75 + ((t * 37) % 1) * .3);
-        for (const y of [.55, 1.35]) box(b, C.dwood, dx * .25, y, dz * .25, dx ? .5 : .07, .08, dz ? .5 : .07);
-      }
-    }
-    return;
-  }
-  // gate: posts at both ends of the opening, a lintel, and two doors
-  const P2 = (u, y, v, sx, sy, sz, col) => alongX ? box(b, col, u, y, v, sx, sy, sz) : box(b, col, v, y, u, sz, sy, sx);
-  const pc = stone || castle ? C.stone : C.wood, ph = castle ? 3.2 : stone ? 2.5 : 2.3;
-  for (const u of [-.4, .4]) { P2(u, ph / 2, 0, .22, ph, .3, pc); if (stone) P2(u, ph + .12, 0, .3, .24, .38, C.stone); else (alongX ? b.add(P.cone(.14, .3, 6), C.dwood, u, ph + .15, 0) : b.add(P.cone(.14, .3, 6), C.dwood, 0, ph + .15, u)); }
-  P2(0, ph - .18, 0, 1.0, .2, .26, stone ? C.stone : C.dwood);
-  if (plain || !NAT.props?.leaf) for (const u of [-.15, .15]) { P2(u, .85, 0, .29, 1.7, .08, C.dwood); P2(u, .5, .045, .3, .07, .03, C.iron || 0x3a3a3a); P2(u, 1.25, .045, .3, .07, .03, C.iron || 0x3a3a3a); }
-  P2(0, 1.75, .06, .5, .3, .02, tc);
-}
 /** The built-in shape in its people's colours, at today's size. Equal buildings share it (do not change it): town.js draws them together, and all change with each age. */
 export function buildingGeo(kind, team, look = { age: 1 }) {
   const l = BD[kind]?.wall ? [look.civ || 0, look.conn || 0, !!look.stone, !!look.castle, !!look.plain] : { conn: 0, plain: 0, ...look }; // (all that shapeGeo looks at)
@@ -813,31 +770,15 @@ export function buildingGeo(kind, team, look = { age: 1 }) {
 const shapes = new Map();
 function shapeGeo(kind, team, look = { age: 1 }) {
   const tc = TEAM[team], b = new Builder(), age = look.age || 0, roofC = age >= 1 ? C.tile : C.thatch;
-  if (kind === 'wall' || kind === 'gate' || kind === 'walltower') { wallPiece(b, kind === 'gate', look.conn || 0, !!look.stone, tc, !!look.castle, kind === 'walltower', !!look.plain); return b.build(); }
+  if (kind === 'wall' || kind === 'gate' || kind === 'walltower') { wallShape(b, kind, look.conn || 0, look, tc, C, crenel, gateAlongX(look.conn || 0), look.plain || !NAT.props?.leaf); return b.build(); }
   if (kind === 'fence') { // split-rail fence: a post, and two rails toward each joined neighbour
     const arms = [[1, 0], [0, 1], [-1, 0], [0, -1]].filter((_, k) => (look.conn || 0) & (1 << k)); if (!arms.length) arms.push([1, 0], [-1, 0]);
     b.add(P.cyl(.06, .075, 1.15, 6), C.wood, 0, .57, 0); b.add(P.cone(.075, .12, 6), C.dwood, 0, 1.2, 0);
     for (const [dx, dz] of arms) for (const y of [.42, .85]) box(b, C.wood, dx * .26, y, dz * .26, dx ? .56 : .06, .07, dz ? .56 : .06);
     return b.build();
   }
-  if (kind === 'outpost') { // a tall timber lookout on four legs, with a thatched cap and a team pennant
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(P.cyl(.06, .09, 4.2, 6), C.wood, sx * .32, 2.1, sz * .32, sz * .05, 0, -sx * .05);
-    for (const y of [1.2, 2.6]) { box(b, C.dwood, 0, y, .32, .7, .06, .06); box(b, C.dwood, 0, y, -.32, .7, .06, .06); box(b, C.dwood, .32, y, 0, .06, .06, .7); box(b, C.dwood, -.32, y, 0, .06, .06, .7); }
-    box(b, C.dwood, 0, 4.15, 0, 1.0, .1, 1.0); for (const s2 of [-1, 1]) { box(b, C.wood, 0, 4.45, s2 * .48, 1.0, .5, .05); box(b, C.wood, s2 * .48, 4.45, 0, .05, .5, 1.0); }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(P.cyl(.04, .04, .9, 5), C.wood, sx * .45, 4.6, sz * .45);
-    b.add(P.cone(.85, .7, 4), C.thatch, 0, 5.4, 0, 0, Math.PI / 4, 0); flag(b, tc, 0, 5.75, 0, .7);
-    return b.build();
-  }
-  if (kind === 'well') { // round stone well with a little shingled roof, winch and bucket
-    b.add(P.cyl(.62, .68, .75, 14, true), C.stone, 0, .37, 0); b.add(P.cyl(.7, .7, .1, 14), C.dstone, 0, .78, 0); b.add(P.cyl(.5, .5, .04, 12), 0x2a3a48, 0, .55, 0);
-    for (const s2 of [-1, 1]) b.add(P.cyl(.05, .06, 1.5, 6), C.wood, s2 * .58, 1.45, 0);
-    b.add(P.cyl(.05, .05, 1.2, 6), C.dwood, 0, 1.75, 0, 0, 0, Math.PI / 2); b.add(P.cyl(.012, .012, .5, 4), 0x8a7a5a, 0, 1.5, 0); b.add(P.cyl(.1, .08, .16, 8), C.dwood, 0, 1.2, 0);
-    for (const s2 of [-1, 1]) box(b, C.tile, 0, 2.3, s2 * .32, 1.5, .06, .8, s2 * .62, 0, 0);
-    box(b, C.dstone, 0, .03, 0, 2, .06, 2); for (let i = 0; i < 5; i++) { const a = i * 1.3; box(b, C.stone, Math.cos(a) * .95, .08, Math.sin(a) * .95, .25, .1, .2); }
-    return b.build();
-  }
   const deep = look.plain ? .12 : 1, base = (s, h = .35, col = C.dstone) => box(b, col, 0, (h - deep) / 2, 0, s, h + deep, s); // foundations reach down for sloping ground (not in button pictures)
-  if (peopleShape(b, kind, look.civ, look, tc, { roof, flag, base, prism, C })) return b.build();
+  if (peopleShape(b, kind, look.civ, look, tc, { roof, flag, base, prism, C }) || workShape(b, kind, look, tc, { roof, flag, base, prism, crenel, C, roofC })) return b.build();
   if (kind === 'hall') {
     base(4.8, .4 + age * .1);
     if (look.fort) { // stone keep with corner turrets
@@ -869,148 +810,6 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     box(b, C.stone, .5, wy + wh + .6, -.3, .25, .8, .25);
     box(b, C.dwood, 0, .7, .72, .4, .8, .05); box(b, 0x2a2018, -.5, wy + .65, .72, .25, .25, .04);
     box(b, tc, .45, wy + .7, .72, .3, .3, .03);
-  } else if (kind === 'farm') {
-    box(b, C.dirt, 0, .02, 0, 2.9, .1, 2.9);
-    if (A.furrows && !look.plain) for (const x of [-.43, -.285, -.14, 0, .13, .275, .425]) for (let j = 0; j < 9; j++) { const h = .16 + ((j * 7 + x * 40 | 0) & 3) * .03; b.add(SPROUT, j & 1 ? 0x7fae3c : 0x5f8f2e, x * 2.84, .08 + h / 2, -1.12 + j * .28 + (j & 1 ? .03 : -.02), 0, j * .9, 0, 1, h / .2, 1); } // young plants on the ridges of the ploughed-field photo (props.js)
-    else for (let i = 0; i < 5; i++) { box(b, 0x5a4229, -1.1 + i * .55, .08, 0, .25, .06, 2.6); box(b, C.crop, -1.1 + i * .55, .22, 0, .18, .25, 2.4); }
-    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { box(b, C.wood, -1.45 + i * .58, .3, s * 1.45, .07, .5, .07); box(b, C.wood, s * 1.45, .3, -1.45 + i * .58, .07, .5, .07); }
-    flag(b, tc, 1.45, 0, 1.45, 1.2);
-  } else if (kind === 'store') {
-    base(2.8, .25);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(b, C.timber, sx * 1.1, 1.0, sz * 1.0, .16, 1.8, .16);
-    box(b, age >= 1 ? C.stone : C.plaster, 0, .9, -1.0, 2.2, 1.5, .1);
-    roof(b, 2.7, .9, 2.6, roofC, 0, 1.9, 0);
-    box(b, C.wood, -.6, .5, .2, .55, .55, .55); box(b, C.wood, .1, .45, .5, .45, .45, .45);
-    b.add(P.cyl(.25, .27, .65, 8), C.wood, .7, .55, -.1); b.add(P.cyl(.25, .27, .65, 8), C.wood, .7, .55, .55);
-    b.add(P.cyl(.18, .18, .9, 8), C.hay, -.6, .45, -.5, 0, 0, Math.PI / 2);
-    flag(b, tc, -1.25, .25, 1.2, 2);
-  } else if (kind === 'barracks') {
-    base(3.9, .35);
-    if (age >= 1) { box(b, C.stone, 0, 1.15, -.2, 3.6, 1.6, 2.6); box(b, C.dstone, 0, .65, -.2, 3.7, .5, 2.7); }
-    else timberWalls(b, 3.6, 1.5, 2.6, .35);
-    roof(b, 3.9, 1.1, 3.0, roofC, 0, 1.95, -.2);
-    if (age >= 2) { box(b, C.stone, -1.5, 1.95, -1.25, 1.0, 3.5, 1.0); box(b, C.dstone, -1.5, 3.65, -1.25, 1.14, .2, 1.14); crenel(b, -1.5, 3.88, -1.25, 1.0, 1.0); box(b, 0x2a2018, -1.5, 3.0, -.73, .14, .5, .04); flag(b, tc, -1.5, 3.7, -1.25, 1.7); } // a watch tower
-    box(b, C.dwood, 0, .9, 1.12, .8, 1.1, .06);
-    box(b, tc, -1.1, 1.3, 1.13, .55, .9, .03); box(b, tc, 1.1, 1.3, 1.13, .55, .9, .03);
-    box(b, C.wood, -1.3, .8, 1.7, 1.0, .08, .08); for (let i = 0; i < 4; i++) box(b, C.steel, -1.7 + i * .25, .9, 1.68, .03, .9, .03, .2);
-    b.add(P.cyl(.06, .06, 1.1, 5), C.wood, 1.4, .55, 1.6); b.add(P.cyl(.18, .15, .5, 8), C.straw, 1.4, 1.1, 1.6);
-    flag(b, tc, 1.6, .35, -1.6, 2.8);
-  } else if (kind === 'stable') {
-    base(3.9, .3);
-    box(b, C.wood, 0, 1.0, -.3, 3.6, 1.5, 2.4);
-    for (let i = -3; i <= 3; i++) box(b, C.dwood, i * .55, 1.0, .91, .06, 1.5, .03);
-    roof(b, 3.9, 1.0, 2.9, age >= 2 ? C.tile : C.thatch, 0, 1.75, -.3);
-    box(b, C.dwood, 0, .8, .92, 1.2, 1.1, .05);
-    for (const x of [-1.4, -.9]) b.add(P.cyl(.3, .3, .7, 10), C.hay, x, .45, 1.5, 0, 0, Math.PI / 2);
-    for (let i = 0; i < 5; i++) box(b, C.wood, -1.6 + i * .8, .45, 1.9, .07, .7, .07); box(b, C.wood, 0, .6, 1.9, 3.3, .06, .05);
-    flag(b, tc, 1.7, .3, 1.7, 2.4);
-  } else if (kind === 'range') {
-    base(3.9, .3);
-    for (const x of [-1.6, -.55, .55, 1.6]) for (const z of [-1.2, .3]) box(b, C.timber, x, 1.05, z, .16, 1.6, .16);
-    box(b, age >= 2 ? C.stone : C.plaster, 0, 1.0, -1.25, 3.4, 1.5, .1); roof(b, 3.8, .9, 2.2, age >= 2 ? C.tile : C.thatch, 0, 1.8, -.45);
-    for (const x of [-1.2, 0, 1.2]) { b.add(P.cyl(.32, .32, .08, 18), C.straw, x, .75, 1.55, Math.PI / 2, 0, 0); b.add(P.cyl(.2, .2, .085, 18), C.white, x, .75, 1.555, Math.PI / 2, 0, 0); b.add(P.cyl(.09, .09, .09, 14), 0xb01c1c, x, .75, 1.56, Math.PI / 2, 0, 0); box(b, C.wood, x, .4, 1.5, .06, .8, .06); }
-    for (let i = 0; i < 5; i++) box(b, C.dwood, -1.5 + i * .12, .9, -.9, .02, 1.2, .02, 0, 0, .1);
-    flag(b, tc, 1.75, .3, -1.6, 2.4);
-  } else if (kind === 'workshop') {
-    base(3.9, .3);
-    box(b, C.wood, 0, 1.15, -.4, 3.5, 1.7, 2.6); for (let i = -3; i <= 3; i++) box(b, C.dwood, i * .55, 1.15, .91, .06, 1.7, .03);
-    roof(b, 3.8, 1.2, 3.0, C.tile, 0, 2.0, -.4); box(b, C.dwood, 0, .9, .92, 1.4, 1.4, .05);
-    for (const x of [-1.3, 1.25]) { b.add(P.cyl(.32, .32, .08, 14), C.dwood, x, .35, 1.5, 0, 0, Math.PI / 2 + .3); }
-    box(b, C.wood, 1.5, 1.6, 1.4, .14, 3.0, .14); box(b, C.wood, 1.1, 3.0, 1.4, 1.0, .12, .12); b.add(P.cyl(.01, .01, .9, 4), C.linen, .7, 2.5, 1.4);
-    b.add(P.dode(.25), 0x7a766e, -.4, .35, 1.6); b.add(P.dode(.2), 0x7a766e, -.1, .3, 1.75);
-    flag(b, tc, -1.7, .3, -1.6, 2.6);
-  } else if (kind === 'smith') { // forge with a big chimney, open front, anvil and water trough
-    base(2.9, .3);
-    box(b, C.stone, 0, 1.0, -.6, 2.6, 1.6, 1.4); for (const x of [-1.2, 1.2]) box(b, C.timber, x, 1.0, .55, .16, 1.7, .16);
-    roof(b, 2.9, 1.0, 2.6, roofC, 0, 1.8, 0);
-    box(b, C.stone, .8, 2.3, -.8, .6, 2.8, .6); box(b, 0x231a12, .8, 3.72, -.8, .45, .05, .45); // (not the colour of windows: those light up at night)
-    box(b, 0x231a12, -.05, .78, .11, .8, .96, .04); box(b, C.dstone, -.05, 1.32, .16, 1.08, .14, .16); for (const x of [-.52, .42]) box(b, C.dstone, x, .78, .16, .14, .96, .16); // the mouth of the forge
-    box(b, 0xd8480e, -.05, .42, .17, .76, .2, .12); for (const [x, h] of [[-.27, .16], [-.05, .24], [.16, .13]]) box(b, 0xd8480e, x, .52 + h / 2, .16, .13, h, .08, 0, 0, .3 - x); // embers (they glow after dark)
-    b.m(P.box, C.dsteel, .55, .55, .7, 0, 0, 0, .45, .14, .18); b.add(P.cyl(.12, .16, .4, 8), C.dwood, .55, .25, .7);
-    box(b, C.wood, -.9, .35, .95, .9, .35, .4); box(b, 0x2c4a5a, -.9, .5, .95, .8, .05, .3);
-    for (let i = 0; i < 3; i++) b.m(P.box, C.steel, -1.2 + i * .15, 1.1, -1.27, 0, 0, .2, .03, .7, .03);
-    flag(b, tc, 1.3, .3, 1.2, 2.2);
-  } else if (kind === 'dock') {
-    box(b, C.wood, 0, .35, 0, 3.0, .12, 3.0); for (let i = 0; i < 9; i++) box(b, i % 2 ? C.dwood : C.wood, -1.33 + i * .333, .42, 0, .3, .02, 3.0);
-    for (const x of [-1.4, 0, 1.4]) for (const z of [-1.4, 0, 1.4]) b.add(P.cyl(.09, .1, 2.2, 7), C.dwood, x, -.7, z);
-    box(b, age >= 1 ? C.stone : C.plaster, -.8, .95, -.8, 1.2, 1.0, 1.2); roof(b, 1.4, .6, 1.4, roofC, -.8, 1.45, -.8);
-    box(b, C.wood, .9, 1.4, .9, .12, 2.0, .12); box(b, C.wood, .6, 2.35, .9, .8, .1, .1); b.add(P.cyl(.01, .01, .7, 4), C.linen, .25, 2.0, .9);
-    b.add(P.cyl(.22, .25, .5, 10), C.wood, .9, .65, -1.0); b.add(P.cyl(.22, .25, .5, 10), C.wood, 1.25, .65, -.6);
-    flag(b, tc, -1.4, .4, 1.4, 2.2);
-  } else if (kind === 'castle') {
-    base(6, .45, C.dstone);
-    // curtain walls with battlements
-    for (const [x, z, w, d] of [[0, -2.55, 5, .55], [0, 2.55, 5, .55], [-2.55, 0, .55, 5], [2.55, 0, .55, 5]]) { box(b, C.stone, x, 1.25, z, w, 2.5, d); }
-    crenel(b, 0, 2.65, 0, 5.4, 5.4);
-    // four round corner towers with pointed roofs and flags
-    for (const [x, z] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) {
-      b.add(P.cyl(.8, .9, 3.8, 12), C.stone, x, 1.9, z); b.add(P.cyl(.92, .92, .3, 12), C.dstone, x, 3.85, z);
-      b.add(P.cone(1.0, 1.5, 12), C.tile, x, 4.75, z); flag(b, tc, x, 5.4, z, 1.1);
-      for (let i = 0; i < 3; i++) box(b, 0x2a2018, x + (x > 0 ? .02 : -.02), 1.3 + i * .9, z + (z > 0 ? .85 : -.85), .14, .38, .05); // arrow slits
-    }
-    // gatehouse on the front (+z): two square towers, arch and a team-coloured portcullis banner
-    for (const sx of [-1, 1]) { box(b, C.stone, sx * 1.0, 1.75, 2.75, 1.0, 3.5, 1.0); crenel(b, sx * 1.0, 3.6, 2.75, 1.0, 1.0); }
-    box(b, 0x231a12, 0, .95, 3.06, 1.1, 1.9, .1); box(b, C.stone, 0, 2.3, 2.8, 1.2, .5, .7); box(b, tc, 0, 2.42, 3.17, .7, .72, .03);
-    for (const sx of [-1, 1]) { box(b, C.wood, sx * .27, .72, 3.12, .51, 1.44, .06); for (const k of [-.13, .04]) box(b, C.dwood, sx * (.27 + k), .72, 3.15, .018, 1.44, .012); for (const y of [.3, 1.12]) box(b, IRON, sx * .27, y, 3.16, .5, .07, .02); box(b, IRON, sx * .07, .74, 3.16, .05, .14, .04); } // oak gates with iron bands
-    for (let i = -2; i <= 2; i++) box(b, IRON, i * .22, 1.72, 3.12, .035, .62, .035); for (const y of [1.56, 1.78]) box(b, IRON, 0, y, 3.13, 1.1, .035, .035); // the raised portcullis
-    // the keep in the middle
-    box(b, C.stone, 0, 2.4, -.2, 2.6, 4.8, 2.6); crenel(b, 0, 4.95, -.2, 2.6, 2.6);
-    box(b, C.stone, .95, 3.0, -1.15, .8, 6.0, .8); crenel(b, .95, 6.1, -1.15, .8, .8); flag(b, tc, .95, 6.2, -1.15, 1.8);
-    box(b, tc, 0, 3.5, 1.12, .7, 1.8, .03); box(b, C.gold, 0, 3.9, 1.14, .2, .2, .02);
-    for (let i = 0; i < 2; i++) for (const sx of [-1, 1]) box(b, 0x2a2018, sx * .85, 2.2 + i * 1.3, 1.12, .3, .5, .04); // windows
-  } else if (kind === 'mill') { // a small windmill
-    base(1.9, .3);
-    b.add(P.cyl(.62, .78, 2.4, 8), age >= 1 ? C.stone : C.plaster, 0, 1.5, 0); b.add(P.cone(.85, 1.0, 8), roofC, 0, 3.2, 0);
-    box(b, C.dwood, 0, .65, .74, .4, .8, .06);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; box(b, C.timber, Math.sin(a) * .75, 2.7 + Math.cos(a) * .75, .82, .08, 1.5, .04, 0, 0, a); box(b, C.linen, Math.sin(a) * .8, 2.7 + Math.cos(a) * .8, .84, .32, 1.1, .02, 0, 0, a); for (let k = 0; k < 4; k++) { const r = .38 + k * .28; box(b, C.timber, Math.sin(a) * r, 2.7 + Math.cos(a) * r, .86, .36, .03, .02, 0, 0, a); } }
-    b.add(P.cyl(.07, .07, .2, 6), C.dwood, 0, 2.7, .76, Math.PI / 2, 0, 0);
-    for (const x of [-.7, .7]) b.add(P.cyl(.18, .2, .35, 8), C.linen, x, .45, -.7); // sacks of grain
-  } else if (kind === 'lumber') { // an open shed with stacked logs and a chopping block
-    base(1.9, .25);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(P.cyl(.06, .07, 1.7, 6), C.wood, sx * .75, .95, sz * .7);
-    roof(b, 1.9, .5, 1.7, roofC, 0, 1.8, 0);
-    for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) b.add(P.cyl(.13, .13, 1.2, 7), C.wood, -.45 + i * .27 + r * .135, .35 + r * .23, -.15, 0, 0, Math.PI / 2);
-    b.add(P.cyl(.22, .24, .4, 8), C.dwood, .55, .4, .55); b.add(P.cyl(.02, .02, .5, 4), C.wood, .55, .75, .55, .5, 0, 0);
-  } else if (kind === 'mining') { // a shed with an ore cart, picks and piles of gold and stone
-    base(1.9, .25);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(P.cyl(.06, .07, 1.6, 6), C.wood, sx * .75, .9, sz * .7);
-    roof(b, 1.9, .45, 1.7, roofC, 0, 1.7, 0);
-    box(b, C.dwood, -.25, .45, .1, .8, .35, .55); for (const x of [-.55, .05]) for (const z of [-.18, .38]) b.add(P.cyl(.1, .1, .05, 8), C.dwood, x, .25, z, Math.PI / 2, 0, 0);
-    for (let i = 0; i < 5; i++) b.add(P.dode(.1), i % 2 ? 0xf0c040 : 0x9a968c, -.4 + i * .12, .68, .1 + (i % 2) * .1);
-    for (let i = 0; i < 4; i++) b.add(P.dode(.14 + i * .02), 0x9a968c, .55 + (i % 2) * .18, .2, -.4 + (i >> 1) * .25);
-  } else if (kind === 'market') { // stalls with striped awnings around a well
-    base(3.8, .3, C.dstone);
-    for (const [x, z, r] of [[-1.15, -1.1, 0], [1.15, -1.1, 0], [-1.15, 1.1, Math.PI], [1.15, 1.1, Math.PI]]) {
-      box(b, C.wood, x, .45, z, 1.3, .5, .6);
-      for (const sx of [-1, 1]) b.add(P.cyl(.04, .04, 1.4, 5), C.wood, x + sx * .6, .9, z + (r ? -.25 : .25));
-      for (let i = 0; i < 4; i++) box(b, i % 2 ? tc : C.linen, x - .48 + i * .32, 1.62, z, .32, .05, .9, r ? -.25 : .25, 0, 0);
-      for (let i = 0; i < 3; i++) b.add(P.ball(.09, 6, 4), [0xc0283a, 0xe0a820, 0x6a9a3a][i], x - .35 + i * .35, .78, z);
-    }
-    b.add(P.cyl(.45, .5, .55, 10), C.stone, 0, .45, 0); b.add(P.cyl(.04, .04, 1.1, 5), C.wood, -.4, 1.0, 0); b.add(P.cyl(.04, .04, 1.1, 5), C.wood, .4, 1.0, 0); roof(b, 1.1, .35, .6, roofC, 0, 1.6, 0);
-    flag(b, tc, 1.7, .3, 1.7, 2.2);
-  } else if (kind === 'temple') { // a pale stone temple with columns, a dome and a bell
-    base(2.9, .35, C.dstone);
-    box(b, C.plaster, 0, 1.2, -.25, 2.2, 1.8, 1.8); roof(b, 2.4, .7, 2.0, roofC, 0, 2.1, -.25);
-    for (const x of [-.9, -.3, .3, .9]) b.add(P.cyl(.1, .12, 1.8, 8), C.plaster, x, 1.1, .9);
-    box(b, C.plaster, 0, 2.05, .9, 2.2, .2, .35); box(b, C.dwood, 0, .75, .66, .55, 1.1, .05);
-    b.add(P.cyl(.4, .45, .6, 10), C.plaster, 0, 3.0, -.4); b.add(P.ball(.42, 10, 6), C.gold, 0, 3.3, -.4, 0, 0, 0, 1, .8, 1);
-    b.add(P.cyl(.02, .02, .5, 4), C.gold, 0, 3.85, -.4); box(b, C.gold, 0, 3.95, -.4, .25, .05, .05);
-    flag(b, tc, -1.3, .35, 1.3, 2.0);
-  } else if (kind === 'tower' && look.keep) { // Castle Age: a great round stone keep
-    base(1.95, .35, C.dstone);
-    b.add(P.cyl(.95, 1.05, 6.4, 12), C.stone, 0, 3.4, 0); b.add(P.cyl(1.08, 1.08, .35, 12), C.dstone, 0, 6.75, 0);
-    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; box(b, C.stone, Math.cos(a) * .98, 7.1, Math.sin(a) * .98, .26, .4, .26); }
-    b.add(P.cone(1.1, 1.8, 12), C.tile, 0, 8.0, 0); flag(b, tc, 0, 8.8, 0, 1.4);
-    for (let i = 0; i < 3; i++) box(b, 0x2a2018, 0, 2 + i * 1.5, 1.0, .16, .5, .08); box(b, C.timber, 0, .85, 1.0, .62, 1.08, .12); box(b, C.dwood, 0, .83, 1.05, .5, 1.0, .06);
-  } else if (kind === 'tower') {
-    base(1.9, .3);
-    const g = look.guard, H = g ? 5.2 : 4.0, W = g ? 1.6 : 1.4;
-    box(b, C.stone, 0, .2 + H / 2, 0, W, H, W); if (g) box(b, C.dstone, 0, .6, 0, W + .25, 1.0, W + .25);
-    box(b, C.dstone, 0, H + .3, 0, W + .3, .3, W + .3);
-    for (let i = 0; i < 4; i++) for (let k = -1; k <= 1; k += 2) { box(b, C.stone, k * (W / 2 - .05), H + .65, (i - 1.5) * W / 3.1, .25, .4, .25); box(b, C.stone, (i - 1.5) * W / 3.1, H + .65, k * (W / 2 - .05), .25, .4, .25); }
-    b.add(P.cone(W * .82, 1.3 + (g ? .4 : 0), g ? 8 : 4), g ? C.tile : tc, 0, H + 1.5 + (g ? .2 : 0), 0, 0, Math.PI / 4, 0);
-    box(b, 0x2a2018, 0, H * .7, W / 2 + .01, .15, .5, .03); box(b, C.dwood, 0, .8, W / 2 + .01, .5, .9, .04);
-    flag(b, tc, 0, H + 2.1 + (g ? .6 : 0), 0, 1.2);
   }
   return b.build();
 }

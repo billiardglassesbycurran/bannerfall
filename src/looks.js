@@ -74,7 +74,7 @@ export function roofStyle(b, civ, w, h, d, col, x, y, z, gable) {
       const [hx, hy, hz] = at(len); b.add(P.cone(.085 * k, .34 * k, 4), L.trim, hx, hy + .06 * k, hz - s * .06 * k, -s * 1.0, 0, 0); box(b, L.trim, hx, hy, hz, .1 * k, .16 * k, .16 * k, s * .5);
     }
   } else if (civ === 'romans') { // painted end tiles along the eaves, a shell on each end of the ridge
-    const n = Math.max(3, Math.round(w / .45)); for (let i = 0; i < n; i++) box(b, i % 2 ? L.trim : MARBLE, x - w / 2 + (i + .5) * w / n, y + .03, z + D + .01, .11, .14, .04);
+    box(b, MARBLE, x, y - .015, z + D - .01, w, .05, .05); const n = Math.max(3, Math.round(w / .27)); for (let i = 0; i < n; i++) box(b, i % 3 === 1 ? L.trim : MARBLE, x - w / 2 + (i + .5) * w / n, y + .05, z + D - .01, .15, .12, .035);
     for (const e of [-1, 1]) b.add(P.cyl(.15 * k, .15 * k, .05, 10), MARBLE, x + e * w / 2, y + h + .1 * k, z, 0, 0, Math.PI / 2);
   } else if (civ === 'mongols') { // little flags strung along the eaves
     const n = Math.round(w / .3); for (let i = 0; i < n; i++) b.add(P.cone(.07, .2, 3), [L.trim, MARBLE, L.timber][i % 3], x - w / 2 + (i + .5) * w / n, y - .1, z + D + .02, Math.PI, 0, 0, 1, 1, .15);

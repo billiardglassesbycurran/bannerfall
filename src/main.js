@@ -1071,7 +1071,7 @@ function emitEffects(dt) {
   for (const u of g.units) if (u.alive && u.d.ship && u.speedNow > 0 && Math.random() < .5) { const fxx = Math.sin(u.yaw), fz = Math.cos(u.yaw), L = (SHIP_LEN[u.type] || 3.2) / 2; fx.splash(u.x + fxx * L, WL, u.z + fz * L, 2); }
   for (const u of g.units) if (u.dead && u.d.cls === 'siege' && u.deathT < 14 && !u.fowHidden && Math.random() < .5 * (1 - u.deathT / 14)) { fx.smoke(u.x, u.y + .9, u.z, .16, .8); if (u.deathT < 6 && Math.random() < .5) fx.fire(u.x, u.y + .5, u.z, .5); } // a wreck smoulders
   for (const u of g.units) if (u.type === 'fireship' && u.alive && !u.fowHidden && Math.random() < .35) fx.fire(u.x + Math.sin(u.yaw) * 1.55, WL + .75, u.z + Math.cos(u.yaw) * 1.55, .45); // the bow brazier burns
-  clutter.sync(g); for (const [x, y, z] of clutter.fires) if (Math.random() < .4) fx.fire(x, y, z, .42); // town props; the camp fire by each Town Hall burns
+  clutter.sync(g); for (const [x, y, z, s] of clutter.fires) if (Math.random() < .4) fx.fire(x, y, z, s || .42); // town props; the camp fire by each Town Hall burns
   clutter.night(U.glow.value, U.time.value); if (U.glow.value > .3) for (const [x, y, z] of clutter.lamps) if (Math.abs(x - rts.focus.x) + Math.abs(z - rts.focus.z) < 110 && Math.random() < .7) fx.fire(x, y, z, .24); // torches are lit at night
 }
 

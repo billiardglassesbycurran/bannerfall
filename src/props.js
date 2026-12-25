@@ -12,6 +12,7 @@ import { heightAt, WL, SIZE } from './world.js';
 import { hash2 } from './util.js';
 import { gateAlongX, growOf, TEAM } from './models.js';
 import { CHIMNEY } from './looks.js';
+import { sails } from './works.js';
 
 // [prop, side of the building (F front = door side, B back, L, R), place along that side (-1..1), metres out from the wall, size, lean]
 const LAYOUT = {
@@ -65,7 +66,7 @@ export function chimneyOf(b, civ) { const p = CHIMNEY[b.type]?.[civ] || CHIMNEY[
 
 export class Clutter {
   constructor(scene, shadows, pbr) {
-    this.scene = scene; this.shadows = shadows; this.sig = -1; this.fires = []; this.lamps = []; this.sets = new Map(); this.yards = new Map();
+    this.scene = scene; this.shadows = shadows; this.sig = -1; this.fires = []; this.lamps = []; this.mills = []; this.sets = new Map(); this.yards = new Map();
     const P = NAT.props || {}; this.on = !!NAT.props;
     this.pieces = { ...P }; if (NAT.stump) this.pieces.stump = [NAT.stump];
     // torches by the doors, and the warm pool of light each throws on the ground after dark (glowing patches that follow the ground, one draw call for all: real lamps would cost far too much)
@@ -78,6 +79,11 @@ export class Clutter {
     this.yardMat = A.cobble ? tm(A.cobble, A.cobbleN, { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) : null;
     if (this.pieces.stump) { const g = this.pieces.stump[0].geo; g.computeBoundingBox(); this.stumpH = g.boundingBox.max.y; }
   }
+  /** The sails of the finished mills go round, now faster, now slower, as the wind blows. */
+  turn(t) {
+    const m = this.sails; if (!m) return; m.visible = m.count > 0; if (!m.count) return;
+    this.mills.forEach(([x, y, z, ry, k], i) => m.setMatrixAt(i, _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, -t * .55 - Math.sin(t * .23 + x) * .9 - i * 1.7, 'YXZ')), _s.set(k, k, k)))); m.instanceMatrix.needsUpdate = true;
+  }
   /** Call every frame: cheap unless a building was finished, destroyed, discovered or hidden by the fog. */
   sync(g) {
     if (!this.on && !this.pieces.furrow && !this.yardMat) return;
@@ -85,7 +91,7 @@ export class Clutter {
     for (const b of g.blds) if (b.alive && b.built && !b.fowHidden && (LAYOUT[b.type] || b.d.gate || b.type === 'farm' || b.type === 'house')) sig = (Math.imul(sig, 31) + b.id * 16 + (b.d.gate ? g.wallConn(b) : 0)) | 0;
     if (sig === this.sig) return; this.sig = sig;
     const lists = new Map(), put = name => { if (!this.pieces[name]) return; let l = lists.get(name); if (!l) lists.set(name, l = []); l.push(_m.clone()); };
-    const yards = new Set(); this.fires.length = this.lamps.length = 0;
+    const yards = new Set(); this.fires.length = this.lamps.length = this.mills.length = 0;
     for (const b of g.blds) {
       if (!b.alive || !b.built || b.fowHidden) continue;
       const ry = b.mesh.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
@@ -100,6 +106,8 @@ export class Clutter {
         place('leaf', 0, 0, gateAlongX(g.wallConn(b)) ? 0 : Math.PI / 2, .6, (ph - .3) / 2.79, 0, 0, false); continue;
       }
       if (b.type === 'farm') { const k = growOf('farm'); place('furrow', 0, 0, 0, k, 1, 0, .085 * k, false); continue; }
+      if (b.type === 'mill') { const k = growOf('mill'); this.mills.push([b.x + .88 * k * s, b.y + 2.7 * k, b.z + .88 * k * c, ry, k]); }
+      if (b.type === 'smith') { const k = growOf('smith'), lz = .17 * k; this.fires.push([b.x - .05 * k * c + lz * s, b.y + .62 * k, b.z + .05 * k * s + lz * c, .2]); } // the hearth
       const slots = b.type === 'house' ? HOUSE[b.id % HOUSE.length] : LAYOUT[b.type]; if (!slots) continue;
       if (this.yardMat && (b.type === 'hall' || b.type === 'castle')) { yards.add(b.id); if (!this.yards.has(b.id)) this.yards.set(b.id, this.yard(b)); }
       if (!this.on) continue;
@@ -122,6 +130,8 @@ export class Clutter {
     }
     for (const [id, mesh] of this.yards) if (!yards.has(id)) { mesh.removeFromParent(); mesh.geometry.dispose(); this.yards.delete(id); }
     for (const name of new Set([...lists.keys(), ...this.sets.keys()])) this.fill(name, lists.get(name) || []);
+    if (this.mills.length > (this.sails ? this.sails.instanceMatrix.count : 0)) { this.sails?.removeFromParent(); this.sails?.dispose(); this.sails = new THREE.InstancedMesh(sails(), M.stoneI, this.mills.length + 3); this.sails.castShadow = this.shadows; this.sails.receiveShadow = true; this.scene.add(this.sails); }
+    if (this.sails) { this.sails.count = this.mills.length; this.turn(0); if (this.sails.count) { this.sails.computeBoundingSphere(); this.sails.boundingSphere.radius += .5; } }
     const pos = [], uv = [], idx = [];
     [...this.fires, ...this.lamps].forEach(([x, , z], k) => {
       const r = k < this.fires.length ? 5.5 : 4, x0 = Math.floor(x - r), z0 = Math.floor(z - r), n = Math.ceil(r * 2) + 2, at = pos.length / 3; // on the terrain's own 1 m grid, so it lies snug on slopes
@@ -130,7 +140,7 @@ export class Clutter {
     const g2 = this.pool.geometry; g2.dispose(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g2.setIndex(idx); this.pool.userData.n = idx.length;
   }
   /** Firelight: k = 0 by day .. 1 at night (with a slight flicker). */
-  night(k, t) { this.pool.visible = k > .02 && this.pool.userData.n > 0; this.pool.material.opacity = k * (.46 + .05 * Math.sin(t * 11) + .04 * Math.sin(t * 17.3)); }
+  night(k, t) { this.turn(t); this.pool.visible = k > .02 && this.pool.userData.n > 0; this.pool.material.opacity = k * (.46 + .05 * Math.sin(t * 11) + .04 * Math.sin(t * 17.3)); }
   fill(name, list) {
     let set = this.sets.get(name);
     if (!set || set.cap < list.length) { // grow: new instanced meshes with room to spare
@@ -160,6 +170,6 @@ export class Clutter {
   dispose() {
     for (const set of this.sets.values()) set.meshes.forEach(m => { m.removeFromParent(); m.dispose(); });
     for (const mesh of this.yards.values()) { mesh.removeFromParent(); mesh.geometry.dispose(); }
-    this.sets.clear(); this.yards.clear(); this.fires.length = this.lamps.length = 0; this.pool.userData.n = 0; this.pool.visible = false; this.sig = -1;
+    this.sets.clear(); this.yards.clear(); this.fires.length = this.lamps.length = this.mills.length = 0; if (this.sails) { this.sails.count = 0; this.sails.visible = false; } this.pool.userData.n = 0; this.pool.visible = false; this.sig = -1;
   }
 }
