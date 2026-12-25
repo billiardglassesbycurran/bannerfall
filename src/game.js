@@ -801,7 +801,7 @@ export class Game {
   // ---------------- per-unit AI ----------------
   updateUnit(u, dt) {
     u.cd -= dt; u.swingT += dt; u.speedNow = 0; u.think -= dt;
-    { const mv = Math.hypot(u.x - u.px, u.z - u.pz); u.gs += (mv / dt - u.gs) * Math.min(1, dt * 12); u.px = u.x; u.pz = u.z; u.run = mv > u.d.spd * dt * .55 ? Math.min(20, u.run + mv) : Math.max(0, u.run - dt * 5); }
+    if (dt) { const mv = Math.hypot(u.x - u.px, u.z - u.pz); u.gs += (mv / dt - u.gs) * Math.min(1, dt * 12); u.px = u.x; u.pz = u.z; u.run = mv > u.d.spd * dt * .55 ? Math.min(20, u.run + mv) : Math.max(0, u.run - dt * 5); }
     if (u.blow) stepBlow(this, u);
     if (u.cast) { this.stepCast(u, dt); if (u.cast && !u.possessed) return; } // in the middle of a special attack
     if (u.stunT > this.time && !u.possessed) { u.path = null; return; } // stunned (Earthshaker): reeling, can't move or fight
