@@ -338,7 +338,8 @@ export function updateAnimals(dt, t) {
       a.yaw += clamp(diff, -turn, turn);
       const k = .2 + .8 * Math.max(0, Math.cos(diff)), step = sp * k * dt, fx = Math.sin(a.yaw), fz = Math.cos(a.yaw); // slow down while turning sharply
       const nx = a.x + fx * step, nz = a.z + fz * step;
-      if (cellWalk(nx | 0, nz | 0)) { a.x = nx; a.z = nz; a.moving = true; a.spd = sp * k; }
+      const crops = a.farm && !fleeing && blocked[cidx(nx, nz)] === 7 && blocked[cidx(a.x, a.z)] !== 7; // cows and sheep keep out of the fields
+      if (cellWalk(nx | 0, nz | 0) && !crops) { a.x = nx; a.z = nz; a.moving = true; a.spd = sp * k; }
       else if (charging && cellWalk(nx | 0, a.z | 0)) { a.x = nx; a.moving = true; } else if (charging && cellWalk(a.x | 0, nz | 0)) { a.z = nz; a.moving = true; } // a charging bear slides round trees
       else if (charging) { const s = Math.sign(Math.sin(t * .7 + a.id)) || 1, px = a.x - fz * s * step, pz = a.z + fx * s * step; if (cellWalk(px | 0, pz | 0)) { a.x = px; a.z = pz; a.moving = true; } }
       else { a.going = false; a.wT = .5 + Math.random() * 1.5; a.tx = a.x; a.tz = a.z; a.moving = false; } // something in the way: pause, then try another way
@@ -416,7 +417,7 @@ export function buildTerrain(Q, tex) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const mat = M.pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
-  mat.defines = { ...mat.defines, FOW_LAND: '', FOW_RELIEF: '' }; // unexplored: veiled spot by spot, with a hint of the hills (fow.js)
+  mat.defines = { ...mat.defines, FOW_LAND: '', FOW_RELIEF: '', FOW_RIM: 'fowRim(vFowW)' }; // unexplored: veiled spot by spot, with a hint of the hills (fow.js)
   const bump = !!(tex.photo && tex.grassN && M.pbr); // ground normal maps (Medium/High): pebbles, cracks and tufts catch the sun
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tR: { value: tex.rock }, tS: { value: tex.sand }, tCloud: CLOUDS, uTime: U.time });
@@ -517,7 +518,7 @@ export function buildWater(Q) {
     uWA: { value: Array.from({ length: WAKES }, () => new THREE.Vector4()) }, uWB: { value: Array.from({ length: WAKES }, () => new THREE.Vector4()) }, uWN: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
-    uniforms, transparent: true, fog: true, depthWrite: false, defines: { FOW_LAND: '' },
+    uniforms, transparent: true, fog: true, depthWrite: false, defines: { FOW_LAND: '', FOW_RIM: 'rim' },
     vertexShader: `uniform mat4 uTexMat; varying vec3 vWP; varying vec4 vRefl;
       #include <fog_pars_vertex>
       void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; vRefl = uTexMat * wp;
@@ -551,7 +552,8 @@ export function buildWater(Q) {
         vec3 N2 = normalize(vec3((nxy.x + n4.x) * 0.9, 1.0, (nxy.y + n4.y) * 0.9));
         glint += sunCol * pow(max(dot(reflect(-V, N2), sunDir), 0.0), 1400.0) * 26.0 * smoothstep(0.0, 0.15, sunDir.y);
         vec2 duv = vWP.xz / ${SIZE.toFixed(1)};
-        float depth = (duv.x < 0.0 || duv.y < 0.0 || duv.x > 1.0 || duv.y > 1.0) ? 1.0 : texture2D(tDepth, duv).r;
+        float inside = min(min(p.x, p.y), min(${SIZE.toFixed(1)} - p.x, ${SIZE.toFixed(1)} - p.y)), depth = texture2D(tDepth, clamp(duv, 0.002, 0.998)).r, bank = depth; // (metres inside the border of the map)
+        if (inside < 0.0) depth = mix(max(depth, 0.35), 1.0, smoothstep(0.0, 30.0, -inside)); // a river runs on beyond it and gets deeper
         vec3 shallow = vec3(0.1, 0.27, 0.22), teal = vec3(0.018, 0.1, 0.115), deep = vec3(0.008, 0.045, 0.08);
         float big = texture2D(tNormal, p * 0.011 + uTime * 0.0006).x - 0.5; // wide patches of greener and bluer water
         vec3 body = mix(mix(shallow, teal, smoothstep(0.0, 0.34, depth)), deep, clamp(smoothstep(0.25, 1.0, depth) + big * 0.9, 0.0, 1.0));
@@ -585,6 +587,8 @@ export function buildWater(Q) {
         col = mix(col, vec3(0.78, 0.8, 0.78) * mix(0.3, 1.0, day), clamp(foam, 0.0, 1.0) * 0.75);
         float alpha = mix(0.32, 0.97, smoothstep(0.0, 0.3, depth));
         alpha = max(alpha, fres * 0.95); alpha = max(alpha, foam * 0.8); alpha = max(alpha, wake * 0.9);
+        // the edge of the world lies in mist (fow.js): at once where hills stand along the border, little by little where a river runs out
+        float rim = inside < 16.0 ? (1.0 - fowK.y) * max((1.0 - smoothstep(0.0, 0.012, bank)) * smoothstep(16.0, 14.0, inside), smoothstep(-5.0, 15.0, -inside)) : 0.0;
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1081,7 +1085,7 @@ export function buildResources(scene, Q) {
     // The two rock sheets face +z and lean back 45 and 76 degrees: each is turned downhill and tilted to lie on its slope.
     const rc = mulberry32(4242), spots = [], cap = Math.round((M.pbr ? 130 : 60) * K), steep = (x, z) => blocked[(z | 0) * N + (x | 0)] === 1 && heightAt(x, z) > WL + 1;
     for (let k = 0; k < 9000 * K && spots.length < cap; k++) {
-      const x = 6 + rc() * (SIZE - 12), z = 6 + rc() * (SIZE - 12); if (!steep(x, z)) continue;
+      const x = 2 + rc() * (SIZE - 4), z = 2 + rc() * (SIZE - 4); if (!steep(x, z) || vnoise(x * .07 + 9, z * .07) < .42) continue; // (in groups, with bare slope between them)
       const gx = (heightAt(x + 1, z) - heightAt(x - 1, z)) / 2, gz = (heightAt(x, z + 1) - heightAt(x, z - 1)) / 2, sl = Math.hypot(gx, gz);
       if (sl < 1 || distToRoad(x, z) < 4 || nearBase(x, z, 12) || spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 4.5)) continue;
       spots.push([x, z, -gx / sl, -gz / sl, sl]);
@@ -1098,10 +1102,13 @@ export function buildResources(scene, Q) {
         up.set(0, hy * S / 2, 0).applyQuaternion(_q); _s.set(S * wide, S, S); _v.set(x - up.x, heightAt(x, z) - up.y, z - up.z); _m.compose(_v, _q, _s);
         const d = clamp(off() + .1, 0, S * .2) * Math.cos(th); _v.x -= dx * Math.sin(th) * d; _v.z -= dz * Math.sin(th) * d; _v.y -= Math.cos(th) * d; _m.compose(_v, _q, _s); fits = off() < .35 && off(some.get(m)) * Math.cos(th) < S * .22;
       }
-      if (fits) { m.setMatrixAt(m.count, _m); const t = .78 + rc() * .2; _c.setRGB(t, t, t * 1.04); m.setColorAt(m.count++, _c); }
+      if (fits) { m.setMatrixAt(m.count, _m); const t = .78 + rc() * .2; _c.setRGB(t * 1.06, t, t * .84); m.setColorAt(m.count++, _c); }
       const bx = x + dx * (S * .5 + rc() * 2), bz = z + dz * (S * .5 + rc() * 2); // a boulder that came to rest below it
-      if (rc() < .6 && steep(bx, bz)) { const s = 1.6 + rc() * rc() * 2.4; _q.setFromAxisAngle(UP, rc() * TAU); _m.compose(_v.set(bx, heightAt(bx, bz) - s * .14, bz), _q, _s.set(s, s * (.8 + rc() * .4), s)); boulder.setMatrixAt(boulder.count, _m); const t2 = .8 + rc() * .2; _c.setRGB(t2, t2, t2); boulder.setColorAt(boulder.count++, _c); }
+      const lie = Math.hypot(heightAt(bx + 1, bz) - heightAt(bx - 1, bz), heightAt(bx, bz + 1) - heightAt(bx, bz - 1)) / 2;
+      if (rc() < .6 && lie < 1.3 && steep(bx, bz)) { // (not on a sheer cliff, where it would hang in the air)
+        const s = 1.6 + rc() * rc() * 2.4; _q.setFromAxisAngle(UP, rc() * TAU); _m.compose(_v.set(bx, heightAt(bx, bz) - s * .14, bz), _q, _s.set(s, s * (.8 + rc() * .4), s)); boulder.setMatrixAt(boulder.count, _m); const t2 = .8 + rc() * .2; _c.setRGB(t2 * 1.04, t2, t2 * .88); boulder.setColorAt(boulder.count++, _c); }
     }
+    for (const m of [face.material, cliff.material, boulder.material, ...NAT.rocks.map(p => p.mat)]) if (!m.defines?.FOW_RIM) { m.defines = { ...m.defines, FOW_RIM: 'fowRim(vFowW)' }; m.needsUpdate = true; } // (they go into the mist with their hill)
     for (const m of [face, cliff, boulder]) take('cliffs', [m], 'big', models([m]));
   }
   // ferns on the forest floor, round the foot of the trees

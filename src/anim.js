@@ -34,7 +34,7 @@ const MODELS = {
   ganfaul: { file: 'mx_wizard.glb', mixamo: 1, bright: 1.5, team: [[.55, .7, .12, .6, .85], [.96, 1.04, .35, .8, 1]] },  // the Wizard (Mixamo "Ganfaul"): long blue-grey coat and red cords dyed                             // Castle Guard 02: kettle helm, leather and mail
   // animals (CC0, Quaternius): their own skeleton and clips, flat colours instead of a texture
   horse: { file: 'animal_horse.glb', animal: true, height: 2.3 },
-  deer: { file: 'animal_elk.glb', animal: true, height: 2.1 }, // realistic elk (WildMesh 3D, Sketchfab, CC BY) with its own texture and clips
+  deer: { file: 'animal_elk.glb', animal: true, height: 2.1, calm: .62 }, // realistic elk (WildMesh 3D, Sketchfab, CC BY) with its own texture and clips; calm: how much of its (bright orange) colour is left
   eagle: { file: 'animal_eagle.glb', animal: true, height: .9 }, // "White Eagle Animation Fast Fly" by GremorySaiyan (Sketchfab, CC BY)
   cow: { file: 'animal_cow.glb', animal: true, height: 1.5, fit: 1, rot: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] },   // "Animated-cow" by emptypen2477 (Sketchfab, CC BY)
   sheep: { file: 'animal_sheep.glb', animal: true, height: .95, fit: 1, graze: ['kopf_017', 'maul_018'] }, // "Sheep anim" by blam (Sketchfab, CC BY)
@@ -291,7 +291,7 @@ function teamMap(rig, teamColor, look) {
   if (rig.id === 'horse') return rig.teamMaps[teamColor] || (rig.teamMaps[teamColor] = horseMap(teamColor));
   if (!rig.map?.image) return rig.map;
   const key = teamColor + (look || ''); if (rig.teamMaps[key]) return rig.teamMaps[key];
-  const S = MODELS[rig.id]?.animal ? Math.min(1024, rig.map.image.width) : rig.map.image.width >= 1024 ? 512 : 256, coat = MODELS[rig.id]?.coat, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d', { willReadFrequently: true });
+  const S = MODELS[rig.id]?.animal ? Math.min(1024, rig.map.image.width) : rig.map.image.width >= 1024 ? 512 : 256, coat = MODELS[rig.id]?.coat, calm = MODELS[rig.id]?.calm, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d', { willReadFrequently: true });
   cx.drawImage(rig.map.image, 0, 0, S, S); const img = cx.getImageData(0, 0, S, S), d = img.data;
   const th = {}; new THREE.Color(teamColor).getHSL(th, THREE.SRGBColorSpace); const c = new THREE.Color(), hsl = {}, rules = MODELS[rig.id]?.team || [];
   if (coat) { for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 * (1 - (1 - d[i] / 255) ** coat) * .8; } // (lifts the dark fur, keeps its pattern)
@@ -309,6 +309,7 @@ function teamMap(rig, teamColor, look) {
     if (!hit && look === 'lacquer' && hsl.l < .3 && hsl.s < .5) { c.setHSL(.01, .55, hsl.l * .9 + .04, THREE.SRGBColorSpace); hit = true; } // red-lacquered leather
     if (!hit && look === 'raider' && hsl.s < .25 && hsl.l > .5) { c.setHSL(.07, .35, hsl.l * .55, THREE.SRGBColorSpace); hit = true; } // weathered: no pale cloth, darker hair
     const br = MODELS[rig.id]?.bright; if (br && hsl.s < .3 && !made) { if (!hit) c.setHSL(hsl.h, hsl.s, Math.min(.9, hsl.l * br), THREE.SRGBColorSpace); else { const k = {}; c.getHSL(k, THREE.SRGBColorSpace); c.setHSL(k.h, k.s, Math.min(.9, k.l * br), THREE.SRGBColorSpace); } hit = true; } // lift very dark textures
+    if (calm) { c.setHSL(hsl.h, hsl.s * calm, hsl.l * .94, THREE.SRGBColorSpace); hit = true; }
     if (hit) { c.getRGB(hsl, THREE.SRGBColorSpace); d[i] = hsl.r * 255; d[i + 1] = hsl.g * 255; d[i + 2] = hsl.b * 255; }
   }
   cx.putImageData(img, 0, 0);

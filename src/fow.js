@@ -30,6 +30,8 @@ export const FOW = { map: { value: tex }, puff: { value: billows() }, on: { valu
 // FOW_LAND marks the big sheets (terrain, water, far mountains): they are veiled spot by spot. Everything else is veiled as a whole, by
 // where it stands, and from above not drawn at all while that spot was never seen (so no shape gives away a mine, a wood or a camp).
 // FOW_FADE marks see-through puffs (smoke, sparks): they fade out instead of taking the mist's colour.
+// FOW_RIM (ground, water, crags) = how far a spot is lost in the mist round the edge of the world, seen from above. Behind the hills along the
+// border there is nothing; and hills that stand between you and the land are cut away, so on your side of the map the mist begins where the cut is.
 const SHOW = .3; // how well known (0..1, softened edge) a spot must be before the things standing on it are drawn and can be tapped
 const C = THREE.ShaderChunk, LOOK = at => `clamp(${at} / ${S}.0, ${(.5 / S).toFixed(5)}, ${(1 - .5 / S).toFixed(5)})`;
 C.fog_pars_vertex += '\n#ifdef USE_FOG\n varying vec2 vFowW, vFowO; varying float vFowY; uniform mat4 fowCam; uniform sampler2D fowMap; uniform float fowOn; uniform vec4 fowK;\n#endif\n';
@@ -56,10 +58,23 @@ C.fog_vertex += `
       }
     }
   }
+  #if defined(FOW_RIM) && defined(USE_INSTANCING)
+  if (fowRim((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz) > 0.45) gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // (crags on a hill that is cut away go with it)
+  #endif
   #endif
 #endif
 `;
 C.fog_pars_fragment += '\n#ifdef USE_FOG\n varying vec2 vFowW, vFowO; varying float vFowY; uniform sampler2D fowMap, fowPuff; uniform float fowOn, fowMist, fowMistTop; uniform vec4 fowK, fowVeil, fowCut;\n#endif\n';
+const RIM = `
+#if defined(USE_FOG) && defined(FOW_RIM)
+ float fowRim(vec2 w) {
+  vec2 e = min(w, ${S}.0 - w); if (min(e.x, e.y) > 14.0) return 0.0;
+  vec2 c = smoothstep(-0.1, 0.5, sign(w - ${S / 2}.0) * normalize(cameraPosition.xz - w + 1e-3)), f = 1.0 - smoothstep(mix(vec2(-1.0), vec2(8.0), c), mix(vec2(5.0), vec2(13.5), c), e); // (c: the camera looks in over this side)
+  return max(f.x, f.y) * (1.0 - fowK.y);
+ }
+#endif
+`;
+C.fog_pars_vertex += RIM; C.fog_pars_fragment += RIM;
 C.fog_fragment += `
 #ifdef USE_FOG
 #ifdef SEE_THROUGH
@@ -70,8 +85,9 @@ C.fog_fragment += `
   // valley mist: a soft white layer lying in the low ground (rivers, hollows), thickest at dawn and in misty weather
   if (fowMist > 0.001) { float mh = 1.0 - smoothstep(-0.8, fowMistTop, vFowY); float wob = 0.75 + 0.25 * sin(vFowW.x * 0.21 + vFowW.y * 0.17) * sin(vFowW.y * 0.13 - vFowW.x * 0.07);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 1.04, clamp(fowMist * mh * wob, 0.0, 0.85)); }
+  vec2 fowV = vec2(1.0); // (explored, in sight)
   if (fowOn > 0.5) {
-    vec2 fowV = vFowO; // (explored, in sight); past the edge of the map its edge counts
+    fowV = vFowO; // past the edge of the map its edge counts
     if (fowV.x < 0.0) { vec4 fowT = texture2D(fowMap, ${LOOK('vFowW')}); fowV = mix(fowT.ba, fowT.rg, fowK.x); fowV.x = smoothstep(0.02, 1.0, fowV.x); }
     else fowV.x = min(1.0, fowV.x * 2.2); // (things half out of the mist: small, but soon in their own colours, not grey ghosts)
     fowV.y = smoothstep(0.02, 1.0, fowV.y);
@@ -82,6 +98,12 @@ C.fog_fragment += `
       vec3 fowG = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))), 0.3 * (1.0 - fowK.y)) * mix(fowK.w, 0.92, fowK.y);
       gl_FragColor.rgb = mix(fowG, gl_FragColor.rgb, fowV.y);
     }
+    #endif
+  }
+  #ifndef FOW_FADE
+    #ifdef FOW_RIM
+    fowV.x = min(fowV.x, 1.0 - FOW_RIM);
+    #endif
     if (fowV.x < 0.999) { // never seen
       vec2 fowQ = vFowW + vFowY * vec2(0.9, 0.5); // (the height keeps the billows from smearing down steep slopes)
       float puff = texture2D(fowPuff, fowQ * 0.011 + fowK.z * vec2(0.0017, 0.0011)).r * 0.62 + texture2D(fowPuff, fowQ * 0.019 + fowK.z * vec2(-0.0013, 0.0021)).g * 0.38;
@@ -97,8 +119,7 @@ C.fog_fragment += `
       gl_FragColor.a = mix(1.0, gl_FragColor.a, max(fowV.x, fowK.y)); // the mist hides the river bed too
       #endif
     }
-    #endif
-  }
+  #endif
 #endif
 `;
 
