@@ -30,7 +30,8 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #selhp.mid i { background:linear-gradient(#f2d26a,#c9a034); } #selhp.low i { background:linear-gradient(#ff8a6a,#c0442c); }
 #seldesc { font-size:12.5px; line-height:1.24; color:#efe3c6; text-shadow:0 1px 0 #000; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; } #seldesc.long { -webkit-line-clamp:6; } @media (max-height:380px) { #seldesc { -webkit-line-clamp:3; } }
 /* small pictures under the name: what a building is training (tap = cancel), or who is in a mixed group (tap = only those) */
-#selq { display:flex; gap:4px; margin-top:auto; } #selq:empty { display:none; }
+#selq { display:flex; gap:4px; margin-top:auto; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; } #selq, #selq * { touch-action:pan-x; } #selq::-webkit-scrollbar { display:none; } #selq:empty { display:none; }
+#selp:has(.qi:nth-child(6)) { flex-basis:372px; } #selp:has(.qi:nth-child(7)) { flex-basis:420px; } #selp:has(.qi:nth-child(8)) { flex-basis:468px; } /* many kinds in one group: the panel makes room if there is any */
 #selq .qi { position:relative; flex:none; width:44px; height:44px; padding:0; min-width:0; min-height:0; border-radius:8px; overflow:hidden; }
 #selq .qi .bi { width:36px; height:36px; margin:0 auto; } #selq .qi .n { position:absolute; right:2px; bottom:0; font:700 13px/15px system-ui,sans-serif; color:#fff; text-shadow:0 1px 2px #000, 0 0 3px #000; }
 #selq .qi .bar { position:absolute; left:0; bottom:0; height:5px; background:#ffd56a; box-shadow:0 0 0 1px rgba(0,0,0,.6); } #selq .qi .x { position:absolute; right:0; top:0; width:16px; height:16px; border-radius:0 0 0 7px; background:rgba(20,10,4,.82); font:700 12px/16px system-ui,sans-serif; color:#ffb9a8; }
@@ -97,7 +98,7 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #miniw.bottom { top:auto; bottom:calc((var(--bh) + 8px) * var(--bz) + var(--sb)); }
 
 /* small phones held sideways: a little less of everything so all buttons fit */
-@media (max-width:800px) { #top { gap:9px; } #selp:has(.qi) #seldesc { display:none; } #selq { overflow-x:auto; scrollbar-width:none; } :root { --pic:28px; --nm:12.5px; --ct:12px; } #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } #selname { font-size:14px; letter-spacing:0; } #selp { min-width:160px; } #card .grp.back { display:none; } }
+@media (max-width:800px) { #top { gap:9px; } #selp:has(.qi) #seldesc { display:none; } :root { --pic:28px; --nm:12.5px; --ct:12px; } #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } #selname { font-size:14px; letter-spacing:0; } #selp { min-width:160px; } #card .grp.back { display:none; } }
 @media (max-width:1000px) { body.bigui #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } body.bigui #selp { min-width:160px; } body.bigui #card .grp.back { display:none; } } /* the ◀ under the portrait goes back too */
 
 /* messages (hud.js seat() puts them where there is room); those about a place are buttons that take you there */
