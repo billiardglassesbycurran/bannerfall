@@ -756,7 +756,7 @@ const modesEl = $('modes');
 const MODE_SYM = { skirmish: 'swords', castle: 'castle', battle: 'flag', survival: 'shield' };
 for (const [k, m] of Object.entries(MODES)) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mode = k; b.innerHTML = (MODE_SYM[k] ? symbolHtml(MODE_SYM[k]) : '') + '<span></span>'; b.lastChild.textContent = m.name; modesEl.appendChild(b); }
 const civsEl = $('civs');
-for (const k of CIV_LIST) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.innerHTML = '<img class="bi" alt=""><span></span>'; b.lastChild.textContent = CIVS[k].name; b.title = 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { app.cfg.civ = k; refreshMenu(); }); }
+for (const k of CIV_LIST) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.innerHTML = '<img class="bi" alt=""><span></span>'; b.lastChild.textContent = CIVS[k].name; b.title = 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { app.cfg.civ = k; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } }); } // (kept at once: an online match may load the page for another map)
 for (const b of document.querySelectorAll('[data-civ]')) b.style.setProperty('--sw', '#' + COLORS[CIV_COLOR[b.dataset.civ]].c.toString(16).padStart(6, '0')); // each people's colour
 function refreshMenu() {
   if (!CIVS[app.cfg.civ]) app.cfg.civ = 'franks';

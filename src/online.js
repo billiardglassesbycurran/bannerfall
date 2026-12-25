@@ -23,6 +23,9 @@ const mem = {
   del() { for (const s of [() => sessionStorage, () => (LOOP ? null : localStorage)]) try { s()?.removeItem('bf.match'); } catch { /* ignore */ } try { localStorage.removeItem(SAVE); } catch { /* ignore */ } },
 };
 
+/** The code this tab is waiting under: a phone may throw the page away while the invite is being sent, and the invite must still work after that. */
+const waiting = { get() { try { return sessionStorage.getItem('bf.hosting') || ''; } catch { return ''; } }, set(c) { try { if (c) sessionStorage.setItem('bf.hosting', c); else sessionStorage.removeItem('bf.hosting'); } catch { /* no storage */ } } };
+
 export class Online {
   /** h: what main.js lends us — setupGame, showEnd, reloadTo, goFullscreen, showSetup, isTouch, begun and otherVersion (session.js) */
   constructor(app, h) {
@@ -58,19 +61,19 @@ export class Online {
     L.on('_found', () => { if (this.phase === 'lobby') this.say('Your friend found the game. Connecting…', code); }).on('_net', ok => { if (this.phase === 'lobby' && !L.open) this.invite(ok ? '' : 'No internet. Trying again…'); });
     return L;
   }
-  stop(msg) { this.link?.close(); this.link = null; this.phase = 'idle'; this.token = null; this.say(msg); }
+  stop(msg) { waiting.set(); this.link?.close(); this.link = null; this.phase = 'idle'; this.token = null; this.say(msg); }
   /** Cancel, Back, or starting another game: nobody can join any more. */
   cancel() { if (this.phase === 'idle') return; mem.del(); this.stop(''); }
   async host(code) {
     const a = this.a, want = has(MAP_LIST, a.cfg.map) ? a.cfg.map : 'riverlands';
-    if (want !== MAP.id) { // maps are built when the page loads: switch to the chosen one first, then host
-      try { localStorage.setItem('bf.cfg', JSON.stringify(a.cfg)); } catch { /* ignore */ } this.useMap(want, 1 + Math.random() * 99998 | 0); this.go(code ? 'host=' + code : 'host'); return;
+    if (want !== MAP.id || (want === 'random' && !code)) { // maps are built when the page loads: switch to the chosen one first, then host (Random: a new land every time)
+      const seed = want === 'random' ? 1 + Math.random() * 99998 | 0 : 1; try { localStorage.setItem('bf.cfg', JSON.stringify(a.cfg)); } catch { /* ignore */ } this.useMap(want, seed); this.go(`host=${code || newCode()}&map=${want},${seed}`); return;
     }
     const L = this.open('host', code || newCode()); this.token = null; this.say('Setting up…');
     try { await L.host(this.code, !!code); } catch (e) { if (L === this.link) this.stop(e.message); return; }
     if (L === this.link && this.phase === 'lobby' && !L.open) this.invite();
   }
-  invite(note) { this.friend = null; this.say(note || 'Send your friend an invite. Or tell them the code: they pick Online, type it and press Join. Waiting…', this.code); }
+  invite(note) { this.friend = null; waiting.set(this.code); this.say(note || 'Send your friend an invite. Or tell them the code: they pick Online, type it and press Join. Waiting…', this.code); }
   /** Send the invite link with the phone's share sheet; on a computer it is copied. */
   async share() {
     const url = `${location.origin}${location.pathname}${LOOP ? location.search : ''}#join=${this.code}`, data = { title: 'Bannerfall', text: `Play Bannerfall against me! My code: ${this.code}`, url };
@@ -102,7 +105,7 @@ export class Online {
   }
   map(m) {
     if (this.phase !== 'lobby' || !has(MAP_LIST, m.map) || !(Number.isInteger(m.seed) && m.seed >= 0 && m.seed < 1e9)) return;
-    if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { this.say('Loading the map…'); this.useMap(m.map, m.seed); const code = this.code; this.link.close(); this.link = null; this.go('join=' + code); return; }
+    if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { this.say('Loading the map…'); this.useMap(m.map, m.seed); const code = this.code; this.link.close(); this.link = null; this.go(`join=${code}&map=${m.map},${m.seed}`); return; } // (in the address as well: some browsers store nothing)
     const L = this.link; this.a.town().then(() => { if (L === this.link && this.phase === 'lobby') L.send({ k: 'ready' }); }); // (a first visit may still be downloading the buildings)
   }
   async ready() {
@@ -120,11 +123,11 @@ export class Online {
   }
   bad(m) { const t = text(m.msg).slice(0, 300) || 'That game is not available.', v = ver(m.ver); if (this.phase === 'play') this.refused = t; else { mem.del(); this.stop(t); if (v && v !== VER()) this.h.otherVersion(v, 'join=' + this.code); } }
   begin(civs, heroes, god, cyc, asked) {
-    const a = this.a, host = this.role === 'host', L = this.link; Object.assign(this, { phase: 'play', civs, heroes, god, cyc }); a.multi = { role: this.role, link: L };
+    const a = this.a, host = this.role === 'host', L = this.link; waiting.set(); Object.assign(this, { phase: 'play', civs, heroes, god, cyc }); a.multi = { role: this.role, link: L };
     if (this.h.isTouch && !document.fullscreenElement) this.h.goFullscreen();
     this.h.setupGame('skirmish', 1, civs[0], civs[1], god, heroes); const g = a.game; g.pvp = true; g.cycle = cyc; L.heard = now(); // (both players see the same day and night)
     a.multi.sync = host ? new HostSync(a, L) : new GuestSync(a, L); a.toast(host ? 'Your friend has joined. Destroy their Town Hall!' : 'Connected! Destroy your friend\'s Town Hall!', 4);
-    if (asked && !god) a.toast('God mode is off: both players have to tick it.', 4); this.say('');
+    if (asked && !god) a.toast('God mode is off: both players have to tick it.', 4); this.say(''); if (document.hidden) L.send({ k: 'away' }); // (still in the app he sent the invite with)
   }
 
   // ---------- during the match ----------
@@ -181,9 +184,9 @@ export class Online {
   }
   /** When the page opens: an invite link, a map change on the way to a match, or a match we were in a moment ago. Returns true if we take over. */
   boot() {
-    const h = location.hash, take = /^#(host|join)(?:=(\w*))?$/.exec(h), clean = () => history.replaceState(null, '', location.pathname + location.search);
-    if (take) { mem.del(); clean(); this.h.showSetup('online'); const code = (take[2] || '').toUpperCase(); if (take[1] === 'host') this.host(CODE.test(code) ? code : null); else { $('joinCode').value = code.slice(0, 5); this.join(code, true); } return true; }
-    const d = mem.get(); if (!d) return false; if (h.length > 1) { mem.del(); return false; } // (another game was chosen)
+    const h = location.hash, take = /^#(host|join)(?:=(\w*))?(&map=\w+,\d+)?$/.exec(h), clean = () => history.replaceState(null, '', location.pathname + location.search);
+    if (take) { mem.del(); clean(); if (take[3] && take[1] === 'host') this.a.cfg.map = MAP.id; this.h.showSetup('online'); const code = (take[2] || '').toUpperCase(); if (take[1] === 'host') this.host(CODE.test(code) ? code : null); else { $('joinCode').value = code.slice(0, 5); this.join(code, true); } return true; }
+    const d = mem.get(), c = waiting.get(); if (!d) { if (h.length > 1 || !CODE.test(c)) { waiting.set(); return false; } this.h.showSetup('online'); this.host(c); return true; } if (h.length > 1) { mem.del(); return false; } // (another game was chosen)
     if (d.map !== MAP.id || (d.map === 'random' && d.seed !== MAP.seed)) { if (d.tried) { mem.del(); return false; } mem.set({ ...d, tried: 1 }); this.useMap(d.map, d.seed); this.go(''); return true; }
     this.h.showSetup('online'); this.back(d).catch(oops); return true;
   }
@@ -203,7 +206,7 @@ export class Online {
 
   /** Keep the phone's screen on while a game is running (watching a battle is not "doing nothing"). */
   async stayAwake() {
-    const a = this.a, want = !!a.game && !a.game.over && !a.paused && !document.hidden && !!navigator.wakeLock; if (this.waking || want === !!this.lock || (want && now() < (this.wakeT || 0))) return;
+    const a = this.a, want = (this.phase === 'lobby' || (!!a.game && !a.game.over && !a.paused)) && !document.hidden && !!navigator.wakeLock; if (this.waking || want === !!this.lock || (want && now() < (this.wakeT || 0))) return;
     if (!want) { this.lock.release().catch(() => {}); this.lock = null; return; }
     this.waking = true; try { const l = this.lock = await navigator.wakeLock.request('screen'); l.addEventListener('release', () => { if (this.lock === l) this.lock = null; }); } catch { this.wakeT = now() + 20000; } this.waking = false; // (battery saver may refuse: ask again later)
   }

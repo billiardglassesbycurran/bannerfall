@@ -22,6 +22,10 @@
     };
     window.addEventListener('error', function (e) {
       if (e.target && e.target.rel === 'modulepreload') return; // (only asked for early: if the game really can't load, src/boot.js says so)
+      if (e.target && e.target.type === 'module') { // src/boot.js itself has not arrived: say here what it would have said
+        var f = document.getElementById('lfail'), b = document.createElement('button'); if (!f) return; f.innerHTML = '<b>The game could not be loaded</b><span>Check your internet connection.</span>';
+        b.className = 'btn go'; b.textContent = 'Try again'; b.onclick = function () { location.reload(); }; f.appendChild(b); f.classList.remove('hide'); document.getElementById('ltext').classList.add('hide'); document.getElementById('lbar').classList.add('hide'); return;
+      }
       var src = e.target && e.target.src ? ' (failed to load ' + e.target.src + ')' : '';
       window.BF_ERR((e.message || 'resource failed') + src + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : ''));
     }, true);

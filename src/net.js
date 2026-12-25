@@ -307,6 +307,7 @@ export class HostSync {
     const [u, ux] = pack(g.units, this.units, this.cur, UF, (u, c, was, neu) => this.unitNumbers(u, c, was, neu)); if (u.length) m.u = u; if (ux.length) m.ux = ux;
     const [b, bx] = pack(g.blds.filter(b => b.alive), this.blds, this.curB, BF, (b, c) => this.bldNumbers(b, c)); if (b.length) m.b = b; if (bx.length) m.bx = bx;
     { const q = []; for (const b of g.blds) if (b.alive && b.team === 1) { const r = this.blds.get(b.id), s = [b.id, b.queue.length ? Math.round(clamp(b.queue[0].t, 0, 1) * 20) : 0, ...b.queue.map(o => (o.tech ? 1000 + TI[o.tech] : UI[o.type]))]; if ((b.queue.length || r.q) && (whole || !r.q || r.q.length !== s.length || r.q.some((v, i) => v !== s[i]))) { q.push(s); r.q = b.queue.length ? s : null; } } if (q.length) m.q = q; } // what is being trained
+    if (all) { const y = g.blds.filter(b => b.alive && b.team === 1 && b.rally).map(b => [b.id, cm(b.rally.x), cm(b.rally.z), b.rally.res?.id || 0]); if (y.length) m.y = y; } // where the friend's people gather (his page may have been loaded afresh)
     { const r = []; for (let i = 0; i < resources.length; i++) { const x = resources[i], a = x.alive ? Math.max(1, Math.round(x.amt)) : 0; if (all ? a !== START[i] : a !== this.amt[i] && (!a || this.n % 4 === 0)) r.push([x.id, a]); else if (!all) continue; this.amt[i] = a; } if (r.length) m.r = r; }
     if (all || this.n % 3 === 0) { const T = g.time, r = []; for (const a of animals) { const s = [a.id, cm(a.x), cm(a.z), ang(a.yaw), Math.ceil(a.hp), (a.moving ? 1 : 0) | (T - (a.biteAt ?? -9) < .35 ? 2 : 0) | (a.angry ? 4 : 0)], w = this.beasts.get(a.id); if (all || !w || w.some((v, i) => v !== s[i])) { this.beasts.set(a.id, s); if (all || w || s[5] || s[4] !== a.maxHp) r.push(s); } } if (r.length) m.a = r; }
     if (this.fx.length) { m.fx = this.fx; this.fx = []; } if (g.over) m.o = g.over === 'win' ? 2 : 1; // (1 = the guest has won)
@@ -351,7 +352,7 @@ export class GuestSync {
   }
   /** Forget every unit and building (at the start, and when the host's game was reloaded: everything has a new number then). */
   wipe() {
-    const g = this.g; if (this.a.mode === 'pov') this.a.exitPOV(); this.a.select?.([]);
+    const g = this.g; if (this.a.mode === 'pov') this.a.exitPOV(); this.a.select?.([]); this.a.groups?.clear();
     for (const u of g.units) { u.batch.release(u.slot); u.ring?.removeFromParent(); u.wake?.removeFromParent(); } g.units.length = 0; for (const b of [...g.blds]) { b.ring?.removeFromParent(); g.unplace(b); } g.blds.length = 0;
     g.hero = { alive: false }; this.ents.clear(); this.started = false; this.me = null;
   }
@@ -419,6 +420,7 @@ export class GuestSync {
     // buildings: first the ones that are gone (a gate may stand where a piece of wall was), then the rest
     const fresh = rows(m.b).filter(r => row(r, BF + 2)); for (const id of rows(m.bx)) this.lose(this.ents.get(id), fresh);
     for (const r of fresh) { this.building(r); known?.add(r[0]); } if (all) for (const b of g.blds) if (b.queue.length && !rows(m.q).some(r => r?.[0] === b.id)) b.queue = []; for (const r of rows(m.q)) this.training(r); // (a full picture leaves out those who train nobody)
+    if (all) for (const r of rows(m.y)) { const b = row(r, 4) && this.ents.get(r[0]), res = RES.get(r[3]); if (b?.kind === 'bld' && b.team === 0 && !b.rally) b.rally = { x: r[1] / 100, z: r[2] / 100, ...(res && { res }) }; }
     for (const r of rows(m.u)) if (row(r, UF + 2)) { this.unitRow(r); known?.add(r[0]); }
     if (known) for (const [id, o] of [...this.ents]) if (!known.has(id)) { if (o.kind === 'bld') this.lose(o, fresh); else this.bury(o); }
     for (const u of this.jobs) this.job(u); this.jobs.length = 0;
