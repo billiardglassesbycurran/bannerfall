@@ -164,6 +164,7 @@ export function initMaterials(pbr, A) {
   M.cloth = S({ vertexColors: true, roughness: .78 });
   M.metal = pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .8, envMapIntensity: .7 }) : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: 0x777777 });
   if (pbr) { detailed(M.cloth, detailTexture('cloth'), 9, .5, .3, 'c'); detailed(M.metal, detailTexture('metal'), 4, .35, 1.1, 'm'); }
+  M.gold = pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .8, envMapIntensity: 1, emissive: 0x3a2203 }) : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0xffe08a, emissive: 0x2e1c02 }); // raw gold in the rock
   M.stone = building(S({ vertexColors: true, roughness: .95, flatShading: true }));
   M.foliage = windify(S({ vertexColors: true, roughness: .9 }), 1.2, .022, 'f');
   M.grass = windify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, .35, 'g', true); // no gloss at all: on blades seen edge-on it was stronger than their colour and turned them pale grey

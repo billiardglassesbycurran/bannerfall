@@ -1,6 +1,7 @@
 // The map: heightfield, walkability grid, resources (trees, berries, gold), decoration, water and sky.
 import * as THREE from 'three';
 import { clamp, lerp, smooth, fbm, vnoise, hash2, mulberry32, segDist, TAU, angDiff } from './util.js';
+import { buildBridge as stoneBridge } from './bridge.js';
 import { Builder, P, M, U, bake, jitter, shadeAO } from './geo.js';
 import { tileFbm, cloudTexture } from './textures.js';
 import { GM } from './gltfmodels.js';
@@ -664,17 +665,7 @@ export function buildDistant(scene) {
 }
 
 // ---------------- bridge & fish ----------------
-export function buildBridge(scene, shadows) {
-  const b = new Builder(), ry = Math.PI / 4, ux = Math.SQRT1_2, uz = -Math.SQRT1_2;
-  for (let i = 0; i < 14; i++) {
-    const u0 = -7 + i, u1 = u0 + 1, h0 = bridgeAt(BRIDGE.x + ux * u0 + .001, BRIDGE.z + uz * u0) , h1 = bridgeAt(BRIDGE.x + ux * Math.min(u1, 6.99), BRIDGE.z + uz * Math.min(u1, 6.99));
-    const um = (u0 + u1) / 2, x = BRIDGE.x + ux * um, z = BRIDGE.z + uz * um, y = (h0 + h1) / 2, slope = Math.atan2(h1 - h0, 1);
-    b.add(P.box, 0x9a958b, x, y - .14, z, 0, ry, slope, 1.04, .28, 3.3);
-    for (const sd of [-1, 1]) b.add(P.box, 0x8a857b, x + Math.SQRT1_2 * sd * 1.55, y + .25, z + Math.SQRT1_2 * sd * 1.55, 0, ry, slope, 1.04, .5, .22);
-  }
-  for (const u of [-4.5, 0, 4.5]) { const x = BRIDGE.x + ux * u, z = BRIDGE.z + uz * u, top = bridgeAt(x, z) - .3; b.add(P.box, 0x8a857b, x, (top + WL - 2.6) / 2, z, 0, ry, 0, 1.1, top - WL + 2.6, 3.0); }
-  const m = new THREE.Mesh(b.build(), M.stone); m.castShadow = shadows; m.receiveShadow = true; scene.add(m);
-}
+export const buildBridge = (scene, shadows) => stoneBridge(scene, shadows, { x: BRIDGE.x, z: BRIDGE.z, wl: WL, deck: u => bridgeAt(BRIDGE.x + u * Math.SQRT1_2, BRIDGE.z - u * Math.SQRT1_2) });
 const fishGeo = new THREE.SphereGeometry(.12, 8, 6).scale(.7, .5, 2.2);
 export function buildFish(scene) {
   shoals = resources.filter(r => r.fish); if (!shoals.length) return;
@@ -758,6 +749,39 @@ function mineGeo(seed) {
   for (let i = 0; i < 8; i++) { const a = r() * TAU, d = r() * 1.1, s = .45 + r() * .45; b.addBaked(shadeAO(bake(jitter(P.ico(s, 1), s * .2, seed + i), 0x777169, Math.cos(a) * d, .15, Math.sin(a) * d, r() * 3, r() * 3, 0, 1, .7 + r() * .4, 1), -.3, 1, .55)); }
   for (let i = 0; i < 18; i++) { const a = r() * TAU, d = r() * 1.25; b.m(P.dode(.08 + r() * .12), 0xf0c040, Math.cos(a) * d, .25 + r() * .55, Math.sin(a) * d, r() * 3, r() * 3, 0); }
   return b.split();
+}
+/** Nuggets of raw gold lying together on a rock face that looks up, half sunk in it (the veins themselves are painted into the stone: nature.js). */
+function seamGeo(seed) {
+  const b = new Builder(), r = mulberry32(seed * 17 + 5), GOLD = [0xf5ad24, 0xffc23c, 0xdd8f1a, 0xeda122];
+  for (let i = 0; i < 9; i++) { const s = i < 3 ? .035 + r() * .025 : .012 + r() * .02, a = r() * TAU, d = i < 3 ? .03 + i * .035 : .06 + r() * .13; b.m(jitter(P.ico(s, 1), s * .42, seed * 9 + i), GOLD[r() * 4 | 0], Math.cos(a) * d, s * .15, Math.sin(a) * d, r() * 3, r() * 3, 0, 1.3, .75, 1); }
+  return b.build();
+}
+/** Where the seams lie: on the boulders of a heap, on faces that look outwards, not buried in the next boulder. */
+function seams(heap, want, r) {
+  const out = [], p = new THREE.Vector3(), n = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Quaternion(), inv = new THREE.Matrix4();
+  const inside = h => { const g = NAT.rocks[h.rock].geo; if (!g.boundingBox) g.computeBoundingBox(); const { min, max } = g.boundingBox; w.copy(n).multiplyScalar(.05).add(p).applyMatrix4(inv.copy(h.m).invert()); return ((w.x * 2 - min.x - max.x) / (max.x - min.x)) ** 2 + ((w.y * 2 - min.y - max.y) / (max.y - min.y)) ** 2 + ((w.z * 2 - min.z - max.z) / (max.z - min.z)) ** 2 < .8; };
+  for (let k = 0; k < 400 && out.length < want; k++) {
+    const o = heap[r() * heap.length | 0], g = NAT.rocks[o.rock].geo, i = r() * g.attributes.position.count | 0; p.fromBufferAttribute(g.attributes.position, i).applyMatrix4(o.m); if (p.y < .16) continue;
+    o.m.decompose(_v, _q, _s); n.fromBufferAttribute(g.attributes.normal, i).divide(_s).applyQuaternion(_q).normalize();
+    if (n.y < .15 || (n.y < .75 && n.x * p.x + n.z * p.z < .12) || out.some(q => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < .26) || heap.some(h => h !== o && inside(h))) continue;
+    const s = (n.y > .6 ? 1.35 : .9) + r() * .6; out.push({ set: null, x: p.x, y: p.y, z: p.z, m: new THREE.Matrix4().compose(p, up.setFromUnitVectors(UP, n).multiply(_q.setFromAxisAngle(UP, r() * TAU)), _s.set(s, s, s)) });
+  }
+  return out;
+}
+/** A flat sheet of rock with its edges bent back, so that its middle stands out of a hillside while the edge is under the grass. lean = the slope it was made for. */
+function domed(geo, lean) {
+  const g = geo.clone(), p = g.attributes.position; g.computeBoundingBox(); const { min, max } = g.boundingBox, c = new THREE.Vector3().addVectors(min, max).multiplyScalar(.5), ny = Math.cos(lean), nz = Math.sin(lean), hx = (max.x - min.x) / 2; let ht = .01;
+  for (let i = 0; i < p.count; i++) ht = Math.max(ht, Math.abs((p.getY(i) - c.y) * nz - (p.getZ(i) - c.z) * ny));
+  for (let i = 0; i < p.count; i++) { const u = (p.getX(i) - c.x) / hx, v = ((p.getY(i) - c.y) * nz - (p.getZ(i) - c.z) * ny) / ht, d = smooth(clamp((Math.hypot(u, v) - .35) / .65, 0, 1)) * .42 - .1; p.setY(i, p.getY(i) - ny * d); p.setZ(i, p.getZ(i) - nz * d); }
+  g.computeVertexNormals(); return g;
+}
+/** The points along the open edge of a sheet of rock (a corner may be stored more than once, so they are matched by place). */
+function rim(geo) {
+  const p = geo.attributes.position, ix = geo.index?.array, n = ix ? ix.length : p.count, ids = new Map(), at = [], edges = new Map(), on = new Set();
+  const id = t => { const i = ix ? ix[t] : t, k = p.getX(i).toFixed(3) + ' ' + p.getY(i).toFixed(3) + ' ' + p.getZ(i).toFixed(3); let v = ids.get(k); if (v === undefined) { ids.set(k, v = at.length); at.push(i); } return v; };
+  for (let t = 0; t < n; t += 3) { const c = [id(t), id(t + 1), id(t + 2)]; for (let e = 0; e < 3; e++) { const a = c[e], b = c[(e + 1) % 3], k = Math.min(a, b) * 65536 + Math.max(a, b); edges.set(k, (edges.get(k) || 0) + 1); } }
+  for (const [k, c] of edges) if (c === 1) { on.add(k / 65536 | 0); on.add(k % 65536); }
+  const l = [...on], step = Math.max(1, l.length / 48); return Array.from({ length: Math.min(48, l.length) }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, at[l[i * step | 0]]));
 }
 function tuftGeo(blades, seed, flowers = 0) {
   const pos = [], col = [], r = mulberry32(seed), c0 = new THREE.Color(), c1 = new THREE.Color();
@@ -992,15 +1016,15 @@ export function buildResources(scene, Q) {
         const a = i / 7 * TAU + pr(), d = i ? .55 + pr() * .6 : 0, s = (i ? .95 + pr() * .55 : 1.75) * (g.rt === 's' ? 1.05 : 1), ry = pr() * TAU;
         g.heap.push({ rock: (g.id + i) % NAT.rocks.length, ...place(g, null, -.08 * s, ry, s, s * (1.05 + pr() * .55), s, Math.cos(a) * d, Math.sin(a) * d) });
       }
-      if (g.rt === 'g') add(k, bits.get(k)?.geo || mineGeo(g.id % KINDS).m, place(g, null, .05, pr() * TAU, .75, .9, .75)); // gold nuggets in the rock
+      if (g.rt === 'g') seams(g.heap, 11, pr).forEach((o, i) => { const n = 'g' + (g.id + i) % KINDS; add(n, bits.get(n)?.geo || seamGeo((g.id + i) % KINDS), o); }); // gold in the rock
       else add(k, bits.get(k)?.geo || blocksGeo(g.id % KINDS), place(g, null, 0, pr() * TAU, 1, 1, 1));
     } else {
       const { c, m } = bits.has(k) ? { c: bits.get(k).geo, m: bits.get(k + 'm')?.geo } : (g.rt === 's' ? quarryGeo : mineGeo)(g.id % KINDS), ry = pr() * TAU;
       add(k, c, place(g, null, 0, ry, 1, 1, 1)); add(k + 'm', m, place(g, null, 0, ry, 1, 1, 1));
     }
   }
-  for (const { geo, list } of bits.values()) {
-    const im = new THREE.InstancedMesh(geo, M.stoneI, list.length); im.castShadow = shadows && !NAT.ok; im.receiveShadow = true; im.name = 'mines';
+  for (const [name, { geo, list }] of bits) {
+    const im = new THREE.InstancedMesh(geo, NAT.ok && name[0] === 'g' ? M.gold : M.stoneI, list.length); im.castShadow = shadows && !NAT.ok; im.receiveShadow = true; im.name = 'mines';
     list.forEach(([g, o], i) => { o.id = i; im.setMatrixAt(i, heapPiece(g, o, 1)); }); const set = plant([im], 'low', models([im])); for (const [g, o] of list) { o.set = set; g.heap.push(o); }
   }
   // decoration: rocks, grass, ferns, fallen logs and stumps (not obstacles)
@@ -1025,7 +1049,7 @@ export function buildResources(scene, Q) {
       _q.setFromAxisAngle(UP, r() * TAU); _m.compose(_v.set(x, heightAt(x, z) - sc * .12, z), _q, _s.set(sc, sc * (.8 + r() * .5), sc * (.85 + r() * .3)));
       m.setMatrixAt(i, _m); _c.setHSL(.1, .05 + r() * .1, .8 + r() * .3); m.setColorAt(i, _c);
     });
-    for (const g of heaps) for (const o of g.heap) if (o.rock !== undefined) { const m = rm[o.rock]; o.id = m.count++; m.setMatrixAt(o.id, heapPiece(g, o, 1)); if (g.rt === 's') _c.setRGB(1.35, 1.3, 1.2); else _c.setRGB(.72, .7, .68); m.setColorAt(o.id, _c); }
+    for (const g of heaps) for (const o of g.heap) if (o.rock !== undefined) { const m = rm[o.rock]; o.id = m.count++; m.setMatrixAt(o.id, heapPiece(g, o, 1)); if (g.rt === 's') _c.setRGB(1.35, 1.3, 1.2); else _c.setRGB(.74, .7, -.66); m.setColorAt(o.id, _c); }
     for (const m of rm) take('rocks', [m], 'low', models([m]));
     for (const g of heaps) for (const o of g.heap) if (o.rock !== undefined) o.set = sets.get(rm[o.rock]);
     // fallen logs lying at the edge of the woods
@@ -1055,14 +1079,19 @@ export function buildResources(scene, Q) {
       if (sl < 1 || distToRoad(x, z) < 4 || nearBase(x, z, 12) || spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 4.5)) continue;
       spots.push([x, z, -gx / sl, -gz / sl, sl]);
     }
-    const mk = name => { const p = NAT.cliffs[name][0], m = new THREE.InstancedMesh(p.geo, p.mat, Math.max(1, spots.length)); m.count = 0; m.castShadow = shadows; m.receiveShadow = true; scene.add(m); return m; };
-    const face = mk('face'), cliff = mk('cliff'), boulder = mk('boulder'), eu = new THREE.Euler(), up = new THREE.Vector3();
+    const mk = (name, lean) => { const p = NAT.cliffs[name][0], m = new THREE.InstancedMesh(lean ? domed(p.geo, lean) : p.geo, p.mat, Math.max(1, spots.length)); m.count = 0; m.castShadow = shadows; m.receiveShadow = true; scene.add(m); return m; };
+    const face = mk('face', .785), cliff = mk('cliff', 1.33), boulder = mk('boulder'), eu = new THREE.Euler(), up = new THREE.Vector3(), edge = new Map([face, cliff].map(m => [m, rim(m.geometry)])), some = new Map([face, cliff].map(m => { const p = m.geometry.attributes.position; return [m, Array.from({ length: 60 }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i * p.count / 60 | 0))]; })), w = new THREE.Vector3();
     for (const [x, z, dx, dz, sl] of spots) {
-      const wall = sl > 1.5, m = wall ? cliff : face, S = (wall ? 6 : 5) + rc() * 4, th = Math.atan(sl), hy = wall ? .99 : .73;
+      const wall = sl > 1.5, m = wall ? cliff : face, th = Math.atan(sl), hy = wall ? .99 : .73, wide = 1 + rc() * .3; let S = (wall ? 6 : 5) + rc() * 4, fits = false;
       _q.setFromEuler(eu.set(th - (wall ? 1.33 : .785), Math.atan2(dx, dz) + (rc() - .5) * .5, 0, 'YXZ'));
-      up.set(0, hy * S / 2, 0).applyQuaternion(_q); // the sheet's middle sits on the ground
-      _m.compose(_v.set(x - up.x, heightAt(x, z) - up.y, z - up.z), _q, _s.set(S * (1 + rc() * .3), S, S)); m.setMatrixAt(m.count, _m);
-      const t = .78 + rc() * .2; _c.setRGB(t, t, t * 1.04); m.setColorAt(m.count++, _c);
+      // the sheet's middle sits on the ground; then it is pushed into the hill until its edge is under the grass, and made smaller where the hill is
+      // too small for it (on a narrow ridge it used to stand out against the sky like a flake). None at all if it still does not fit.
+      const off = (list = edge.get(m)) => list.reduce((g, e) => (w.copy(e).applyMatrix4(_m), Math.max(g, w.x < 1 || w.z < 1 || w.x > SIZE - 1 || w.z > SIZE - 1 ? 0 : w.y - heightAt(w.x, w.z))), -9);
+      for (let k = 0; k < 5 && !fits; k++, S *= .8) {
+        up.set(0, hy * S / 2, 0).applyQuaternion(_q); _s.set(S * wide, S, S); _v.set(x - up.x, heightAt(x, z) - up.y, z - up.z); _m.compose(_v, _q, _s);
+        const d = clamp(off() + .1, 0, S * .2) * Math.cos(th); _v.x -= dx * Math.sin(th) * d; _v.z -= dz * Math.sin(th) * d; _v.y -= Math.cos(th) * d; _m.compose(_v, _q, _s); fits = off() < .35 && off(some.get(m)) * Math.cos(th) < S * .22;
+      }
+      if (fits) { m.setMatrixAt(m.count, _m); const t = .78 + rc() * .2; _c.setRGB(t, t, t * 1.04); m.setColorAt(m.count++, _c); }
       const bx = x + dx * (S * .5 + rc() * 2), bz = z + dz * (S * .5 + rc() * 2); // a boulder that came to rest below it
       if (rc() < .6 && steep(bx, bz)) { const s = 1.6 + rc() * rc() * 2.4; _q.setFromAxisAngle(UP, rc() * TAU); _m.compose(_v.set(bx, heightAt(bx, bz) - s * .14, bz), _q, _s.set(s, s * (.8 + rc() * .4), s)); boulder.setMatrixAt(boulder.count, _m); const t2 = .8 + rc() * .2; _c.setRGB(t2, t2, t2); boulder.setColorAt(boulder.count++, _c); }
     }
