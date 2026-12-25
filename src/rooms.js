@@ -235,9 +235,17 @@ class Room {
   /** How loud the nearest fire crackles from here. */
   fire() { let v = 0; for (const l of this.set.lights) if (l.flick > .08 && l.power > 1.9) v = Math.max(v, Math.min(1, l.power / 4) * Math.max(0, 1 - Math.hypot(l.p[0] - this.x, l.p[2] - this.z) / 9) ** 2); return v * 1.3; }
   /** A place for the camera within the walls: sets qx, qz. */
-  within(x, z) { const it = this.it; if (it.round) { const R = it.W / 2 - .8, l = Math.hypot(x, z), k = l > R ? R / l : 1; this.qx = x * k; this.qz = z * k; } else { this.qx = clamp(x, .32 - it.W / 2, it.W / 2 - .32); this.qz = clamp(z, .32 - it.D / 2, it.D / 2 - .32); } }
-  /** The same, far behind him and swung round by t. Returns how much distance is left there. */
-  swing(t, x, z, fx, fz, far) { const c = Math.cos(t), s = Math.sin(t); this.within(x - (fx * c + fz * s) * far, z - (fz * c - fx * s) * far); return Math.hypot(this.qx - x, this.qz - z); }
+  within(x, z) { const it = this.it; if (it.round) { const R = it.W / 2 - .8, l = Math.hypot(x, z), k = l > R ? R / l : 1; this.qx = x * k; this.qz = z * k; } else { this.qx = clamp(x, .42 - it.W / 2, it.W / 2 - .42); this.qz = clamp(z, .42 - it.D / 2, it.D / 2 - .42); } }
+  /** The same, far behind him and swung round by t, on his side of a hood, a stall or the millstones. Returns how much distance is left there. */
+  swing(t, x, z, fx, fz, far) {
+    const c = Math.cos(t), s = Math.sin(t); this.within(x - (fx * c + fz * s) * far, z - (fz * c - fx * s) * far); for (const h of this.set.tops) if (h.w > .45 && h.d > .45 && !h.duck) this.slide(h, x, z); return Math.hypot(this.qx - x, this.qz - z);
+  }
+  /** Something big stands between him and the camera's place: it slides along it on his side, as along a wall. */
+  slide(h, x, z) {
+    const ax = x - h.x, az = z - h.z, bx = this.qx - h.x, bz = this.qz - h.z, px = ax * h.c - az * h.s, pz = ax * h.s + az * h.c, m = Math.min(.36, Math.max(Math.abs(px) - h.w, Math.abs(pz) - h.d) - .002), w = h.w + m, d = h.d + m; if (m < 0) return; let qx = bx * h.c - bz * h.s, qz = bx * h.s + bz * h.c;
+    const vx = qx - px || 1e-6, vz = qz - pz || 1e-6, wx = Math.abs(w / vx), wz = Math.abs(d / vz), tx = -px / vx - wx, tz = -pz / vz - wz, a = Math.max(tx, tz); if (a <= 0 || a >= 1 || a >= Math.min(-px / vx + wx, -pz / vz + wz)) return;
+    if (tx > tz) qx = Math.sign(px) * w; else qz = Math.sign(pz) * d; this.qx = h.x + qx * h.c + qz * h.s; this.qz = h.z - qx * h.s + qz * h.c;
+  }
   /** The camera: high in the corner behind him, never through a wall, looking at what lies ahead of him rather than at his back. */
   look(p, dt) {
     const cam = p.a.camera, u = p.unit, it = this.it, sc = u.scale, cp = Math.cos(p.pitch); _d.set(Math.sin(p.yaw) * cp, Math.sin(p.pitch), Math.cos(p.yaw) * cp); this.at(this.x, 1.62 * sc, this.z, _v); p.snap = false; FOW.cut.value.w = 0;
@@ -249,9 +257,10 @@ class Room {
     // try the place straight behind him first, then swing round to whichever side has more room, until there is distance enough
     let bd = this.swing(.22 * this.side, hx, hz, fx, fz, far);
     if (bd < near) { let top = -9, to = 0; for (let n = 0; n < 10; n++) { const t = .4 + (n % 5) * .19, sd = n < 5 ? this.side : -this.side, v = Math.min(this.swing(t * sd, hx, hz, fx, fz, far), near) - t * .55 - (n < 5 ? 0 : .35); if (v > top) { top = v; to = t * sd; } } this.side = Math.sign(to); bd = this.swing(to, hx, hz, fx, fz, far); }
-    let y = 1.62 * sc + .5 + far * .1 + Math.max(0, near - bd) * .55 - Math.sin(p.pitch) * bd * .9; for (const h of this.set.hits) if (h.tall) { const x = this.qx, z = this.qz, qx = x - h.x, qz = z - h.z, px = qx * h.c - qz * h.s, pz = qx * h.s + qz * h.c, m = .34, ox = h.w + m - Math.abs(px), oz = h.d + m - Math.abs(pz); if (ox > 0 && oz > 0) { let mx = 0, mz = 0; if (ox < oz) mx = Math.sign(px || 1) * ox; else mz = Math.sign(pz || 1) * oz; this.within(x + mx * h.c + mz * h.s, z - mx * h.s + mz * h.c); } } const x = this.qx, z = this.qz;
+    let y = 1.62 * sc + .5 + far * .1 + Math.max(0, near - bd) * .55 - Math.sin(p.pitch) * bd * .9; for (const h of this.set.tops) { const x = this.qx, z = this.qz, qx = x - h.x, qz = z - h.z, px = qx * h.c - qz * h.s, pz = qx * h.s + qz * h.c, ox = h.w + .36 - Math.abs(px), oz = h.d + .36 - Math.abs(pz); if (h.duck) y = Math.min(y, h.duck - .34 + Math.max(0, -ox, -oz) * 1.3); else if (ox > 0 && oz > 0) { let mx = 0, mz = 0; if (ox < oz) mx = Math.sign(px || 1) * ox; else mz = Math.sign(pz || 1) * oz; this.within(x + mx * h.c + mz * h.s, z - mx * h.s + mz * h.c); } } const x = this.qx, z = this.qz;
     y = clamp(y, .7, it.round ? it.H + (it.W / 2 - Math.hypot(x, z)) * it.slope - .3 : it.eye); if (this.fresh) this.cam.set(x, y, z); else this.cam.lerp(_w.set(x, y, z), 1 - Math.exp(-dt * 7)); this.fresh = false; this.at(this.cam.x, this.cam.y, this.cam.z, cam.position);
-    this.at(hx + fx * 3.2, 1.25 * sc + Math.sin(p.pitch + .1) * 3.2, hz + fz * 3.2, _w); cam.lookAt(_w);
+    // it looks at a spot ahead of him, but he himself always stays in the picture (with his back to a wall it stands beside him)
+    const vx = hx - this.cam.x, vz = hz - this.cam.z, vl = Math.hypot(vx, vz) || .01, turn = (Math.abs(vx * fz - vz * fx) - .5 * (vx * fx + vz * fz)) / vl, L = turn > 0 ? clamp(.5 * vl / turn, .9, 3.2) : 3.2; this.at(hx + fx * L, 1.25 * sc + Math.sin(p.pitch + .1) * L, hz + fz * L, _w); cam.lookAt(_w);
   }
 }
 
@@ -292,7 +301,7 @@ export class Rooms {
   /** Put a room together, a little at a time (yield = a good moment to let the game draw a picture). */
   *make(room) {
     const b = room.b, it = room.it, tc = TEAM[b.team] ?? 0x888888, K = new Kit(b.type.length * 31 + b.type.charCodeAt(1) * 7 + room.civ.length); yield* furnish(K, b.type, room.civ, tc, it); yield;
-    const set = { key: room.key, hits: K.hits, it, tc, trim: K.trim, group: new THREE.Group(), folk: new THREE.Group(), lights: K.lights.sort((p, q) => q.power - p.power).slice(0, NL), batches: new Map(), people: K.people }, add = (geo, mat, cast) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; set.group.add(o); return o; };
+    const set = { key: room.key, hits: K.hits, tops: K.tops, it, tc, trim: K.trim, group: new THREE.Group(), folk: new THREE.Group(), lights: K.lights.sort((p, q) => q.power - p.power).slice(0, NL), batches: new Map(), people: K.people }, add = (geo, mat, cast) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; set.group.add(o); return o; };
     set.tris = (K.shell.i.length + K.things.i.length) / 3; add(mesh(K.shell), this.walls, false); yield; add(mesh(K.things), this.walls, this.shadow > 0); yield;
     set.occ = occlusion(K.prints, it); yield;
     // the sun comes from the side it stands on outside, at a pleasing slant; only openings on that side and in front let it in
