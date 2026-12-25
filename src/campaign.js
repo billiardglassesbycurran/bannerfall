@@ -121,7 +121,7 @@ export const MISSIONS = [
       const [cx, cz] = [SIZE * .64, SIZE * .36], at = far => { const p = wayIn(g, cx, cz, far); return [p.x, p.z]; };
       g.ms = { pov: app.pov, hud: app.pvh, at: [cx, cz], posts: [band(g, some(g, 3), ...at(32), 1), band(g, some(g, 5), ...at(64), 1), band(g, some(g, 6), ...at(112), 1)], next: 480, raids: 0 }; app.pvh.ordered = false;
       put(g, 1, 'outpost', ...at(70)); put(g, 1, 'outpost', ...at(118)); put(g, 1, 'house', cx + 6, cz - 3); put(g, 1, 'house', cx - 2, cz - 8);
-      const boss = g.spawnUnit(1, 'hero', cx, cz); boss.hp = boss.maxHp = by(g, 1000, 1300, 1700); g.ms.boss = boss;
+      const boss = g.spawnUnit(1, 'hero', cx, cz); boss.hp = boss.maxHp = by(g, 850, 1100, 1450); g.ms.boss = boss;
       for (let i = some(g, 7); i--;) g.spawnUnit(1, ['sword', 'spear', 'archer'][i % 3], cx + Math.cos(i) * 3, cz + Math.sin(i) * 3);
       g.onDeath2 = u => { if (u === g.ms.boss) { g.ms.chief = true; g.toast('The bandit chief has fallen!', 3); } };
     },
@@ -130,6 +130,11 @@ export const MISSIONS = [
       if (me) m.led = true;
       if (me && (m.pov?.followers?.length || m.hud?.ordered)) m.ord = true;
       if (!m.abil) for (const u of g.units) if (u.team === 0 && u.d.hero && u.abil && Object.values(u.abil).some(t => t > g.time)) m.abil = true;
+      if (g.hero && !g.hero.alive) m.fell = true;
+      else if (m.fell && g.hero) { // back on his feet, and hardly anyone left to lead: some of the town come along
+        m.fell = false; const h = hall(g, 0), men = g.units.filter(u => u.alive && u.team === 0 && u.d.acq && !u.d.hero).length;
+        if (h && men < 4) { for (let i = by(g, 6, 5, 4); i--;) g.spawnUnit(0, i % 3 === 2 ? 'archer' : i % 2 ? 'spear' : 'sword', h.x + 5 + i % 3, h.z + 5 + (i / 3 | 0)); g.recount(); g.toast('Men of the town take up arms to follow you. Call them: Orders, Follow.', 4); }
+      }
       if (m.boss.alive) raid(g, 180, n => { band(g, n + 1, ...m.at); g.onAlert?.(...m.at, 'danger', 'The chief sends his men to raid your town!', 2, 5); });
     },
   },

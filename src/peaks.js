@@ -32,8 +32,9 @@ export function buildPeaks(scene, size, sky, random) {
         float a = atan(vP.z, vP.x) * 60.0, k = ns(vec2(a * 0.7, vP.y * 0.22)) * 0.6 + ns(vec2(a * 2.3, vP.y * 0.6)) * 0.4;
         float day = clamp(dot(mid, vec3(0.55)) + 0.05, 0.06, 1.0), lit = max(dot(n, sun), 0.0);
         vec3 col = mix(vec3(0.075, 0.11, 0.065), mix(vec3(0.16, 0.15, 0.15), vec3(0.24, 0.225, 0.21), k), smoothstep(0.12, 0.34, vI.z + (k - 0.5) * 0.22)); // woods below, bare rock above
-        float snow = smoothstep(0.5, 0.62, vI.z + (k - 0.5) * 0.34 + (n.y - 0.45) * 0.3); col = mix(col, vec3(0.8, 0.85, 0.92), snow);
-        col *= (mid * 0.75 + vec3(0.06)) + glow * vec3(1.0, 0.95, 0.86) * lit * 1.5 * dim * day;
+        float snow = smoothstep(0.5, 0.62, vI.z + (k - 0.5) * 0.34 + (n.y - 0.45) * 0.3), rib = ns(vec2(a * 2.6 + vP.y * 0.16, vP.y * 0.09)) * 0.65 + k * 0.35;
+        snow *= 1.0 - 0.85 * smoothstep(0.5, 0.66, rib); col = mix(col, vec3(0.8, 0.85, 0.92) * (0.86 + 0.28 * k), snow); // (snow does not hold on the steep ribs: without them a peak in the shade was one flat shape, as blue as the sky)
+        col *= (mid * (0.55 + 0.3 * n.y) + vec3(0.06)) + glow * vec3(1.0, 0.95, 0.86) * lit * 1.5 * dim * day;
         vec3 air = mix(bot, mid, clamp(vI.z * 1.3, 0.0, 1.0)); col = mix(col, air, clamp(vI.y + (1.0 - vI.x) * 0.34, 0.0, 0.97)); // the valleys between them fill with haze
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>

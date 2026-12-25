@@ -10,13 +10,14 @@ export const CIV_LOOK = {
   franks: { tile: 0x5c6673, thatch: 0xb09450, plaster: 0xd8ccb0, timber: 0x5c3d22, trim: 0xd6a533, roofK: 1.1 },
   romans: { tile: 0x9c5a3e, thatch: 0xb8975a, plaster: 0xe4d8c0, timber: 0x7d5c3a, trim: 0xa8321f, roofK: .72 },
   chinese: { tile: 0x4a7060, thatch: 0x9d8d52, plaster: 0xe0d6c0, timber: 0x9e2d1e, trim: 0xd6a533, roofK: 1.05 },
-  norse: { tile: 0x646a40, thatch: 0x74754a, plaster: 0x8d6a45, timber: 0x4c331f, trim: 0xcdb58c, roofK: 1.35 },
+  norse: { tile: 0x646a40, thatch: 0x74754a, plaster: 0x8d6a45, timber: 0x4c331f, trim: 0xb8965f, roofK: 1.35 },
   mongols: { tile: 0xb8955f, thatch: 0xc9ab70, plaster: 0xded2b6, timber: 0xa9551f, trim: 0x2f74ad, roofK: .85 },
 };
 const FELT = 0xded2ba, MARBLE = 0xd6cfbf;
 export const WINDOW = 0x2a2018, LANTERN = 0xd23a22; // both glow after dark (geo.js)
 const RED = 0xc8371f; // cloth: does not glow
 for (const [k, L] of Object.entries(CIV_LOOK)) { TEXMAT.set(L.tile, 3); TEXMAT.set(L.thatch, 4); TEXMAT.set(L.plaster, k === 'norse' ? 5 : 2); TEXMAT.set(L.timber, 5); }
+TEXMAT.set(CIV_LOOK.norse.trim, 5); // carved oak
 TEXMAT.set(FELT, 2); TEXMAT.set(MARBLE, 2); TEXMAT.set(WINDOW, 6); TEXMAT.set(LANTERN, 7); TEXMAT.set(0xd8480e, 7); // (the smithy's hearth glows too)
 
 // ---------------- bought models in the people's colours ----------------
@@ -56,6 +57,10 @@ function sweep(w, h, d, lift) {
   }
   return [slopes, make()];
 }
+// outlines cut from a board: a dragon's head with open jaws, and Odin's raven
+const DRAGON = [[0, -.052], [.13, -.06], [.2, -.15], [.36, -.21], [.27, -.1], [.45, -.1], [.42, .01], [.29, .06], [.2, .19], [.15, .07], [0, .052]];
+const RAVEN = [[.2, .015], [.13, .06], [.07, .035], [.05, .12], [-.03, .22], [-.05, .1], [-.13, .17], [-.12, .03], [-.24, -.02], [-.21, -.08], [-.08, -.06], [.05, -.05], [.12, -.01]];
+const cut = (pts, thick) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2);
 /** The people's touch on a gable roof (ridge along x, w wide, d deep, eaves at y). Returns true when it drew the whole roof itself. */
 export function roofStyle(b, civ, w, h, d, col, x, y, z, gable) {
   const L = CIV_LOOK[civ]; if (!L || w < .9) return false;
@@ -67,12 +72,12 @@ export function roofStyle(b, civ, w, h, d, col, x, y, z, gable) {
     return true;
   }
   if (civ === 'norse') { // gable boards that cross above the ridge and end in dragon heads
-    const a = Math.atan2(h, D), len = Math.hypot(h, D) + .62 * k;
+    const a = Math.atan2(h, D), len = Math.hypot(h, D) + .4 * k;
     for (const e of [-1, 1]) for (const s of [-1, 1]) {
       const at = l => [x + e * (w / 2 + .03), y + Math.sin(a) * l + .05, z + s * (D - Math.cos(a) * l)];
-      box(b, L.trim, ...at(len / 2), .07, .15 * k, len, s * a);
-      const [hx, hy, hz] = at(len); b.add(P.cone(.085 * k, .34 * k, 4), L.trim, hx, hy + .06 * k, hz - s * .06 * k, -s * 1.0, 0, 0); box(b, L.trim, hx, hy, hz, .1 * k, .16 * k, .16 * k, s * .5);
+      box(b, L.trim, ...at(len / 2), .055, .105 * k, len, s * a); b.add(cut(DRAGON, .06), L.trim, ...at(len - .02 * k), 0, s * Math.PI / 2, a, k, k, 1);
     }
+    for (const e of [-1, 1]) b.add(P.cyl(.09 * k, .09 * k, .09, 10), L.timber, x + e * (w / 2 + .03), y + h + .08 * k, z, 0, 0, Math.PI / 2);
   } else if (civ === 'romans') { // painted end tiles along the eaves, a shell on each end of the ridge
     box(b, MARBLE, x, y - .015, z + D - .01, w, .05, .05); const n = Math.max(3, Math.round(w / .27)); for (let i = 0; i < n; i++) box(b, i % 3 === 1 ? L.trim : MARBLE, x - w / 2 + (i + .5) * w / n, y + .05, z + D - .01, .15, .12, .035);
     for (const e of [-1, 1]) b.add(P.cyl(.15 * k, .15 * k, .05, 10), MARBLE, x + e * w / 2, y + h + .1 * k, z, 0, 0, Math.PI / 2);
@@ -91,7 +96,7 @@ export function banner(b, civ, tc, x, y, z, h) {
     pole(); box(b, 0xd6a533, x + .24, y + h - .06, z, .46, .04, .04); box(b, tc, x + .24, y + h - .72, z, .36, 1.26, .02); box(b, RED, x + .44, y + h - .72, z, .05, 1.26, .022); box(b, 0xf0e6c8, x + .23, y + h - .5, z, .17, .17, .03, 0, 0, .785);
   } else if (civ === 'norse') { // the raven banner: a triangle
     pole(); const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0, -.72), new THREE.Vector2(.35, -.56), new THREE.Vector2(.92, 0)]);
-    b.add(new THREE.ExtrudeGeometry(s, { depth: .02, bevelEnabled: false }), tc, x + .04, y + h - .04, z - .01); for (const q of [-1, 1]) box(b, 0x17130f, x + .33 + q * .07, y + h - .27, z, .16, .05, .035, 0, 0, q * .6);
+    b.add(new THREE.ExtrudeGeometry(s, { depth: .02, bevelEnabled: false }), tc, x + .04, y + h - .04, z - .01); b.add(cut(RAVEN, .034), 0x17130f, x + .33, y + h - .3, z);
   } else if (civ === 'mongols') { // tug: a ring of dark horsehair under a gilt point, a swallow-tailed flag below
     pole(.1); b.add(P.cyl(.13, .13, .05, 10), 0xd6a533, x, y + h - .02, z); b.add(P.cone(.17, .5, 9, 1, true), 0x1d1712, x, y + h - .27, z); for (const s of [0, 1]) box(b, tc, x + .36, y + h - .72 - s * .24, z, .66 - s * .12, .2, .02, 0, 0, s ? -.12 : .06);
   } else { pole(); box(b, tc, x + .4, y + h - .3, z, .75, .5, .02); box(b, 0xe8c04a, x + .4, y + h - .3, z, .06, .34, .03); box(b, 0xe8c04a, x + .4, y + h - .26, z, .26, .06, .03); }
