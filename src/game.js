@@ -43,9 +43,8 @@ const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE
 export function counterMul(a, t) {
   let m = 1;
   if (a.horse && !a.ranged && t.cls === 'arch') m *= a.vsArch || 1.6;              // cavalry run down archers
-  if (a.cls === 'arch' && !a.horse && t.vsHorse) m *= 1.3;                         // arrows thin out spear blocks
+  if (a.ranged && (a.cls === 'arch' || a.cls === 'cav')) m *= t.cls === 'inf' ? (t.vsHorse ? 1.6 : 1.9) : t.horse && !t.ranged ? (a.bolt ? 1.2 : 1.4) : 1; // arrows and bolts bite deep into men on foot, less into armoured riders
   if (a.cls === 'inf' && !a.vsHorse && t.vsHorse) m *= 1.3;                        // swordsmen get inside the spears
-  if (a.cls === 'arch' && t.horse && !t.ranged && !a.bolt) m *= .8;                // armoured riders shrug off arrows (bolts pierce)
   if (a.vsShip && t.ship) m *= a.vsShip;                                           // fire ships burn other ships
   if (a.cannon && t.ship) m *= 1.4;                                                // cannonballs hole hulls
   return m;
@@ -83,7 +82,7 @@ export class Game {
       if (un) { if (un.hp) d.hp = Math.round(d.hp * un.hp); if (un.dmg) d.dmg += un.dmg; }
       const melee = base.melee && base.cls !== 'civ', ranged = base.ranged && !base.stone;
       if (e.melee && melee) d.dmg += e.melee;
-      if (e.ranged && ranged) d.dmg += e.ranged; if (e.rangedRng && ranged) d.rng += e.rangedRng;
+      if (e.ranged && ranged) d.dmg += e.ranged; if (e.rangedRng && ranged) d.rng += e.rangedRng; if (e.pierce && ranged) d.pierce = (d.pierce || 0) + e.pierce;
       if (e.armor && (base.cls === 'inf' || base.cls === 'cav' || base.cls === 'hero')) d.arm += e.armor;
       if (e.elite && civ.unique?.type === type) { d.hp = Math.round(d.hp * 1.25); d.dmg *= 1.25; }
     }
@@ -539,7 +538,7 @@ export class Game {
       if (t.routed) m *= 1.3; if (src.inspired) m *= 1.12; if (src.cryT > this.time) m *= 1.25; if (src.vet) m *= 1 + .1 * src.vet; if (t.braced && src.d.horse && !src.d.ranged) m *= .6;
     }
     const arm = Math.max(0, (t.d.arm || 0) - (src?.d?.pierce || 0));
-    const amt = Math.max(1, dmg * m - arm);
+    const amt = Math.max(1, (dmg * m - arm) * (t.kind === 'bld' && src?.kind === 'unit' && !src.d.ranged && !src.d.god ? src.d.hero || t.d.wall ? .6 : .4 : 1)); // blades do little to timber and stone: that is what siege engines are for
     if (t.kind === 'unit' && t.morale !== undefined) this.shake(t, amt / t.maxHp * 55 + (rear ? 6 : 0));
     t.hp -= amt; t.hitT = this.time; this.onHit?.(t, src, amt);
     if (t.kind === 'unit') { t.fell = sideOf(t, src); if (amt > t.maxHp * .03 && this.time - (t.flinchAt ?? -9) > 1.1) { t.flinchAt = this.time; t.flinchN = Math.random() * 8 | 0; } } // reel from a real blow now and then; fall away from the last one
@@ -989,7 +988,7 @@ export class Game {
       if (e) {
         const T = this.T[b.team], guard = b.type === 'tower' && T.techs.has('guardtower'), fort = b.type === 'hall' && T.techs.has('fortify');
         const keep = b.type === 'tower' && T.techs.has('keeps'), cw = b.d.wtower && T.techs.has('fortresswalls');
-        const bonus = (T.techs.has('fletching') ? 1 : 0) + (T.techs.has('bodkin') ? 1 : 0) + (guard ? 4 : 0) + (keep ? 4 : 0) + (fort ? 3 : 0) + (cw ? 4 : 0);
+        const bonus = (T.techs.has('fletching') ? 2 : 0) + (T.techs.has('bodkin') ? 2 : 0) + (guard ? 4 : 0) + (keep ? 4 : 0) + (fort ? 3 : 0) + (cw ? 4 : 0);
         const arrows = 1 + (b.cargo ? Math.floor(b.cargo.length / 3) : 0) + (fort ? 1 : 0);
         b.atkCd = b.d.atk.cd;
         for (let i = 0; i < arrows; i++) this.shoot(b, e, b.d.atk.dmg + bonus, new THREE.Vector3(b.x + (i - arrows / 2) * .4, b.y + (b.type === 'tower' ? (keep ? 6.6 : guard ? 5.6 : 4.6) : b.d.wtower ? 2.8 : 3), b.z));
