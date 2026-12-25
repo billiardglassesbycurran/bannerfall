@@ -792,7 +792,7 @@ function crownNormals(g, cx, cy, cz, up = .35) {
 }
 function barkGeo(parts) { const b = new Builder(); for (const [geo, x, y, z, rx, ry, rz] of parts) b.add(geo, 0xb0a090, x, y, z, rx, ry, rz); return b.build(); }
 /** Lighter copies for a distance (keep: share of the leaf cards, grow: how much bigger the ones that stay are) and for the shadow. Leaf cards hang from their trunk side (au, av). */
-const lighter = (t, far, far2, shade, au, av) => ({ far: [t.thinBark, thin(t.leaves, ...far, au, av)], far2: [t.thinBark, thin(t.leaves, ...far2, au, av)], shade: [t.thinBark, thin(t.leaves, ...shade, au, av)] });
+const lighter = (t, far, far2, shade, au, av, tail) => ({ far: [t.thinBark, thin(t.leaves, ...far, au, av, tail, .7)], far2: [t.thinBark, thin(t.leaves, ...far2, au, av, tail, .4)], shade: [t.thinBark, thin(t.leaves, ...shade, au, av, tail, .4)] }); // tail: that many cards at the end (a pine's tip) keep their size
 function cardPine(seed) {
   const r = mulberry32(seed), leaves = new Builder();
   const bark = barkGeo([[uvScale(P.cyl(.04, .19, 4.4, 8), 2, 4.4), 0, 2.2, 0, 0, 0, 0]]);
@@ -819,14 +819,15 @@ function cardPine(seed) {
       leaves.addBaked(bakeM(g, new THREE.Color().setHSL(.31, .3, .3).getHex(), _mm));
     }
   }
-  for (let i = 0; i < 3; i++) { // spire
-    const g = new THREE.PlaneGeometry(.7, .45); g.translate(.35, 0, 0);
-    _mm.compose(_vv.set(0, 4.6, 0), _qq.setFromEuler(new THREE.Euler(0, i * 2.1, Math.PI / 2)), _ss.set(1, 1, 1));
-    leaves.addBaked(bakeM(g, 0x93a884, _mm));
+  for (let i = 0; i < 9; i++) { // the tip: small sprigs pointing up more and more, then the leading shoot (two upright cards, crossed); all taper to a point
+    const k = i / 6, lead = i > 6, L = lead ? .62 : .6 - k * .3, g = new THREE.PlaneGeometry(L, lead ? .3 : L * .55), p = g.attributes.position; g.translate(L / 2, 0, 0);
+    for (let q = 0; q < 4; q++) if (p.getX(q) > L / 2) p.setY(q, p.getY(q) * (lead ? .12 : .5));
+    if (lead) _q2.setFromEuler(new THREE.Euler(0, i * TAU / 4 + .4, Math.PI / 2)); else { _qq.setFromEuler(new THREE.Euler(Math.PI / 2 - .35, 0, .3 + k * .75, 'YZX')); _q2.setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 2.4); _q2.multiply(_qq); }
+    _mm.compose(_vv.set(0, lead ? 4.9 : 4.5 + k * .5, 0), _q2, _ss.set(1, 1, 1)); leaves.addBaked(bakeM(g, 0x93a884, _mm));
   }
   const lg = leaves.build(); shadeAO(lg, .8, 4.6, .5, 0, 0, 1.6);
   const t = { bark, leaves: crownNormals(lg, 0, 2.2, 0, .25), thinBark: barkGeo([[uvScale(P.cyl(.05, .19, 4.4, 4, true), 2, 4.4), 0, 2.2, 0, 0, 0, 0]]) };
-  t.lod = lighter(t, [.5, 1.2, 1.55], [.25, 1.45, 2.2], [.34, 1.3, 1.9], 0, .5); return t;
+  t.lod = lighter(t, [.5, 1.2, 1.55], [.25, 1.45, 2.2], [.34, 1.3, 1.9], 0, .5, 9); return t;
 }
 function cardOak(seed) {
   const r = mulberry32(seed), leaves = new Builder(), barkParts = [[uvScale(P.cyl(.12, .22, 2.3, 9), 2, 2.5), 0, 1.15, 0, 0, 0, 0]];

@@ -55,7 +55,8 @@ function firCard(atlas) {
     ctx.save(); ctx.translate(14 + r() * 70, H / 2 + (r() - .5) * 90); ctx.rotate((r() - .5) * .6);
     const k = len / rc[2]; tmp.width = Math.ceil(rc[2] * k); tmp.height = Math.ceil(rc[3] * k);
     const t = tmp.getContext('2d'); t.clearRect(0, 0, tmp.width, tmp.height); t.drawImage(atlas, rc[0], rc[1], rc[2], rc[3], 0, 0, tmp.width, tmp.height);
-    const dark = i < 4 ? .35 + r() * .3 : r() * .4; // the under-layer is in shade if (dark) { t.globalCompositeOperation = 'source-atop'; t.fillStyle = `rgba(6,18,8,${dark})`; t.fillRect(0, 0, tmp.width, tmp.height); t.globalCompositeOperation = 'source-over'; }
+    const dark = i < 4 ? .3 + r() * .25 : r() * .18; // the under-layer is in shade
+    if (dark) { t.globalCompositeOperation = 'source-atop'; t.fillStyle = `rgba(6,18,8,${dark})`; t.fillRect(0, 0, tmp.width, tmp.height); t.globalCompositeOperation = 'source-over'; }
     ctx.drawImage(tmp, 0, -tmp.height / 2); ctx.restore();
   }
   return cv;
