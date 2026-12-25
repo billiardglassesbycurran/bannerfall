@@ -77,10 +77,10 @@ export const MISSIONS = [
   },
   {
     name: 'III. The Commander\'s Road', map: 'forest', diff: 0, aiOff: true,
-    brief: 'A bandit chief camps in the woods. This time you fight in person: press Lead to see through your hero\'s eyes, call your troops with Orders, use a special attack, and cut the chief down.',
+    brief: 'A bandit chief camps in the woods. This time you fight in person: press the Play as button with the crown and step into your hero, call your troops with Orders, use a special attack, and cut the chief down.',
     goals: [
-      { t: 'Take the hero view (press Lead)', done: g => g.ms.led },
-      { t: 'Give your troops an order from the hero view (Orders)', done: g => g.ms.ord },
+      { t: 'Play as your hero (the button with the crown)', done: g => g.ms.led },
+      { t: 'Give your troops an order from there (Orders)', done: g => g.ms.ord },
       { t: 'Use one of your hero\'s special attacks', done: g => g.ms.abil },
       { t: 'Defeat the bandit chief', done: g => g.ms.chief },
     ],

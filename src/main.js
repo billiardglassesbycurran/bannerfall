@@ -473,7 +473,7 @@ const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '
 app.hint = () => {
   const g = app.game;
   if (g.mode === 'battle') return isTouch ? 'Tap <b>Army</b>, then an enemy or the ground. <b>Play as Commander</b> puts you in the fight.' : 'Ctrl+A selects your army; right-click enemies to attack. H = play as your Commander.';
-  return isTouch ? 'Tap a villager, then a tree, bush or gold mine. Tap a building to train people.' : 'Click a villager to gather and build, or a building to train people. Right-click gives orders.';
+  return isTouch ? 'Tap a peasant, then a tree, bush or gold mine. Tap a building to train people.' : 'Click a peasant to gather and build, or a building to train people. Right-click gives orders.';
 };
 
 // ---------------- modes ----------------

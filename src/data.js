@@ -42,7 +42,7 @@ export const UD = {
 
 export const MAX_POP = 150; // people a side can have, however many Houses it builds
 export const BD = {
-  hall:     { name: 'Town Hall', hp: 2400, size: 8, cost: {}, time: 60, trains: ['peasant'], pop: 15, drop: 1, atk: { dmg: 7, rng: 9, cd: 2 }, arm: 3, one: 1, desc: 'Trains villagers, stores everything, +15 population. Only one per side' },
+  hall:     { name: 'Town Hall', hp: 2400, size: 8, cost: {}, time: 60, trains: ['peasant'], pop: 15, drop: 1, atk: { dmg: 7, rng: 9, cd: 2 }, arm: 3, one: 1, desc: 'Trains peasants, stores everything, +15 population. Only one per side' },
   house:    { name: 'House', hp: 320, size: 4, cost: { w: 30 }, time: 12, pop: 10, arm: 1, desc: `+10 population (up to ${MAX_POP})` },
   mill:     { name: 'Mill', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'f', arm: 1, desc: 'Drop-off for food. Build it by berry bushes and farms' },
   lumber:   { name: 'Lumber Camp', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'w', arm: 1, desc: 'Drop-off for wood. Build it at the edge of a forest' },
@@ -156,7 +156,7 @@ export const DIFF = [
 export const MODES = {
   tutorial: { name: 'Tutorial', desc: 'New to Bannerfall? A guided first game: gather, build, train, fight, and ride into battle. The enemy waits until you are ready.' },
   castle:   { name: 'Castle', desc: 'Race to the Castle Age and build a Castle, then keep it standing for 5 minutes to win. Or wipe the enemy out. You start in the Bronze Age with extra resources.' },
-  campaign: { name: 'Campaign', desc: 'Four missions: muster an army, hold the ford, storm the highland pass, and face the Warlord.' },
+  campaign: { name: 'Campaign', desc: 'Seven missions, one after another. Each teaches a new part of the game, from your first farms to the last battle.' },
   online: { name: 'Online', desc: 'Play against a friend over the internet: one of you hosts and gets a code, the other joins with it. Skirmish rules.' },
   skirmish: { name: 'Skirmish', desc: 'Build a town, gather food, wood and gold, raise an army and burn down the enemy Town Hall.' },
   battle:   { name: 'Battle', desc: 'No building: two armies meet in the field. Hold all three banners and the enemy breaks. Command from above or ride in with your Commander.' },
