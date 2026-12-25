@@ -37,7 +37,7 @@ function loadPeer() {
 
 const LOOP = () => /[?&]loop/.test(location.search);
 const NOGAME = 'No game found with that code. Check the code, and that your friend has pressed Host and is still waiting.';
-const KINDS = new Set(['hello', 'bad', 'map', 'ready', 'start', 'rpc', 'pov', 'snap', 'full', 'ping', 'away', 'back', 'bye', 'again']); // everything the two sides ever say
+const KINDS = new Set(['hello', 'bad', 'map', 'ready', 'start', 'rpc', 'pov', 'snap', 'full', 'ping', 'away', 'back', 'bye', 'again', 'sum']); // everything the two sides ever say
 const now = () => performance.now();
 
 /** Test mode (?loop in the address): tabs of the same browser talk through a BroadcastChannel instead of the internet. Looks like a PeerJS connection. */

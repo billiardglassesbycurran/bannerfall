@@ -8,6 +8,7 @@ import { FX, BloodPools } from './effects.js';
 import { Ruins } from './ruins.js';
 import { Tutorial } from './tutorial.js';
 import { Guide } from './guide.js';
+import { Summary } from './summary.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Online } from './online.js';
@@ -517,7 +518,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
   if (god) loadLazy().then(() => app.game?.refreshFigures()); // dragon, troll, demon and skeleton models (only God-mode games download them)
-  g.onEnd = res => { if (app.campaign && res === 'win') saveProgress(app.campaign.id + 1); session.ended(); feel.ended(res); setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
+  g.onEnd = res => { if (app.campaign && res === 'win') saveProgress(app.campaign.id + 1); app.end.over(res); session.ended(); feel.ended(res); setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
   g.onUnitDeath = u => {
     feel.death(u);
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }
@@ -620,7 +621,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     rts.lookAt(hall.x + 6, hall.z - 6); rts.dist = rts.distT = 30;
   }
   g.recount();
-  app.ai = new AI(g, 1);
+  app.ai = new AI(g, 1); app.end.begin(g);
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
   g.fow = new FogOfWar(g, mode !== 'battle' && (!!app.multi || app.settings.fog !== false), resources); // (online both players have fog, whatever their settings)
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
@@ -633,29 +634,18 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (!tut && !mis && !app.multi) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'hold all three banners or wipe out the enemy army!' : 'survive 10 waves!'), 5);
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
-/** One sentence on why the game is over: the armies may still be on the field. */
-function endWhy(g, won) {
-  if (g.mode === 'castle') return g.castleHold?.[won ? 0 : 1] >= 300 ? (won ? 'Your Castle stood for five minutes. The realm is yours!' : 'The enemy Castle stood for five minutes. The realm is theirs.') : won ? 'The enemy is wiped out. The realm is yours!' : 'Your people have been wiped out.';
-  if (g.mode === 'battle') return g.field?.broken >= 0 ? (won ? 'You held all three banners, and the enemy army broke and fled!' : 'The enemy held all three banners, and your army broke.') : won ? 'The enemy army is beaten. The day is yours!' : 'Your army is beaten.';
-  if (g.mode === 'survival') return won ? 'You withstood all ten waves!' : `Your Town Hall fell in wave ${app.ai?.wave || 1} of 10.`;
-  return won ? 'The enemy Town Hall has fallen. The day is yours!' : 'Your Town Hall has fallen.';
-}
+/** The page after a match, a moment after it is decided. */
 function showEnd(res) {
   session.ended(); // (an online match leaves the game behind "Continue" alone)
   if (app.mode === 'pov') exitPOV();
-  const cm = app.campaign;
-  $('bNext').classList.toggle('hide', !(cm && res === 'win' && cm.id < MISSIONS.length - 1));
-  $('endT').textContent = res === 'win' ? (cm ? 'MISSION COMPLETE' : 'VICTORY') : 'DEFEAT';
-  if (cm && res === 'win' && cm.id === MISSIONS.length - 1) { $('endS').textContent = 'The Warlord is beaten and the valley is free. Campaign complete!'; $('end').classList.remove('hide'); return; }
-  const s = app.game.time | 0;
-  $('endS').textContent = (cm ? res === 'win' ? 'The day is yours, Commander.' : 'Your banner has fallen.' : endWhy(app.game, res === 'win')) + ` (${s / 60 | 0}m ${s % 60}s)`;
-  $('end').classList.remove('hide');
+  app.end.show(res); // (why, the numbers, stars or a tip, what next: summary.js)
 }
 const reloadTo = hash => session.go(hash);
 const onMap = (id, seed) => `&map=${id},${seed || 1}`; // (the map is built while the page loads: world.js reads it from the address)
 const misHash = (i, civ, diff) => `mission=${i},${civ},${diff}${onMap(MISSIONS[i].map)}`;
 /** The address that starts this same game again. */
-const playHash = () => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0], g.diff) : `play=${g.tutorial ? 'tutorial' : g.mode},${g.diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
+const playHash = (diff = app.game.diff) => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0], diff) : `play=${g.tutorial ? 'tutorial' : g.mode},${diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
+app.end = new Summary(app, { again: d => reloadTo(playHash(d)), mission: (i, d) => reloadTo(misHash(i, app.game.civKeys[0], d)) });
 app.toMission = i => { session.ended(); reloadTo(misHash(i, app.game?.civKeys[0] || app.cfg.civ, 0)); }; // (from the end of the tutorial: a newcomer starts on Squire)
 function startMission(i, civ) {
   const m = MISSIONS[i]; if (!m) return;
@@ -719,7 +709,7 @@ onBtn('bResume', () => { goFullscreen(); setPause(false); });
 session.sure('bRestart', () => { if (app.slot === 'online') session.replace('solo', () => reloadTo(playHash())); else reloadTo(playHash()); });
 session.sure('bQuit', () => (app.multi ? online.leave() : session.toMenu()), () => app.multi || !app.kept); // (a game that can't be kept is not left by a slip of the thumb)
 onBtn('bReplay', () => { if (app.multi) online.again(true); else reloadTo(playHash()); });
-onBtn('bNext', () => reloadTo(misHash(app.campaign.id + 1, app.game.civKeys[0], app.game.diff)));
+onBtn('bNext', () => app.end.next[1]()); onBtn('bEase', () => app.end.ease[1]());
 onBtn('bMenu', () => reloadTo(''));
 onBtn('bLook', () => $('end').classList.add('hide'));
 onBtn('bFs', () => session.toggleFull());
