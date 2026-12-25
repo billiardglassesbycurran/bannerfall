@@ -33,7 +33,7 @@ export function strike(g, u, kind, mark) {
   if (!canAct(g, u) || u.blow || u.cd > 0 || u.dodgeT > g.time) return false; let m = moveFor(u, kind); if (!m) return false;
   const T = g.time; if (m === 'cut') { u.combo = T - (u.blowT ?? -9) < CHAIN && u.combo >= 0 ? (u.combo + 1) % comboOf(u) : 0; if (u.combo === comboOf(u) - 1) m = 'last'; } else if (m !== 'shot') u.combo = -1; else u.combo = ((u.combo ?? -1) + 1) % 3;
   const M = MOVES[m], wind = m === 'shot' && u.d.magic ? .28 : M.wind; if (typeof mark !== 'object' || !mark?.alive) mark = null;
-  u.blow = { m, t: mark, at: T + wind }; u.swingT = -wind; u.cd = Math.max(wind + .12, u.d.cd * M.pace); u.blocking = false;
+  u.blow = { m, t: mark, at: T + wind }; u.blowW = wind; u.blowN = (u.blowN | 0) + 1; u.lastMove = m; u.swingT = -wind; u.cd = Math.max(wind + .12, u.d.cd * M.pace); u.blocking = false;
   u.spec = m === 'leap' || m === 'kick' ? m : null; u.specAt = T + wind; g.onBlow?.(u, m, wind); return m;
 }
 /** Everything the blow catches where it lands: [who, damage factor], the one aimed at first. */
