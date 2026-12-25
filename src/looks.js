@@ -120,6 +120,10 @@ const OWN = { romans: ['house', 'hall'], chinese: ['house', 'hall', 'temple'], n
 export const SKIP = new Set(['rune0', 'rune1', 'rune2', 'mill', 'market', 'range', 'stable', 'workshop', 'smith', 'store', 'barracks', 'lumber', 'mining', 'outpost', 'dock', 'tower', 'castle']);
 export const ownShape = (kind, civ) => SKIP.has(kind) || !!OWN[civ]?.includes(kind);
 
+/** The Fortified Hall's four corner towers at (+-X, +-Z), h high, with the two banners flying from those at the front. */
+export function towers(b, C, X, Z, h, banner) {
+  for (const [x, z] of [[-X, -Z], [X, -Z], [-X, Z], [X, Z]]) { b.add(P.cyl(.4, .46, h, 10), C.stone, x, h / 2, z); b.add(P.cyl(.47, .47, .16, 10), C.dstone, x, h, z); b.add(P.cone(.54, .8, 10), C.tile, x, h + .48, z); if (z > 0) banner(x, h + .7, z); }
+}
 /** Draws `kind` in the people's own shape; false = there is none. t = models.js helpers { roof, flag, base, walls, C }. */
 export function peopleShape(b, kind, civ, look, tc, t) {
   const L = CIV_LOOK[civ], age = look.age || 0, { roof, flag, base, C } = t; if (!L || !['house', 'hall', 'temple'].includes(kind)) return false;
@@ -128,7 +132,8 @@ export function peopleShape(b, kind, civ, look, tc, t) {
   const side = (x, y, z, w = .26, h = .34) => { const s = Math.sign(x); box(b, L.timber, x, y, z, .05, h + .1, w + .1); box(b, WINDOW, x + s * .02, y, z, .05, h, w); box(b, L.timber, x + s * .045, y, z, .02, h, .03); };
   const col = (x, y, z, h, r = .1, c = MARBLE) => { b.add(P.cyl(r * .86, r, h, 10), c, x, y + h / 2, z); box(b, c, x, y + .04, z, r * 2.6, .08, r * 2.6); box(b, c, x, y + h - .04, z, r * 2.6, .09, r * 2.6); };
   const steps = w => { for (const [top, z] of [[.6, 2.07], [.5, 2.2], [.27, 2.5], [.14, 2.62]]) box(b, MARBLE, 0, top - .3, z, w, .6, .15); }; // up from the ground, and up to the raised floor
-  const turrets = (X, Z, h) => { if (look.fort) for (const [x, z] of [[-X, -Z], [X, -Z], [-X, Z], [X, Z]]) { b.add(P.cyl(.4, .46, h, 10), C.stone, x, h / 2, z); b.add(P.cyl(.47, .47, .16, 10), C.dstone, x, h, z); b.add(P.cone(.54, .8, 10), C.tile, x, h + .48, z); } };
+  /** A hall's two banners: on poles before it (at xl and xr), or, once it is a Fortified Hall, on its towers. */
+  const banners = (xl, xr, y, z, tall, X, Z, h) => { if (look.fort) towers(b, C, X, Z, h, (x, y1, z1) => flag(b, tc, x, y1, z1, 1.5)); else for (const x of [xl, xr]) flag(b, tc, x, y, z, tall); };
   if (civ === 'romans') {
     if (kind === 'house') { // villa: white walls on a red foot, low tiled roofs, a little porch
       base(1.95, .22); box(b, C.plaster, 0, .82, -.12, 1.64, 1.3, 1.36); box(b, L.trim, 0, .3, -.12, 1.67, .34, 1.39); roof(b, 1.86, .62, 1.72, C.tile, 0, 1.47, -.12);
@@ -142,7 +147,7 @@ export function peopleShape(b, kind, civ, look, tc, t) {
     for (const x of [-1.05, -.35, .35, 1.05]) col(x, .7, 1.75, 2.0, .15); box(b, MARBLE, 0, 2.78, 1.4, 2.7, .22, 1.0); b.add(t.prism(1.5, .72, 3.0), C.tile, 0, 2.88, 1.35, 0, Math.PI / 2, 0); b.add(t.prism(1.53, .6, 2.5), C.plaster, 0, 2.89, 1.35, 0, Math.PI / 2, 0); b.add(P.ball(.16, 8, 6), 0xd6a533, 0, 3.12, 2.12, 0, 0, 0, 1, 1, .4);
     door(0, .7, .83, .8, 1.5); for (const x of [-.7, .7]) box(b, tc, x, 1.7, .84, .42, 1.3, .03); for (const x of [-1.55, 1.55]) win(x, 1.85, .82, .3, .5); for (const z of [-1.2, 0]) for (const s of [-1, 1]) side(s * 1.96, 1.9, z, .3, .5);
     if (age >= 2) { box(b, C.plaster, 0, 3.75, -.75, 1.5, 1.6, 1.3); roof(b, 1.8, .62, 1.62, C.tile, 0, 4.55, -.75); for (const x of [-.4, 0, .4]) win(x, 4.05, -.09, .2, .4); }
-    flag(b, tc, -2.1, .3, 2.2, 3.0); flag(b, tc, 2.1, .3, 2.2, 3.0); turrets(2.15, 1.95, 3.0); return true;
+    banners(-2.1, 2.1, .3, 2.2, 3.0, 2.15, 1.95, 3.0); return true;
   }
   if (civ === 'chinese') {
     const posts = (X, Z, y, h, n, r = .06) => { for (let i = 0; i < n; i++) for (const z of [Z, -Z]) b.add(P.cyl(r, r, h, 8), L.timber, -X + i * 2 * X / (n - 1), y + h / 2, z); };
@@ -163,7 +168,7 @@ export function peopleShape(b, kind, civ, look, tc, t) {
     const y2 = 3.35; box(b, C.plaster, 0, y2 + .45, 0, 2.5, .95, 1.5); box(b, L.timber, 0, y2 + .95, 0, 2.75, .12, 1.75); roof(b, 3.3, 1.2, 2.6, C.tile, 0, y2 + .98, 0); for (const x of [-.8, 0, .8]) win(x, y2 + .5, .76, .34, .42);
     if (age >= 2) for (const s of [-1, 1]) { b.add(P.ball(.2, 8, 6), 0xd6a533, s * 1.15, .95, 2.05); box(b, C.stone, s * 1.15, .7, 2.05, .4, .3, .4); } // gilt guardians by the steps
     door(0, .7, 1.06, .8, 1.35); for (const x of [-1.2, 1.2]) win(x, 1.6, 1.06, .5, .6); for (const s of [-1, 1]) { side(s * 1.76, 1.6, -.1, .6, .6); box(b, tc, s * .72, 1.55, 1.62, .3, 1.2, .02); lamp(b, s * 1.95, 1.95, 1.68); }
-    flag(b, tc, -2.3, 0, 2.5, 3.6); flag(b, tc, 2.0, 0, 2.5, 3.6); turrets(2.15, 1.95, 3.0); return true;
+    banners(-2.3, 2.0, 0, 2.5, 3.6, 2.15, 1.95, 3.0); return true;
   }
   if (civ === 'norse') {
     const shields = (n, X, y, z, r) => { for (let i = 0; i < n; i++) { const x = -X + i * 2 * X / (n - 1); b.add(P.cyl(r, r, .04, 12), i % 2 ? L.trim : tc, x, y, z, Math.PI / 2, 0, 0); b.add(P.ball(r * .28, 6, 4), 0xb8bcc2, x, y, z + .03); } };
@@ -179,7 +184,7 @@ export function peopleShape(b, kind, civ, look, tc, t) {
     roof(b, 4.8, 2.05, 4.0, C.thatch, 0, 1.75, 0); box(b, C.plaster, 0, 1.35, 1.75, 1.3, 1.7, .9); b.add(t.prism(1.9, 1.15, 1.75), C.thatch, 0, 2.15, 1.8, 0, Math.PI / 2, 0); b.add(t.prism(1.92, .98, 1.5), C.plaster, 0, 2.15, 1.8, 0, Math.PI / 2, 0);
     door(0, .4, 2.21, .74, 1.4); for (const s of [-1, 1]) { b.add(P.cyl(.1, .13, 2.5, 6), L.trim, s * .78, 1.35, 2.35); b.add(P.cone(.13, .5, 4), L.trim, s * .78, 2.75, 2.42, .5, 0, 0); win(s * .78 * 2.2, 1.45, 1.38, .3, .3); } shields(8, 1.95, 1.0, 1.44, .2);
     if (age >= 2) { box(b, C.plaster, -1.3, 4.4, 0, .9, 1.2, .9); roof(b, 1.35, .8, 1.35, C.tile, -1.3, 4.9, 0); win(-1.3, 4.5, .46, .24, .34); } box(b, C.stone, 1.2, 4.55, 0, .5, .7, .5);
-    flag(b, tc, -2.15, .3, 2.15, 3.0); flag(b, tc, 2.15, .3, 2.15, 3.0); turrets(2.2, 1.8, 3.0); return true;
+    banners(-2.15, 2.15, .3, 2.15, 3.0, 2.2, 1.8, 3.0); return true;
   }
   if (civ === 'mongols') {
     if (kind === 'house') { ger(b, L, .88, .78, .62, 0, .02, 0, tc); box(b, 0x8a6a44, .95, .12, .55, .3, .24, .3); b.add(P.cyl(.02, .02, .9, 5), L.timber, -.95, .45, .5); b.add(P.cone(.09, .3, 7, 1, true), 0x1d1712, -.95, .85, .5); return true; }
@@ -193,7 +198,7 @@ export function peopleShape(b, kind, civ, look, tc, t) {
     ger(b, L, 1.62, 1.45, 1.25, 0, .4, -.35, tc); b.add(P.cyl(.4, .46, .34, 12), FELT, 0, 3.2, -.35); b.add(P.ball(.2, 8, 6), 0xd6a533, 0, 3.5, -.35); b.add(P.cone(.07, .5, 6), 0xd6a533, 0, 3.85, -.35);
     for (const s of [-1, 1]) { ger(b, L, .62, .72, .5, s * 1.72, .4, 1.35, tc); b.add(P.cyl(.05, .06, 1.7, 6), L.timber, s * .55, 1.2, 1.62); } box(b, tc, 0, 2.05, 1.42, 1.3, .05, .7, .16); // an awning over the door
     if (age >= 2) { ger(b, L, .7, .8, .55, 1.55, .4, -1.6, tc); ger(b, L, .7, .8, .55, -1.55, .4, -1.6, tc); }
-    flag(b, tc, -2.2, .3, 2.25, 3.4); flag(b, tc, 2.2, .3, 2.25, 3.4); turrets(2.25, 2.1, 2.6); return true;
+    banners(-2.2, 2.2, .3, 2.25, 3.4, 2.25, 2.1, 2.6); return true;
   }
   return false;
 }

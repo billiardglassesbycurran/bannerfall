@@ -115,11 +115,11 @@ export class RTSView {
   /** What is under the screen point? Returns {ent, p} where ent is a unit, building, resource or null. */
   pick(sx, sy, touch) {
     const p = this.pickGround(sx, sy);
-    const u = this.pickUnit(sx, sy, touch ? 40 : 24), rs = this.pickRes(sx, sy, touch);
-    // a unit wins unless the tap is clearly on a resource/animal and not really on the unit
-    if (u) { const us = this.unitScore;
-      if (!rs || us <= rs.s * 1.6 || us < .5) return { ent: u, p: p || new THREE.Vector3(u.x, u.y, u.z) }; }
-    const b = this.pickBuilding(sx, sy); if (b) return { ent: b, p: p || new THREE.Vector3(b.x, b.y, b.z) };
+    const u = this.pickUnit(sx, sy, touch ? 40 : 24), rs = this.pickRes(sx, sy, touch), b = this.pickBuilding(sx, sy);
+    // a unit wins when the finger is really on it. Only near it, a building, resource or animal under the finger wins, and so does the ground beside troops you have selected
+    if (u) { const us = this.unitScore, beside = u.selected && this.a.sel.length > 1 && performance.now() - this.lastTap.t > 400;
+      if (us < .5 || (!b && !beside && (!rs || us <= rs.s * 1.6))) return { ent: u, p: p || new THREE.Vector3(u.x, u.y, u.z) }; }
+    if (b) return { ent: b, p: p || new THREE.Vector3(b.x, b.y, b.z) };
     if (rs) return { ent: rs.ent, p: p || new THREE.Vector3(rs.ent.x, 0, rs.ent.z) };
     if (!p) return { ent: null, p: null };
     { let best = null, bd = touch ? 2 : 1.3; for (const a of animals) if (a.alive && !a.fowHidden) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; best = a; } } if (best) return { ent: best, p }; } // deer
@@ -196,7 +196,11 @@ export class RTSView {
     this.vel.x = this.vel.y = 0;
     const p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button, type: e.pointerType, mode: null, alt: e.altKey };
     this.ptrs.set(e.pointerId, p); if (this.ptrs.size === 1 && p.btn === 0) p.grab = this.a.ghostGrab?.(p.x0, p.y0, p.type === 'touch'); // took hold of a building's preview, or of the flag where new troops gather
-    if (p.type === 'touch' && this.ptrs.size === 2) { for (const q of this.ptrs.values()) q.mode = 'multi'; this.box.classList.add('hide'); this.pinch = null; }
+    if (p.type === 'touch' && this.ptrs.size > 2) p.mode = 'done'; // a third finger, or the edge of the hand: nothing
+    if (p.type === 'touch' && this.ptrs.size === 2) {
+      for (const q of this.ptrs.values()) { if (q.mode === 'line') this.a.lineDrag('pause'); if (q.grab?.flag) { this.a.rally.drop(q.grab, false); q.grab = null; } q.mode = 'multi'; }
+      this.box.classList.add('hide'); this.pinch = null;
+    }
     // touch: hold a finger still for a moment and the next drag draws a selection box (a short buzz tells you it's ready)
     if (p.type === 'touch' && this.ptrs.size === 1 && !this.a.pending) setTimeout(() => {
       if (this.ptrs.get(p.id) !== p || p.mode || Math.hypot(p.x - p.x0, p.y - p.y0) > 10 || this.a.pending) return;
@@ -259,7 +263,7 @@ export class RTSView {
     for (const q of this.ptrs.values()) q.mode = 'done'; this.pinch = null; this.vel.x = this.vel.y = 0;
   }
   setBoxMode(on) { this.boxMode = on; document.getElementById('bBox')?.classList.toggle('on', on); }
-  cancel() { for (const p of this.ptrs.values()) if (p.mode === 'line') this.a.lineDrag('cancel'); this.ptrs.clear(); this.pinch = null; this.box.classList.add('hide'); this.vel.x = this.vel.y = 0; }
+  cancel() { for (const p of this.ptrs.values()) { if (p.mode === 'line') this.a.lineDrag('cancel'); if (p.grab?.flag) this.a.rally.drop(p.grab, false); } this.ptrs.clear(); this.pinch = null; this.box.classList.add('hide'); this.vel.x = this.vel.y = 0; }
   wheel(e) {
     // trackpad: two-finger sideways swipe rotates, pinch (ctrl+wheel) zooms; mouse wheel zooms
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey) { this.yawGoal = null; this.yaw -= e.deltaX * .004; return; }

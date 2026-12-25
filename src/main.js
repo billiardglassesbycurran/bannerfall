@@ -431,7 +431,7 @@ function confirmPlace(keep) {
     if (!p.a) { p.a = { cx: p.cx, cz: p.cz }; showWallLine(p); return; }
     const cells = p.cells || [[p.cx, p.cz]], made = [];
     for (const [cx, cz] of cells) { const b = app.game.startBuilding(0, p.btype, cx, cz, []); if (b) made.push(b); }
-    if (!made.length) { app.toast(app.game.afford(0, d.cost) ? `Can't build a ${p.btype} there.` : 'Not enough wood.', 2); app.refuse(); clearLineGhosts(); p.a = null; p.cells = null; if (ghost) ghost.visible = true; return; }
+    if (!made.length) { app.toast(app.game.afford(0, d.cost) ? `Can't build a ${p.btype} there.` : 'Not enough wood.', 2); app.refuse(); clearLineGhosts(); p.a = null; p.cells = null; if (ghost) ghost.visible = true; app.setPending(p); return; }
     builders.forEach((u, i) => app.game.build(u, made[Math.min(made.length - 1, Math.floor(i * made.length / Math.max(1, builders.length)))]));
     app.toast(`${made.length} ${p.btype} piece${made.length > 1 ? 's' : ''} placed${made.length < cells.length ? ` (${cells.length - made.length} skipped: blocked or not enough wood)` : ''}.`, 3);
     feel.placed(made[0]); clearLineGhosts(); p.a = null; p.cells = null; if (!keep) app.cancelPending(); else { ghost.visible = true; app.setPending(p); }
@@ -466,6 +466,7 @@ app.pendingAt = (x, z, ent, shift) => {
 app.lineDrag = (phase, sx, sy) => {
   const p = app.pending; if (!p || p.type !== 'place' || !LINE[p.btype]) return false;
   if (phase === 'cancel') { clearLineGhosts(); p.a = p.cells = null; p.drag = false; if (ghost) ghost.visible = true; app.setPending(p); return true; }
+  if (phase === 'pause') { p.drag = false; showWallLine(p); return true; } // a second finger came down: the line stays; a tap moves its end, ✓ builds it
   const g = rts.pickGround(sx, sy);
   if (phase === 'start') { if (!g) return false; moveGhost(g.x, g.z); p.a = { cx: p.cx, cz: p.cz }; p.drag = true; showWallLine(p); return true; }
   if (phase === 'move') { if (g) moveGhost(g.x, g.z); return true; }

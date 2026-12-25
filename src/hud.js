@@ -84,7 +84,7 @@ export class HUD {
   update(dt) {
     const g = this.a.game; if (!g) return;
     const T = g.T[0];
-    $('rf').textContent = T.f | 0; $('rw').textContent = T.w | 0; $('rg').textContent = T.g | 0; $('rs').textContent = (T.s || 0) | 0;
+    const n = v => (v >= 1e4 && innerWidth < 561 ? (v / 1000 | 0) + 'k' : v | 0); $('rf').textContent = n(T.f); $('rw').textContent = n(T.w); $('rg').textContent = n(T.g); $('rs').textContent = n(T.s || 0); // (upright the bar is narrow)
     $('rp').textContent = g.mode === 'battle' ? `${T.pop}` : `${T.pop}/${T.cap}`; $('rp').style.color = T.pop >= T.cap && g.mode !== 'battle' ? '#ff8a6a' : '';
     const s = g.time | 0; $('clock').textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
     $('info').textContent = this.a.infoText();

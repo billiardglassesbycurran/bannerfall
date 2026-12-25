@@ -119,9 +119,9 @@ export function initSession(app, ui) {
     [() => playing() && !app.game.over, () => ui.setPause(true)],
     [() => shown('title'), () => ui.showHome()],
   ];
-  const next = () => steps.find(([is]) => is()); let armed = !!history.state?.bf;
-  const arm = () => { if (!armed && next()) { armed = true; try { history.pushState({ bf: 1 }, ''); } catch { /* not allowed here */ } } };
-  addEventListener('popstate', () => { armed = !!history.state?.bf; if (armed) return; const s = next(); if (s) s[1](); else history.back(); });
+  const next = () => steps.find(([is]) => is()); let depth = history.state?.bf | 0; // how many of these extra steps there are now: one more after each touch, up to three, so that several Back gestures in a row work
+  const arm = () => { if (depth < 3 && next()) { try { history.pushState({ bf: depth + 1 }, ''); depth++; } catch { /* not allowed here */ } } };
+  addEventListener('popstate', () => { const was = depth; depth = history.state?.bf | 0; if (depth > was) return; const s = next(); if (s) s[1](); else history.go(-depth || -1); }); // (nothing left to go back from: past the extra steps, then away)
   // (browsers skip steps that were added without the player touching the page, so it is put there right after a tap or a key)
   for (const ev of ['pointerup', 'keyup']) addEventListener(ev, () => { if (app.game && playing()) full(); setTimeout(arm, 0); }, true);
   addEventListener('keydown', e => { const s = e.code === 'Escape' && steps.slice(0, 3).find(([is]) => is()); if (s) { e.stopImmediatePropagation(); e.preventDefault(); s[1](); } }, true); // Esc closes a question, Settings and Help too

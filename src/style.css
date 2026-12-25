@@ -50,6 +50,11 @@ html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; b
 #toasts { position:fixed; top:calc(44px + var(--st)); left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:4px; z-index:7; pointer-events:none; }
 .toast { background:var(--panel); border:1px solid var(--gold); border-radius:8px; padding:5px 12px; font-size:13.5px; line-height:1.3; transition:opacity .5s; text-align:center; max-width:100%; box-sizing:border-box; }
 
+/* what the setup page and Settings say must not be hidden behind them: over the page (on a phone's setup page where the summary stands, beside Begin) */
+body:has(#title:not(.hide)) #toasts, body:has(#settings:not(.hide)) #toasts { z-index:21; top:auto !important; bottom:calc(84px + var(--sb)); } body:has(#title:not(.hide)) .toast:not(:last-child), body:has(#settings:not(.hide)) .toast:not(:last-child) { display:none; }
+@media (max-width:640px) { body:has(#title:not(.hide)) #toasts { width:88vw; } }
+@media (max-height:500px) { body:has(#title:not(.hide)) #toasts { left:calc(8px + var(--sl)); right:calc(166px + var(--sr)); width:auto; bottom:calc(5px + var(--sb)); transform:none; align-items:flex-start; } }
+
 /* POV */
 /* ---------- hero view ---------- */
 .btn.big { width:76px; height:76px; border-radius:50%; font-size:22px; } .btn.big small { font-size:10px; }
@@ -99,7 +104,7 @@ html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; b
 #xhair.tick::after { content:''; position:absolute; left:50%; top:50%; width:26px; height:26px; margin:-13px; animation:tick .28s ease-out forwards; background:linear-gradient(45deg, transparent 47%, #fff 47% 53%, transparent 53%), linear-gradient(-45deg, transparent 47%, #fff 47% 53%, transparent 53%); -webkit-mask:radial-gradient(circle, transparent 5px, #000 6px); mask:radial-gradient(circle, transparent 5px, #000 6px); } @keyframes tick { from { transform:scale(.6); opacity:1; } to { transform:scale(1.25); opacity:0; } }
 
 /* screens */
-.scr { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; z-index:20; padding:12px;
+.scr { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; z-index:20; padding:max(12px, var(--st)) max(12px, var(--sr)) max(12px, var(--sb)) max(12px, var(--sl));
   background:radial-gradient(ellipse at center, rgba(20,14,8,.35), rgba(10,7,4,.85)); overflow:auto; touch-action:pan-y; }
 .scr * { touch-action:pan-y; }
 .scr h1 { margin:0; font-size:clamp(30px,7vw,60px); letter-spacing:6px; color:var(--gold2); text-shadow:0 3px 0 #000, 0 0 24px rgba(255,200,90,.35); }
@@ -152,11 +157,15 @@ html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; b
 #hTut.first { border-color:#9ad8a0; box-shadow:0 0 0 2px rgba(150,255,140,.35); }
 @media (max-height:500px) and (orientation:landscape) {
   #home { flex-direction:row; gap:28px; background:linear-gradient(90deg, rgba(8,5,2,.1), rgba(8,5,2,0) 40%, rgba(8,5,2,.3)), linear-gradient(180deg, rgba(8,5,2,.3), rgba(8,5,2,0) 30%, rgba(8,5,2,0) 52%, rgba(8,5,2,.8)); }
-  .homebrand { max-width:42vw; align-self:flex-end; margin-bottom:max(24px, 5vh); } /* (below the castle, not over it) */
+  .homebrand { max-width:42vw; align-self:flex-end; margin-bottom:calc(max(38px, 5vh) + var(--sb)); } /* (below the castle, not over it) */
+  .homefoot { right:auto; left:calc(10px + var(--sl)); width:calc(50vw - 20px - var(--sl)); bottom:calc(6px + var(--sb)); font-size:10.5px; line-height:1.25; } /* (two short lines under the name, not behind the buttons) */
   .homemenu { gap:6px; width:min(310px, 46vw); } .homemenu .btn.mbtn { min-height:48px; font-size:16px; padding:4px 12px; gap:10px; } .homemenu .btn.mbtn.primary { min-height:54px; font-size:18px; }
   .homemenu .btn.mbtn .mi { width:32px; height:32px; } .homeicons .btn.icon { min-height:44px; } .crest { width:52px; } #home h1, #loading h1 { font-size:clamp(24px,4.5vw,44px); letter-spacing:.09em; margin-right:-.09em; } #home h2, #loading h2 { font-size:12px; } .orn { margin:3px auto 2px; }
 }
 
+@media (max-height:345px) and (orientation:landscape) { /* a phone's browser with its address bar showing: two buttons side by side, so that nothing is cut off */
+  .homemenu { display:grid; grid-template-columns:1fr 1fr; width:min(360px, 49vw); } .homemenu #bContinue, .homemenu #hPlay { grid-column:1 / -1; } .homeicons { margin:0; gap:6px; } .homeicons .btn.icon { flex:1; min-width:0; padding-left:2px; padding-right:2px; }
+}
 #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#1b140c; color:var(--gold2); font-size:20px; letter-spacing:2px; z-index:30; }
 #err { position:fixed; left:8px; right:8px; top:40px; padding:8px; background:#600c; color:#fff; font:12px monospace; white-space:pre-wrap; z-index:40; border-radius:6px; cursor:pointer; }
 #err::after { content:'The game goes on. Tap to close.'; opacity:.75; } #loading ~ #err::after { content:none; }
@@ -208,7 +217,7 @@ label.set input:disabled { opacity:.35; }
 #godp .gsec { margin:8px 0 2px; color:var(--gold2); font-size:11px; letter-spacing:.12em; text-transform:uppercase; border-top:1px solid rgba(216,180,90,.3); padding-top:6px; }
 #godp .gsec small { text-transform:none; letter-spacing:0; opacity:.7; }
 #godp label.set { min-height:40px; font-size:13px; }
-#godp { touch-action:pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+#godp, #godp * { touch-action:pan-y; } #godp { overscroll-behavior:contain; -webkit-overflow-scrolling:touch; } #godp #godX { min-width:52px; min-height:44px; margin:-4px -4px -4px 0; }
 #godp .gcheats { display:flex; flex-direction:column; } #godp .gcheats #godAge { margin-top:6px; min-height:44px; }
 /* phones on their side: a wide panel with cheats on the left and summoning on the right, so everything shows at once */
 @media (max-height: 520px) {
@@ -216,7 +225,7 @@ label.set input:disabled { opacity:.35; }
   #godp .gbody { display:grid; grid-template-columns:minmax(170px, .8fr) 1.4fr; gap:12px; }
   #godp .gcheats label.set { min-height:40px; font-size:12px; } #godp .gcheats #godAge { margin-top:4px; }
   #godp .gsec { margin-top:2px; padding-top:3px; }
-  #godU { grid-template-columns:repeat(auto-fill, minmax(70px, 1fr)); gap:4px; } #godU .btn { min-height:50px; font-size:10.5px; } #godU .btn .bi { width:24px; height:24px; }
+  #godp #godU { grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); gap:4px; } #godp #godU .btn { min-height:62px; font-size:11.5px; } #godp #godU .btn .bi { width:38px; height:38px; border-radius:7px; background:radial-gradient(#7a6144, #2c1f12); } /* (#godp in front: the general rules for these buttons stand further down) */
 }
 /* phones held upright: a slimmer top bar so the God, map and pause buttons stay on screen */
 @media (max-width: 560px) {

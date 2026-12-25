@@ -28,10 +28,10 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #selhp i { display:block; height:100%; width:100%; background:linear-gradient(#6dbb58,#35752a); transition:width .2s; }
 #selhp b { position:absolute; inset:0; font:700 12px/12px system-ui,sans-serif; text-align:center; color:#fff; text-shadow:0 1px 2px #000, 0 0 3px #000; }
 #selhp.mid i { background:linear-gradient(#f2d26a,#c9a034); } #selhp.low i { background:linear-gradient(#ff8a6a,#c0442c); }
-#seldesc { font-size:12.5px; line-height:1.24; color:#efe3c6; text-shadow:0 1px 0 #000; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; } #seldesc.long { -webkit-line-clamp:6; } @media (max-height:380px) { #seldesc { -webkit-line-clamp:3; } }
+#seldesc { font-size:12.5px; line-height:1.24; color:#efe3c6; text-shadow:0 1px 0 #000; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; } #seldesc.long { -webkit-line-clamp:6; } @media (max-height:380px) { #seldesc { -webkit-line-clamp:3; } } @media (max-height:500px) { #selp:has(.qi) #seldesc { -webkit-line-clamp:1; } } /* (a phone: the text gives way to the row of pictures) */
 /* small pictures under the name: what a building is training (tap = cancel), or who is in a mixed group (tap = only those) */
-#selq { display:flex; gap:4px; margin-top:auto; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; } #selq, #selq * { touch-action:pan-x; } #selq::-webkit-scrollbar { display:none; } #selq:empty { display:none; }
-#selp:has(.qi:nth-child(6)) { flex-basis:372px; } #selp:has(.qi:nth-child(7)) { flex-basis:420px; } #selp:has(.qi:nth-child(8)) { flex-basis:468px; } /* many kinds in one group: the panel makes room if there is any */
+#selq { flex:none; display:flex; gap:4px; margin-top:auto; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; } #selq, #selq * { touch-action:pan-x; } #selq::-webkit-scrollbar { display:none; } #selq:empty { display:none; }
+@media (min-width:561px) { #selp:has(.qi:nth-child(6)) { flex-basis:372px; } #selp:has(.qi:nth-child(7)) { flex-basis:420px; } #selp:has(.qi:nth-child(8)) { flex-basis:468px; } } /* many kinds in one group: the panel makes room if there is any (upright the panels are stacked: there this number would be its height) */
 @media (min-width:1100px) { #selp:has(.qi:nth-child(9)) { flex-basis:516px; } #selp:has(.qi:nth-child(10)) { flex-basis:564px; } #selp:has(.qi:nth-child(11)) { flex-basis:612px; } #selp:has(.qi:nth-child(12)) { flex-basis:660px; } } /* (a mouse cannot push the row along as a finger does) */
 #selq .qi { position:relative; flex:none; width:44px; height:44px; padding:0; min-width:0; min-height:0; border-radius:8px; overflow:hidden; }
 #selq .qi .bi { width:36px; height:36px; margin:0 auto; } #selq .qi .n { position:absolute; right:2px; bottom:0; font:700 13px/15px system-ui,sans-serif; color:#fff; text-shadow:0 1px 2px #000, 0 0 3px #000; }
@@ -137,7 +137,10 @@ body.povon .toast.go { min-height:0; pointer-events:none; } body.povon .toast.go
   #selq { position:absolute; right:8px; bottom:122px; } #seltxt { padding-right:4px; } #selp:has(.qi) #seltxt { padding-right:min(48%, 200px); } #selp:has(.qi) #selq { max-width:200px; overflow-x:auto; scrollbar-width:none; }
   #card { flex:0 0 118px; width:100%; border-left:none; border-top:none; border-radius:0; --bp:0 7px 0 4px; --gp:7px; --gc:4px; padding-bottom:calc(5px + var(--sb)); } #card .grp:first-child { margin-left:auto; } #card .grp:last-child { margin-right:auto; }
   #place { width:calc(100vw - 16px); justify-content:space-between; } #ptxt { flex:1; max-width:none; } #hint { max-width:88vw; } #tip { max-width:86vw; }
-  #goals { top:calc(230px + var(--st)); } #tutor { left:8px; right:8px; top:calc(240px + var(--st)); width:auto; margin:0; transform:none; } .bhead { flex-wrap:wrap; } .bhead .tabs { order:3; flex:1 0 100%; } #pause .btn { min-width:44%; } #pause .leave .btn { min-width:44%; }
+  body #goals { top:calc(236px + var(--st)); } #bAnother { bottom:calc((var(--bh) + 114px) * var(--bz) + var(--sb)); } #battlebar { left:calc(200px + var(--sl)); right:calc(8px + var(--sr)); transform:none; white-space:normal; text-align:center; }
+  #top { gap:5px; padding-left:calc(6px + var(--sl)); padding-right:calc(6px + var(--sr)); font-size:12px; } #top .res { gap:2px; } #top .ic { width:11px; height:11px; } #top .btn.sm { flex:none; margin:0; } #top #bGod, #top #bGod.hide + #bMap { margin-left:auto; }
+  @media (max-width:380px) { #top { gap:3px; font-size:11px; } #top .btn.sm { min-width:40px; } }
+  #tutor { left:8px; right:8px; top:calc(240px + var(--st)); width:auto; margin:0; transform:none; } .bhead { flex-wrap:wrap; } .bhead .tabs { order:3; flex:1 0 100%; } #pause .btn { min-width:44%; } #pause .leave .btn { min-width:44%; }
 }
 
 /* ---- learning the game: the lesson box (tutorial.js) and the gold arrow over what it is about (guide.js) ---- */

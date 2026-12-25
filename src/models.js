@@ -7,7 +7,7 @@ import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { catapultParts, bombardParts, warwagonParts, battlecarParts } from './siege.js';
 import { GM, buildingParts } from './gltfmodels.js';
-import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape } from './looks.js';
+import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape, towers } from './looks.js';
 import { workShape, wallShape } from './works.js';
 import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure, VIEW } from './anim.js';
 import { NAT } from './nature.js';
@@ -841,6 +841,11 @@ export function buildingMesh(kind, team, shadows, look) {
       box(b, C.stone, 0, .08, 2.2, 1.5, .16, .5); box(b, T.tile, 0, 2.3, 2.2, 1.6, .07, .72, .42); for (const x of [-.66, .66]) box(b, T.timber, x, 2.06, 2.1, .08, .08, .5, -.6);
       box(b, T.timber, 0, 3.32, 1.97, .84, .9, .1); for (const x of [-.18, .18]) box(b, WINDOW, x, 3.32, 2.0, .3, .7, .06);
     });
+    if (kind === 'hall' && look?.fort) { g.userData.fort = 1; // the Fortified Hall: a stone tower at each corner of the house, the banners on top
+      const box3 = new THREE.Box3(), k = growOf(kind), T = { ...C, ...CIV_LOOK[look.civ] }; for (const p of custom) { p.geo.computeBoundingBox(); box3.union(p.geo.boundingBox); }
+      const f = add('fort' + TEAM[team] + (look.civ || ''), b => towers(b, T, (box3.max.x - box3.min.x) / 2 / k - .22, (box3.max.z - box3.min.z) / 2 / k - .12, 3.3, (x, y, z) => flag(b, TEAM[team], x, y, z, 1.5)));
+      f.scale.setScalar(k); f.position.set((box3.max.x + box3.min.x) / 2, 0, (box3.max.z + box3.min.z) / 2); return g;
+    }
     const s = (BD[kind]?.size || 3) / 2, f = add('flag' + TEAM[team] + (look?.civ || ''), b => flag(b, TEAM[team], 0, 0, 0, 3)); f.position.set(s - .2, 0, s - .2); f.scale.y = (2.2 + s * .3) / 3; // one banner for all, a little taller by big buildings
     return g;
   }

@@ -163,7 +163,10 @@ export class Game {
   }
   look(team) { const T = this.T[team]; return { civ: this.civKeys?.[team], age: T.age, fort: T.techs.has('fortify'), guard: T.techs.has('guardtower'), keep: T.techs.has('keeps'), stone: T.techs.has('stonewalls'), castle: T.techs.has('fortresswalls') }; }
   /** Buildings change style with each age / upgrade. */
-  refreshLooks(team) { for (const b of this.blds) if (b.alive && b.team === team && b.built && b.mesh.isMesh) { b.mesh.geometry = buildingGeo(b.type, team, { ...this.look(team), conn: this.wallConn(b) }); } }
+  refreshLooks(team) {
+    const look = this.look(team);
+    for (const b of this.blds) if (b.alive && b.team === team && b.built) { if (b.mesh.isMesh) b.mesh.geometry = buildingGeo(b.type, team, { ...look, conn: this.wallConn(b) }); else if (b.type === 'hall' && !!look.fort !== !!b.mesh.userData.fort) this.newMesh(b); } // (a bought hall only changes when it is fortified)
+  }
   /** Which sides (1 E, 2 S, 4 W, 8 N) of a wall/gate join another wall or gate of the same team. */
   wallConn(b) { if (!b.d.wall) return 0; let m = 0; [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([dx, dz], k) => { const o = bldAt[(b.cz + dz) * N + b.cx + dx]; if (o && o !== b && o.alive && o.d.wall && o.team === b.team && b.cx + dx >= 0 && b.cx + dx < N) m |= 1 << k; }); return m; }
   /** Re-shape a wall piece and its neighbours so the line joins up. */
@@ -289,8 +292,10 @@ export class Game {
   unplace(b) { b.alive = false; b.raise?.drop(); b.mesh.removeFromParent(); b.scaffold?.removeFromParent(); b.ring?.removeFromParent(); for (const [i, v] of b.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; } regrid(b.prev); if (b.d.wall) this.joinWalls(b); }
   /** The 3D models (`has`: by type) came after the game had begun, on a very slow first visit: put them in the place of the built-in shapes. */
   newModels(has) {
-    for (const b of this.blds) if (b.alive && b.mesh.isMesh && has[b.type]) { b.raise?.drop(); b.raise = null; const o = b.mesh, m = b.mesh = buildingMesh(b.type, b.team, this.Q.shadow > 0, this.look(b.team)); m.position.copy(o.position); m.rotation.copy(o.rotation); m.visible = o.visible; o.removeFromParent(); this.scene.add(m); this.setBuildVisual(b); }
+    for (const b of this.blds) if (b.alive && b.mesh.isMesh && has[b.type]) this.newMesh(b);
   }
+  /** Draw a building afresh, standing where it stood. */
+  newMesh(b) { b.raise?.drop(); b.raise = null; const o = b.mesh, m = b.mesh = buildingMesh(b.type, b.team, this.Q.shadow > 0, this.look(b.team)); m.position.copy(o.position); m.rotation.copy(o.rotation); m.visible = o.visible; o.removeFromParent(); this.scene.add(m); this.setBuildVisual(b); }
   setBuildVisual(b) {
     const site = !b.built && b.type !== 'farm' && (!b.d.wall || b.d.wtower); // (fields and walls are too low for a scaffold: they just grow)
     if (site) { if (!b.raise) b.raise = new Raise(b.mesh); b.raise.to(b.progress); } else if (b.raise) { b.raise.done(); b.raise = null; }
