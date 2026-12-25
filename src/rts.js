@@ -85,7 +85,9 @@ export class RTSView {
   hitScore(sx, sy, x, y0, z, h, r, allow, v1, v2) {
     const a = this.toScreen(x, y0, z, v1); if (!a) return 9; const b = this.toScreen(x, y0 + h, z, v2); if (!b) return 9;
     const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((sx - a[0]) * dx + (sy - a[1]) * dy) / L)) : 0;
-    const d = Math.hypot(sx - a[0] - dx * t, sy - a[1] - dy * t), px = Math.sqrt(L) / Math.max(h, .1); // pixels per metre here
+    const nx = a[0] + dx * t, ny = a[1] + dy * t; // the part of it nearest the finger
+    if (nx < -40 || ny < -40 || nx > innerWidth + 40 || ny > innerHeight + 40) return 9; // not on the screen (a tree beside the camera is thousands of pixels wide and would catch every tap)
+    const d = Math.hypot(sx - nx, sy - ny), px = Math.sqrt(L) / Math.max(h, .1); // pixels per metre here
     return d / (allow + r * px);
   }
   /** The resource or animal whose visible shape is nearest the tap (so tapping the top of a rock, bush or deer works too). */
