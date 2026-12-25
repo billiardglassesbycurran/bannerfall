@@ -23,7 +23,7 @@ import { HUD } from './hud.js';
 import { initMaterials, U } from './geo.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
-import { loadModels, loadShips, LATE, GM } from './gltfmodels.js';
+import { loadModels, loadRest, MODELS, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
@@ -64,7 +64,7 @@ renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 
 /** For the loading screen (boot.js): what is being done now. The short wait lets the browser draw it before a long piece of work. */
 const step = async (text, at) => { window.BF_STEP?.(text, at); await new Promise(r => setTimeout(r, 30)); };
 const arriving = [ // all at the same time
-  loadModels(qLevel !== 'low'), // custom Tripo/Blender models from assets/models (if any)
+  loadModels(qLevel !== 'low', !!START.resume || /[#&](play|mission)=/.test(location.hash)), // custom Tripo/Blender models from assets/models (if any)
   loadNature(qLevel !== 'low'), // photo-scanned rocks, stumps and fallen logs (assets/nature)
   loadAnim(qLevel !== 'low'),   // animated soldiers: skeleton + clips, baked for instancing
 ];
@@ -720,7 +720,7 @@ function showSetup(mode) {
 onBtn('hPlay', () => showSetup(['skirmish', 'battle', 'survival', 'castle'].includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'));
 onBtn('hCamp', () => showSetup('campaign'));
 onBtn('hOnline', () => showSetup('online'));
-onBtn('hTut', () => session.replace('tut', () => { try { localStorage.setItem('bf.tutSeen', '1'); } catch { /* ignore */ } goFullscreen(); setupGame('tutorial', 0, app.cfg.civ); }));
+onBtn('hTut', () => session.replace('tut', () => { try { localStorage.setItem('bf.tutSeen', '1'); } catch { /* ignore */ } goFullscreen(); app.withTown(() => setupGame('tutorial', 0, app.cfg.civ)); }));
 onBtn('bBack', showHome);
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
@@ -746,15 +746,23 @@ onBtn('bStart', () => {
   try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
   session.replace(app.cfg.mode === 'campaign' ? 'mission' : 'solo', begin);
 });
+/** The first visit, and the player is quicker than the download: the loading screen comes back until the buildings are there. (After 30 s the built-in shapes will do.) */
+const loadingPage = $('loading');
+app.town = () => Promise.race([loadRest().town, new Promise(ok => setTimeout(ok, 30000))]);
+app.withTown = fn => {
+  if (MODELS.here) { fn(); return; } if (loadingPage.isConnected) return;
+  document.body.prepend(loadingPage); (MODELS.tell = () => window.BF_STEP?.('Raising the town…', MODELS.done / MODELS.n))();
+  app.town().then(() => { MODELS.tell = null; loadingPage.remove(); fn(); });
+};
 function begin() {
   goFullscreen();
-  if (app.cfg.mode === 'campaign') { startMission(app.cfg.mission || 0, app.cfg.civ); return; }
+  if (app.cfg.mode === 'campaign') { app.withTown(() => startMission(app.cfg.mission || 0, app.cfg.civ)); return; }
   const want = MAP_LIST[app.cfg.map] ? app.cfg.map : 'riverlands', seed = want === 'random' ? 1 + Math.random() * 99998 | 0 : 1;
   if (want === 'random' || want !== MAP.id) { // maps are built when the page loads: reload, straight into the chosen game
     try { localStorage.setItem('bf.map', want); if (want === 'random') localStorage.setItem('bf.mapSeed', String(seed)); } catch { /* ignore */ }
     reloadTo(`play=${app.cfg.mode},${app.cfg.diff},${app.cfg.civ}${onMap(want, seed)}&god=${app.cfg.god ? 1 : 0}&hero=${app.cfg.hero}`); return;
   }
-  setupGame(app.cfg.mode, app.cfg.diff, app.cfg.civ);
+  app.withTown(() => setupGame(app.cfg.mode, app.cfg.diff, app.cfg.civ));
 }
 refreshMenu();
 
@@ -816,7 +824,7 @@ onBtn('bHost', async () => {
     try { localStorage.setItem('bf.map', want); if (want === 'random') localStorage.setItem('bf.mapSeed', String(1 + Math.random() * 99998 | 0)); localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
     reloadTo('host'); return;
   }
-  const link = new Link(), code = newCode(); onlineMsg('Setting up…');
+  const link = new Link(), code = newCode(); onlineMsg('Setting up…'); await app.town();
   try { await link.host(code); } catch (e) { onlineMsg(e.message); return; }
   const waiting = `Your code: <b>${code}</b><br>Tell your friend to pick Online, type this code and press Join. Waiting…`; onlineMsg(waiting);
   link.on('trying', () => onlineMsg(`Your code: <b>${code}</b><br>Your friend found the game. Connecting…`));
@@ -834,7 +842,7 @@ onBtn('bHost', async () => {
 });
 async function joinGame(code) {
   code = (code || '').trim().toUpperCase(); if (code.length < 5) { onlineMsg('Type the 5-letter code your friend sees.'); return; }
-  const link = new Link(); onlineMsg('Looking for the game…');
+  const link = new Link(); onlineMsg('Looking for the game…'); await app.town();
   try { await link.join(code); } catch (e) { onlineMsg(e.message); return; }
   link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); app.otherVersion(m?.ver, 'join=' + code); }); // plain text: never run what the other side sends
   link.on('map', m => {
@@ -998,7 +1006,7 @@ $('ver').textContent = 'v' + VERSION;
 onBtn('bContinue', () => session.continueGame());
 { // what this page load is for (see start.js). The address is cleared first: a reload comes back to the running game instead of starting it over
   const h = location.hash, all = location.href, mh = /mission=(\d)(?:,(\w+))?/.exec(h), m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(h), hero = /[?&#]hero=(\w+)/.exec(all)?.[1];
-  setHash(''); if (START.resume || mh || m) await loadShips(); // (straight into a game: nothing may be missing)
+  setHash('');
   if (START.resume) session.open(START.resume, true); // paused: loading takes a while, and the tap on Resume also brings back full screen and sound
   else if (h === '#host' || h.startsWith('#join=')) { // came back after loading the right map
     app.bootSetup = true; showSetup('online'); if (h === '#host') $('bHost').click(); else { $('joinCode').value = h.slice(6); joinGame(h.slice(6)); }
@@ -1011,6 +1019,8 @@ onBtn('bContinue', () => session.continueGame());
 if (!app.game && !app.bootSetup) showHome(); // (never on top of a game)
 session.notes();
 $('loading').remove();
-/** The rest of the models, while the menu is up. (boot.js waits for it before it puts everything away for starts without a signal.) */
-export const settled = loadShips().then(() => { for (const k of LATE) if (GM[k]) { newPortrait('u:' + k); figures.renew(k, app.game?.units || []); } });
+/** The rest of the models, while the menu is up: whatever has been built in the meantime changes from the built-in shape into the real thing.
+ *  (boot.js waits for this before it puts everything away for starts without a signal.) */
+export const settled = MODELS.ships ? MODELS.ships : loadRest().town.then(() => { app.game?.newModels(GM); return MODELS.ships; })
+  .then(() => { for (const k in GM) if (UD[k]) { newPortrait('u:' + k); figures.renew(k, app.game?.units || []); } else newPortrait('b:' + k); });
 app.eagles = EAGLES; window.bannerfall = app; // handy for debugging in the browser console

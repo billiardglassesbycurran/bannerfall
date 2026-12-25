@@ -31,6 +31,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 class Server(http.server.ThreadingHTTPServer):
     request_queue_size = 128  # the default 5 overflows when the game asks for ~60 files at once (connection resets)
+    def handle_error(self, *a): pass  # a page that is left while its last models are still coming cuts them off
 
 
 def serve():

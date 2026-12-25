@@ -246,6 +246,10 @@ export class Game {
   }
   /** Remove a building without rubble or events (used when loading a save). */
   unplace(b) { b.alive = false; b.mesh.removeFromParent(); b.scaffold?.removeFromParent(); b.ring?.removeFromParent(); for (const [i, v] of b.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; } if (b.d.wall) this.joinWalls(b); }
+  /** The 3D models (`has`: by type) came after the game had begun, on a very slow first visit: put them in the place of the built-in shapes. */
+  newModels(has) {
+    for (const b of this.blds) if (b.alive && b.mesh.isMesh && has[b.type]) { const o = b.mesh, m = b.mesh = buildingMesh(b.type, b.team, this.Q.shadow > 0, this.look(b.team)); m.position.copy(o.position); m.rotation.copy(o.rotation); m.visible = o.visible; o.removeFromParent(); this.scene.add(m); this.setBuildVisual(b); }
+  }
   setBuildVisual(b) {
     b.mesh.scale.set(1, b.built ? 1 : .12 + .88 * b.progress, 1);
     if (!b.built && !b.scaffold) { b.scaffold = new THREE.Mesh(scaffoldGeo(b.size, b.type === 'tower' ? 5 : b.size > 3 ? 3.2 : 2.2), M.vc); b.scaffold.position.copy(b.mesh.position); b.scaffold.castShadow = true; this.scene.add(b.scaffold); }
