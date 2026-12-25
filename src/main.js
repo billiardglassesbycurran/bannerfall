@@ -2,7 +2,7 @@
 import { START, setHash } from './start.js'; // must come first: it says which map the world is built for
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
-import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
+import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, SKY, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
@@ -39,6 +39,7 @@ import { Help } from './help.js';
 import { Town } from './town.js';
 import { warm, later, pictures } from './warm.js';
 import { Pace } from './pace.js';
+import { Meadow } from './meadow.js';
 import { initScenery, initGround, plant, simplify, hookShadows, cullScenery, shadeScenery, aimSun, waterInView, mirrorScenery, showMirror } from './scenery.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -57,12 +58,13 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 
 // ---------------- quality ----------------
 const QUALITY = {
+  // blades: the meadow at your feet (meadow.js): blades on a square metre and how far they reach (metres)
   // man: how tall a soldier must be on screen (pixels) to be drawn with the detailed model; mix: how near (metres) moves are blended smoothly (anim.js setView)
   low:  { dpr: 1,   shadow: 0,    grass: 0,    aa: false, man: 110, mix: 0 },
-  med:  { dpr: 1.5, shadow: 1024, grass: 2500, aa: false, man: 80, mix: 45 },
-  high: { dpr: 2,   shadow: 2048, grass: 6500, aa: true, reflect: true, man: 55, mix: 80 },
+  med:  { dpr: 1.5, shadow: 1024, grass: 2500, blades: [130, 34], aa: false, man: 80, mix: 45 },
+  high: { dpr: 2,   shadow: 2048, grass: 6500, blades: [220, 50], aa: true, reflect: true, man: 55, mix: 80 },
   // Ultra (powerful phones and PCs): sharper shadows over a wider area, thicker grass, sharper reflections, longer view in hero view
-  ultra: { dpr: 2,  shadow: 4096, grass: 11000, aa: true, reflect: true, ultra: true, box: 62, man: 35, mix: 110 },
+  ultra: { dpr: 2,  shadow: 4096, grass: 11000, blades: [320, 64], aa: true, reflect: true, ultra: true, box: 62, man: 35, mix: 110 },
 };
 let qLevel = 'med'; try { qLevel = localStorage.getItem('bf.quality') || (isTouch ? 'med' : 'high'); } catch { /* storage blocked */ }
 if (!QUALITY[qLevel]) qLevel = 'med';
@@ -118,6 +120,7 @@ U.detail.value = painted.rock;
 initScenery(scene, SIZE, hgt, WL, !!Q.reflect); // trees, rocks, grass and the ground are drawn square by square, only where the camera looks
 const terrain = buildTerrain(Q, A.ok ? { grass: A.grass, dirt: A.dirt, rock: A.rock, sand: A.sand, grassN: A.grassN, dirtN: A.dirtN, rockN: A.rockN, sandN: A.sandN, leaves: A.leaves, photo: true } : painted);
 initGround(terrain, hgt, heightAt); hookShadows(renderer);
+const meadow = Q.blades && A.ok ? new Meadow(scene, ...Q.blades, terrain, hgt, WL, A.grass, CLOUDS, SKY.sun) : null;
 const water = buildWater(Q);
 scene.add(buildSky(), terrain, water);
 await step('Planting the forests…', .9);
@@ -170,6 +173,7 @@ const GRADE = {
       float l = dot(c.rgb, vec3(.2126,.7152,.0722));
       c.rgb = mix(vec3(l), c.rgb, uSat);                                   // a touch more colour
       c.rgb *= mix(vec3(.96,.98,1.04), vec3(1.05,1.0,.94), smoothstep(.05,.8,l)); // cool shadows, warm highlights
+      c.rgb += .017 * (1.0 - smoothstep(0.0, .22, l));                     // light in the shadows (the tone mapping after this takes about as much away, and dark things went black)
       vec2 d = vUv - .5; c.rgb *= 1.0 - uVig * dot(d, d) * 1.6;             // soft vignette
       float gr = fract(sin(dot(vUv * 913.0 + uTime, vec2(12.9898,78.233))) * 43758.5453); c.rgb += (gr - .5) * .012; // fine film grain
       gl_FragColor = c; }`,
@@ -958,10 +962,11 @@ addEventListener('resize', resize); resize();
 const LAND = Q.ultra ? { far: 240, grass: 110, lod: [160, 130] } : HI ? { far: 170, grass: 80, lod: [85, 62] } : { far: 130, grass: 55, lod: [48, 32] };
 app.land = LAND; const town = app.drawn = new Town(scene, Q.shadow > 0), NONE = [];
 const seenPos = new THREE.Vector3(1e9, 0, 0), seenDir = new THREE.Vector3(), nowDir = new THREE.Vector3(); let shadeT = 0, mirrorT = 0;
-function drawLand(f) {
-  const pov = app.mode === 'pov', px = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
-  const less = pace.light, blades = pov ? LAND.grass * (less ? .5 : 1) : less ? rts.dist * 1.2 : 1e5; U.grassFar.value = blades; // less: the device cannot keep up (pace.js)
-  cullScenery(camera, pov ? LAND.far : 1e9, blades, LAND.lod[pov ? 1 : 0], px);
+function drawLand(f, real) {
+  const hero = app.mode === 'pov', px = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
+  const less = pace.light, blades = hero ? LAND.grass * (less ? .5 : 1) : less ? rts.dist * 1.2 : 1e5; U.grassFar.value = blades; // less: the device cannot keep up (pace.js)
+  cullScenery(camera, hero ? LAND.far : 1e9, blades, LAND.lod[hero ? 1 : 0], px);
+  if (meadow) { const grow = hero ? (pov.room ? 0 : 1) : app.mode === 'rts' ? Math.min(1, Math.max(0, (32 - rts.dist) / 12)) : 0; meadow.update(camera, grow > 0 ? (less ? .5 : 1) : 0, grow, px, real, app.game, hero ? pov.unit : f); } // (from above: only once you zoom in)
   town.update(app.game ? app.game.blds : NONE, water.userData.reflect ? WL : undefined);
   if (water.userData.reflect && waterInView() && !(less && ++mirrorT % 2)) { mirrorScenery(px); showMirror(true); water.userData.reflect(renderer, scene, camera, FOW.cam); showMirror(false); } // mirror image for the water (High quality)
   if (!Q.shadow) { aimSun(sun, f.x, f.z, SUN_DIR, 1); return; }
@@ -1036,7 +1041,7 @@ function frame() {
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);
   try { hud.update(real); } catch (e) { oops(e); }
-  camera.updateMatrixWorld(); drawLand(f);
+  camera.updateMatrixWorld(); drawLand(f, real);
   FOW.cam.value.copy(camera.matrixWorld); { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
   if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff); drawn = true;
@@ -1086,7 +1091,7 @@ session.notes();
 $('loading').remove();
 /** Have the shaders for everything that is not on screen yet built in the background (warm.js). more: only for the models that came after the start. */
 function warmUp(more) {
-  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
+  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
   warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, { list: cast, scene: dark, camera, target }]);
 }
 warmUp(false);

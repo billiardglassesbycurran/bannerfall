@@ -426,9 +426,9 @@ export function buildTerrain(Q, tex) {
       vec2 r2 = vec2(vXZ.y, -vXZ.x);
       vec3 gN = texture2D(tG, vXZ * 0.13).rgb, dN = texture2D(tD, vXZ * 0.32).rgb, rN = texture2D(tR, vXZ * 0.085).rgb, sN = texture2D(tS, vXZ * 0.25).rgb;
       vec3 cg = mix(gN, texture2D(tG, r2 * 0.047 + 0.37).rgb, 0.45) * vec3(0.72, 0.96, 0.6);
-      vec3 cd = mix(dN, texture2D(tD, r2 * 0.11 + 0.2).rgb, 0.35);
+      vec3 cd = mix(dN, texture2D(tD, r2 * 0.11 + 0.2).rgb, 0.35) * mix(vec3(1.35, 1.24, 1.05), vec3(2.05, 1.8, 1.45), smoothstep(0.45, 0.95, vSplat.y)); // dry earth, trodden pale in the middle of the road (the photo is of dark, wet soil)
       vec3 cr = mix(rN, texture2D(tR, r2 * 0.031 + 0.5).rgb, 0.4) * vec3(0.78, 0.78, 0.84);
-      vec3 cs = mix(sN, texture2D(tS, r2 * 0.09).rgb, 0.3);
+      vec3 cs = mix(sN, texture2D(tS, r2 * 0.09).rgb, 0.3) * mix(vec3(1.02, 0.94, 0.78), vec3(1.34, 1.18, 0.9), smoothstep(0.3, 0.7, texture2D(tCloud, vXZ * 0.021 + 0.7).r)); // warm sand, damp and dry
       // height blending: where two grounds meet, the higher detail (stones, tufts) shows through instead of a blurry fade
       const vec3 LUM = vec3(0.3, 0.55, 0.15);
       vec4 sw = vSplat + vec4(dot(gN, LUM), dot(dN, LUM), dot(rN, LUM), dot(sN, LUM)) * 0.55;
@@ -456,6 +456,8 @@ export function buildTerrain(Q, tex) {
       float macro = 0.6 + 0.4 * texture2D(tG, vXZ * 0.013).g / 0.13;
       vec3 ground = cg * vSplat.x + cd * vSplat.y + cr * vSplat.z + cs * vSplat.w;
       diffuseColor.rgb *= ground * clamp(macro, 0.75, 1.25) * 1.9;`}`);
+    // earth and grass hardly shine: the sky mirrored in them turned every shaded road navy blue
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor *= 0.25; material.specularF90 = 0.25;');
     if (bump) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { // ground bumps: the normal maps use the same tiling as the near colour layers; tangents run along world x and z
         vec3 nG = texture2D(tGN, vXZ * 0.13).xyz * 2.0 - 1.0, nD = texture2D(tDN, vXZ * 0.32).xyz * 2.0 - 1.0;
