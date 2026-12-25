@@ -6,7 +6,7 @@ import { Builder, P, M, TEXMAT } from './geo.js';
 import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { GM, buildingParts } from './gltfmodels.js';
-import { ANIM, AnimBatch, MountBatch, animFigure } from './anim.js';
+import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure } from './anim.js';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
 
@@ -464,6 +464,7 @@ function warwagonParts(team) {
   for (const [x, z] of [[-.85, -.9], [.85, -.9], [-.85, .9], [.85, .9]]) { b.add(P.cyl(.42, .42, .14, 14), C.dwood, x, .42, z, 0, 0, Math.PI / 2); b.m(P.cyl(.1, .1, .16, 8), C.dsteel, x, .42, z, 0, 0, Math.PI / 2); }
   box(b, C.wood, 0, 1.55, .2, .14, .5, .14); box(b, C.wood, 0, 1.85, .4, .16, .12, 1.7); box(b, C.wood, 0, 1.9, 1.0, 1.6, .1, .1, 0, 0, 0);
   b.m(P.cone(.06, .3, 6), C.steel, 0, 1.85, 1.35, Math.PI / 2, 0, 0); box(b, C.dsteel, 0, 1.1, 1.35, 1.3, .2, .05);
+  for (const s of [-1, 1]) box(b, C.wood, s * .42, .86, 2.2, .07, .07, 1.9, -.06); box(b, C.dwood, 0, .8, 1.42, 1.0, .1, .1); // the shafts for the horse
   b.add(P.cyl(.025, .025, 1.6, 5), C.wood, -.6, 2.0, -1.1); box(b, tc, -.38, 2.6, -1.1, .45, .3, .02);
   return [{ ...b.split(), pivot: [0, 0, 0], anim: null }];
 }
@@ -696,13 +697,18 @@ class FigureBatch {
   }
   /** Tint the weapons and armour (Stone Age bone-and-flint, Bronze, Iron, polished Castle Age steel). */
   setTint(hex) { this.tint = new THREE.Color(hex); for (const m of this.metal) { for (let i = 0; i < this.cap; i++) m.setColorAt(i, this.tint); m.instanceColor.needsUpdate = true; } }
-  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) throw new Error('too many units'); for (const m of this.meshes) m.count = Math.max(m.count, i + 1); return i; }
+  /** More units than expected: twice the room. */
+  grow() {
+    const n = this.cap * 2, more = (a, k) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k).setUsage(THREE.DynamicDrawUsage); b.array.set(a.array); return b; };
+    for (const m of this.meshes) { m.dispose(); m.instanceMatrix = more(m.instanceMatrix, 16); if (m.instanceColor) m.instanceColor = more(m.instanceColor, 3); } this.cap = n; if (this.tint) this.setTint(this.tint);
+  }
+  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) this.grow(); for (const m of this.meshes) m.count = Math.max(m.count, i + 1); return i; }
   release(i) { for (const m of this.meshes) { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; } this.free.push(i); }
   /** pose: {x,y,z,yaw,scale,hidden,tilt, s (walk swing -0.7..0.7), swing (attack 0..1)} */
   set(i, o) {
     if (o.hidden) { for (const m of this.meshes) m.setMatrixAt(i, ZERO); return; }
     const s = o.s, sw = o.swing, bob = Math.abs(s) * (this.mounted ? .09 : .05);
-    _q.setFromEuler(_e.set(o.tilt || 0, o.yaw, 0, 'YXZ'));
+    _q.setFromEuler(_e.set(o.tilt || 0, o.yaw, o.roll || 0, 'YXZ'));
     _root.compose(_v.set(o.x, o.y + bob, o.z), _q, _s.setScalar(o.scale));
     const strike = Math.sin(sw * Math.PI), aim = o.aim || 0, draw = o.draw || 0, A = this.archer;
     for (const p of this.parts) {
@@ -757,7 +763,8 @@ export class Figures {
     if (b?.standIn && ANIM.rigs[model]) { for (const m of b.meshes) m.removeFromParent(); this.batches.delete(k); b = null; } // a creature's model has arrived: stop using the stand-in
     if (!b && ANIM.on && ANIM.mounts[kind]) { b = new MountBatch(this.scene, team, kind, kind === 'herohorse' ? 4 : 32, this.shadows, TEAM[team]); this.batches.set(k, b); } // rider on an animated horse
     if (!b && ANIM.on && ANIM.kinds[kind] && ANIM.rigs[ANIM.kinds[kind].model]) { b = new AnimBatch(this.scene, team, kind, 48, this.shadows, TEAM[team]); this.batches.set(k, b); } // animated model (see anim.js)
-    if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); b.standIn = !!(model && UD[kind].god); }
+    if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); b.standIn = !!(model && UD[kind].god);
+      if (ANIM.on && ANIM.crews[kind]?.every(c => ANIM.rigs[ANIM.kinds[c.k].model])) { b = new CrewBatch(b, this.scene, team, kind, 24, this.shadows, TEAM[team]); this.batches.set(k, b); } } // machines have a crew
     return b;
   }
   flush() { for (const b of this.batches.values()) b.flush(); }

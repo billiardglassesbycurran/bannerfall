@@ -114,7 +114,20 @@ Object.assign(KINDS, {
 });
 // mounted unit types: [horse, rider]
 const MOUNTS = { knight: ['h_bay', 'r_knight'], crusader: ['h_white', 'r_knight'], lightcav: ['h_light', 'r_light'], horsearcher: ['h_dark', 'r_archer'], khanguard: ['h_dark', 'r_archer'], herohorse: ['h_white', 'r_hero'] };
-export const ANIM = { on: false, ready: false, kinds: KINDS, mounts: MOUNTS, rigs: {}, pbr: true };
+// the men who work the machines: each has a place [to the left, height, ahead] while it rolls and while it stands or shoots
+const HEAVE = { idle: 'idle', guard: 'idle', walk: 'ss_walk&P', jog: JOG + '&P', run: 'ss_run&P', berries: 'f_pull' };
+Object.assign(KINDS, {
+  c_crew: { model: 'brute', hide: ['Weapon'], clips: HEAVE },
+  c_driver: { model: 'mxarcher', parts: ['Body', 'Helmet'], clips: { idle: 'chair+idle&P', walk: 'chair+idle&P', run: 'chair+idle&P' } },
+  c_gunner: { model: 'mxarcher', parts: ['Body', 'Helmet'], clips: { idle: 'idle+idle&P', walk: 'idle+idle&P', run: 'idle+idle&P' } },
+});
+const CREWS = {
+  catapult: [{ k: 'c_crew', roll: [.46, 0, -1.5], rest: [1.12, 0, -.75], face: -.5 }, { k: 'c_crew', roll: [-.46, 0, -1.5], rest: [-1.12, 0, -.35], face: .6 }],
+  bombard: [{ k: 'c_crew', roll: [.42, 0, -1.75], rest: [1.05, 0, -.9], face: -.3 }, { k: 'c_crew', roll: [-.42, 0, -1.75], rest: [-1.05, 0, -.7], face: .3 }],
+  warwagon: [{ k: 'h_bay', roll: [0, 0, 2.5], on: 1 }, { k: 'c_gunner', roll: [0, .95, -.55], on: 1 }],
+  battlecar: [{ k: 'c_driver', roll: [.38, .62, -.12], on: 1 }, { k: 'c_gunner', roll: [0, .82, -1.15], on: 1 }],
+};
+export const ANIM = { on: false, ready: false, kinds: KINDS, mounts: MOUNTS, crews: CREWS, rigs: {}, pbr: true, ground: null }; // ground(x, z) = height of the land (set by main.js)
 
 /** Are animated soldiers switched on? (Settings, or ?anim=1 / ?anim=0 in the address) */
 export function animWanted() {
@@ -591,4 +604,27 @@ export class MountBatch {
     this.r.set(i, r);
   }
   flush() { this.h.flush(); this.r.flush(); }
+}
+/** A machine (catapult, bombard, wagon, car) and its crew: the men push it along, stand clear when it stops, reload it after each shot, and fall with it. */
+export class CrewBatch {
+  constructor(inner, scene, team, kind, cap, shadows, teamColor) {
+    this.m = inner; this.crew = CREWS[kind].map(c => ({ ...c, b: new AnimBatch(scene, team, c.k, cap, shadows, teamColor), at: new Float32Array(inner.cap * 2).fill(NaN) }));
+    this.meshes = [...inner.meshes, ...this.crew.flatMap(c => c.b.meshes)]; this.parts = inner.parts || []; this.metal = inner.metal || []; this.anim = true;
+  }
+  get used() { return this.m.used; } get free() { return this.m.free; } get cap() { return this.m.cap; }
+  setTint(hex) { this.m.setTint(hex); }
+  alloc() { const i = this.m.alloc(); for (const c of this.crew) { c.b.alloc(); if (i * 2 >= c.at.length) { const a = new Float32Array(this.m.cap * 2).fill(NaN); a.set(c.at); c.at = a; } c.at[i * 2] = NaN; } return i; }
+  release(i) { this.m.release(i); for (const c of this.crew) c.b.release(i); }
+  set(i, o) {
+    this.m.set(i, o); const r = this.o || (this.o = {}), s = o.scale, cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), dt = o.dt || 0, rolling = (o.spd || 0) > .15;
+    for (const c of this.crew) {
+      Object.assign(r, o, { tilt: 0, roll: 0, swT: 99, wind: 99, aim: 0, draw: 0, hurt: 99, block: false, spec: null, job: null, work: false, load: null, fight: false }); const p = c.on || rolling ? c.roll : c.rest, k = i * 2, at = c.at;
+      if (Number.isNaN(at[k]) || c.on || !dt) { at[k] = p[0]; at[k + 1] = p[2]; } // (else they walk to their place)
+      else if (!o.dead) { const dx = p[0] - at[k], dz = p[2] - at[k + 1], d = Math.hypot(dx, dz), step = Math.min(d, dt * (1.6 + (rolling ? o.spd * .6 : 0))); if (d > 1e-3) { at[k] += dx / d * step; at[k + 1] += dz / d * step; } if (d > .12) { r.spd = Math.max(o.spd || 0, 1.5); if (!rolling) r.yaw = o.yaw + Math.atan2(dx, dz); } else if (!rolling) { r.yaw = o.yaw + c.face; if (o.aim > .4 && o.swT < 3.4 && o.swT > .5) { r.job = 'berries'; r.work = true; r.yaw = o.yaw - Math.sign(p[0]) * 1.35; } } }
+      const lx = at[k] * s, lz = at[k + 1] * s; r.x = o.x + cy * lx + sy * lz; r.z = o.z - sy * lx + cy * lz; r.y = c.on && c.roll[1] ? o.y + c.roll[1] * s : ANIM.ground ? ANIM.ground(r.x, r.z) : o.y;
+      if (c.on && c.roll[1]) r.spd = 0; if (o.dead) { r.y -= Math.max(0, (o.dT || 0) - 37) * .6; r.dT = Math.max(0, (o.dT || 0) - .15); if (c.on && c.roll[1]) r.y = Math.max(ANIM.ground ? ANIM.ground(r.x, r.z) : 0, r.y - (o.dT || 0) * 3); }
+      c.b.set(i, r);
+    }
+  }
+  flush() { this.m.flush(); for (const c of this.crew) c.b.flush(); }
 }

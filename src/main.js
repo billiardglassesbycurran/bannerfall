@@ -64,7 +64,7 @@ const A = await loadAssets(renderer.capabilities.getMaxAnisotropy()); // photo t
 initMaterials(qLevel !== 'low', A);
 await loadModels(qLevel !== 'low'); // custom Tripo/Blender models from assets/models (if any)
 await loadNature(qLevel !== 'low'); // photo-scanned rocks, stumps and fallen logs (assets/nature)
-await loadAnim(qLevel !== 'low');   // animated soldiers trial (Settings): skeleton + clips, baked for instancing
+ANIM.ground = heightAt; await loadAnim(qLevel !== 'low');   // animated soldiers trial (Settings): skeleton + clips, baked for instancing
 renderer.shadowMap.enabled = Q.shadow > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
@@ -428,6 +428,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onEnd = res => setTimeout(() => showEnd(res), 1600);
   g.onUnitDeath = u => {
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }
+    if (u.d.cls === 'siege') { fx.dust(u.x, u.y, u.z, 14, 1.6, [.42, .38, .34]); for (let i = 0; i < 4; i++) fx.smoke(u.x, u.y + .8, u.z, .2, 1); app.sfx('collapse', u.x, u.z, .7); app.shake(.2, u.x, u.z); } // a machine breaks up
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
     if (pov.unit === u) { app.slow(.7, .3); app.pvh.fallen(u); }
   };
@@ -971,6 +972,7 @@ function emitEffects(dt) {
   }
   if (pov.room) { const r = pov.room, c = Math.cos(r.ry), sn = Math.sin(r.ry); for (const [x, y, z] of r.it.fires) fx.fire(r.b.x + x * c + z * sn, r.b.mesh.position.y + y, r.b.z - x * sn + z * c, .45); }
   for (const u of g.units) if (u.alive && u.d.ship && u.speedNow > 0 && Math.random() < .5) { const fxx = Math.sin(u.yaw), fz = Math.cos(u.yaw), L = (SHIP_LEN[u.type] || 3.2) / 2; fx.splash(u.x + fxx * L, WL, u.z + fz * L, 2); }
+  for (const u of g.units) if (u.dead && u.d.cls === 'siege' && u.deathT < 14 && !u.fowHidden && Math.random() < .5 * (1 - u.deathT / 14)) { fx.smoke(u.x, u.y + .9, u.z, .16, .8); if (u.deathT < 6 && Math.random() < .5) fx.fire(u.x, u.y + .5, u.z, .5); } // a wreck smoulders
   for (const u of g.units) if (u.type === 'fireship' && u.alive && !u.fowHidden && Math.random() < .35) fx.fire(u.x + Math.sin(u.yaw) * 1.55, WL + .75, u.z + Math.cos(u.yaw) * 1.55, .45); // the bow brazier burns
   clutter.sync(g); for (const [x, y, z] of clutter.fires) if (Math.random() < .4) fx.fire(x, y, z, .42); // town props; the camp fire by each Town Hall burns
 }
