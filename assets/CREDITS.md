@@ -23,8 +23,6 @@ Cut from free recordings on Wikimedia Commons with `tools/animal_sounds.py` (tri
 
 | Clips | Source | Licence |
 |---|---|---|
-| cow_0 | ["Single Cow Moo.ogg"](https://commons.wikimedia.org/wiki/File:Single_Cow_Moo.ogg) by MichaeltheFox8621 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) — this clip is shared under the same licence |
-| cow_1 | ["Mudchute cow 1.ogg"](https://commons.wikimedia.org/wiki/File:Mudchute_cow_1.ogg) by Secretlondon | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) — this clip is shared under the same licence |
 | sheep_0, sheep_1 | ["Sheep bleating.ogg"](https://commons.wikimedia.org/wiki/File:Sheep_bleating.ogg) by earthcalling | Public domain |
 | bear_0–2 | ["Bear growl.ogg"](https://commons.wikimedia.org/wiki/File:Bear_growl.ogg) by Shizhao | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | elk_0 | ["American Elk Bugling.ogg"](https://commons.wikimedia.org/wiki/File:American_Elk_Bugling.ogg) by Jim Pisarowicz | Public domain |
@@ -82,7 +80,7 @@ Models made with Tripo (tripo.com) go here too, with the account/plan they were 
 ## Animated characters
 
 - **Mixamo** (Adobe, mixamo.com): the realistic soldiers and villagers since v0.31 — characters Paladin W/Prop J Nordstrom,
-  Erika Archer With Bow/Arrow, Peasant Man, Brute (berserkers, villagers), Heraklios (light cavalry riders) and Castle Guard 01/02 (Royal Guard, Halberdier), and motion-captured clips (sword & shield, great sword, longbow, rifle, farming,
+  Erika Archer With Bow/Arrow, Peasant Man, Brute (berserkers, villagers) and Castle Guard 01/02 (Royal Guard, Halberdier), and motion-captured clips (sword & shield, great sword, longbow, rifle, farming,
   sitting). Converted with `tools/blender/mixamo.py` into `assets/anim/mx_*.glb`. **Not CC0**: Mixamo's terms let them be used
   royalty-free inside a game, but not redistributed as standalone assets — please don't reuse these files outside Bannerfall.
 - **Commander** (v0.49): Mixamo character Uriel A Plotexia — same Mixamo terms as above (`assets/anim/mx_uriel.glb`).
@@ -116,7 +114,7 @@ Music by **Kevin MacLeod** ([incompetech.com](https://incompetech.com)), license
 |---|---|
 | menu | "Teller of the Tales" |
 | calm_0, calm_1, calm_2 | "Thatched Villagers", "Village Consort", "Minstrel Guild" |
-| war_0, war_1, war_2 | "Five Armies", "Heroic Age", "Crusade" |
+| war_0, war_1, war_2 | "Five Armies", "Heroic Age", "Crusade" (shortened: they start where the drums come in) |
 
 ## Sound effects (assets/sfx, v0.56)
 
@@ -126,10 +124,12 @@ Cut, trimmed and re-encoded with `tools/sfx.py` (raw downloads in `assets/incomi
 |---|---|---|
 | clang, thud, arrow, splash, zap, ambience loops (wind, forest, rain) | Sound effects by **Gravity Sound** ([gravitysound.studio](https://www.gravitysound.studio/)) on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Audio_files_by_Gravity_Sound): Sword Clash 1–5, Block, Punch Flesh, Sword Swipe, Slice, Jump into Water, Spell Attack, Crash hit, Dropping rocks on ground, Wind in forest, Forest ambience, Rain on leaves | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | clang, chop, stone, whoosh, zap, gold | ["80 CC0 RPG SFX"](https://opengameart.org/content/80-cc0-rpg-sfx) by rubberduck (OpenGameArt) | CC0 |
-| knock, splash, cannon, boom | ["100 CC0 SFX"](https://opengameart.org/content/100-cc0-sfx) by rubberduck (OpenGameArt) | CC0 |
-| chop | ["50 RPG sound effects"](https://opengameart.org/content/50-rpg-sound-effects) by Kenney (OpenGameArt) | CC0 |
-| horn | ["Alphorn-Fa.ogg"](https://commons.wikimedia.org/wiki/File:Alphorn-Fa.ogg) (Wikimedia Commons) | Copyrighted free use |
+| knock, splash, cannon, boom, hoof | ["100 CC0 SFX"](https://opengameart.org/content/100-cc0-sfx) by rubberduck (OpenGameArt) | CC0 |
+| chop, step, hoof | ["50 RPG sound effects"](https://opengameart.org/content/50-rpg-sound-effects) by Kenney (OpenGameArt) | CC0 |
 | thunder | ["Rhumphries - rbh-thunder-storm.ogg"](https://commons.wikimedia.org/wiki/File:Rhumphries_-_rbh-thunder-storm.ogg) by RHumphries | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+
+The horn, the fanfares and the tunes for victory and defeat were made for the game (`tools/synth.py`). The cow and many battle sounds are bought
+clips (Fusehive library, GameDev Market); they are not in this repository.
 
 ## Font (assets/fonts)
 
