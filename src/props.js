@@ -7,25 +7,27 @@ import * as THREE from 'three';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
 import { modelFor, fitK } from './gltfmodels.js';
-import { M } from './geo.js';
+import { M, Builder, P as SHAPE } from './geo.js';
 import { heightAt, WL, SIZE } from './world.js';
 import { hash2 } from './util.js';
 import { gateAlongX, growOf } from './models.js';
 
 // [prop, side of the building (F front = door side, B back, L, R), place along that side (-1..1), metres out from the wall, size, lean]
 const LAYOUT = {
-  hall: [['firepit', 'F', -1.2, 1.1], ['barrel', 'L', .45, .45], ['barrel', 'L', .15, .5, .9], ['crate', 'R', .5, .5, 1.25], ['bucket', 'R', .1, .4, 1.2]],
-  store: [['barrel', 'L', .4, .45], ['barrel', 'L', -.05, .5, .9], ['crate', 'R', .3, .5, 1.25], ['crate', 'B', .3, .45, 1.1], ['bucket', 'F', -.85, .35, 1.2]],
-  market: [['crate', 'L', .3, .5, 1.25], ['barrel', 'R', .4, .45], ['barrel', 'B', -.4, .45, .9], ['crate', 'B', .5, .5, 1.1]],
+  hall: [['torch', 'F', -.42, .55], ['torch', 'F', .42, .55], ['firepit', 'F', -1.2, 1.1], ['barrel', 'L', .45, .45], ['barrel', 'L', .15, .5, .9], ['crate', 'R', .5, .5, 1.25], ['bucket', 'R', .1, .4, 1.2]],
+  store: [['torch', 'F', .8, .4], ['barrel', 'L', .4, .45], ['barrel', 'L', -.05, .5, .9], ['crate', 'R', .3, .5, 1.25], ['crate', 'B', .3, .45, 1.1], ['bucket', 'F', -.85, .35, 1.2]],
+  market: [['torch', 'F', -.95, .1], ['torch', 'B', .95, .1], ['crate', 'L', .3, .5, 1.25], ['barrel', 'R', .4, .45], ['barrel', 'B', -.4, .45, .9], ['crate', 'B', .5, .5, 1.1]],
   mill: [['barrel', 'L', .2, .4, .9], ['crate', 'R', -.2, .45, 1.1]],
   lumber: [['chop', 'F', .75, .8], ['bucket', 'L', -.3, .35, 1.2]],
   mining: [['pick', 'R', .3, .16, 1, .3], ['bucket', 'L', .3, .35, 1.2], ['crate', 'B', 0, .45, 1.1]],
-  barracks: [['shield', 'F', -.72, .1, .8, .2], ['barrel', 'L', .3, .45], ['crate', 'R', -.2, .5, 1.25]],
-  range: [['barrel', 'R', .3, .45], ['crate', 'L', -.3, .5, 1.2]],
-  stable: [['bucket', 'F', .78, .35, 1.25], ['bucket', 'L', .2, .35, 1.2], ['barrel', 'R', -.3, .45]],
+  barracks: [['torch', 'F', -.38, .5], ['torch', 'F', .38, .5], ['shield', 'F', -.72, .1, .8, .2], ['barrel', 'L', .3, .45], ['crate', 'R', -.2, .5, 1.25]],
+  range: [['torch', 'F', .95, .3], ['barrel', 'R', .3, .45], ['crate', 'L', -.3, .5, 1.2]],
+  stable: [['torch', 'F', -.95, .3], ['bucket', 'F', .78, .35, 1.25], ['bucket', 'L', .2, .35, 1.2], ['barrel', 'R', -.3, .45]],
   smith: [['bucket', 'F', -.78, .35, 1.25], ['barrel', 'L', .1, .45], ['crate', 'R', .3, .45, 1.1]],
-  workshop: [['crate', 'L', .3, .5, 1.25], ['barrel', 'R', .2, .45], ['crate', 'B', -.3, .5, 1.1]],
-  castle: [['door', 'F', 0, .03, .55, .001], ['barrel', 'F', -.62, .5], ['barrel', 'F', -.76, .6, .9], ['crate', 'F', .66, .55, 1.25], ['shield', 'F', .42, .1, .8, .2]],
+  workshop: [['torch', 'F', -.95, .3], ['crate', 'L', .3, .5, 1.25], ['barrel', 'R', .2, .45], ['crate', 'B', -.3, .5, 1.1]],
+  temple: [['torch', 'F', -.45, .4], ['torch', 'F', .45, .4]],
+  tower: [['torch', 'F', .7, .35]],
+  castle: [['torch', 'F', -.3, .5, 1.2], ['torch', 'F', .3, .5, 1.2], ['door', 'F', 0, .03, .55, .001], ['barrel', 'F', -.62, .5], ['barrel', 'F', -.76, .6, .9], ['crate', 'F', .66, .55, 1.25], ['shield', 'F', .42, .1, .8, .2]],
 };
 const HOUSE = [[['bucket', 'L', .3, .3, 1.2]], [['barrel', 'R', -.2, .4, .9]], [['crate', 'B', .2, .4, 1.1]], []]; // houses differ; some have nothing
 // buildings are drawn smaller than life next to the soldiers, so the props shrink a little too (real sizes: barrel .92 m tall, crate .83 m long)
@@ -43,9 +45,14 @@ function walls(b, civ) {
 
 export class Clutter {
   constructor(scene, shadows, pbr) {
-    this.scene = scene; this.shadows = shadows; this.sig = -1; this.fires = []; this.sets = new Map(); this.yards = new Map();
+    this.scene = scene; this.shadows = shadows; this.sig = -1; this.fires = []; this.lamps = []; this.sets = new Map(); this.yards = new Map();
     const P = NAT.props || {}; this.on = !!NAT.props;
     this.pieces = { ...P }; if (NAT.stump) this.pieces.stump = [NAT.stump];
+    // torches by the doors, and the warm pool of light each throws on the ground after dark (glowing patches that follow the ground, one draw call for all: real lamps would cost far too much)
+    this.pieces.torch = [{ geo: new Builder().add(SHAPE.cyl(.03, .045, 1.5, 6), 0x3b2a1b, 0, .75, 0).add(SHAPE.cyl(.15, .07, .2, 8), 0x2b2826, 0, 1.55, 0).add(SHAPE.cyl(.12, .12, .05, 8), 0x140d08, 0, 1.65, 0).build(), mat: M.vc }];
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [k, a] of [[0, 1], [.2, .62], [.5, .2], [.8, .04], [1, 0]]) gr.addColorStop(k, `rgba(255,255,255,${a})`); c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+    this.pool = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xff8630, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, defines: { FOW_FADE: '' } }));
+    this.pool.visible = false; this.pool.frustumCulled = false; this.pool.renderOrder = 2; scene.add(this.pool);
     const tm = (map, nor, o) => { const m = pbr ? new THREE.MeshStandardMaterial({ map, normalMap: nor || null, roughness: .95, metalness: 0, envMapIntensity: .4, ...o }) : new THREE.MeshLambertMaterial({ map, ...o }); return m; };
     if (A.furrows) this.pieces.furrow = [{ geo: new THREE.PlaneGeometry(2.84, 2.84).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), mat: tm(A.furrows, A.furrowsN, { color: 0xffffff }) }]; this.pieces.furrow[0].mat.color.setScalar(1.5); // the photo is of dark wet soil
     this.yardMat = A.cobble ? tm(A.cobble, A.cobbleN, { vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) : null;
@@ -58,7 +65,7 @@ export class Clutter {
     for (const b of g.blds) if (b.alive && b.built && !b.fowHidden && (LAYOUT[b.type] || b.d.gate || b.type === 'farm' || b.type === 'house')) sig = (Math.imul(sig, 31) + b.id * 16 + (b.d.gate ? g.wallConn(b) : 0)) | 0;
     if (sig === this.sig) return; this.sig = sig;
     const lists = new Map(), put = name => { if (!this.pieces[name]) return; let l = lists.get(name); if (!l) lists.set(name, l = []); l.push(_m.clone()); };
-    const yards = new Set(); this.fires.length = 0;
+    const yards = new Set(); this.fires.length = this.lamps.length = 0;
     for (const b of g.blds) {
       if (!b.alive || !b.built || b.fowHidden) continue;
       const ry = b.mesh.rotation.y, c = Math.cos(ry), s = Math.sin(ry);
@@ -90,11 +97,20 @@ export class Clutter {
         }
         const p = place(name, lx, lz, lean ? OUT[side] : h2 * 6.28, size, size, -lean, name === 'crate' || name === 'firepit' ? -.02 : 0);
         if (p && name === 'firepit') this.fires.push([p.x, p.y + .16, p.z]);
+        if (p && name === 'torch') this.lamps.push([p.x, p.y + 1.66 * size, p.z]);
       });
     }
     for (const [id, mesh] of this.yards) if (!yards.has(id)) { mesh.removeFromParent(); mesh.geometry.dispose(); this.yards.delete(id); }
     for (const name of new Set([...lists.keys(), ...this.sets.keys()])) this.fill(name, lists.get(name) || []);
+    const pos = [], uv = [], idx = [];
+    [...this.fires, ...this.lamps].forEach(([x, , z], k) => {
+      const r = k < this.fires.length ? 5.5 : 4, x0 = Math.floor(x - r), z0 = Math.floor(z - r), n = Math.ceil(r * 2) + 2, at = pos.length / 3; // on the terrain's own 1 m grid, so it lies snug on slopes
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const px = x0 + i, pz = z0 + j; pos.push(px, heightAt(px, pz) + .05, pz); uv.push((px - x) / r / 2 + .5, (pz - z) / r / 2 + .5); if (i < n - 1 && j < n - 1) { const p = at + j * n + i; idx.push(p, p + n, p + n + 1, p, p + n + 1, p + 1); } }
+    });
+    const g2 = this.pool.geometry; g2.dispose(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g2.setIndex(idx); this.pool.userData.n = idx.length;
   }
+  /** Firelight: k = 0 by day .. 1 at night (with a slight flicker). */
+  night(k, t) { this.pool.visible = k > .02 && this.pool.userData.n > 0; this.pool.material.opacity = k * (.46 + .05 * Math.sin(t * 11) + .04 * Math.sin(t * 17.3)); }
   fill(name, list) {
     let set = this.sets.get(name);
     if (!set || set.cap < list.length) { // grow: new instanced meshes with room to spare
@@ -124,6 +140,6 @@ export class Clutter {
   dispose() {
     for (const set of this.sets.values()) set.meshes.forEach(m => { m.removeFromParent(); m.dispose(); });
     for (const mesh of this.yards.values()) { mesh.removeFromParent(); mesh.geometry.dispose(); }
-    this.sets.clear(); this.yards.clear(); this.fires.length = 0; this.sig = -1;
+    this.sets.clear(); this.yards.clear(); this.fires.length = this.lamps.length = 0; this.pool.userData.n = 0; this.pool.visible = false; this.sig = -1;
   }
 }

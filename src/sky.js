@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { SKY } from './world.js';
 import { FOW } from './fow.js';
 import { U } from './geo.js';
+import { GLASS } from './gltfmodels.js';
 
 export const DAY = 600; // seconds for a full day (dawn → day → dusk → night)
 const K = (h, o) => ({ top: new THREE.Color(h[0]), mid: new THREE.Color(h[1]), bot: new THREE.Color(h[2]), fog: new THREE.Color(h[3]), sun: new THREE.Color(h[4]), glow: new THREE.Color(h[5]), veil: new THREE.Color(h[6]), ...o }); // veil: the mist over land nobody has seen yet, as it should look on the screen (an old map's faded parchment by day, moonlit slate by night)
-const DAWN = K(['#5a6e9c', '#e8b08a', '#dcc0a8', '#cdbfb2', '#ffbe80', '#ffb070', '#877c70'], { sunK: .5, hemiK: .75, env: .55, exp: 1.0 });
+const DAWN = K(['#5a6e9c', '#e8b08a', '#dcc0a8', '#cdbfb2', '#ffbe80', '#ffb070', '#877c70'], { sunK: .72, hemiK: .95, env: .8, exp: 1.08 });
 const NOON = K(['#3d78c4', '#9cc3e6', '#dfe6e3', '#d5e0e2', '#ffecd0', '#fff0d8', '#938c7a'], { sunK: 1, hemiK: 1, env: .9, exp: 1.04 });
-const DUSK = K(['#3a4676', '#e88f62', '#cc9e86', '#bca596', '#ffa060', '#ff9a50', '#7f7265'], { sunK: .5, hemiK: .7, env: .5, exp: 1.0 });
-const NIGHT = K(['#081129', '#1a2846', '#222d46', '#1b2438', '#9ab0e0', '#b8ccff', '#3e4658'], { sunK: .32, hemiK: .55, env: .18, exp: 1.12 });
+const DUSK = K(['#3a4676', '#e88f62', '#cc9e86', '#bca596', '#ffa060', '#ff9a50', '#7f7265'], { sunK: .72, hemiK: .95, env: .8, exp: 1.1 });
+const NIGHT = K(['#081129', '#1a2846', '#222d46', '#1b2438', '#9ab0e0', '#b8ccff', '#3e4658'], { sunK: .52, hemiK: 1.15, env: .42, exp: 1.2 });
 // time of day 0..1 → [key, key, mix]
 const TRACK = [[0, DAWN], [.07, NOON], [.6, NOON], [.68, DUSK], [.75, NIGHT], [.95, NIGHT], [1, DAWN]];
 const tmp = {}; const c1 = new THREE.Color(), c2 = new THREE.Color();
@@ -24,7 +25,7 @@ function sample(p) {
 }
 /** Sun (by day) or moon (by night) direction for a time of day. */
 export function lightDir(p, out) {
-  if (p < .73) { const a = p / .73 * Math.PI, e = Math.sin(a) * .85 + .1; out.set(-Math.cos(a) * .8 - .1, e, .35 + Math.sin(a) * .1); }
+  if (p < .73) { const a = p / .73 * Math.PI, e = Math.sin(a) * .62 + .12; out.set(-Math.cos(a) * .8 - .1, e, .35 + Math.sin(a) * .28); } // (never straight overhead: shadows give the land its shape)
   else out.set(.4, .7, -.45); // the moon
   return out.normalize();
 }
@@ -64,6 +65,7 @@ export class Atmosphere {
       if (this.low) { c.convertLinearToSRGB(); v.set(c.r, c.g, c.b, .42); } else v.set((c.r + .04) / s.exp, (c.g + .04) / s.exp, (c.b + .04) / s.exp, .95);
       FOW.k.value.z = U.time.value; FOW.k.value.w = this.low ? .74 : .5;
     }
+    { const n = U.glow.value = env ? Math.min(1, Math.max(0, p < .5 ? (.055 - p) / .03 : (p - .655) / .05)) * (this.low ? .8 : 1) : 0; for (const m of GLASS) m.emissiveIntensity = n * 2.6; } // lamps are lit from sunset to sunrise
     if (this.scene.environment) this.scene.environmentIntensity = s.env * (1 - cloud * .4);
     this.renderer.toneMappingExposure = s.exp * (L.bright ?? 1) * (L.film ? 1.15 : 1);
     if (this.motes) { const m = this.motes.material.uniforms; m.uDay.value = s.sunK * (1 - rain * .9); m.uSun.value.copy(s.sun); if (focus) m.uFocus.value.set(focus.x, focus.y ?? 0, focus.z); }

@@ -869,7 +869,7 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     box(b, C.dstone, 0, .03, 0, 2, .06, 2); for (let i = 0; i < 5; i++) { const a = i * 1.3; box(b, C.stone, Math.cos(a) * .95, .08, Math.sin(a) * .95, .25, .1, .2); }
     return b.build();
   }
-  const base = (s, h = .35, col = C.dstone) => box(b, col, 0, h / 2 - .5, 0, s, h + 1, s);
+  const deep = look.plain ? .12 : 1, base = (s, h = .35, col = C.dstone) => box(b, col, 0, (h - deep) / 2, 0, s, h + deep, s); // foundations reach down for sloping ground (not in button pictures)
   if (peopleShape(b, kind, look.civ, look, tc, { roof, flag, base, prism, C })) return b.build();
   if (kind === 'hall') {
     base(4.8, .4 + age * .1);
