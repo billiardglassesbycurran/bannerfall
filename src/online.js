@@ -45,7 +45,7 @@ export class Online {
   /** The line under the buttons, and which buttons there are. */
   say(text, code) {
     const el = $('onlineMsg'), busy = this.phase === 'lobby'; el.textContent = ''; if (code) { const b = document.createElement('b'); b.textContent = code; el.append('Your code: ', b, document.createElement('br')); }
-    el.append(String(text || '').slice(0, 300)); show('onlineMsg', text || code); show('onlPick', !busy); show('onlBusy', busy); show('bInvite', busy && code);
+    el.append(String(text || '').slice(0, 300)); show('onlineMsg', text || code); show('onlPick', !busy); show('onlBusy', busy); show('bInvite', busy && code); $('online').classList.toggle('busy', busy);
   }
   /** A fresh connection with everything we listen to. */
   open(role, code) {
