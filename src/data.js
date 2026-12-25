@@ -142,10 +142,15 @@ export const CIVS = {
 };
 export const CIV_LIST = Object.keys(CIVS);
 
+// The computer opponent (ai.js). gather = how fast its villagers work compared with yours; peas = villagers: [at the start, one more every … s, at most];
+// army = soldiers it keeps: [from the start, one more every … s, at most]; bar = first Barracks (s); a1-a3 = when it saves up for the Bronze, Iron and Castle Age;
+// first / every = earliest first attack and the pause between attacks (s); bold = how strong it wants to be, compared with you, before it attacks;
+// nerve = it falls back when its attackers are weaker than this share of the defenders; press = how many of its soldiers go for you at once in hero view;
+// mix = the army it aims for; waveMul = size of Survival waves.
 export const DIFF = [
-  { name: 'Squire', a1: 320, a2: 760, a3: 1500, gather: .8, first: 330, every: 170, peas: 12, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .7 },
-  { name: 'Knight', a1: 240, a2: 540, a3: 1100, gather: 1.1, first: 250, every: 140, peas: 16, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: 1 },
-  { name: 'Warlord', a1: 170, a2: 400, a3: 820, gather: 1.6, first: 190, every: 115, peas: 20, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.4 },
+  { name: 'Squire', gather: .9, peas: [7, 40, 24], army: [2, 40, 24], bar: 190, a1: 330, a2: 840, a3: 1700, first: 440, every: 200, bold: 1, nerve: .5, towers: 1, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .7 },
+  { name: 'Knight', gather: 1.1, peas: [12, 22, 38], army: [4, 12, 60], bar: 150, a1: 250, a2: 540, a3: 1100, first: 330, every: 130, bold: 1.05, nerve: .55, towers: 2, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: 1 },
+  { name: 'Warlord', gather: 1.35, peas: [16, 16, 44], army: [6, 9, 80], bar: 115, a1: 200, a2: 430, a3: 860, first: 250, every: 95, bold: 1, nerve: .6, towers: 2, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.4 },
 ];
 
 export const MODES = {
