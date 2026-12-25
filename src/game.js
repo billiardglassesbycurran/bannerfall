@@ -41,6 +41,7 @@ const RAZE = .34; // blades do little to timber and stone (a hero's, your own in
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
 const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }) }; // the Wizard's bolts and fireballs glow
+const foot = u => u.d.ship ? WL : groundY(u.x, u.z); // how high somebody stands (u.y is only for drawing)
 export function counterMul(a, t) {
   let m = 1;
   if (a.horse && !a.ranged && t.cls === 'arch') m *= a.vsArch || 1.6;              // cavalry run down archers
@@ -545,7 +546,7 @@ export class Game {
         let df = Math.abs(((Math.atan2(src.x - t.x, src.z - t.z) - t.yaw) % TAU + TAU * 1.5) % TAU - Math.PI);
         if (df > 2.2) { m *= 1.5; rear = true; } else if (df > 1.25) m *= 1.2;
       }
-      const dh = (src.y || 0) - (t.y || 0); if (dh > 1.2) m *= 1.25; else if (dh < -1.2) m *= .85; // high ground
+      const dh = foot(src) - foot(t), hill = .25 + dist(src, t) * .1; if (dh > hill) m *= 1.25; else if (dh < -hill) m *= .85; // high ground: a slope you can see, an arm's length away or a bowshot
       if (src.d.ranged && this.env.rain > .5) m *= .85; // wet bowstrings
       if (t.routed) m *= 1.3; if (src.inspired) m *= 1.12; if (src.cryT > this.time) m *= 1.25; if (src.vet) m *= 1 + .1 * src.vet; if (t.braced && src.d.horse && !src.d.ranged) m *= .6;
     }
