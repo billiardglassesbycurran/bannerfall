@@ -22,11 +22,11 @@ export class PovHud {
     this.a = app; this.p = pov; const touch = this.touch = app.isTouch, key = (k, t = '') => (touch ? '' : `<i class="k">${k}</i>`) + t;
     const face = (id, s, label, k) => { const el = $(id); el.innerHTML = `${sym(s)}<small>${label}</small>` + (k ? key(k) : ''); return el; };
     // fighting buttons act the moment they are touched; the others when the finger comes up. Both work while the other thumb is steering.
-    const press = (id, down, up) => { const el = $(id); let by = -1; const end = e => { if (e.pointerId !== by) return; by = -1; el.classList.remove('down'); up?.(); };
-      el.addEventListener('pointerdown', e => { e.stopPropagation(); if (e.isTrusted) e.preventDefault(); by = e.pointerId; this.ptr = performance.now(); el.classList.add('down'); down(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, end);
-      el.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - (this.ptr || 0) > 700) { down(); up?.(); } }); }; // (a keyboard or a screen reader)
-    const tap = (id, fn) => { const el = $(id); let at = null; el.addEventListener('pointerdown', e => { e.stopPropagation(); at = e.pointerId; el.classList.add('down'); }); el.addEventListener('pointercancel', () => { at = null; el.classList.remove('down'); }); el.addEventListener('pointerleave', () => { at = null; el.classList.remove('down'); });
-      el.addEventListener('pointerup', e => { if (at !== e.pointerId) return; at = null; el.classList.remove('down'); this.ptr = performance.now(); fn(); }); el.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - (this.ptr || 0) > 700) fn(); }); };
+    const press = (id, down, up) => { const el = $(id); let by = -1, ptr = -1e9; const end = e => { if (e.pointerId !== by) return; by = -1; el.classList.remove('down'); up?.(); };
+      el.addEventListener('pointerdown', e => { e.stopPropagation(); if (e.isTrusted) e.preventDefault(); by = e.pointerId; ptr = performance.now(); el.classList.add('down'); down(); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, end);
+      el.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - ptr > 700) { down(); up?.(); } }); }; // (a keyboard or a screen reader)
+    const tap = (id, fn) => { const el = $(id); let at = null, ptr = -1e9; el.addEventListener('pointerdown', e => { e.stopPropagation(); at = e.pointerId; el.classList.add('down'); }); el.addEventListener('pointercancel', () => { at = null; el.classList.remove('down'); }); el.addEventListener('pointerleave', () => { at = null; el.classList.remove('down'); });
+      el.addEventListener('pointerup', e => { if (at !== e.pointerId) return; at = null; el.classList.remove('down'); ptr = performance.now(); fn(); }); el.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - ptr > 700) fn(); }); };
     this.tap = tap;
     press('bStrike', () => { pov.holding = true; pov.strike(); }, () => { pov.holding = false; }); press('bBlock', () => { pov.blockHeld = true; }, () => { pov.blockHeld = false; }); press('bDodge', () => pov.dodge());
     ABTN.forEach((id, i) => press(id, () => this.ability(i))); face('bBlock', 'shield', 'Block', 'C'); face('bDodge', 'dodge', 'Dodge', 'Space');

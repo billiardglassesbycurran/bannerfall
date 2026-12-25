@@ -39,7 +39,8 @@ def serve():
     return f'http://127.0.0.1:{httpd.server_address[1]}/'
 
 
-ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+# on a Mac the real graphics chip is used (minutes instead of half an hour); --soft forces the slow software renderer
+ARGS = ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'] if sys.platform == 'darwin' and '--soft' not in sys.argv else ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 
 
 def open_game(pw, base, hash_='', **ctx):
@@ -160,13 +161,12 @@ def main():
         page.keyboard.up('KeyW')
         check(page.evaluate('!window.bannerfall.pov.room'), 'walking back out of the door leaves the building')
         page.evaluate("""() => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds[0], pov = a.pov;
-          h.x = hall.x + hall.size / 2 + 1.2; h.z = hall.z; pov.yaw = -Math.PI / 2; pov.snap = true; }""")  # against a side wall
-        page.keyboard.down('KeyW')
-        for _ in range(200):  # the software renderer is slow (and the maps are big now): wait for it rather than a fixed time
-            page.wait_for_timeout(300)
-            if page.evaluate('!!window.bannerfall.pov.room'): break
-        page.keyboard.up('KeyW')
-        check(page.evaluate('!!window.bannerfall.pov.room'), 'walking into a wall also goes inside')
+          h.x = hall.x + hall.size / 2 + 1.2; h.z = hall.z; pov.yaw = -Math.PI / 2; pov.snap = true; }""")  # beside a wall
+        page.keyboard.down('KeyW'); page.wait_for_timeout(2500); page.keyboard.up('KeyW')
+        check(page.evaluate('!window.bannerfall.pov.room'), 'brushing along a wall does not pull you inside')
+        page.wait_for_function("window.bannerfall.pov.action()?.label === 'Go inside' && !document.getElementById('bAct').classList.contains('hide')", timeout=60000)
+        page.click('#bAct'); page.wait_for_timeout(500)
+        check(page.evaluate('!!window.bannerfall.pov.room'), 'the Go inside button takes you in from any side')
         page.evaluate("() => window.bannerfall.pov.room && window.bannerfall.pov.exitRoom(true)")
         page.click('#bMount'); page.wait_for_timeout(600)
         check(page.evaluate("window.bannerfall.pov.unit.type") == 'herohorse', 'Commander mounts his horse')

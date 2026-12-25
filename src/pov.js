@@ -241,7 +241,7 @@ export class POVView {
       const v = Math.hypot(vx, vz);
       if (this.room) { // walking around inside a building
         const r = this.room, [lx, lz] = this.local(); if (v > .05) { const c = Math.cos(r.ry), sn = Math.sin(r.ry), ax = vx * .7 * dt, az = vz * .7 * dt, nx = lx + ax * c - az * sn, nz = lz + ax * sn + az * c;
-          if (nz > r.it.D / 2 - .3 && Math.abs(nx) < .55) this.exitRoom(true); else this.setLocal(clamp(nx, -r.it.W / 2 + .3, r.it.W / 2 - .3), clamp(nz, -r.it.D / 2 + .3, r.it.D / 2 - .35)); moved = true; }
+          if (nz > r.it.D / 2 - .5 && nz > lz && Math.abs(nx) < .8) this.exitRoom(true); else this.setLocal(clamp(nx, -r.it.W / 2 + .3, r.it.W / 2 - .3), clamp(nz, -r.it.D / 2 + .3, r.it.D / 2 - .35)); moved = true; }
         if (this.room) u.yOver = r.b.mesh.position.y;
       } else if (v > .05 && u.alive) { moved = g.step(u, vx * dt, vz * dt); if (!moved) this.vx = this.vz = 0; if (!u.d.ship && len > .3) this.autoEnter(wx / len, wz / len); }
       u.speedNow = moved ? v * (this.room ? .7 : 1) : 0;
