@@ -480,7 +480,7 @@ app.hint = () => {
 function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (!app.multi) online.cancel(); // (still waiting for a friend in the lobby? then nobody may drop into this game)
   const tut = mode === 'tutorial'; if (tut) { mode = 'skirmish'; diff = 0; }
-  const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) { mode = 'skirmish'; diff = mis.diff; }
+  const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) mode = 'skirmish';
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
   app.campaign = null; app.slot = null;
   app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); fx.clearZones(); clutter.dispose();
@@ -626,14 +626,14 @@ function showEnd(res) {
 }
 const reloadTo = hash => session.go(hash);
 const onMap = (id, seed) => `&map=${id},${seed || 1}`; // (the map is built while the page loads: world.js reads it from the address)
-const misHash = (i, civ) => `mission=${i},${civ}${onMap(MISSIONS[i].map)}`;
+const misHash = (i, civ, diff) => `mission=${i},${civ},${diff}${onMap(MISSIONS[i].map)}`;
 /** The address that starts this same game again. */
-const playHash = () => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0]) : `play=${g.tutorial ? 'tutorial' : g.mode},${g.diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
-app.toMission = i => { session.ended(); reloadTo(misHash(i, app.game?.civKeys[0] || app.cfg.civ)); }; // (from the end of the tutorial)
+const playHash = () => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0], g.diff) : `play=${g.tutorial ? 'tutorial' : g.mode},${g.diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
+app.toMission = i => { session.ended(); reloadTo(misHash(i, app.game?.civKeys[0] || app.cfg.civ, 0)); }; // (from the end of the tutorial: a newcomer starts on Squire)
 function startMission(i, civ) {
   const m = MISSIONS[i]; if (!m) return;
-  if (m.map !== MAP.id) { reloadTo(misHash(i, civ)); return; }
-  app.missionId = i; setupGame('campaign', m.diff, civ);
+  if (m.map !== MAP.id) { reloadTo(misHash(i, civ, app.cfg.diff)); return; }
+  app.missionId = i; setupGame('campaign', app.cfg.diff, civ);
 }
 
 // ---------------- 1st/3rd person ----------------
@@ -692,7 +692,7 @@ onBtn('bResume', () => { goFullscreen(); setPause(false); });
 session.sure('bRestart', () => { if (app.slot === 'online') session.replace('solo', () => reloadTo(playHash())); else reloadTo(playHash()); });
 session.sure('bQuit', () => (app.multi ? online.leave() : session.toMenu()), () => app.multi || !app.kept); // (a game that can't be kept is not left by a slip of the thumb)
 onBtn('bReplay', () => { if (app.multi) online.again(true); else reloadTo(playHash()); });
-onBtn('bNext', () => reloadTo(misHash(app.campaign.id + 1, app.game.civKeys[0])));
+onBtn('bNext', () => reloadTo(misHash(app.campaign.id + 1, app.game.civKeys[0], app.game.diff)));
 onBtn('bMenu', () => reloadTo(''));
 onBtn('bLook', () => $('end').classList.add('hide'));
 onBtn('bFs', () => session.toggleFull());
@@ -912,7 +912,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyV') pov.setFirst(!pov.first);
     if (e.code === 'KeyF') pov.toggleFollow();
     if (e.code === 'KeyO') app.pvh.orders($('povord').classList.contains('hide'));
-    { const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (i >= 0) { pov.order(['follow', 'guard', 'attack', 'charge', 'hold'][i]); app.pvh.orders(false); } }
+    { const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(e.code); if (i >= 0) app.pvh.order(['follow', 'guard', 'attack', 'charge', 'hold'][i]); }
     if (e.code === 'KeyG') pov.act();
     if (e.code === 'KeyM') pov.toggleMount();
     if (pov.unit?.d.hero) { const i = abilsOf(pov.unit).findIndex(k => 'Key' + ABIL[k].key === e.code); if (i >= 0) app.pvh.ability(i); }
@@ -1035,12 +1035,12 @@ $('ver').textContent = 'v' + VERSION;
 { try { if (!localStorage.getItem('bf.tutSeen') && !session.any()) $('hTut').classList.add('first'); } catch { /* ignore */ } const pr = progress(); $('campInfo').textContent = pr >= MISSIONS.length ? `all ${MISSIONS.length} missions won!` : `mission ${pr + 1} of ${MISSIONS.length}`; }
 onBtn('bContinue', () => session.continueGame());
 { // what this page load is for (see start.js). The address is cleared first: a reload comes back to the running game instead of starting it over
-  const h = location.hash, all = location.href, mh = /mission=(\d)(?:,(\w+))?/.exec(h), m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(h), hero = /[?&#]hero=(\w+)/.exec(all)?.[1];
+  const h = location.hash, all = location.href, mh = /mission=(\d)(?:,(\w+))?(?:,(\d))?/.exec(h), m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(h), hero = /[?&#]hero=(\w+)/.exec(all)?.[1];
   app.bootSetup = !START.resume && online.boot(); // an invite link, or back into an online match after a reload
   if (!app.bootSetup) setHash('');
   if (START.resume) session.open(START.resume, true); // paused: loading takes a while, and the tap on Resume also brings back full screen and sound
   else if (app.bootSetup) { /* online.js has taken over */ }
-  else if (mh && MISSIONS[+mh[1]]) { app.cfg = cleanCfg({ ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ }); startMission(+mh[1], app.cfg.civ); }
+  else if (mh && MISSIONS[+mh[1]]) { app.cfg = cleanCfg({ ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ, diff: +(mh[3] ?? app.cfg.diff) }); startMission(+mh[1], app.cfg.civ); }
   else if (m && MODES[m[1]]) {
     app.cfg = cleanCfg({ mode: m[1], diff: +m[2], civ: m[3], map: MAP.id, god: /[?&#]god=0/.test(all) ? false : app.cfg.god || /[?&#]god/.test(all), hero: /[?&#]wizard/.test(all) ? 'wizard' : hero || app.cfg.hero });
     setupGame(m[1], app.cfg.diff, m[3], m[4]);

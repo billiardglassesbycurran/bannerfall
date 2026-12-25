@@ -35,13 +35,15 @@ export class PovHud {
     // orders to your troops: pick who (kept between orders), then what
     tap('bOrders', () => this.orders($('povord').classList.contains('hide'))); $('povord').addEventListener('pointerdown', e => e.stopPropagation());
     for (const b of document.querySelectorAll('[data-who]')) b.addEventListener('click', e => { e.stopPropagation(); this.who(b.dataset.who); }); this.who('near');
-    for (const b of document.querySelectorAll('[data-ord]')) b.addEventListener('click', e => { e.stopPropagation(); pov.order(b.dataset.ord); this.orders(false); });
+    for (const b of document.querySelectorAll('[data-ord]')) b.addEventListener('click', e => { e.stopPropagation(); this.order(b.dataset.ord); });
     this.nums = Array.from({ length: 10 }, () => { const e = document.createElement('span'); e.className = 'dmg'; $('pov').append(e); return { e, t: 9 }; }); this.ni = 0;
     this.warns = Array.from({ length: 3 }, () => { const e = document.createElement('div'); e.className = 'warn hide'; $('pov').append(e); return e; });
     tap('bHeir', () => { const s = this.heir; if (s?.alive) { app.exitPOV(); app.enterPOV(s); } }); tap('bLeave', () => app.exitPOV());
     $('miniw').addEventListener('pointerdown', e => { if (app.mode !== 'pov') return; e.stopPropagation(); e.preventDefault(); $('miniw').classList.toggle('wide'); }, true); // in hero view a tap makes the map bigger or smaller
   }
   who(w) { this.p.who = w; for (const b of document.querySelectorAll('[data-who]')) b.classList.toggle('on', b.dataset.who === w); }
+  /** An order for your troops, by button or key (mission III asks whether one was given). */
+  order(what) { const p = this.a.pov, t = p.target; if (p.unit?.alive && p.troops(p.who || 'near').length && (what !== 'attack' || (t && !t.animal))) this.ordered = true; p.order(what); this.orders(false); }
   orders(on) { $('povord').classList.toggle('hide', !on); $('bOrders').classList.toggle('on', on); }
   view(first) { const b = $('bView'); b.innerHTML = `${sym('eye')}<small>${first ? '3rd person' : '1st person'}</small>` + (this.touch ? '' : '<i class="k">V</i>'); }
   ability(i) { const u = this.p.unit, k = u && abilsOf(u)[i]; if (!k || !u.alive) return; const t = this.p.target; if (!t || t.kind !== 'unit') u.yaw = this.p.yaw; this.a.useAbility(u, k, t); }
