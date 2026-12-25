@@ -17,7 +17,7 @@ const FELT = 0xded2ba, MARBLE = 0xd6cfbf;
 export const WINDOW = 0x2a2018, LANTERN = 0xd23a22; // both glow after dark (geo.js)
 const RED = 0xc8371f; // cloth: does not glow
 for (const [k, L] of Object.entries(CIV_LOOK)) { TEXMAT.set(L.tile, 3); TEXMAT.set(L.thatch, 4); TEXMAT.set(L.plaster, k === 'norse' ? 5 : 2); TEXMAT.set(L.timber, 5); }
-TEXMAT.set(FELT, 2); TEXMAT.set(MARBLE, 2); TEXMAT.set(WINDOW, 6); TEXMAT.set(LANTERN, 7); TEXMAT.set(0xff7a20, 7); // (the smithy's hearth glows too)
+TEXMAT.set(FELT, 2); TEXMAT.set(MARBLE, 2); TEXMAT.set(WINDOW, 6); TEXMAT.set(LANTERN, 7); TEXMAT.set(0xd8480e, 7); // (the smithy's hearth glows too)
 
 // ---------------- bought models in the people's colours ----------------
 // [material name, what of the look it takes, how much its dark photo has to be lifted so the colour comes out as chosen, brightness]

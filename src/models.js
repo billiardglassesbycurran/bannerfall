@@ -960,7 +960,7 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     roof(b, 2.9, 1.0, 2.6, roofC, 0, 1.8, 0);
     box(b, C.stone, .8, 2.3, -.8, .6, 2.8, .6); box(b, 0x231a12, .8, 3.72, -.8, .45, .05, .45); // (not the colour of windows: those light up at night)
     box(b, 0x231a12, -.05, .78, .11, .8, .96, .04); box(b, C.dstone, -.05, 1.32, .16, 1.08, .14, .16); for (const x of [-.52, .42]) box(b, C.dstone, x, .78, .16, .14, .96, .16); // the mouth of the forge
-    box(b, 0xff7a20, -.05, .42, .17, .76, .2, .12); for (const [x, h] of [[-.27, .16], [-.05, .24], [.16, .13]]) box(b, 0xff7a20, x, .52 + h / 2, .16, .13, h, .08, 0, 0, .3 - x); // embers (they glow after dark)
+    box(b, 0xd8480e, -.05, .42, .17, .76, .2, .12); for (const [x, h] of [[-.27, .16], [-.05, .24], [.16, .13]]) box(b, 0xd8480e, x, .52 + h / 2, .16, .13, h, .08, 0, 0, .3 - x); // embers (they glow after dark)
     b.m(P.box, C.dsteel, .55, .55, .7, 0, 0, 0, .45, .14, .18); b.add(P.cyl(.12, .16, .4, 8), C.dwood, .55, .25, .7);
     box(b, C.wood, -.9, .35, .95, .9, .35, .4); box(b, 0x2c4a5a, -.9, .5, .95, .8, .05, .3);
     for (let i = 0; i < 3; i++) b.m(P.box, C.steel, -1.2 + i * .15, 1.1, -1.27, 0, 0, .2, .03, .7, .03);
