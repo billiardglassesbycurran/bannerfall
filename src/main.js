@@ -26,6 +26,7 @@ import { loadModels, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
+import { paintGhost, Footprint } from './place.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -287,13 +288,13 @@ app.setPending = p => {
 };
 /** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
 app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
-app.cancelPending = () => { clearLineGhosts(); app.pending = null; if (ghost) { ghost.removeFromParent(); ghost = null; } $('place').classList.add('hide'); hud.sig = ''; hud.updateCard(); };
+app.cancelPending = () => { clearLineGhosts(); squares.hide(); app.pending = null; if (ghost) { ghost.removeFromParent(); ghost = null; } $('place').classList.add('hide'); hud.sig = ''; hud.updateCard(); };
 
 let ghost = null;
-const ghostMats = [new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .65, color: 0xb0ffb0, depthWrite: false }), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .65, color: 0xff7a6a, depthWrite: false })];
+const squares = new Footprint(scene); // the ground it will stand on
 app.startPlace = type => {
   app.setPending({ type: 'place', btype: type });
-  ghost = ghostObject(type, app.game.look(0), ghostMats[0]); scene.add(ghost);
+  ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); scene.add(ghost);
   const p = rts.pickGround(innerWidth / 2, innerHeight * .42); if (p) moveGhost(p.x, p.z);
 };
 const LINE = { wall: 1, fence: 1 }; // buildings drawn as a line (press and drag, or tap start + end)
@@ -313,11 +314,12 @@ function clearLineGhosts() { for (const m of lineGhosts) m.removeFromParent(); l
 function showWallLine(p) {
   clearLineGhosts(); if (!p.a) return;
   const cells = wallCells(p.a, { cx: p.cx, cz: p.cz }); p.cells = cells;
-  let w = app.game.T[0].w; const cost = BD[p.btype].cost.w;
+  let w = app.game.T[0].w; const cost = BD[p.btype].cost.w, on = [];
   for (const [cx, cz] of cells) {
-    const ok = app.game.canPlace(p.btype, cx, cz) && w >= cost; if (ok) w -= cost;
-    const m = ghostObject(p.btype, { ...app.game.look(0), conn: 5 }, ghostMats[ok ? 0 : 1]); m.position.set(cx + .5, heightAt(cx + .5, cz + .5) + .05, cz + .5); scene.add(m); lineGhosts.push(m);
+    const ok = app.game.canPlace(p.btype, cx, cz) && w >= cost; if (ok) w -= cost; on.push([cx, cz, ok]);
+    const m = ghostObject(p.btype, { ...app.game.look(0), conn: 5 }, marker.material); paintGhost(m, ok); m.position.set(cx + .5, heightAt(cx + .5, cz + .5) + .05, cz + .5); scene.add(m); lineGhosts.push(m);
   }
+  squares.line(on);
   $('ptxt').textContent = `${cells.length} ${p.btype} pieces · ${cells.length * cost} wood` + (p.drag ? ' · let go to build' : isTouch ? ' · tap to move the end, then ✓' : ' · click to build');
 }
 function moveGhost(x, z) {
@@ -330,7 +332,8 @@ function moveGhost(x, z) {
     for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) { const d = dx * dx + dz * dz; if (d < bd && app.game.canPlace(p.btype, p.cx + dx, p.cz + dz)) { bd = d; best = [p.cx + dx, p.cz + dz]; } }
     if (best) { [p.cx, p.cz] = best; p.ok = true; ghost.position.set(p.cx + s / 2, WL + .02, p.cz + s / 2); }
   }
-  if (LINE[p.btype]) { ghost.visible = !p.a; if (p.a) showWallLine(p); } const gm = ghostMats[p.ok ? 0 : 1]; if (ghost.isMesh) ghost.material = gm; else ghost.traverse(o => { if (o.isMesh) o.material = gm; });
+  if (LINE[p.btype]) { ghost.visible = !p.a; if (p.a) showWallLine(p); }
+  paintGhost(ghost, p.ok); if (!p.a) squares.show(p.cx, p.cz, s, p.ok);
 }
 function confirmPlace(keep) {
   const p = app.pending; if (!p || p.type !== 'place') return;
