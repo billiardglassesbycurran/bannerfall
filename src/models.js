@@ -696,7 +696,13 @@ class FigureBatch {
   }
   /** Tint the weapons and armour (Stone Age bone-and-flint, Bronze, Iron, polished Castle Age steel). */
   setTint(hex) { this.tint = new THREE.Color(hex); for (const m of this.metal) { for (let i = 0; i < this.cap; i++) m.setColorAt(i, this.tint); m.instanceColor.needsUpdate = true; } }
-  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) throw new Error('too many units'); for (const m of this.meshes) m.count = Math.max(m.count, i + 1); return i; }
+  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) this.grow(); for (const m of this.meshes) m.count = Math.max(m.count, i + 1); return i; }
+  /** More than expected (God mode knows no limit): twice the room. */
+  grow() {
+    this.cap *= 2;
+    for (const m of this.meshes) { const old = m.instanceMatrix.array; m.dispose(); m.instanceColor = null; m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 16), 16).setUsage(THREE.DynamicDrawUsage); m.instanceMatrix.array.set(old); }
+    if (this.tint) this.setTint(this.tint.getHex());
+  }
   release(i) { for (const m of this.meshes) { m.setMatrixAt(i, ZERO); m.instanceMatrix.needsUpdate = true; } this.free.push(i); }
   /** pose: {x,y,z,yaw,scale,hidden,tilt, s (walk swing -0.7..0.7), swing (attack 0..1)} */
   set(i, o) {
