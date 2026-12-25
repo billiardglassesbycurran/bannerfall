@@ -78,6 +78,7 @@ export function jitter(g, amt, seed = 1) {
 export const U = {
   time: { value: 0 }, detail: { value: null },
   glow: { value: 0 }, // 0 by day .. 1 at night: windows and lanterns light up (sky.js)
+  depth: { value: null }, // map of the water: 0 = land .. 1 = 3 m deep (world.js buildWater)
   tWall: { value: null }, tPlaster: { value: null }, tTiles: { value: null }, tThatch: { value: null }, tWood: { value: null },
 };
 export const M = {};
