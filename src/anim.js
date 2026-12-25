@@ -16,7 +16,7 @@ export const ANIM_DEFAULT = true; // used when the player has never touched the 
 const MODELS = {
   // realistic characters from Mixamo (Adobe; free for use inside games): realistic proportions, motion-captured clips (mx_clips.glb)
   paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.1, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
-  mxarcher: { file: 'mx_archer.glb', mixamo: 1, bright: 1.6, team: [[0, 1, 0, .2, .9, .2]] },                 // dark leather, dyed
+  mxarcher: { file: 'mx_archer.glb', mixamo: 1, bright: 1.9, team: [[.55, 1.02, .04, .3, 1.35, .12]] },        // hood, tunic, trousers and sash dyed; grey wool, leather and straps keep their colour
   mxpeasant: { file: 'mx_peasant.glb', mixamo: 1, team: [[.03, .1, .35, .62, .85]] },              // striped trousers
   // God mode only: loaded when a God-mode game starts (lazy), so ordinary players never download them
   warrok: { file: 'mx_warrok.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },        // troll

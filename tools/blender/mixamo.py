@@ -145,6 +145,9 @@ def atlas(meshes, tex):
         for tn in [n for n in m.node_tree.nodes if n.type == 'TEX_IMAGE']:
             if not tn.inputs['Vector'].is_linked:
                 uvn = m.node_tree.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'map1'; m.node_tree.links.new(uvn.outputs['UV'], tn.inputs['Vector'])
+        for bs in [n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED']:  # a metal has no colour of its own for Blender: marked as metal, cloth and leather bake to pure black
+            for l in list(bs.inputs['Metallic'].links): m.node_tree.links.remove(l)
+            bs.inputs['Metallic'].default_value = 0
         n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.name = 'bake_target'
         for nn in m.node_tree.nodes: nn.select = False
         n.select = True; m.node_tree.nodes.active = n
