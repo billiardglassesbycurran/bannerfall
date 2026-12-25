@@ -1047,7 +1047,7 @@ function frame() {
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);
   try { hud.update(real); } catch (e) { oops(e); }
-  camera.updateMatrixWorld(); const inRoom = app.mode === 'pov' && pov.room?.ready; if (!inRoom) drawLand(f, real);
+  camera.updateMatrixWorld(); const inRoom = app.mode === 'pov' && pov.room?.ready; if (!inRoom) { if (!app.rooms.tried) app.rooms.first(composer ? composer.readBuffer : null); drawLand(f, real); }
   FOW.cam.value.copy(camera.matrixWorld); { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
   if (inRoom) app.rooms.draw(composer, real); else if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff); drawn = true;

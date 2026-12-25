@@ -97,7 +97,7 @@ export class POVView {
   /** Step through the door into a lit, furnished room (rooms.js). It opens once it is built, a blink later. */
   enterRoom(b) {
     if (this.room) return; for (const x of this.ghosts) this.ghost(x, false); this.ghosts.clear(); this.vx = this.vz = 0; this.lunge = this.target = null; this.queued = 0; this.mark.visible = false;
-    this.room = this.a.rooms.enter(b); this.a.sfx?.('knock'); this.a.toast(`Inside the ${ENTERABLE[b.type]}. ${this.a.isTouch ? 'Tap Go outside' : 'Press G'} or walk through the door to leave.`, 3);
+    this.room = this.a.rooms.enter(b); this.a.sfx?.('knock'); this.roomsSeen = (this.roomsSeen || 0) + 1; this.a.toast(`Inside the ${ENTERABLE[b.type]}.` + (this.roomsSeen < 3 ? ` ${this.a.isTouch ? 'Tap Go outside' : 'Press G'} or walk through the door to leave.` : ''), this.roomsSeen < 3 ? 3 : 2);
   }
   /** Out again, in front of the door. thrown: the house is coming down or no longer yours; he looks back at it. */
   exitRoom(walkOut, thrown) {
