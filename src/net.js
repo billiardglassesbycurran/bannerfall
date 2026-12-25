@@ -418,11 +418,11 @@ export class GuestSync {
     if (row(m.e, 5) && m.e.length === 5) { const e = this.env = { tod: clamp(m.e[0] / 10, 0, 1e5), cloud: clamp(m.e[2] / 100, 0, 1), rain: clamp(m.e[3] / 100, 0, 1), mist: clamp(m.e[4] / 100, 0, 1) }; g.env.weather = SKIES[m.e[1]] || 'clear'; if (!this.started) Object.assign(g.env, e); }
     // buildings: first the ones that are gone (a gate may stand where a piece of wall was), then the rest
     const fresh = rows(m.b).filter(r => row(r, BF + 2)); for (const id of rows(m.bx)) this.lose(this.ents.get(id), fresh);
-    for (const r of fresh) { this.building(r); known?.add(r[0]); } for (const r of rows(m.q)) this.training(r);
+    for (const r of fresh) { this.building(r); known?.add(r[0]); } if (all) for (const b of g.blds) if (b.queue.length && !rows(m.q).some(r => r?.[0] === b.id)) b.queue = []; for (const r of rows(m.q)) this.training(r); // (a full picture leaves out those who train nobody)
     for (const r of rows(m.u)) if (row(r, UF + 2)) { this.unitRow(r); known?.add(r[0]); }
     if (known) for (const [id, o] of [...this.ents]) if (!known.has(id)) { if (o.kind === 'bld') this.lose(o, fresh); else this.bury(o); }
     for (const u of this.jobs) this.job(u); this.jobs.length = 0;
-    for (const r of rows(m.r, 20000)) { const o = row(r, 2) && RES.get(r[0]); if (!o) continue; if (r[1] <= 0) { if (o.alive) takeRes(o, o.amt + 1); } else o.amt = Math.min(r[1], 1e6); }
+    for (const r of rows(m.r, 20000)) { const o = row(r, 2) && r.length === 2 && RES.get(r[0]); if (!o) continue; if (r[1] <= 0) { if (o.alive) takeRes(o, o.amt + 1); } else o.amt = Math.min(r[1], 1e6); }
     for (const r of rows(m.a)) if (row(r, 6) && r.length === 6) this.beast(r);
     if (this.started) for (const f of rows(m.fx, 300)) try { this.event(f); } catch (e) { oops(e); }
     for (const u of this.fallen) this.fall(u); this.fallen.length = 0; for (const id of rows(m.ux)) { const u = this.ents.get(id); if (u?.kind === 'unit') this.bury(u); }
@@ -528,7 +528,7 @@ export class GuestSync {
       case 'j': if (a && b) g.onCharge?.(a, b); return;
       case 'q': if (a?.d?.heal) g.onHeal?.(a); return; // a healer at work
       case 'f': if (a?.kind === 'unit' && a.team === 0 && spot(f[2] / 100, f[3] / 100)) Game.prototype.cantReach.call(g, a, f[2] / 100, f[3] / 100); return; // one of mine can't get to his work
-      case 'g': if (a?.kind === 'bld' && RT[f[2]]) g.onDeposit?.({ team: 0 }, a, RT[f[2]], clamp(f[3], 0, 9999)); return; // goods brought in: "+10 wood" over the storehouse
+      case 'g': if (a?.kind === 'bld' && RT[f[2]]) g.onDeposit?.({ team: 0 }, a, RT[f[2]], clamp(f[3] || 0, 0, 9999)); return; // goods brought in: "+10 wood" over the storehouse
       case 'w': { const beast = RES.get(f[1]); if (beast?.animal && b) g.onBear?.(beast, b); }
     }
   }
