@@ -152,12 +152,12 @@ html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; b
   background:linear-gradient(180deg, rgba(8,5,2,.62), rgba(8,5,2,.05) 32%, rgba(8,5,2,.12) 62%, rgba(8,5,2,.9)), radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(0,0,0,.62)); }
 .homebrand { text-align:center; position:relative; animation:hrise 1.1s ease-out both; }
 .crest { width:clamp(54px,9vw,92px); height:auto; display:block; margin:0 auto 2px; filter:drop-shadow(0 4px 6px rgba(0,0,0,.7)) drop-shadow(0 0 16px rgba(255,190,80,.25)); animation:hfloat 6s ease-in-out infinite; }
-#home h1 { font-size:clamp(38px,8.4vw,82px); letter-spacing:.16em; margin-right:-.16em; line-height:1; color:#f3d78a;
+#home h1, #loading h1 { font-size:clamp(38px,8.4vw,82px); letter-spacing:.16em; margin-right:-.16em; line-height:1; color:#f3d78a;
   background:linear-gradient(180deg,#fff6d2 0%,#f3d78a 38%,#b98a30 52%,#e9c675 70%,#fff0c0 100%); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
   text-shadow:none; filter:drop-shadow(0 3px 0 #1a0f05) drop-shadow(0 0 22px rgba(255,190,80,.38)); }
 .orn { display:flex; align-items:center; justify-content:center; gap:10px; margin:6px auto 4px; color:#e8c46a; font-size:13px; }
 .orn i { display:block; height:1px; width:clamp(50px,12vw,120px); background:linear-gradient(90deg, transparent, #e8c46a); } .orn i:last-child { transform:scaleX(-1); }
-#home h2 { color:#f1e3c2; text-shadow:0 2px 6px #000; letter-spacing:.04em; }
+#home h2, #loading h2 { color:#f1e3c2; text-shadow:0 2px 6px #000; letter-spacing:.04em; }
 .homemenu { display:flex; flex-direction:column; gap:9px; width:min(340px, 86vw); position:relative; z-index:1; }
 .homemenu .btn.mbtn { width:100%; border-radius:12px; min-height:60px; font-size:19px; letter-spacing:.06em; flex-direction:row; justify-content:flex-start; text-align:left; gap:14px; padding:6px 16px;
   background:linear-gradient(180deg, rgba(52,37,22,.86), rgba(20,14,8,.9)); border:1px solid rgba(216,180,90,.55);
@@ -186,7 +186,7 @@ html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; b
 @media (max-height:500px) and (orientation:landscape) {
   #home { flex-direction:row; gap:28px; } .homebrand { max-width:42vw; }
   .homemenu { gap:6px; width:min(310px, 46vw); } .homemenu .btn.mbtn { min-height:48px; font-size:16px; padding:4px 12px; gap:10px; } .homemenu .btn.mbtn.primary { min-height:54px; font-size:18px; }
-  .homemenu .btn.mbtn .mi { width:32px; height:32px; } .homeicons .btn.icon { min-height:44px; } .crest { width:52px; } #home h1 { font-size:clamp(24px,4.5vw,44px); letter-spacing:.09em; margin-right:-.09em; } #home h2 { font-size:12px; } .orn { margin:3px auto 2px; }
+  .homemenu .btn.mbtn .mi { width:32px; height:32px; } .homeicons .btn.icon { min-height:44px; } .crest { width:52px; } #home h1, #loading h1 { font-size:clamp(24px,4.5vw,44px); letter-spacing:.09em; margin-right:-.09em; } #home h2, #loading h2 { font-size:12px; } .orn { margin:3px auto 2px; }
 }
 
 #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#1b140c; color:var(--gold2); font-size:20px; letter-spacing:2px; z-index:30; }
@@ -394,8 +394,8 @@ body.battle #toasts { top:calc(72px + var(--st)); }
 
 /* v0.56 medieval lettering for titles, menu buttons and section headings (Cinzel, SIL Open Font License, assets/fonts) */
 @font-face { font-family:'Cinzel'; src:url('../assets/fonts/cinzel.woff2') format('woff2'); font-weight:400 900; font-display:swap; }
-.scr h1, .scr h2, #home h1, #home h2, .homemenu .btn.mbtn .mt, .sec h4, .seg .btn, #card .cap { font-family:'Cinzel',Georgia,'Noto Serif',serif; }
-#home h1, .scr h1 { font-weight:700; }
+.scr h1, .scr h2, #home h1, #home h2, #loading h1, #loading h2, .homemenu .btn.mbtn .mt, .sec h4, .seg .btn, #card .cap { font-family:'Cinzel',Georgia,'Noto Serif',serif; }
+#home h1, .scr h1, #loading h1 { font-weight:700; }
 .homefoot a { pointer-events:auto; color:inherit; text-decoration:underline; padding:12px 4px; }
 /* hero view: messages sit under the button row, narrow enough to leave the fight in sight */
 body.povon #toasts { top:calc(66px + var(--st)); width:min(430px, 46vw); } body.povon .toast { white-space:normal; text-align:center; font-size:12.5px; }
@@ -403,3 +403,12 @@ body.povon #toasts { top:calc(66px + var(--st)); width:min(430px, 46vw); } body.
 #ask { z-index:26; } .askp { width:min(430px, 94vw); background:rgba(26,18,10,.98); align-items:stretch; text-align:center; padding:16px; box-shadow:0 12px 40px rgba(0,0,0,.6); }
 .askp h3 { margin:0; color:var(--gold2); font-family:'Cinzel',Georgia,'Noto Serif',serif; font-size:19px; letter-spacing:.04em; } .askp p { margin:0; font-size:14px; line-height:1.4; } #askS:empty { display:none; }
 #askB { display:flex; flex-direction:column; gap:8px; margin-top:4px; } #askB .btn { min-height:48px; font-size:15px; }
+/* loading screen (boot.js): the menu's crest and title, a bar, and a plain word when it can't go on */
+#loading { flex-direction:column; gap:14px; padding:12px; letter-spacing:.04em; background:radial-gradient(ellipse at 50% 40%, #3a2814, #1b140c 62%, #0d0905); }
+#loading h1, #loading h2 { margin:0; } #loading h2 { font-weight:normal; font-style:italic; font-size:clamp(13px,2.4vw,18px); opacity:.9; } #loading .homebrand { animation:none; max-width:none; }
+#lbar { width:min(360px, 70vw); height:8px; border-radius:5px; border:1px solid rgba(216,180,90,.6); background:rgba(0,0,0,.5); overflow:hidden; margin-top:6px; position:relative; }
+#lbar i { display:block; height:100%; border-radius:4px; background:linear-gradient(90deg,#a87a28,#f3d78a); transform:scaleX(0); transform-origin:0 50%; transition:transform .7s ease-out; }
+#lbar::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg, transparent, rgba(255,244,200,.45), transparent); animation:lshine 1.8s linear infinite; } /* (keeps moving while the phone is busy) */
+@keyframes lshine { from { transform:translateX(-100%) } to { transform:translateX(100%) } }
+#ltext { font-size:14px; opacity:.85; min-height:1.3em; }
+#lfail { display:flex; flex-direction:column; align-items:center; gap:7px; max-width:min(460px, 90vw); text-align:center; color:var(--ink); font-size:15px; line-height:1.4; letter-spacing:0; } #lfail b { color:var(--gold2); font-size:18px; } #lfail small { opacity:.6; font-size:11px; overflow-wrap:anywhere; } #lfail .btn { min-width:150px; font-size:16px; margin-top:4px; }

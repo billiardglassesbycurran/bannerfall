@@ -61,11 +61,16 @@ const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.dpr));
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .95;
+/** For the loading screen (boot.js): what is being done now. The short wait lets the browser draw it before a long piece of work. */
+const step = async (text, at) => { window.BF_STEP?.(text, at); await new Promise(r => setTimeout(r, 30)); };
+const arriving = [ // all at the same time
+  loadModels(qLevel !== 'low'), // custom Tripo/Blender models from assets/models (if any)
+  loadNature(qLevel !== 'low'), // photo-scanned rocks, stumps and fallen logs (assets/nature)
+  loadAnim(qLevel !== 'low'),   // animated soldiers: skeleton + clips, baked for instancing
+];
 const A = await loadAssets(renderer.capabilities.getMaxAnisotropy()); // photo textures (falls back to painted ones)
-initMaterials(qLevel !== 'low', A);
-await loadModels(qLevel !== 'low'); // custom Tripo/Blender models from assets/models (if any)
-await loadNature(qLevel !== 'low'); // photo-scanned rocks, stumps and fallen logs (assets/nature)
-await loadAnim(qLevel !== 'low');   // animated soldiers trial (Settings): skeleton + clips, baked for instancing
+initMaterials(qLevel !== 'low', A); await Promise.all(arriving);
+await step('Shaping the land…', .85);
 renderer.shadowMap.enabled = Q.shadow > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
@@ -89,6 +94,7 @@ U.detail.value = painted.rock;
 const terrain = buildTerrain(Q, A.ok ? { grass: A.grass, dirt: A.dirt, rock: A.rock, sand: A.sand, grassN: A.grassN, dirtN: A.dirtN, rockN: A.rockN, sandN: A.sandN, leaves: A.leaves, photo: true } : painted);
 const water = buildWater(Q);
 scene.add(buildSky(), terrain, water);
+await step('Planting the forests…', .9);
 buildResources(scene, Q);
 { // runestones (licensed models from assets/paid: rune0..rune2; nothing is drawn when they aren't there)
   for (let v = 0; v < 3; v++) {
@@ -104,6 +110,7 @@ buildResources(scene, Q);
 if (MAP.bridge) buildBridge(scene, Q.shadow > 0);
 buildDistant(scene);
 buildFish(scene);
+await step('Calling the people…', .95);
 const figures = new Figures(scene, Q.shadow > 0);
 // deer: animated when the animated models are on
 // bears get their own animated batch (WildMesh bear, CC BY)
@@ -803,6 +810,11 @@ function startOnline(role, link, civs, god = false, heroes) {
     else { app.toast('Lost the connection to the host.', 5); app.game.over = 'lose'; showEnd('lose'); $('endS').textContent = 'The connection to the host was lost.'; }
   });
 }
+/** Two friends with different versions can't play together: whoever has the older one gets a button for the new one, which comes straight back here. */
+function otherVersion(theirs, back) {
+  const n = v => String(v ?? '').split('.').reduce((s, p) => s * 1000 + (parseInt(p, 10) || 0), 0), newer = theirs && n(theirs) < n(window.BF_VERSION);
+  app.ask('Different versions', newer ? 'Your friend still has an older version of the game. Ask them to reload the page, then try again.' : 'Your friend has a newer version of the game.', newer ? [['OK', null, 'go']] : [['Get the new version', () => reloadTo(back), 'go'], ['Cancel']]);
+}
 onBtn('bHost', async () => {
   const want = MAP_LIST[app.cfg.map] ? app.cfg.map : 'riverlands';
   if (want !== MAP.id) { // maps are built at page load: switch to the chosen one first, then host
@@ -815,7 +827,7 @@ onBtn('bHost', async () => {
   link.on('trying', () => onlineMsg(`Your code: <b>${code}</b><br>Your friend found the game. Connecting…`));
   link.on('failed', msg => { onlineMsg(`${msg}<br><br>${waiting}`); link.conn = null; });
   link.on('hello', m => {
-    if (m.ver !== window.BF_VERSION) { link.send({ k: 'bad', msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
+    if (m.ver !== window.BF_VERSION) { otherVersion(m.ver, 'host'); link.send({ k: 'bad', ver: window.BF_VERSION, msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
     link.guestCiv = CIVS[m.civ] ? m.civ : 'romans'; link.guestGod = !!m.god; link.guestHero = HERO_KINDS.includes(m.hero) ? m.hero : 'hero'; link.send({ k: 'map', map: MAP.id, seed: MAP.seed });
   });
   link.on('ready', () => {
@@ -829,7 +841,7 @@ async function joinGame(code) {
   code = (code || '').trim().toUpperCase(); if (code.length < 5) { onlineMsg('Type the 5-letter code your friend sees.'); return; }
   const link = new Link(); onlineMsg('Looking for the game…');
   try { await link.join(code); } catch (e) { onlineMsg(e.message); return; }
-  link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); }); // plain text: never run what the other side sends
+  link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); otherVersion(m?.ver, 'join=' + code); }); // plain text: never run what the other side sends
   link.on('map', m => {
     if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { try { localStorage.setItem('bf.map', m.map); localStorage.setItem('bf.mapSeed', String(m.seed)); } catch { /* ignore */ } link.close(); reloadTo('join=' + code); return; }
     link.send({ k: 'ready' }); onlineMsg('Starting…');
