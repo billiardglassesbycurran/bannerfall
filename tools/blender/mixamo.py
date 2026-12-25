@@ -2,7 +2,7 @@
 game files for Bannerfall, inside Blender (headless).
 
   Character (mesh + skeleton, no animation):
-    Blender -b --factory-startup -P tools/blender/mixamo.py -- char IN.fbx OUT.glb --faces 3500 --tex 1024
+    Blender -b --factory-startup -P tools/blender/mixamo.py -- char IN.fbx OUT.glb --faces 3500 --tex 1024 [--dress archer|brute]
   Animation clips (one skeleton, many named clips), name=file pairs:
     Blender -b --factory-startup -P tools/blender/mixamo.py -- clips OUT.glb idle=a.fbx walk=b.fbx ...
 
@@ -18,6 +18,18 @@ import bpy
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 MODE = argv[0]
+# --dress: clothes recoloured before the bake. 'team' cloth becomes a magenta that src/anim.js (teamMap) repaints in the team
+# colour, folds and all; other areas get [hue, saturation, average lightness]; a plain number only brightens. Areas are
+# polygons on the source picture (fractions, y down); gold trims and pale cloth keep their own colour.
+LEATHER, DARKL = (.08, .36, .3), (.07, .42, .22)
+box = lambda a, b, c, d: [(a, b), (c, b), (c, d), (a, d)]
+DRESS = {
+    'archer': {'MOBU_file2': [(box(0, 0, .42, .285), 1.15), (box(.61, 0, 1, .333), LEATHER), (box(.48, .17, .61, .335), LEATHER), (box(.455, 0, .625, .165), 1.5),
+        (box(0, .29, .4, .384), DARKL), (box(.53, .335, 1, .636), (.1, .15, .27)), (box(.525, .66, .735, .836), DARKL), (box(0, .815, .235, 1), DARKL), (box(.37, .85, .56, 1), DARKL),
+        (box(.83, .865, 1, 1), (.075, .42, .26)), (box(.74, .73, 1, .864), 1.5), (box(.74, .66, 1, .729), 1.25),
+        ([(0, .386), (.2, .386), (.345, .47), (.345, .76), (.24, .8), (.24, .85), (.16, .845), (.12, .813), (0, .813)], 'team'), (box(.565, .84, .735, 1), 'team'), (box(.402, .115, .492, .6), 'team')]},
+    'brute': {'MaleBruteA_Bottom1F8': [(box(0, .06, .87, .645), 'team')]},
+}
 DROP = re.compile(r'Hand(Thumb|Index|Middle|Ring|Pinky)|HeadTop_End|Eye$|Toe_End')
 
 
@@ -59,8 +71,31 @@ def images_of(mat):
     return [n for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image] if mat and mat.use_nodes else []
 
 
-def char(inp, out, faces, tex):
+def dress(which):
+    import numpy as np
+    for name, areas in DRESS[which].items():
+        im = bpy.data.images[name]; W, H = im.size; px = np.empty(W * H * 4, dtype=np.float32); im.pixels.foreach_get(px); px = px.reshape(H, W, 4); A = px[::-1, :, :3].copy()
+        yy, xx = np.mgrid[0:H, 0:W]; X, Y = (xx + .5) / W, (yy + .5) / H
+        mx, mn = A.max(2), A.min(2); L = (mx + mn) / 2; C = mx - mn; S = np.where(C > 1e-4, C / np.maximum(1e-4, 1 - np.abs(2 * L - 1)), 0)
+        rr, gg, bb = A[..., 0], A[..., 1], A[..., 2]; hue = np.where(mx == rr, ((gg - bb) / np.maximum(C, 1e-4)) % 6, np.where(mx == gg, (bb - rr) / np.maximum(C, 1e-4) + 2, (rr - gg) / np.maximum(C, 1e-4) + 4)) / 6
+        gold = (hue > .11) & (hue < .2) & (S > .28) & (L > .13); out = A.copy()
+        def hsl(h, s, l):
+            c = (1 - np.abs(2 * l - 1)) * s; k = h * 6; x = c * (1 - abs(k % 2 - 1)); m = l - c / 2; i = int(k) % 6
+            z = np.zeros_like(l); return np.stack([[c, x, z, z, x, c][i], [x, c, c, x, z, z][i], [z, z, x, c, c, x][i]], 2) + m[..., None]
+        for poly, how in areas:
+            m = np.zeros((H, W), bool)
+            for i, (x1, y1) in enumerate(poly): # inside the polygon? (even-odd rule)
+                x0, y0 = poly[i - 1]; hit = ((y0 > Y) != (y1 > Y)); m ^= hit & (X < (x1 - x0) * (Y - y0) / ((y1 - y0) or 1e-9) + x0)
+            if isinstance(how, (int, float)): out[m] = np.clip(A[m] * how, 0, 1); continue
+            red = (S > .4) & ((hue < .04) | (hue > .95)); cloth = m & ~gold & ((L < .3) | red | (which == 'brute')); pale = m & ~cloth
+            out[pale] = np.clip(A[pale] * 1.35, 0, 1); mean = max(.02, float(np.median(L[cloth & (L > .02)])))
+            h, sat, lm = (.83, .62, .35) if how == 'team' else how; out[cloth] = hsl(h, sat, np.clip(lm * (np.maximum(L, .004) / mean) ** .7, .03, .78))[cloth]
+        px[::-1, :, :3] = out; im.pixels.foreach_set(px.ravel()); im.update(); im.pack()
+
+
+def char(inp, out, faces, tex, look=None):
     fresh(); bpy.ops.import_scene.fbx(filepath=inp)
+    if look: dress(look)
     objs = list(bpy.context.scene.objects); arm = arm_of(objs)
     for a in list(bpy.data.actions): bpy.data.actions.remove(a)
     if arm.animation_data: arm.animation_data_clear()
@@ -142,6 +177,10 @@ def atlas(meshes, tex):
     for o in meshes:
         o.data.uv_layers['atlas'].active_render = True
     for m in {m for o in meshes for m in o.data.materials if m}:
+        for n in m.node_tree.nodes: # Mixamo files arrive as half or fully metallic, and metal bakes to black: that once left the archer without her clothes' colours
+            if n.type == 'BSDF_PRINCIPLED':
+                for l in list(n.inputs['Metallic'].links): m.node_tree.links.remove(l)
+                n.inputs['Metallic'].default_value = 0
         for tn in [n for n in m.node_tree.nodes if n.type == 'TEX_IMAGE']:
             if not tn.inputs['Vector'].is_linked:
                 uvn = m.node_tree.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'map1'; m.node_tree.links.new(uvn.outputs['UV'], tn.inputs['Vector'])
@@ -220,8 +259,8 @@ if MODE == 'creature':
     a = ap.parse_args(argv[1:]); creature(a.inp, a.out, a.faces, a.tex)
 elif MODE == 'char':
     import argparse
-    ap = argparse.ArgumentParser(); ap.add_argument('inp'); ap.add_argument('out'); ap.add_argument('--faces', type=int, default=3500); ap.add_argument('--tex', type=int, default=1024)
-    a = ap.parse_args(argv[1:]); char(a.inp, a.out, a.faces, a.tex)
+    ap = argparse.ArgumentParser(); ap.add_argument('inp'); ap.add_argument('out'); ap.add_argument('--faces', type=int, default=3500); ap.add_argument('--tex', type=int, default=1024); ap.add_argument('--dress', choices=DRESS)
+    a = ap.parse_args(argv[1:]); char(a.inp, a.out, a.faces, a.tex, a.dress)
 elif MODE == 'clips':
     clips(argv[1], [tuple(p.split('=', 1)) for p in argv[2:]])
 else:

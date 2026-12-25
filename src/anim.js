@@ -13,17 +13,18 @@ import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
 
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
 // Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
+const DYED = [.78, .88, .45, 1, 1]; // the magenta that tools/blender/mixamo.py --dress paints on cloth meant for the team colour
 const MODELS = {
   // realistic characters from Mixamo (Adobe; free for use inside games): realistic proportions, motion-captured clips (mx_clips.glb)
   paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.1, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
-  mxarcher: { file: 'mx_archer.glb', mixamo: 1, bright: 1.6, team: [[0, 1, 0, .2, .9, .2]] },                 // dark leather, dyed
+  mxarcher: { file: 'mx_archer.glb', mixamo: 1, team: [DYED] }, // leather tunic and boots; hood, tabard and sash dyed
   mxpeasant: { file: 'mx_peasant.glb', mixamo: 1, team: [[.03, .1, .35, .62, .85]] },              // striped trousers
   // God mode only: loaded when a God-mode game starts (lazy), so ordinary players never download them
   warrok: { file: 'mx_warrok.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },        // troll
   demon: { file: 'mx_demon.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },          // demon
   skeleton: { file: 'mx_skeleton.glb', mixamo: 1, lazy: 1, team: [] },    // skeleton warriors
   dragon: { file: 'creature_dragon.glb', animal: 1, lazy: 1, height: 4.0 }, // "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY)
-  brute: { file: 'mx_brute.glb', mixamo: 1, team: [[0, 1, 0, .2, .9, .17]] },                         // bare-chested, tattooed; trousers dyed
+  brute: { file: 'mx_brute.glb', mixamo: 1, team: [DYED] },    // bare-chested, tattooed; trousers dyed
   heraklios: { file: 'mx_heraklios.glb', mixamo: 1, bright: 1.3, team: [] },                         // fur-and-iron steppe warrior
   cguard1: { file: 'mx_guard01.glb', mixamo: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
   cguard2: { file: 'mx_guard02.glb', mixamo: 1, bright: 1.15, team: [] },

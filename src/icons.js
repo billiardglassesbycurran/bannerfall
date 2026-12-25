@@ -5,12 +5,13 @@ import { buildingMesh, figureGroup, TEAM } from './models.js';
 import { UD } from './data.js';
 
 let R = null, scene = null, cam = null, rt = null;
-const cache = new Map(), PX = 96;
+const cache = new Map(), PX = 160; // sharp on a phone's dense screen, where a button picture is about 40-50 CSS px wide
+let hemi = null, sun = null;
 export function initIcons(renderer) {
   R = renderer;
   scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xeef4ff, 0x6a5a40, 1.6));
-  const sun = new THREE.DirectionalLight(0xfff0d8, 2.6); sun.position.set(3, 6, 5); scene.add(sun);
+  hemi = new THREE.HemisphereLight(0xeef4ff, 0x7a6a50, 1.6); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xfff0d8, 2.6); sun.position.set(3, 6, 5); scene.add(sun);
   cam = new THREE.PerspectiveCamera(28, 1, .1, 200);
   rt = new THREE.WebGLRenderTarget(PX, PX, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
 }
@@ -19,12 +20,12 @@ export function portrait(key, team = 0, style = 'franks', look = { age: 1 }) {
   const ck = key + '|' + style + '|' + (look.age || 0) + '|' + TEAM[team]; if (cache.has(ck)) return cache.get(ck);
   if (!R) return null;
   const [kind, type] = key.split(':'); let obj;
-  try { obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { ...look, plain: 1 }); } catch { cache.set(ck, null); return null; }
-  scene.add(obj);
+  try { obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { ...look, plain: 1 }); } catch { if (!UD[type]?.god) cache.set(ck, null); return null; } // (a God-mode creature may still be loading: ask again later)
+  scene.add(obj); hemi.intensity = kind === 'b' ? 2.5 : 1.9; sun.intensity = kind === 'b' ? 3.6 : 2.8; // dark timber needs more light to read at this size
   const box = new THREE.Box3().setFromObject(obj); let c = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3());
   let r = Math.max(s.x, s.y * 1.05, s.z) * .5;
   const ud = kind === 'u' && UD[type];
-  if (ud && !ud.ship && type !== 'catapult' && type !== 'bombard') { const horse = ud.horse; c = new THREE.Vector3(0, horse ? 1.75 : 1.2, 0); r = horse ? 1.05 : .62; } // frame the body, not the spear tip
+  if (ud && !ud.ship && !ud.fly && ud.cls !== 'siege' && type !== 'warwagon' && type !== 'battlecar') { const horse = ud.horse; c = new THREE.Vector3(0, horse ? 1.75 : 1.2, 0); r = horse ? 1.05 : .62; } // frame the body, not the spear tip
   const d = r / Math.tan(THREE.MathUtils.degToRad(14)) * (kind === 'u' ? 1.12 : 1.05);
   const dir = kind === 'u' ? new THREE.Vector3(.5, .32, 1) : new THREE.Vector3(.75, .7, 1); dir.normalize();
   cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld();
