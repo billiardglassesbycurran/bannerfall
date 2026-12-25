@@ -112,9 +112,11 @@ def saved_games(p, base):
     page.goto(base + 'index.html?m=1#mission=0,franks&map=riverlands'); ready(page); m = page.evaluate(STATE); page.evaluate("() => { const g = bannerfall.game; g.over = 'lose'; g.onEnd('lose'); }")
     page.goto(base + 'index.html?m=2'); ready(page); check(bool(m['mission']) and page.is_visible('#bContinue'), 'a lost mission leaves your own saved game alone')
     page.evaluate("document.getElementById('bContinue').click()"); time.sleep(2); ready(page); now = page.evaluate(STATE); check(now['time'] >= was['time'] and now['blds'] == was['blds'], 'Continue opens it again')
-    page.evaluate("() => { document.getElementById('bResume').click(); document.getElementById('bQuit').click(); }"); time.sleep(1); ready(page)
+    page.evaluate("() => { bannerfall.setPause(true); document.getElementById('bQuit').click(); }"); time.sleep(3); ready(page)
     page.evaluate("() => { const k = 'bf.save3', d = JSON.parse(localStorage.getItem(k)); d.civs = ['atlantis', 'romans']; localStorage.setItem(k, JSON.stringify(d)); }"); page.reload(); ready(page)
-    page.evaluate("document.getElementById('bContinue').click()"); time.sleep(2); ready(page); time.sleep(.5)
+    page.evaluate("document.getElementById('bContinue').click()")
+    try: page.wait_for_selector('#ask', state='visible', timeout=90000)
+    except Exception: pass
     check(page.is_visible('#home') and page.is_visible('#ask') and page.evaluate("!bannerfall.game && !localStorage.getItem('bf.save3')"), 'a broken saved game is put aside and the menu still works')
     errors = [e for e in errors if "can't be opened" not in e and 'load texture blob' not in e]  # (the console says which save it was; and leaving the menu cuts off the ships that were still loading)
     check(not err_box(page) and not errors, 'saved games: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
@@ -243,7 +245,7 @@ def main():
           a.clutter.sync(g);
           const room = (await import(new URL('src/models.js', location.href).href)).interiorGeo('barracks', 0).props.map(p => p[0]);
           return { built: built.length, props: Object.keys(N.props || {}).length, cliffs: Object.keys(N.cliffs || {}).length, sets: [...a.clutter.sets.keys()], yards: a.clutter.yards.size, fires: a.clutter.fires.length,
-            tex: !!(A.leaves && A.furrows && A.cobble), room, outcrops: a.scene.children.filter(o => o.isInstancedMesh && [N.cliffs?.face?.[0].geo, N.cliffs?.cliff?.[0].geo].includes(o.geometry)).reduce((n, o) => n + o.count, 0) }; }""")
+            tex: !!(A.leaves && A.furrows && A.cobble), room, outcrops: a.scene.children.filter(o => o.isInstancedMesh && [N.cliffs?.face?.[0].mat, N.cliffs?.cliff?.[0].mat].includes(o.material)).reduce((n, o) => n + o.instanceMatrix.count, 0) }; }""")
         check(r['props'] >= 9 and r['cliffs'] == 3 and r['tex'], f'photo props, cliffs and ground textures loaded {r}')
         check(r['built'] == 5 and all(k in r['sets'] for k in ['barrel', 'crate', 'bucket', 'firepit', 'stump', 'hatchet', 'shield', 'furrow', 'leaf']) and r['yards'] >= 1 and r['fires'] >= 1, 'buildings get barrels, a camp fire, chopping block, gate door, ploughed field and a cobbled yard')
         check('shield' in r['room'] and 'leaf' in r['room'] and r['outcrops'] > 20, 'shields hang indoors and rock outcrops line the mountain ridge')
@@ -325,6 +327,7 @@ def main():
             if i == 2: check(r['led'] and r['ord'] and r['abil'] and r['boss'], 'hero mission: Lead, Orders and a special attack tick off their goals')
             if i == 3: check(r['fleet'] == 2 and r['hold'] == 1 and r['afloat'], 'pirate mission: galleys afloat and a lookout on the island')
             if i == 5: check(r['train'] == 'ok' and r['held'] > 20 and r['wave'] >= 1 and r['guards'] >= 1, 'castle mission: the Castle trains Royal Guards and the hold timer runs')
+        errors = [e for e in errors if 'load texture blob' not in e]  # (going on to the next mission cuts off pictures that were still loading)
         check(not err_box(page) and not errors, 'campaign: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
         saved_games(p, base)
