@@ -27,7 +27,7 @@ export const CIV_COLOR = { franks: 'blue', romans: 'red', chinese: 'yellow', nor
 export const TEAM = [COLORS.blue.c, COLORS.red.c];
 /** Team rings: a soft ring in the team colour on the ground under every soldier, so the two armies are easy to tell apart
  *  in a melee (like the coloured circles under units in classic RTS games). One instanced mesh per team. */
-export const RING_COL = [COLORS.blue.ring, COLORS.red.ring], RINGS = { on: true }; // RINGS.on: Settings switch
+export const RING_COL = [COLORS.blue.ring, COLORS.red.ring], RINGS = { on: true, w: .1 }; // on: Settings switch; w: how thick (main.js: thin close up, thicker from high up so they never get lost)
 export const TEAM_CSS = [{ map: COLORS.blue.map, dot: COLORS.blue.dot }, { map: COLORS.red.map, dot: COLORS.red.dot }];
 export const TEAM_KEYS = ['blue', 'red'];
 /** Set both sides' colours; returns true if anything changed. The enemy can't share the player's colour. */
@@ -40,15 +40,16 @@ export function setTeamColors(mine, theirs) {
 }
 export class TeamRings {
   constructor(scene, cap = 700) {
-    const g = new THREE.RingGeometry(.52, .7, 32).rotateX(-Math.PI / 2), cv = new THREE.Matrix4();
-    this.cap = cap; this.m = new THREE.Matrix4(); void cv;
+    const g = this.geo = new THREE.RingGeometry(.6, .7, 32).rotateX(-Math.PI / 2);
+    this.cap = cap; this.m = new THREE.Matrix4(); this.w = .1;
     this.meshes = RING_COL.map(c => {
-      const mat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      const mat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
       const m = new THREE.InstancedMesh(g, mat, cap); m.count = 0; m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m;
     });
   }
   update(units) {
     const n = [0, 0], m = this.m;
+    if (Math.abs(RINGS.w - this.w) > this.w * .1) { const p = this.geo.attributes.position, k = 1 - (this.w = RINGS.w) / .7; for (let i = 0; i < 33; i++) p.setXYZ(i, p.getX(33 + i) * k, 0, p.getZ(33 + i) * k); p.needsUpdate = true; }
     if (RINGS.on) for (const u of units) {
       if (u.dead || !u.alive || u.boarded || u.fowHidden || u.d.ship || u.team > 1 || (u.possessed && u.team === 0)) continue;
       const k = n[u.team]; if (k >= this.cap) continue; n[u.team]++;

@@ -2,6 +2,7 @@
 // (Roman villas, curved Chinese roofs, Norse longhouses, Mongol felt tents). models.js draws every built-in building in these colours;
 // the bought models get them through paint(). No downloads and no extra draw calls: it is all part of the building's own shape.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { P, TEXMAT, bake } from './geo.js';
 
 /** tile / thatch = roofs, plaster = walls, timber = beams; `roofK` = how steep the roofs are; `trim` = small painted details. */
@@ -115,7 +116,7 @@ export const CHIMNEY = { house: { franks: [.35, 2.62, -.45], norse: [-.35, 2.42,
 /** Kinds each people has in its own shape below, or as the shared built-in shape, even though there is a model for them. */
 const OWN = { romans: ['house', 'hall'], chinese: ['house', 'hall', 'temple'], norse: ['house', 'hall', 'temple'], mongols: ['house', 'hall', 'temple'], franks: ['temple'] };
 /** Models that are not used at all: their files lost textures or look alike, and the built-in shapes tell you at a glance what the building is for. */
-export const SKIP = new Set(['mill', 'market', 'range', 'stable', 'workshop', 'smith', 'store', 'barracks', 'lumber', 'mining', 'outpost', 'dock', 'tower', 'castle']);
+export const SKIP = new Set(['rune0', 'rune1', 'rune2', 'mill', 'market', 'range', 'stable', 'workshop', 'smith', 'store', 'barracks', 'lumber', 'mining', 'outpost', 'dock', 'tower', 'castle']);
 export const ownShape = (kind, civ) => SKIP.has(kind) || !!OWN[civ]?.includes(kind);
 
 /** Draws `kind` in the people's own shape; false = there is none. t = models.js helpers { roof, flag, base, walls, C }. */
@@ -200,4 +201,29 @@ function sweep4(s, h, lift) {
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]]; T.push(...q); if (!j) T.push(...[...q].reverse().map(p => [...p, .06])); }
   for (let r = 0; r < 4; r++) { const c = Math.cos(r * Math.PI / 2), z = Math.sin(r * Math.PI / 2); for (const [i, j, d = 0] of T) { const p = pt(i, j); v.push(p[0] * c + p[2] * z, p[1] - d, -p[0] * z + p[2] * c); uv.push(i / n * s, j / m * W); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
+}
+
+// ---------------- runestones (scenery) ----------------
+const MENHIR = 0x827f78, RUNE = 0x9c3a26, MOSS = 0x5d6f2e; TEXMAT.set(MENHIR, 2); // (the plaster photo's soft mottling reads as one weathered rock; the masonry photo made it a piece of wall)
+/** An old runestone: a standing slab with a band of red-painted runes, moss at its foot and on its shoulders. v 0..2: broad, tall and leaning, with a corner broken off. */
+export function runestone(v) {
+  const [w, h, lean, cut] = [[1.15, 2.3, .05, 0], [.82, 2.6, -.1, 0], [1.35, 1.95, .03, .5]][v], d = .4, out = [];
+  const top = x => h - h * .16 * (2 * x / w) ** 2 - cut * Math.max(0, x / w + .1), g = new THREE.BoxGeometry(w, 1, d, 6, 8, 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) + .5, z = p.getZ(i), n = Math.sin(p.getX(i) * 31 + t * 47 + z * 53), x = p.getX(i) * (1.06 - .2 * t) + (Math.abs(p.getX(i)) > w * .4 ? n * .035 : 0);
+    p.setXYZ(i, x, -.4 + t * (top(x) + .4 + (t > .9 ? n * .04 : 0)), z > d * .4 ? z : z * (1 - .3 * t) + n * .03); // (the front stays flat for the carving)
+  }
+  g.computeVertexNormals(); const slab = bake(g, MENHIR), q = slab.attributes.position, c = slab.attributes.color, moss = new THREE.Color(MOSS), col = new THREE.Color(); out.push(slab);
+  for (let i = 0; i < q.count; i++) { // weather stains, and green creeping up from the grass and over the top
+    const x = q.getX(i), y = q.getY(i), n = Math.sin(x * 9 + y * 5 + v) * Math.sin(y * 7 - x * 4) * .5 + .5; col.fromBufferAttribute(c, i).multiplyScalar(.72 + n * .42).lerp(moss, Math.max(0, .55 - y * .9, (y - top(x) + .3) * 1.6) * (.4 + n * .6)); c.setXYZ(i, col.r, col.g, col.b);
+  }
+  const line = (x0, y0, x1, y1, wd = .028) => { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2; if (Math.max(y0, y1) > top(mx) - .1) return; out.push(bake(new THREE.PlaneGeometry(1, 1), RUNE, mx, my, d / 2 + .012, 0, 0, Math.atan2(y1 - y0, x1 - x0), Math.hypot(x1 - x0, y1 - y0) + wd * .5, wd)); };
+  // the band runs up one side, over the top and down the other
+  const a = w * .33, y0 = .4, ys = h * .6, up = ys - y0, L = 2 * up + Math.PI * a, at = (s, o) => s < up ? [-a - o, y0 + s] : s < L - up ? [-Math.cos((s - up) / a) * (a + o), ys + Math.sin((s - up) / a) * (a + o)] : [a + o, y0 + L - s];
+  for (const o of [-.075, .075]) for (let i = 0, n = 22; i < n; i++) line(...at(L * i / n, o), ...at(L * (i + 1) / n, o));
+  for (let s = .09, i = v * 3; s < L - .06; s += .125, i++) { line(...at(s, -.055), ...at(s, .055), .024); const k = i * 7 % 5; if (k & 1) line(...at(s, .05), ...at(s + .05, .01), .02); if (k > 1) line(...at(s, .005), ...at(s + (k > 3 ? -.05 : .05), -.035), .02); }
+  const cy = h * .47, r = a * .5; for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6, e = q + Math.PI / 6; line(Math.cos(q) * r, cy + Math.sin(q) * r, Math.cos(e) * r, cy + Math.sin(e) * r); } line(-r * 1.5, cy, r * 1.5, cy); line(0, cy - r * 1.9, 0, cy + r * 1.5); // a wheel cross in the middle
+  for (let i = 0; i < 7; i++) { const q = i * .9 + v, x = Math.cos(q) * w * .55, z = Math.sin(q) * d * .85; out.push(bake(P.ball(.2, 6, 4), i % 3 ? MOSS : MENHIR, x, .02, z, 0, q, 0, 1 + (i % 2) * .5, .5, .8)); }
+  for (const x of [-.36, -.08, .22]) out.push(bake(P.ball(.16, 6, 4), MOSS, x * w, top(x * w) - .03, -.03, 0, 0, -x * .8, 1.3, .32, 1));
+  const all = mergeGeometries(out); out.forEach(o => o.dispose()); return all.rotateZ(lean).rotateX(-.05);
 }

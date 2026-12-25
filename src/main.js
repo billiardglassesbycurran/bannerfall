@@ -19,7 +19,8 @@ import { RTSView } from './rts.js';
 import { POVView } from './pov.js';
 import { PovHud } from './povhud.js';
 import { HUD } from './hud.js';
-import { initMaterials, U } from './geo.js';
+import { initMaterials, U, M } from './geo.js';
+import { runestone } from './looks.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
 import { loadModels, GM } from './gltfmodels.js';
@@ -89,15 +90,12 @@ const terrain = buildTerrain(Q, A.ok ? { grass: A.grass, dirt: A.dirt, rock: A.r
 const water = buildWater(Q);
 scene.add(buildSky(), terrain, water);
 buildResources(scene, Q);
-{ // runestones (licensed models from assets/paid: rune0..rune2; nothing is drawn when they aren't there)
+{ // old runestones, where the ground is level enough for one to have stood this long
   for (let v = 0; v < 3; v++) {
-    const m = GM['rune' + v], spots = RUNESTONES.filter(s => s[3] === v); if (!m || !spots.length) continue;
-    const h = m.box.max.y - m.box.min.y || 1, k = (2.2 + v * .25) / h, mt = new THREE.Matrix4(), q = new THREE.Quaternion();
-    for (const p of m.parts) {
-      const im = new THREE.InstancedMesh(p.geo, p.mat, spots.length); im.castShadow = Q.shadow > 0; im.receiveShadow = true;
-      spots.forEach(([x, z, yaw], i) => im.setMatrixAt(i, mt.compose(new THREE.Vector3(x, heightAt(x, z) - .1, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(k, k, k))));
-      scene.add(im);
-    }
+    const low = (x, z, r) => { let a = 99, b = -99; for (let i = 0; i < 8; i++) { const h = heightAt(x + Math.cos(i * .785) * r, z + Math.sin(i * .785) * r); a = Math.min(a, h); b = Math.max(b, h); } return [a, b - a]; };
+    const spots = RUNESTONES.filter(s => s[3] === v && low(s[0], s[1], 1.5)[1] < .5); if (!spots.length) continue;
+    const im = new THREE.InstancedMesh(runestone(v), M.stone, spots.length), mt = new THREE.Matrix4(); im.castShadow = Q.shadow > 0; im.receiveShadow = true;
+    spots.forEach(([x, z, yaw], i) => im.setMatrixAt(i, mt.makeRotationY(yaw).setPosition(x, low(x, z, .6)[0], z))); scene.add(im);
   }
 }
 if (MAP.bridge) buildBridge(scene, Q.shadow > 0);
@@ -939,6 +937,7 @@ renderer.setAnimationLoop(() => {
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, Q.ultra ? 240 : HI ? 170 : 130, Q.ultra ? 110 : HI ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
   { const k = g && g.time - (app.lastFight ?? -99) < 9 ? 1 : 0; if (k !== app.musicK) { app.musicK = k; sound.setIntensity?.(k); } sound.setScene?.(g && app.mode !== 'menu' ? 'game' : 'menu'); }
+  RINGS.w = app.mode === 'rts' ? Math.min(.28, Math.max(.07, rts.dist * .0046)) : .07;
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   sun.target.position.set(f.x, 0, f.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 110);
   if (marker.visible) {
