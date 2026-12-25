@@ -36,6 +36,7 @@ export const RANKS = ['', 'Veteran', 'Elite', 'Champion'];
 const MAX_POP = 200;
 const CASTLE_HOLD = 300; // seconds a Castle must stand to win Castle mode
 const PACE = .5, TAU = Math.PI * 2;
+const RAZE = .65; // swords and spears against buildings (not walls): a town must not be gone before its owner has turned round; siege engines are made for it
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
 const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }) }; // the Wizard's bolts and fireballs glow
@@ -462,7 +463,7 @@ export class Game {
     if (!t.alive) return;
     if (t.d?.hero && this.cheatOn(t.team, 'hero')) return; // God mode: invincible Commander
     let m = 1; if (src?.d?.vsHorse && t.d.horse) m = 3;
-    if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || .3;
+    if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || .3; else if (t.kind === 'bld' && src?.kind === 'unit' && !t.d.wall && !src.possessed) m = RAZE;
     if (t.kind === 'unit' && src?.d?.vsBld) m = .7; // catapults are clumsy against single soldiers
     if (t.possessed && src && src !== t) { const k = guard(this, t, src); if (!k) return; m *= k; } // hero view: dodged, parried or caught on the guard
     let rear = false;
