@@ -48,7 +48,7 @@ export const BD = {
   mining:   { name: 'Mining Camp', hp: 420, size: 3, cost: { w: 100 }, time: 16, drop: 'gs', arm: 1, desc: 'Drop-off for gold and stone. Build it by a mine or quarry' },
   market:   { age: 1, name: 'Market', hp: 800, size: 6, cost: { w: 175 }, time: 26, arm: 2, market: 1, desc: 'Trade: buy and sell food, wood and stone for gold' },
   temple:   { age: 1, name: 'Temple', hp: 700, size: 5, cost: { w: 120, s: 60 }, time: 24, trains: ['healer'], arm: 2, desc: 'Trains healers, who mend your wounded troops' },
-  farm:     { name: 'Farm', hp: 200, size: 4, cost: { w: 60 }, time: 12, walk: 1, food: 300, arm: 0, desc: 'A peasant farms food from it' },
+  farm:     { name: 'Farm', hp: 200, size: 4, cost: { w: 60 }, time: 12, walk: 1, food: 300, arm: 0, desc: 'One peasant grows food on it. When the soil is worked out he sows it again for another 60 wood' },
   store:    { name: 'Storehouse', hp: 450, size: 5, cost: { w: 100 }, time: 18, drop: 1, arm: 1, desc: 'Drop-off for food, wood and gold' },
   barracks: { name: 'Barracks', hp: 850, size: 6, cost: { w: 150 }, time: 24, trains: ['sword', 'spear'], arm: 2, desc: 'Trains swordsmen and spearmen' },
   range:    { age: 1, name: 'Archery Range', hp: 750, size: 6, cost: { w: 150 }, time: 24, trains: ['archer', 'crossbow'], arm: 2, desc: 'Trains archers and crossbowmen' },

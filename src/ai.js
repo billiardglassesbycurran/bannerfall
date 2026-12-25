@@ -70,7 +70,7 @@ export class AI {
     const ringOK = (cx, cz, n) => { for (let z = cz; z < cz + n; z++) for (let x = cx; x < cx + n; x++) { if (x > cx && x < cx + n - 1 && z > cz && z < cz + n - 1) continue; const v = blocked[z * N + x]; if (v === 4 || v === 3) return false; } return true; };
     for (let r = rMin; r <= rMax; r += 1) for (let a = 0; a < 24; a++) {
       const ang = a / 24 * Math.PI * 2 + r * .7, cx = Math.round(near.x + Math.cos(ang) * r - s / 2), cz = Math.round(near.z + Math.sin(ang) * r - s / 2);
-      if (g.canPlace(type, cx, cz, this.team) && ringOK(cx - 1, cz - 1, s + 2)) return [cx, cz];
+      if (g.canPlace(type, cx, cz) && ringOK(cx - 1, cz - 1, s + 2)) return [cx, cz];
     }
     return null;
   }
@@ -79,14 +79,14 @@ export class AI {
     let best = null, bd = 1e9;
     for (let cz = 4; cz < SIZE - 4; cz++) for (let cx = 4; cx < SIZE - 4; cx++) {
       const d = Math.hypot(cx - hall.x, cz - hall.z); if (d >= bd || d > 70) continue;
-      if (this.g.canPlace('dock', cx, cz, this.team)) { bd = d; best = [cx, cz]; }
+      if (this.g.canPlace('dock', cx, cz)) { bd = d; best = [cx, cz]; }
     }
     return best;
   }
   tryBuild(type, hall) {
     const g = this.g; if (!g.afford(this.team, BD[type].cost)) return false;
     const spot = this.findSpot(type, hall) || this.findSpot(type, hall, 18, 38); if (!spot) return false; // crowded town: build further out
-    const peas = this.my(u => u.type === 'peasant' && !u.boarded).sort((a, b) => dist(a, hall) - dist(b, hall)).slice(0, type === 'house' ? 1 : 2);
+    const peas = this.my(u => u.type === 'peasant').sort((a, b) => dist(a, hall) - dist(b, hall)).slice(0, type === 'house' ? 1 : 2);
     return !!g.startBuilding(this.team, type, spot[0], spot[1], peas);
   }
   attackTarget(from) {
@@ -171,7 +171,7 @@ export class AI {
     if (!short && (this.g.diff >= 1 || MAP.sea) && time > (MAP.sea ? 200 : 330) && nOf('dock') === 0 && !this.noDock && g.afford(this.team, BD.dock.cost)) {
       const sp = this.findDockSpot(hall);
       if (!sp) this.noDock = true;
-      else { const ps = this.my(u => u.type === 'peasant' && !u.boarded).sort((a, b) => dist(a, hall) - dist(b, hall)).slice(0, 2); g.startBuilding(this.team, 'dock', sp[0], sp[1], ps); }
+      else { const ps = this.my(u => u.type === 'peasant').sort((a, b) => dist(a, hall) - dist(b, hall)).slice(0, 2); g.startBuilding(this.team, 'dock', sp[0], sp[1], ps); }
     }
     const dock = g.blds.find(b => b.alive && b.built && b.team === this.team && b.type === 'dock');
     if (dock && dock.queue.length < 1 && T.pop < T.cap) {
@@ -182,7 +182,7 @@ export class AI {
     this.navy();
     if (!short && hasBarracks && time > 260 && nOf('tower') < this.g.diff + 1 + (this.S.towers || 0) && T.g > 120 && g.afford(this.team, BD.tower.cost)) { // towers guard the gold mines and the road in
       const mine = g.nearestRes(hall.x, hall.z, 'g', 30), at = nOf('tower') % 2 === 0 && mine ? mine : this.rally(hall), sp = this.findSpot('tower', at, 3, 12);
-      if (sp) { const ps = this.my(u => u.type === 'peasant' && !u.boarded).sort((a, b) => dist(a, at) - dist(b, at)).slice(0, 2); g.startBuilding(this.team, 'tower', sp[0], sp[1], ps); }
+      if (sp) { const ps = this.my(u => u.type === 'peasant').sort((a, b) => dist(a, at) - dist(b, at)).slice(0, 2); g.startBuilding(this.team, 'tower', sp[0], sp[1], ps); }
     }
     if (!short && (time > (this.S.barracks || 480) || (T.f > 600 && T.w > 200)) && nOf('barracks') < 1 + this.g.diff) this.tryBuild('barracks', hall);
     // training military
@@ -259,8 +259,8 @@ export class AI {
     if (threats.length) {
       this.calmT = 0; const t = threats[0];
       for (const u of [...mil, ...this.my(u => u.d.hero)]) if (!u.raider && (u.task.type === 'idle' || u.task.type === 'move' || dist(u, hall) < 35) && u.task.type !== 'attack') g.amove(u, t.x, t.z);
-      if (g.diff >= 2 && !g.T[this.team].bell && this.power(threats) > this.power(mil) * 1.3 + 2) g.ringBell(this.team);
-    } else if (g.T[this.team].bell && (this.calmT = (this.calmT || 0) + 1) > 10) g.ringBell(this.team); // all clear
+      if (g.diff >= 2 && !this.belled && this.power(threats) > this.power(mil) * 1.3 + 2) { this.belled = true; g.ringBell(this.team); }
+    } else if (this.belled && (this.calmT = (this.calmT || 0) + 1) > 10) { this.belled = false; for (const b of g.blds) if (b.alive && b.team === this.team && b.cargo?.length) g.ungarrison(b); }
   }
   /** The main army: gather, attack when strong enough (the weakest spot), fall back when losing. */
   army(hall, mil) {
