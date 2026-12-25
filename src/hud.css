@@ -92,7 +92,7 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 
 
 /* ---- one line of help when nothing is selected; it fades away ---- */
-#hint { position:fixed; left:50%; bottom:calc(12px + var(--sb)); transform:translateX(-50%); width:max-content; max-width:min(620px, 72vw); padding:7px 16px; border-radius:18px; z-index:4; pointer-events:none; font-size:13.5px; line-height:1.25; text-align:center; color:#f6e9cc; background:rgba(20,13,7,.74); border:1px solid rgba(216,180,90,.55); text-shadow:0 1px 0 #000; transition:opacity .8s; } #hint.gone { opacity:0; } body:not(.nosel) #hint, body.povon #hint { display:none; } #hint b { color:var(--gold2); font-weight:600; }
+#hint { position:fixed; left:50%; bottom:calc(12px + var(--sb)); transform:translateX(-50%); width:max-content; max-width:min(620px, 72vw); padding:7px 16px; border-radius:18px; z-index:4; pointer-events:none; font-size:13.5px; line-height:1.25; text-align:center; color:#f6e9cc; background:rgba(20,13,7,.74); border:1px solid rgba(216,180,90,.55); text-shadow:0 1px 0 #000; transition:opacity .8s; } #hint.gone { opacity:0; } body:not(.nosel) #hint:not(.ask), body.povon #hint, body.placing #hint { display:none; } #hint b { color:var(--gold2); font-weight:600; }
 
 /* the map at the bottom (Settings) stands on the panels, whatever their size */
 #miniw.bottom { top:auto; bottom:calc((var(--bh) + 8px) * var(--bz) + var(--sb)); }
@@ -161,3 +161,11 @@ body.povon #tutor { top:calc(64px + var(--st)); } body.povon:has(#tutor:not(.hid
 @media (max-height:480px) { #goals { max-width:228px; pointer-events:auto; cursor:pointer; min-height:44px; } #goals.all { background:rgba(24,16,9,.97); max-width:300px; } }
 #povgoal { position:fixed; left:50%; top:calc(64px + var(--st)); transform:translateX(-50%); z-index:4; display:flex; align-items:center; gap:8px; width:max-content; max-width:46vw; padding:4px 13px 4px 9px; border:1px solid rgba(216,180,90,.5); border-radius:14px; background-color:rgba(20,13,7,.72); color:#f6e9cc; font-size:13px; line-height:1.2; text-shadow:0 1px 0 #000; pointer-events:none; } #povgoal.ok { color:#c4f0b4; border-color:#8fe07a; }
 body.povon #goals, body:not(.povon) #povgoal { display:none; } body.povon:has(#povgoal:not(.hide)) #toasts { top:calc(98px + var(--st)); }
+
+/* ---------------- a reminder for beginners (nudge.js) stands in the line of hints: a tap does it ---------------- */
+#hint.ask { box-sizing:border-box; display:flex; flex-wrap:wrap; justify-content:center; align-content:center; align-items:center; gap:0 5px; min-height:44px; max-width:min(560px, 72vw); padding:6px 20px; border-radius:22px; pointer-events:auto; cursor:pointer; font-size:14px;
+  background:rgba(38,25,11,.94); border-color:var(--gold2); box-shadow:0 0 0 2px rgba(0,0,0,.35), 0 0 18px rgba(255,205,90,.28); transition:none; animation:ask .35s ease-out; -webkit-user-select:none; user-select:none; }
+#hint.ask:active { filter:brightness(1.25); }
+@keyframes ask { from { opacity:0; margin-bottom:-14px; } }
+body:not(.nosel) #hint.ask { left:calc(166px + var(--sl)); right:calc(262px + var(--sr)); bottom:calc((var(--bh) + 9px) * var(--bz) + var(--sb)); transform:none; margin:0 auto; width:-webkit-fit-content; width:fit-content; max-width:min(560px, 100%); } /* something is selected: above the panel, between the groups and the round buttons */
+@media (orientation:portrait) and (max-width:700px) { #hint.ask, body:not(.nosel) #hint.ask { left:8px; right:8px; max-width:none; } body:not(.nosel) #hint.ask { bottom:calc((var(--bh) + 9px) * var(--bz) + var(--sb) + 106px); } body.nosel #hint.ask { transform:none; margin:0 auto; width:fit-content; } }

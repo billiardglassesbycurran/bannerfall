@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { heightAt, WL } from './world.js';
 import { angDiff } from './util.js';
 import { Goals } from './goals.js';
+import { Nudge } from './nudge.js';
 
 const $ = id => document.getElementById(id), _v = new THREE.Vector3();
 const ARROW = '<svg viewBox="0 0 40 44" width="40" height="44" aria-hidden="true"><path d="M20 42 3 22h9.5V3h15v19H37z" fill="#ffd75a" stroke="#2b1a06" stroke-width="3" stroke-linejoin="round"/><path d="M17.5 32.5 9.5 25h6V6" fill="none" stroke="#fff6d2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -15,19 +16,19 @@ const RTS = ['top', 'battlebar', 'tutor', 'goals', 'toasts', 'miniw', 'groups', 
 
 export class Guide {
   constructor(app) {
-    this.a = app; this.t = 0; this.to = this.flag = null; this.soft = this.on = false; this.goals = new Goals(app); this.was = ''; this.box = { l: 0, t: 0, r: 0, b: 0 }; this.R = [];
+    this.a = app; this.t = 0; this.to = this.flag = null; this.soft = this.on = false; this.goals = new Goals(app); this.nudge = new Nudge(app); this.was = ''; this.box = { l: 0, t: 0, r: 0, b: 0 }; this.R = [];
     const el = this.el = document.createElement('button'); el.id = 'ptr'; el.className = 'hide'; el.tabIndex = -1; el.setAttribute('aria-label', 'Look there'); el.innerHTML = `<span><i>${ARROW}</i></span><b></b>`; document.body.appendChild(el);
     el.addEventListener('pointerdown', e => e.stopPropagation());
     el.addEventListener('click', e => { e.stopPropagation(); const t = this.to; if (!t || app.mode !== 'rts') return; app.rts.lookAt(t.x, t.z); app.sfx?.('click'); });
   }
   /** Every frame, in both views (hud.js). */
   update(dt) {
-    this.goals.update(dt); if ((this.t -= dt) <= 0) { this.t = .2; this.look(); }
+    this.goals.update(dt); this.nudge.update(dt); if ((this.t -= dt) <= 0) { this.t = .2; this.look(); }
     this.point();
   }
   /** Five times a second: what is it about now, and which parts of the screen are taken by boxes and buttons? */
   look() {
-    const a = this.a, g = a.game, B = this.box, pov = a.mode === 'pov', off = !g || g.over, tut = a.tut && !a.tut.done, to = off ? null : (tut ? a.tut.mark() : this.goals.mark()) || null;
+    const a = this.a, g = a.game, B = this.box, pov = a.mode === 'pov', off = !g || g.over, tut = a.tut && !a.tut.done, to = off ? null : (tut ? a.tut.mark() : this.goals.mark() || this.nudge.to) || null;
     this.flag = to || (off || tut ? null : this.goals.later()); this.to = a.pending ? null : to; this.soft = !tut; this.R.length = 0; if (!this.to) return;
     B.l = 12; B.r = innerWidth - 12; B.t = 12; B.b = innerHeight - 12;
     for (const id of pov ? POV : RTS) {
