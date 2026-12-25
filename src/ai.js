@@ -219,10 +219,10 @@ export class AI {
   }
   economy(hall, s, danger) {
     const g = this.g, T = g.T[this.team], D = this.D, time = g.time, peas = s.peas, n = peas.length, castleMode = g.mode === 'castle', nOf = k => s.nb[k] || 0, half = k => s.np[k] || 0;
-    const wantPeas = Math.min(D.peas[0] + time / D.peas[1], D.peas[2]) | 0; this.wantPeas = wantPeas;
+    const wantPeas = Math.min(D.peas[0] + time / D.peas[1], D.peas[2], g.diff ? 1e9 : Math.max(9, s.foePeas.length * .8 + 3)) | 0; this.wantPeas = wantPeas; // (a Squire's town grows about as fast as yours)
     // ---- the next age (or, in Castle mode, the Castle): save up for it
     const ageKey = ['feudal', 'kingdom', 'castleage'][T.age] || null, queued = ageKey && g.queuedTech(this.team, ageKey);
-    const ageAt = castleMode ? [0, 200, 480][T.age] * (1.6 - g.diff * .3) : [D.a1, D.a2, D.a3][T.age];
+    const ageAt = castleMode ? [0, 200, 480][T.age] * (1.6 - g.diff * .3) : [D.a1, D.a2, D.a3][T.age] * (g.diff || g.T[1 - this.team].age > T.age ? 1 : 1.7); // (nor is it ahead of you for long)
     const needCastle = T.age >= 3 && !nOf('castle') && (castleMode || time > D.a3 + 300);
     const goal = needCastle ? BD.castle.cost : ageKey && !queued ? TECH[ageKey].cost : null, saving = !!goal && !danger && (needCastle || (time > ageAt && n >= [9, 15, 20][T.age]));
     for (const k of KINDS) this.keep[k] = saving ? goal[k] || 0 : 0;
@@ -270,8 +270,8 @@ export class AI {
       if (this.raise(kind, rich[0].r, 2, 9, 2)) return;
     }
     if (next && this.can(BD[next].cost)) { if (next === 'tower') this.buildTower(hall, s); else this.tryBuild(next, hall); }
-    // ---- mend what the last raid broke
-    if (!danger && T.w > 120 && (this.mendT = (this.mendT || 0) + 1) % 5 === 0) { const b = s.blds.find(b => b.built && !b.d.walk && !b.d.wall && b.hp < b.maxHp * .8); if (b && peas.filter(p => p.task.type === 'repair').length < 2) { const p = peas.filter(u => !u.boarded && (u.task.type === 'gather' || u.task.type === 'idle')).sort((x, y) => dist(x, b) - dist(y, b))[0]; if (p) g.setTask(p, { type: 'repair', b }); } }
+    // ---- mend what the last raid broke (a Squire doesn't: what you broke in one attack is still broken in the next)
+    if (g.diff && !danger && T.w > 120 && (this.mendT = (this.mendT || 0) + 1) % 5 === 0) { const b = s.blds.find(b => b.built && !b.d.walk && !b.d.wall && b.hp < b.maxHp * .8); if (b && peas.filter(p => p.task.type === 'repair').length < 2) { const p = peas.filter(u => !u.boarded && (u.task.type === 'gather' || u.task.type === 'idle')).sort((x, y) => dist(x, b) - dist(y, b))[0]; if (p) g.setTask(p, { type: 'repair', b }); } }
     this.research(hall, s, saving);
     if (g.diff >= 1 && nOf('market') > half('market')) { const rich = ['f', 'w', 's'].find(k => (T[k] || 0) - this.keep[k] > 700), poor = ['f', 'w'].find(k => T[k] < 80); if (rich && T.g < 500) g.trade(this.team, rich, false); else if (poor && T.g > 500) g.trade(this.team, poor, true); }
     if (nOf('dock') > half('dock')) { const dock = s.blds.find(b => b.built && b.type === 'dock'); this.ships(dock, s, T); }
@@ -313,11 +313,11 @@ export class AI {
   mix() { // the plan's army, bent toward what our people do best
     if (this.mixC) return this.mixC; const m = { ...this.D.mix }, L = LEAN[this.g.civKeys?.[this.team]] || {}; let t = 0; for (const k in m) t += m[k] *= L[k] || 1; for (const k in m) m[k] /= t; return this.mixC = m;
   }
-  /** How many soldiers to keep. A Squire takes its measure from you: a few men against a beginner, three for every four of somebody who arms quickly;
-   *  and after half an hour it grows tired of the war. */
+  /** How many soldiers to keep. A Squire takes its measure from you: a handful against a beginner, up to two for every three of somebody who arms
+   *  quickly; and after twenty minutes it slowly grows tired of the war. */
   wantArmy() {
     const A = this.D.army, t = this.g.time, n = A[0] + t / A[1]; if (this.g.diff) return Math.min(n, A[2]);
-    const f = this.s.foes.length, q = f / clamp(t / 60 * 3.6 - 4, 4, 45); return Math.min(Math.max(n, f * clamp((q - .75) * 2.5, .1, .75) + 1), A[2] - clamp((t - 1900) / 60, 0, A[2] - 8));
+    const f = this.s.foes.length, q = f / clamp(t / 60 * 4 - 4, 4, 48); return Math.min(Math.max(n, f * clamp((q - .7) * 2.2, .1, .67)), A[2] - clamp((t - 1200) / 60, 0, A[2] - 7));
   }
   /** What a building could train now, each with how much we want it. */
   choices(b) {
@@ -392,8 +392,8 @@ export class AI {
       sent += might(u); if (sent > (g.diff ? pT * 2.2 + 2 : pT * 1.2 + .5)) break; // a lone rider doesn't draw out the whole army
     }
     if (bad) for (const b of this.bands) if (!(b.stage === 'fight' && b.target?.type === 'hall' && b.target.hp < b.target.maxHp * .5)) this.goHome(b); // the attack can wait: the town is in trouble
-    // villagers: hide in the Town Hall when it gets hot (a Squire only thinks of it when the hall itself is burning)
-    const hot = g.diff === 0 ? hall.hp < hall.maxHp * .7 && bd < 16 : bd < 22 && pT > 3 && (bad || pT > pH * .8);
+    // villagers: hide in the Town Hall when it gets hot (a Squire doesn't think of it: only those who are hit run)
+    const hot = g.diff && bd < 22 && pT > 3 && (bad || pT > pH * .8);
     if (hot && !this.belled && !hall.cargo?.length) { this.belled = true; g.ringBell(this.team); }
     else if (g.diff >= 1 && !this.belled) for (const p of s.peas) if (!p.boarded && p.task.type !== 'move') { let c = 1e9; for (const f of guests) c = Math.min(c, dist(f, p)); if (c < 7) g.moveTo(p, hall.x + (p.x > hall.x ? 1 : -1) * (hall.size / 2 + 1.5), hall.z + (p.z > hall.z ? 1 : -1) * (hall.size / 2 + 1.5)); }
     return this.danger = { x: lead.x, z: lead.z, d: bd, pT, pH, bad, n: guests.length };
@@ -470,7 +470,7 @@ export class AI {
     // ---- losing? Fall back in time to fight another day
     const near = s.foes.filter(f => near2(f, C, 17)), pN = this.power(near) + this.guns(1 - this.team, C.x, C.z, 11), pU = this.power(U.filter(u => near2(u, C, 26)));
     if (b.stay && b.stage === 'fight' && !b.until) b.until = time + b.stay; // (a Squire's party calls it a day after a while)
-    if ((near.length >= 3 && pU < pN * this.D.nerve) || (b.until && time > b.until) || (g.diff === 0 && U.length < b.size * .4)) {
+    if (g.diff === 0 ? U.length < b.size * .4 || (b.until && time > b.until) : near.length >= 3 && pU < pN * this.D.nerve) { // (a Squire's men don't count heads first: they fight till most have fallen)
       if (b.main) { this.nextAttack = Math.max(this.nextAttack, time + 40); if (this.team === 1 && near.length) g.toast('The enemy falls back to regroup!', 2.5); } return this.goHome(b);
     }
     for (const h of U) if (h.d.hero && h.hp < h.maxHp * .3 && pU < pN * 1.6) { h.band = null; g.moveTo(h, hall.x + 5, hall.z + 5); } // a badly wounded hero leaves the field
