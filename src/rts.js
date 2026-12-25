@@ -240,8 +240,14 @@ export class RTSView {
     if (p.mode === 'multi') this.box.classList.add('hide');
     if (p.mode === 'multi') for (const q of this.ptrs.values()) q.mode = 'done';
   }
+  /** The phone took the touch away (a call, a swipe from the edge, a notification): put everything back and do nothing. */
+  abort(e) {
+    const p = this.ptrs.get(e.pointerId); if (!p) return; this.ptrs.delete(e.pointerId); this.box.classList.add('hide');
+    if (p.mode === 'line') this.a.lineDrag('cancel');
+    for (const q of this.ptrs.values()) q.mode = 'done'; this.pinch = null; this.vel.x = this.vel.y = 0;
+  }
   setBoxMode(on) { this.boxMode = on; document.getElementById('bBox')?.classList.toggle('on', on); }
-  cancel() { this.ptrs.clear(); this.pinch = null; this.box.classList.add('hide'); this.vel.x = this.vel.y = 0; }
+  cancel() { for (const p of this.ptrs.values()) if (p.mode === 'line') this.a.lineDrag('cancel'); this.ptrs.clear(); this.pinch = null; this.box.classList.add('hide'); this.vel.x = this.vel.y = 0; }
   wheel(e) {
     // trackpad: two-finger sideways swipe rotates, pinch (ctrl+wheel) zooms; mouse wheel zooms
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey) { this.yawGoal = null; this.yaw -= e.deltaX * .004; return; }

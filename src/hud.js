@@ -40,9 +40,11 @@ export class HUD {
     this.v = new THREE.Vector3();
     $('card').addEventListener('pointerdown', e => e.stopPropagation());
     const mm = e => { const r = this.mini.getBoundingClientRect(); this.a.rts.lookAt((e.clientX - r.left) / r.width * SIZE, (e.clientY - r.top) / r.height * SIZE); };
-    this.mini.addEventListener('pointerdown', e => { this.miniDrag = true; mm(e); });
-    addEventListener('pointermove', e => { if (this.miniDrag) mm(e); });
-    addEventListener('pointerup', () => { this.miniDrag = false; });
+    this.miniDrag = null; // which finger is dragging on the map
+    this.mini.addEventListener('pointerdown', e => { this.miniDrag = e.pointerId; mm(e); });
+    addEventListener('pointermove', e => { if (this.miniDrag === e.pointerId) mm(e); });
+    for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (this.miniDrag === e.pointerId) this.miniDrag = null; });
+    addEventListener('blur', () => { this.miniDrag = null; });
     this.resize();
   }
   resize() { this.ov.width = innerWidth; this.ov.height = innerHeight; }

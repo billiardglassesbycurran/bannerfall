@@ -372,6 +372,7 @@ app.pendingAt = (x, z, ent, shift) => {
 /** Press-and-drag line building (walls, fences): 'start' where the finger/mouse went down, 'move' while dragging, 'end' on release. */
 app.lineDrag = (phase, sx, sy) => {
   const p = app.pending; if (!p || p.type !== 'place' || !LINE[p.btype]) return false;
+  if (phase === 'cancel') { clearLineGhosts(); p.a = p.cells = null; p.drag = false; if (ghost) ghost.visible = true; app.setPending(p); return true; }
   const g = rts.pickGround(sx, sy);
   if (phase === 'start') { if (!g) return false; moveGhost(g.x, g.z); p.a = { cx: p.cx, cz: p.cz }; p.drag = true; showWallLine(p); return true; }
   if (phase === 'move') { if (g) moveGhost(g.x, g.z); return true; }
@@ -844,7 +845,7 @@ const view = () => (app.mode === 'pov' ? pov : app.mode === 'rts' ? rts : null);
 canvas.addEventListener('pointerdown', e => view()?.down(e));
 addEventListener('pointermove', e => view()?.move(e));
 addEventListener('pointerup', e => view()?.up(e));
-addEventListener('pointercancel', e => view()?.up(e));
+addEventListener('pointercancel', e => { const v = view(); if (v?.abort) v.abort(e); else v?.up(e); }); // interrupted: never a tap or an order
 canvas.addEventListener('wheel', e => { e.preventDefault(); view()?.wheel(e); }, { passive: false });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => { app.keys = {}; rts.cancel(); pov.cancel(); });
