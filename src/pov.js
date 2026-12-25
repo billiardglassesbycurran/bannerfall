@@ -1,119 +1,69 @@
-// 1st/3rd-person control of one unit (the hero or any possessed unit): move, look, strike, lead troops (the Commander's special attacks are ABIL in game.js).
+// Hero view: you play as one unit, the hero or any soldier, in 1st or 3rd person. This file is the controls and the camera.
+// The rules of fighting by hand are in duel.js, the body in live.js, the hands you see in 1st person in held.js, the buttons and
+// markers on the screen in povhud.js, and the heroes' special attacks in game.js (ABIL).
 import * as THREE from 'three';
-import { heightAt, groundY, blocked, N, WL, cellWalk, animals } from './world.js';
+import { heightAt, groundY, N, WL, animals } from './world.js';
 import { nearestWalkable } from './path.js';
-import { ENTERABLE, interiorGeo, SHIP_LEN } from './models.js';
+import { ENTERABLE, interiorGeo, SHIP_LEN, TEAM } from './models.js';
 import { NAT } from './nature.js';
 import { M } from './geo.js';
-import { ANIM, gearGeo } from './anim.js';
 import { clamp, angDiff, dist } from './util.js';
 import { setBlock, DODGE } from './duel.js';
+import { LiveFigure, canLive } from './live.js';
+import { HeldWeapon } from './held.js';
+import { FOW } from './fow.js';
 
-const JOY_R = 55;
-// The weapon you see in 1st person: where the hand holds it in the camera's space (x right, y up, z toward you) and how it rests
-const HELD = {
-  greatsword: { at: [.3, -.44, -.62], rot: [-.5, 0, .32] }, bigaxe: { at: [.3, -.44, -.62], rot: [-.5, 0, .32] }, axe: { at: [.28, -.36, -.56], rot: [-.5, 0, .3] },
-  spear: { at: [.3, -.5, -.5], rot: [-1.15, 0, .08], stab: 1 }, halberd: { at: [.3, -.5, -.5], rot: [-1.05, 0, .1], stab: 1 },
-  staff: { at: [.36, -1.02, -.72], rot: [-.1, 0, .1], cast: 1 }, bow: { at: [-.2, -.2, -.66], rot: [0, 1.57, .12], cast: 1, left: 1 }, xbow: { at: [.2, -.34, -.5], rot: [-1.45, 0, 0], cast: 1 },
-};
-/** The sword you hold in 1st person: a tapered blade with a ridge down the middle (so its facets catch the light), a fuller,
- *  a down-swept brass guard, a leather grip with rings and a pommel. Grip at the origin, +Y up the blade. */
-function swordView(pbr) {
-  const pos = [], col = [], C = new THREE.Color(), tri = (a, b, c, hex) => { C.set(hex); pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) col.push(C.r, C.g, C.b); };
-  const Y = [.2, .5, .85, 1.12, 1.27], Wd = [.036, .034, .03, .024, .016], Th = [.011, .01, .008, .006, .004], ring = i => [[Wd[i], Y[i], 0], [0, Y[i], Th[i]], [-Wd[i], Y[i], 0], [0, Y[i], -Th[i]]];
-  for (let i = 0; i < Y.length - 1; i++) { const A = ring(i), B = ring(i + 1); for (let k = 0; k < 4; k++) { const n = (k + 1) % 4, hex = k % 2 ? 0xc3cad3 : 0xe9eef3; tri(A[k], A[n], B[n], hex); tri(A[k], B[n], B[k], hex); } }
-  { const A = ring(Y.length - 1), tip = [0, 1.4, 0]; for (let k = 0; k < 4; k++) tri(A[k], A[(k + 1) % 4], tip, k % 2 ? 0xc3cad3 : 0xe9eef3); }
-  const metal = new THREE.BufferGeometry(); metal.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); metal.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); metal.computeVertexNormals();
-  const mm = pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .9, roughness: .28, envMapIntensity: 1.3 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
-  const brass = pbr ? new THREE.MeshStandardMaterial({ color: 0xb8923c, metalness: .85, roughness: .38 }) : new THREE.MeshLambertMaterial({ color: 0xa8873c });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x2c1c12 }), g = new THREE.Group(), add = (geo, mat, x, y, z, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.z = rz; g.add(m); return m; };
-  add(metal, mm, 0, 0, 0);
-  add(new THREE.BoxGeometry(.012, .5, .004), new THREE.MeshLambertMaterial({ color: 0x8d949c }), 0, .47, .0085).rotation.x = -.012; // the fuller (groove), one each side
-  add(new THREE.BoxGeometry(.012, .5, .004), new THREE.MeshLambertMaterial({ color: 0x8d949c }), 0, .47, -.0085).rotation.x = .012;
-  add(new THREE.BoxGeometry(.11, .034, .04), brass, 0, .185, 0); // guard: a block and two arms sweeping down to knobs
-  for (const sd of [-1, 1]) { add(new THREE.CylinderGeometry(.013, .017, .13, 7), brass, sd * .115, .176, 0, sd * 1.42); add(new THREE.SphereGeometry(.022, 8, 6), brass, sd * .182, .164, 0); }
-  add(new THREE.CylinderGeometry(.02, .024, .3, 8), dark, 0, .02, 0); // leather grip with three binding rings
-  for (const y of [-.07, .02, .11]) add(new THREE.TorusGeometry(.024, .005, 4, 10).rotateX(Math.PI / 2), brass, 0, y, 0);
-  add(new THREE.SphereGeometry(.036, 10, 8).scale(1, .8, 1), brass, 0, -.155, 0);
-  return g;
-}
+const JOY_R = 55, NEAR = 2.2, FAR = 9; // the stick's reach (pixels); how close and how far the camera can go
+const FOV = { third: 54, first: 66 };
 const NAME = a => { const n = a.farm || a.sp || 'elk'; return n[0].toUpperCase() + n.slice(1); };
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
+const _d = new THREE.Vector3(), _w = new THREE.Vector3(), _h = new THREE.Vector3();
+let ghostMat = null;
 
 export class POVView {
   constructor(app) {
-    this.a = app; this.unit = null; this.first = false;
-    this.yaw = 0; this.pitch = -.2; this.camDist = 5;
-    this.joy = null; this.look = null; this.stick = { x: 0, y: 0 };
-    this.joyEl = document.getElementById('joy'); this.knob = document.getElementById('knob');
-    this.camPos = new THREE.Vector3(); this.followers = []; this.target = null; this.holding = false;
-    this.mark = new THREE.Mesh(new THREE.RingGeometry(.5, .66, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: .85, depthWrite: false }));
-    this.mark.visible = false; app.scene.add(this.mark);
-    this.joyIdle = document.getElementById('joyIdle');
+    this.a = app; this.unit = null; this.first = false; this.yaw = 0; this.pitch = -.2; this.camDist = 5;
+    this.joy = null; this.look = null; this.pinch = null; this.stick = { x: 0, y: 0 }; this.vx = this.vz = 0;
+    this.joyEl = document.getElementById('joy'); this.knob = document.getElementById('knob'); this.joyIdle = document.getElementById('joyIdle');
+    this.camPos = new THREE.Vector3(); this.piv = new THREE.Vector3(); this.followers = []; this.target = null; this.holding = false; this.ghosts = new Set();
+    this.mark = new THREE.Mesh(new THREE.RingGeometry(.56, .64, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4a32, transparent: true, opacity: .8, depthWrite: false })); this.mark.visible = false; app.scene.add(this.mark);
+    this.held = new HeldWeapon(app); this.view = { yaw: 0, pitch: 0, first: false };
   }
   get g() { return this.a.game; }
-  /** 1st person: your weapon and forearm in front of the camera, swinging in time with your blows. */
-  heldWeapon(dt) {
-    const u = this.unit, d = u.d, cam = this.a.camera;
-    const kind = !this.first || !u.alive || d.ship || d.fly || !(ANIM.kinds[u.type] || ANIM.mounts?.[u.type] || d.hero) ? '' : (ANIM.kinds[u.type]?.gear || []).find(n => HELD[n]) || (d.ranged ? 'bow' : 'greatsword');
-    if (kind !== this.heldKind) { // build it when you take over another kind of soldier
-      this.held?.removeFromParent(); this.held?.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.held = null; this.heldKind = kind;
-      if (kind) {
-        const mat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0xcfcfcf }), skin = new THREE.MeshLambertMaterial({ color: 0x4a3626 });
-        const g = this.held = new THREE.Group(); g.w = kind === 'greatsword' ? swordView(!!M.pbr) : new THREE.Mesh(gearGeo(kind), mat); g.w.scale.setScalar(ANIM.kinds[u.type]?.gear?.includes(kind) ? 1 : .85);
-        g.w.add(new THREE.Mesh(new THREE.SphereGeometry(.062, 8, 6), skin)); // the gloved fist round the grip
-        g.arm = new THREE.Mesh(new THREE.CylinderGeometry(.05, .062, 1, 7).translate(0, .5, 0), skin); g.add(g.w, g.arm); this.a.scene.add(g);
-      }
-    }
-    const g = this.held; if (!g) return;
-    if (u.swingT < this.heldT) { this.heldSide = -(this.heldSide || -1); } this.heldT = u.swingT; // a new blow: sweep the other way
-    const H = HELD[kind], p = Math.min(1, u.swingT / (H.cast ? .5 : .42)), a = Math.sin(p * Math.PI), side = this.heldSide || 1, sd = H.left ? -1 : 1;
-    const bob = u.speedNow > .1 ? Math.sin(this.g.time * 9) * .012 : 0;
-    g.position.copy(cam.position); g.quaternion.copy(cam.quaternion);
-    if (H.cast) { g.w.position.set(H.at[0], H.at[1] + bob + a * .06, H.at[2] - a * .16); g.w.rotation.set(H.rot[0] - a * .35, H.rot[1], H.rot[2]); } // thrust the staff / loose the bow
-    else if (H.stab) { g.w.position.set(H.at[0] - a * .12, H.at[1] + bob + a * .1, H.at[2] - a * .5); g.w.rotation.set(H.rot[0] - a * .2, H.rot[1], H.rot[2]); }
-    else if (u.blocking) { g.w.position.set(.05, -.3 + bob, -.55); g.w.rotation.set(-.25, 0, 1.25); } // guard: the blade held across your body
-    else { // a slash: wind up, sweep across the view, come back (the next blow goes the other way)
-      const K = (r, w, c) => { const [f, t, k] = p < .2 ? [r, w, p / .2] : p < .6 ? [w, c, (p - .2) / .4] : [c, r, (p - .6) / .4]; return f + (t - f) * k * k * (3 - 2 * k); }, R = side > 0;
-      g.w.position.set(K(H.at[0], R ? .4 : .08, R ? -.08 : .42), K(H.at[1], H.at[1] + .14, H.at[1] + .2) + bob, H.at[2]);
-      g.w.rotation.set(K(H.rot[0], -.3, -1.2), 0, K(H.rot[2], R ? -.7 : 1.3, R ? 1.3 : -.8));
-    }
-    _a.copy(g.w.position); _b.set(sd * .46, -.8, -.12).sub(_a); const l = _b.length(); // the forearm runs from the fist to an elbow below the screen
-    g.arm.position.copy(_a); g.arm.quaternion.setFromUnitVectors(_up, _b.divideScalar(l)); g.arm.scale.set(1, l, 1);
-  }
+  get heldKind() { return this.held.kind; }
   enter(unit) {
-    this.unit = unit; unit.possessed = true; this.g.setTask(unit, { type: 'idle' });
-    this.yaw = unit.yaw; this.pitch = -.2; this.snap = true; this.followers = [];
-    this.setFirst(this.first); this.updateFollowBtn();
+    this.unit = unit; unit.possessed = true; this.g.setTask(unit, { type: 'idle' }); this.yaw = unit.yaw; this.pitch = -.16; this.snap = true; this.followers = []; this.vx = this.vz = 0; this.fell = 0; this.queued = 0; this.turnTo = this.lunge = null;
+    this.body(); this.setFirst(this.first); this.updateFollowBtn();
+  }
+  /** The figure on the screen that follows your every move (made anew when you mount or dismount). */
+  body() { const u = this.unit, F = this.g.figures; this.fig?.dispose(); this.fig = u && canLive(u.type) ? new LiveFigure(this.a.scene, u.type, TEAM[u.team] ?? 0x888888, F.shadows) : null; if (this.fig) { this.fig.onStep = s => this.a.onStep?.(u, s); } this.bodyType = u?.type; }
+  /** Called instead of drawing this unit among the others (game.syncVisuals). Riders: the horse is still drawn with the other horses. */
+  pose(u, o, dt) {
+    if (u !== this.unit) return false; if (u.type !== this.bodyType) this.body(); const f = this.fig, T = this.g.time; if (!f) return false;
+    if (f.mounted) { const h = o.hidden; o.hidden = false; o.rider = true; u.batch.set(u.slot, o); o.rider = false; o.hidden = h; f.pose(o, u, dt, this.view, T, u.batch.saddle(u.slot)); } else { f.pose(o, u, dt, this.view, T, 0); o.hidden = true; u.batch.set(u.slot, o); }
+    return true;
   }
   leave() {
     const u = this.unit; if (!u) return;
     if (this.room) this.exitRoom();
     if (u.onShip) { if (!this.disembark(true)) { const sh = u.onShip; if (sh.cargo && sh.cargo.length < sh.d.carry) { this.getOff(sh); u.boarded = sh; sh.cargo.push(u); } else { const p = nearestWalkable(sh.x, sh.z, 30); if (p) { u.x = p.x; u.z = p.z; } this.getOff(sh); } } }
-    u.aimHold = false; u.blocking = false; this.blockHeld = false;
-    this.mark.visible = false; this.holding = false; this.held?.removeFromParent(); this.held = null; this.heldKind = ''; this.tgtKey = null;
-    document.getElementById('pvtgt').classList.add('hide');
-    u.possessed = false; u.speedNow = 0;
+    u.aimHold = false; u.blocking = false; u.blow = null; if (u.swingT < 0) u.swingT = 9; this.mark.visible = false; this.held.drop(); this.target = null; for (const b of this.ghosts) this.ghost(b, false); this.ghosts.clear(); FOW.cut.value.w = 0;
+    this.fig?.dispose(); this.fig = null; u.possessed = false; u.speedNow = 0;
     for (const f of this.followers) if (f.alive && f.task.type === 'follow') this.g.setTask(f, { type: 'idle' });
-    this.followers = []; this.unit = null; this.cancel();
+    this.followers = []; this.unit = null; this.cancel(); this.a.setFov?.(0);
     if (document.pointerLockElement) document.exitPointerLock();
   }
-  setFirst(v) {
-    this.first = v;
-    document.getElementById('xhair').classList.toggle('hide', !v);
-    document.getElementById('bView').innerHTML = v ? '3rd<small>person</small>' : '1st<small>person</small>';
-  }
+  setFirst(v) { this.first = v; this.snap = true; this.a.pvh?.view(v); }
 
-  // ---------- walk onto ships / into buildings / mount ----------
-  /** What the Act button (G) would do right now: { label, run } or null. */
+  // ---------- ships, buildings, horses ----------
+  /** What the Act button (G) would do right now: { label, sub, run } or null. */
   action() {
-    const u = this.unit, g = this.g; if (!u || !u.alive) return null;
-    if (this.room) return null; // walk out through the door to leave
+    const u = this.unit, g = this.g; if (!u || !u.alive || this.room) return null; // (a room: walk out through the door)
     if (u.onShip) return { label: 'Go ashore', sub: this.landNear(u.onShip) ? 'step off' : 'sail closer', run: () => this.disembark() };
-    if (u.d.ship) return null;
-    let best = null, bd = 1e9;
+    if (u.d.ship) return null; let best = null, bd = 1e9;
     for (const s of g.units) if (s.alive && s.team === u.team && s.d.ship && !s.possessed) { const d = Math.hypot(s.x - u.x, s.z - u.z) - s.d.rad; if (d < 3.2 && d < bd) { bd = d; best = s; } }
     if (best) return { label: 'Board', sub: best.d.name.replace(' Ship', ''), run: () => this.board(best) };
+    if (u.d.horse || g.time - (u.hitT ?? -9) < 4) return null;
+    for (const b of g.blds) if (b.alive && b.built && b.team === u.team && ENTERABLE[b.type] && g.edgeDist(u, b) < 1.6 && !b.d.wall) return { label: 'Go inside', sub: b.d.name, run: () => this.enterRoom(b) };
     return null;
   }
   landNear(sh) { const p = nearestWalkable(sh.x, sh.z, 6); return p && Math.hypot(p.x - sh.x, p.z - sh.z) < 6.5 ? p : null; }
@@ -127,17 +77,14 @@ export class POVView {
     const p = this.landNear(sh); if (!p) { if (!quiet) this.a.toast('Sail closer to the shore to step off.', 2); return false; }
     this.getOff(sh); u.x = p.x; u.z = p.z; this.snap = true; return true;
   }
-  /** Walk into one of your buildings to go inside: straight through the door, or by pushing against its walls. */
-  autoEnter(dx, dz, moved, dt) {
-    const u = this.unit, g = this.g; if (this.g.time < (this.noEnterT || 0)) return;
+  /** Walk through the open door of one of your buildings to go inside (or press Go inside anywhere along its walls). */
+  autoEnter(dx, dz) {
+    const u = this.unit, g = this.g; if (g.time < (this.noEnterT || 0) || g.time - (u.hitT ?? -9) < 4 || u.d.horse) return;
     for (const b of g.blds) {
       if (!b.alive || !b.built || b.team !== u.team || !ENTERABLE[b.type] || g.edgeDist(u, b) > 1.3) continue;
-      const tx = b.x - u.x, tz = b.z - u.z, tl = Math.hypot(tx, tz) || 1, toward = (dx * tx + dz * tz) / tl; if (toward < .35) continue;
-      const ry = b.mesh.rotation.y, s = b.size / 2, door = Math.hypot(u.x - (b.x + Math.sin(ry) * s), u.z - (b.z + Math.cos(ry) * s));
-      if (door < 1.6) { this.enterRoom(b); return; }
-      if (!moved || g.edgeDist(u, b) < .5) { this.pushT = (this.pushT || 0) + dt; if (this.pushT > .35) { this.pushT = 0; this.enterRoom(b); } return; }
+      const ry = b.mesh.rotation.y, s = b.size / 2, fx = Math.sin(ry), fz = Math.cos(ry); if (dx * fx + dz * fz > -.6) continue; // walking straight at the front
+      if (Math.hypot(u.x - (b.x + fx * s), u.z - (b.z + fz * s)) < 1.5) { this.enterRoom(b); return; }
     }
-    this.pushT = 0;
   }
   /** Step through the door into a lit, furnished room. */
   enterRoom(b) {
@@ -146,7 +93,7 @@ export class POVView {
     for (const [name, x, y, z, yaw, sx, sy = sx] of it.props) for (const pc of NAT.props?.[name] || []) { const o = new THREE.Mesh(pc.geo, pc.mat); o.position.set(x, y, z); o.rotation.y = yaw; o.scale.set(sx, sy, sx); o.receiveShadow = true; grp.add(o); }
     for (const [x, y, z] of it.lights) { const l = new THREE.PointLight(0xffc890, 3.2, 8, 1.6); l.position.set(x, y, z); grp.add(l); }
     grp.position.copy(b.mesh.position); grp.rotation.y = b.mesh.rotation.y; this.a.scene.add(grp);
-    b.mesh.visible = false; this.room = { b, grp, it, ry: b.mesh.rotation.y };
+    for (const x of this.ghosts) this.ghost(x, false); this.ghosts.clear(); b.mesh.visible = false; this.room = { b, grp, it, ry: b.mesh.rotation.y };
     this.setLocal(0, it.D / 2 - .7); u.yaw = this.room.ry + Math.PI; this.yaw = u.yaw; this.pitch = -.1; this.snap = true;
     this.a.sfx?.('knock'); this.a.toast(`Inside the ${ENTERABLE[b.type]}.`, 2);
   }
@@ -158,44 +105,68 @@ export class POVView {
   local() { const r = this.room, u = this.unit, dx = u.x - r.b.x, dz = u.z - r.b.z, c = Math.cos(r.ry), s = Math.sin(r.ry); return [dx * c - dz * s, dx * s + dz * c]; }
   setLocal(lx, lz) { const r = this.room, u = this.unit, c = Math.cos(r.ry), s = Math.sin(r.ry); u.x = r.b.x + lx * c + lz * s; u.z = r.b.z - lx * s + lz * c; }
   toggleMount() {
-    const u = this.unit; if (!u || !u.d.hero || u.onShip || this.room) return;
+    const u = this.unit; if (!u || !u.d.hero || u.onShip || this.room || u.blow || u.cast) return;
     if (this.g.setMount(u, !u.d.horse)) { this.a.fx?.dust(u.x, u.y, u.z, 10, 1.2); this.a.sfx?.('thud'); this.a.toast(u.d.horse ? 'Mounted! Faster, and you strike from the saddle.' : 'Dismounted.', 2); }
   }
+  /** Buildings between the camera and you turn to faint glass, so a wall never hides your own hero. */
+  ghost(b, on) {
+    if (!b.mesh) return; if (!ghostMat) ghostMat = new THREE.MeshBasicMaterial({ color: 0xcdbb98, transparent: true, opacity: .07, depthWrite: false });
+    b.mesh.traverse(o => { if (!o.isMesh) return; if (on) { if (!o.userData.solid) { o.userData.solid = o.material; o.material = ghostMat; } } else if (o.userData.solid) { o.material = o.userData.solid; o.userData.solid = null; } });
+  }
+  /** Which buildings stand in the way of the camera (its place and yours known)? */
+  seeThrough(from, to) {
+    const g = this.g, L = from.distanceTo(to), dx = (to.x - from.x) / L, dy = (to.y - from.y) / L, dz = (to.z - from.z) / L, hit = this._hit || (this._hit = new Set()); hit.clear();
+    if (!this.first && !this.room) for (const b of g.blds) {
+      if (!b.alive || !b.mesh?.visible) continue; const r = b.size * .75 + 2, mx = b.x - from.x, mz = b.z - from.z; if (mx * mx + mz * mz > (r + L) ** 2) continue;
+      if (!b.box || b.boxAt !== b.mesh) { b.box = new THREE.Box3().setFromObject(b.mesh).expandByScalar(-.12); b.boxAt = b.mesh; } const B = b.box; let t0 = 0, t1 = L - .7; // the line from your head to the camera against the building's box
+      for (const [p, d, lo, hi] of [[from.x, dx, B.min.x, B.max.x], [from.y, dy, B.min.y, B.max.y], [from.z, dz, B.min.z, B.max.z]]) { if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) t1 = -1; continue; } const a = (lo - p) / d, c = (hi - p) / d; t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c)); }
+      if (t1 > t0) hit.add(b);
+    }
+    for (const b of hit) if (!this.ghosts.has(b)) { this.ghost(b, true); this.ghosts.add(b); } for (const b of this.ghosts) if (!hit.has(b)) { this.ghost(b, false); this.ghosts.delete(b); }
+  }
 
-  // ---------- actions ----------
-  /** The enemy your next strike/shot will hit (shown with a red ring). */
-  findTarget() {
-    const u = this.unit, g = this.g; if (!u || !u.alive) return null;
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), ranged = u.d.ranged, maxD = ranged ? u.d.rng + 4 : u.d.rng + 1.6;
-    const eye = (u.yOver ?? groundY(u.x, u.z)) + 1.62 * u.scale * (u.d.horse ? 1.55 : 1), tp = Math.tan(this.pitch);
-    let best = null, bs = -1e9;
+  // ---------- fighting ----------
+  /** The enemy your next blow or shot will hit (marked with a red ring). yaw = the way you mean: where you look, or where you push the stick. */
+  findTarget(yaw = this.yaw) {
+    const u = this.unit, g = this.g; if (!u || !u.alive || u.d.ship) return null;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), ranged = u.d.ranged, maxD = ranged ? u.d.rng + 4 : u.d.rng + (this.running ? 4.6 : 1.9), first = this.first && yaw === this.yaw;
+    const eye = (u.yOver ?? groundY(u.x, u.z)) + 1.62 * u.scale * (u.d.horse ? 1.55 : 1), tp = Math.tan(this.pitch); let best = null, bs = -1e9;
     // 3rd person: whoever is nearest to straight ahead. 1st person: what the crosshair is on (its body is a foot-to-top line),
     // so you hit what you look at, and looking down picks the sheep at your feet, not the soldier behind it
     const see = (e, rad, y, h, bias) => {
       const dx = e.x - u.x, dz = e.z - u.z, l = Math.hypot(dx, dz) || 1, d = l - rad; if (d > maxD) return;
-      const dot = (dx * fx + dz * fz) / l; if (dot < (ranged ? .9 : .55)) return;
-      let sc = dot * 2 - d / maxD + bias;
-      if (this.first) { const ah = Math.max(0, Math.acos(Math.min(1, dot)) - Math.atan2(rad, l)), av = Math.atan2(clamp(eye + tp * l, y, y + h) - eye, l) - this.pitch; sc = -Math.hypot(ah, av) * 4 - d / maxD + bias * .3; }
+      const dot = (dx * fx + dz * fz) / l; if (dot < (ranged ? .9 : first ? .55 : d < 1.6 ? .1 : .5)) return;
+      let sc = dot * 2 - d / maxD * (ranged ? 1 : 1.6) + bias; if (e === this.target) sc += .25; // don't flicker between two that are equally good
+      if (first) { const ah = Math.max(0, Math.acos(Math.min(1, dot)) - Math.atan2(rad, l)), av = Math.atan2(clamp(eye + tp * l, y, y + h) - eye, l) - this.pitch; sc = -Math.hypot(ah, av) * 4 - d / maxD + bias * .3; }
       if (sc > bs) { bs = sc; best = e; }
     };
-    for (const e of g.units) if (e.alive && e.team !== u.team && !e.boarded) see(e, e.d.rad, e.y, 1.8 * e.scale * (e.d.horse ? 1.4 : 1), 0);
+    for (const e of g.units) if (e.alive && e.team !== u.team && !e.boarded && !e.fowHidden) see(e, e.d.rad, e.y, 1.8 * e.scale * (e.d.horse ? 1.4 : 1), 0);
     for (const a of animals) if (a.alive && a.hp > 0) see(a, a.r || .5, a.y ?? heightAt(a.x, a.z), a.farm === 'sheep' || a.sp === 'fox' ? .7 : 1.3, a.angry === u ? 0 : -.5); // an enemy comes before a cow
-    if (!best) for (const b of g.blds) if (b.alive && b.team !== u.team && g.edgeDist(u, b) < maxD) { const dx = b.x - u.x, dz = b.z - u.z; if ((dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1) > .5) best = b; }
+    if (!best) for (const b of g.blds) if (b.alive && b.team !== u.team && g.edgeDist(u, b) < (ranged ? maxD : u.d.rng + 1.2)) { const dx = b.x - u.x, dz = b.z - u.z; if ((dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1) > .5) best = b; }
     return best;
   }
   /** A blow: the next one of the combo, a leap when running at an enemy, a kick out of the block. A tap that comes a little early is remembered. */
   strike(kind) {
     const u = this.unit, g = this.g, t = this.target; if (!u || !u.alive || u.onShip || this.room) return; this.queued = 0;
-    if (u.d.ranged && !t) { if (g.time - (this.noAimT ?? -9) > 3) { this.noAimT = g.time; this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); } return; }
-    const far = t && t.kind !== 'bld' ? dist(t, u) - (t.d?.rad ?? t.r ?? .5) : 99;
-    if (!kind) kind = u.blocking ? 'kick' : this.running && far > u.d.rng + .9 && far < 5.5 ? 'leap' : null;
+    if (u.d.ranged && !t) { if (g.time - (this.noAimT ?? -9) > 4) { this.noAimT = g.time; this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); } return; }
+    const far = !t ? 99 : t.kind === 'bld' ? g.edgeDist(u, t) : dist(t, u) - (t.d?.rad ?? t.r ?? .5); if (!kind) kind = u.blocking ? 'kick' : this.running && t && t.kind !== 'bld' && far > u.d.rng + .9 && far < 6 ? 'leap' : null;
     const m = g.povStrike(u, kind, t); if (!m) { this.queued = performance.now(); return; }
     this.faceT = .7; const wind = u.blow ? u.blow.at - g.time : .2;
-    if (t && t.kind !== 'bld' && m !== 'shot' && m !== 'heal') { // step into the blow, and turn to face the one aimed at (in 1st person the view stays where you aim it)
-      const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz) || 1, gap = Math.min(far - u.d.rng * .75, m === 'leap' ? 4.2 : 1);
+    if (t && m !== 'shot' && m !== 'heal') { // step into the blow, and turn to face the one aimed at (in 1st person the view stays where you aim it)
+      const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz) || 1, gap = Math.min(far - u.d.rng * .75, m === 'leap' ? 4.6 : 1.1);
       if (gap > .05) this.lunge = { x: dx / d * gap / wind, z: dz / d * gap / wind, t: wind };
       if (!this.first) this.turnTo = { yaw: Math.atan2(dx, dz), t: .3 }; else u.yaw = this.yaw;
     } else if (!this.first) u.yaw += angDiff(u.yaw, this.yaw) * .6;
+  }
+  /** A quick step aside: where you push the stick, or backwards. */
+  dodge() {
+    const u = this.unit; if (!u?.alive || u.onShip || this.room) return; const { x, y } = this.wish(), l = Math.hypot(x, y), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), [mx, my] = l > .25 ? [x, y] : [0, -1];
+    if (this.g.povDodge(u, fx * my - fz * mx, fz * my + fx * mx)) { this.lunge = this.turnTo = null; this.queued = 0; }
+  }
+  /** What the keys and the stick ask for: x = right, y = forward (length at most 1). */
+  wish() {
+    const k = this.a.keys; let x = this.stick.x, y = this.stick.y; if (k.KeyW || k.ArrowUp) y += 1; if (k.KeyS || k.ArrowDown) y -= 1; if (k.KeyD) x += 1; if (k.KeyA) x -= 1;
+    const l = Math.hypot(x, y); return l > 1 ? { x: x / l, y: y / l } : { x, y };
   }
   /** Your side's fighting troops for an order. who: 'near' (within 30 m) | 'all' | 'arch' | 'foot' | 'cav' (those three: within 70 m). */
   troops(who) {
@@ -244,137 +215,112 @@ export class POVView {
   }
   updateFollowBtn() { document.getElementById('bFollow').classList.toggle('on', this.followers.length > 0); }
 
+
+  // ---------- every frame ----------
   update(dt) {
-    const u = this.unit, keys = this.a.keys; if (!u) return;
-    // movement: W/S or ↑/↓ forward/back, A/D strafe; turning: ←/→ or Q/E, or drag with the mouse
-    let mx = this.stick.x, my = this.stick.y;
-    if (keys.KeyW || keys.ArrowUp) my += 1; if (keys.KeyS || keys.ArrowDown) my -= 1;
-    if (keys.KeyD) mx += 1; if (keys.KeyA) mx -= 1;
-    const turnK = dt * 2.4;
+    const u = this.unit, g = this.g, keys = this.a.keys; if (!u) return; const T = g.time, turnK = dt * 2.4, yaw0 = this.yaw, pitch0 = this.pitch;
     if (keys.ArrowLeft || keys.KeyQ) this.yaw += turnK; if (keys.ArrowRight || keys.KeyE) this.yaw -= turnK;
     if (keys.KeyZ || keys.PageUp) this.pitch = clamp(this.pitch + dt * 1.2, -1.2, .9); if (keys.KeyX || keys.PageDown) this.pitch = clamp(this.pitch - dt * 1.2, -1.2, .9);
-    const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -fz, rz = fx;
-    const sprint = keys.ShiftLeft || keys.ShiftRight || Math.hypot(this.stick.x, this.stick.y) > .95;
-    setBlock(this.g, u, (this.blockHeld || keys.KeyB || keys.ControlLeft) && !u.onShip && !this.room); // guard up: blows from the front mostly glance off, but you walk slowly and can't strike
-    const sp = u.d.spd * (u.blocking ? .45 : u.blow || u.cast ? .55 : sprint ? 1.45 : 1) * Math.min(1, Math.hypot(mx, my));
-    let moved = false, mdx = 0, mdz = 0; this.running = sprint && my > .3;
-    if (this.lunge) { this.g.step(u, this.lunge.x * dt, this.lunge.z * dt); if ((this.lunge.t -= dt) <= 0) this.lunge = null; } // stepping into a blow
-    if (u.dodgeT > this.g.time) this.g.step(u, u.dashX * DODGE.speed * dt, u.dashZ * DODGE.speed * dt);
-    if (this.turnTo) { const k = Math.min(1, dt * 9); this.yaw += angDiff(this.yaw, this.turnTo.yaw) * k * .6; u.yaw += angDiff(u.yaw, this.turnTo.yaw) * Math.min(1, k * 2); if ((this.turnTo.t -= dt) <= 0) this.turnTo = null; }
+    const { x: mx, y: my } = this.wish(), len = Math.hypot(mx, my), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), wx = fx * my - fz * mx, wz = fz * my + fx * mx; // (wx, wz: the way you want to go)
+    const sprint = keys.ShiftLeft || keys.ShiftRight || Math.hypot(this.stick.x, this.stick.y) > .95; this.running = sprint && len > .3 && !u.blocking;
+    setBlock(g, u, (this.blockHeld || keys.KeyC || keys.KeyB) && !u.onShip && !this.room); // guard up: blows from the front glance off, but you walk slowly
+    const t = this.target, foe = t && t.kind === 'unit' && t.alive && dist(t, u) < 6.5 && !u.d.ranged && !u.d.horse, stance = foe && !this.running && (u.blocking || T - (u.hitT ?? -9) < 4 || T - (u.blowT ?? -9) < 4 || dist(t, u) < 4); // squared up to an enemy: you circle him instead of turning your back
+    let pace = u.blocking ? .45 : u.blow || u.cast ? .55 : this.running ? 1.45 : 1; if (stance && !u.blow && !u.blocking) { const a = len > .1 ? Math.abs(angDiff(Math.atan2(t.x - u.x, t.z - u.z), Math.atan2(wx, wz))) : 0; pace *= a > 2.2 ? .7 : a > .9 ? .85 : 1; }
+    const sp = u.d.spd * pace * len * (u.stunT > T ? 0 : 1) * (u.chillT > T ? .5 : 1) * (u.alive ? 1 : 0); let moved = false;
     if (u.onShip && u.onShip.alive) { // steering a ship from its deck
-      const sh = u.onShip, L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4);
-      sh.yaw += turn; this.yaw += turn;
-      const ok = v && this.g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0;
-      u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14;
-      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .03 }[sh.type] ?? .02) + Math.sin(this.g.time * 1.6 + sh.id) * .04;
-    } else if (this.room) { // walking around inside a building
-      const r = this.room, [lx, lz] = this.local();
-      if (sp > 0) { mdx = fx * my + rx * mx; mdz = fz * my + rz * mx; const dl = Math.hypot(mdx, mdz) || 1, c = Math.cos(r.ry), sn = Math.sin(r.ry);
-        const wx = mdx / dl * sp * .7 * dt, wz = mdz / dl * sp * .7 * dt, nlx = lx + wx * c - wz * sn, nlz = lz + wx * sn + wz * c;
-        if (nlz > r.it.D / 2 - .3 && Math.abs(nlx) < .55) { this.exitRoom(true); moved = true; }
-        else { this.setLocal(clamp(nlx, -r.it.W / 2 + .3, r.it.W / 2 - .3), clamp(nlz, -r.it.D / 2 + .3, r.it.D / 2 - .35)); moved = true; } }
-      if (this.room) u.yOver = r.b.mesh.position.y;
-    } else if (sp > 0 && u.alive) {
-      mdx = fx * my + rx * mx; mdz = fz * my + rz * mx; const dl = Math.hypot(mdx, mdz) || 1;
-      moved = this.g.step(u, mdx / dl * sp * dt, mdz / dl * sp * dt);
-      if (!u.onShip && !u.d.ship) this.autoEnter(mdx / dl, mdz / dl, moved, dt);
-    } else this.pushT = 0;
+      const sh = u.onShip, L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4); sh.yaw += turn; this.yaw += turn;
+      const ok = v && g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0; u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14;
+      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .03 }[sh.type] ?? .02) + Math.sin(T * 1.6 + sh.id) * .04; u.speedNow = 0;
+    } else {
+      // a body has weight: it takes a moment to get going and a shorter one to stop
+      const ux = len > .01 ? wx / len * sp : 0, uz = len > .01 ? wz / len * sp : 0, k = 1 - Math.exp(-dt * (len > .01 ? 11 : 15)); this.vx += (ux - this.vx) * k; this.vz += (uz - this.vz) * k; let vx = this.vx, vz = this.vz;
+      if (this.lunge) { vx = vx * .3 + this.lunge.x; vz = vz * .3 + this.lunge.z; if ((this.lunge.t -= dt) <= 0) this.lunge = null; } // stepping into a blow
+      if (u.dodgeT > T) { const q = Math.min(1, (u.dodgeT - T) / DODGE.time * 1.6); vx = u.dashX * DODGE.speed * q; vz = u.dashZ * DODGE.speed * q; }
+      const v = Math.hypot(vx, vz);
+      if (this.room) { // walking around inside a building
+        const r = this.room, [lx, lz] = this.local(); if (v > .05) { const c = Math.cos(r.ry), sn = Math.sin(r.ry), ax = vx * .7 * dt, az = vz * .7 * dt, nx = lx + ax * c - az * sn, nz = lz + ax * sn + az * c;
+          if (nz > r.it.D / 2 - .3 && Math.abs(nx) < .55) this.exitRoom(true); else this.setLocal(clamp(nx, -r.it.W / 2 + .3, r.it.W / 2 - .3), clamp(nz, -r.it.D / 2 + .3, r.it.D / 2 - .35)); moved = true; }
+        if (this.room) u.yOver = r.b.mesh.position.y;
+      } else if (v > .05 && u.alive) { moved = g.step(u, vx * dt, vz * dt); if (!moved) this.vx = this.vz = 0; if (!u.d.ship && len > .3) this.autoEnter(wx / len, wz / len); }
+      u.speedNow = moved ? v * (this.room ? .7 : 1) : 0;
+    }
     if (u.onShip && !u.onShip.alive) this.getOff(u.onShip);
-    u.speedNow = moved ? sp * (this.room ? .7 : 1) : 0;
     u.aimHold = !!(u.d.ranged && this.target);
-    // in 3rd person the Commander turns to face where he walks (so you can turn around and run toward the camera);
-    // while fighting, in 1st person, or standing still he faces where you look
+    // which way he faces: where you look (1st person, aiming, right after a blow), at the enemy he is squared up to, or simply where he walks
     this.faceT = Math.max(0, (this.faceT || 0) - dt);
-    if (u.alive && !this.turnTo) { const want = this.first || u.blocking || this.faceT > 0 || u.onShip ? this.yaw : moved ? Math.atan2(mdx, mdz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * 10); }
-    if (u.onShip) u.speedNow = 0;
-    const cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), cp = Math.cos(this.pitch);
-    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    const head = new THREE.Vector3(u.x, (u.yOver ?? groundY(u.x, u.z)) + 1.62 * sc, u.z);
-    let want;
-    if (this.first) want = head.clone().addScaledVector(dir, .25);
-    else {
-      // pull the camera in if a tree is between it and you
-      let dist = this.camDist * (u.d.horse ? 1.3 : 1) * (this.room ? .45 : 1);
-      for (let t = .8; t < dist; t += .3) { const px = head.x - dir.x * t, pz = head.z - dir.z * t; const bv = blocked[(pz | 0) * N + (px | 0)]; if (bv === 2 || (bv === 4 && !this.room)) { dist = Math.max(1.4, t - .6); break; } } // trees and buildings
-      want = head.clone().addScaledVector(dir, -dist); want.y += .9 * dist / this.camDist; want.y = Math.max(want.y, heightAt(want.x, want.z) + .4);
-    }
-    if (this.room) { // keep the camera inside the room
-      const r = this.room, c = Math.cos(r.ry), sn = Math.sin(r.ry), dx = want.x - r.b.x, dz = want.z - r.b.z;
-      const lx = clamp(dx * c - dz * sn, -r.it.W / 2 + .2, r.it.W / 2 - .2), lz = clamp(dx * sn + dz * c, -r.it.D / 2 + .2, r.it.D / 2 - .25);
-      want.x = r.b.x + lx * c + lz * sn; want.z = r.b.z - lx * sn + lz * c; want.y = clamp(want.y, r.b.mesh.position.y + .5, r.b.mesh.position.y + r.it.H - .2);
-    }
-    if (this.snap) { this.camPos.copy(want); this.snap = false; } else this.camPos.lerp(want, Math.min(1, dt * (this.first ? 32 : 14))); // 1st person: quick, but a lunge doesn't jolt the view
-    cam.position.copy(this.camPos);
-    cam.lookAt(head.addScaledVector(dir, this.first ? 5 : 3));
-    document.getElementById('pvhp').style.width = Math.max(0, u.hp / u.maxHp * 100) + '%';
-    this.target = this.findTarget();
-    if (this.target) { const t = this.target, r = t.kind === 'bld' ? t.size * .75 : (t.d?.rad ?? t.r ?? .5) * 1.6 + .2; this.mark.position.set(t.x, heightAt(t.x, t.z) + .07, t.z); this.mark.scale.setScalar(r / .6); this.mark.visible = true; }
-    else this.mark.visible = false;
-    { // what you are aiming at and how much life it has left (top of the screen); the crosshair turns red when a blow would land
-      const t = this.target, hp = t ? Math.max(0, Math.round(t.hp / t.maxHp * 20)) : -1, key = t ? t.id + ':' + hp : '';
-      if (key !== this.tgtKey) { this.tgtKey = key; const el = document.getElementById('pvtgt'); el.classList.toggle('hide', !t); document.getElementById('xhair').classList.toggle('on', !!t);
-        if (t) { document.getElementById('pvtn').textContent = t.animal ? NAME(t) : t.d.name; document.getElementById('pvth').style.width = hp * 5 + '%'; } }
-    }
-    this.heldWeapon(dt);
-    if (u.cd <= 0 && !u.blow && (this.holding || (this.queued && performance.now() - this.queued < 350))) this.strike();
+    if (this.turnTo) { u.yaw += angDiff(u.yaw, this.turnTo.yaw) * Math.min(1, dt * 18); if ((this.turnTo.t -= dt) <= 0) this.turnTo = null; }
+    else if (u.alive && !(u.dodgeT > T)) { const want = this.first || u.onShip || (u.d.ranged && this.target) ? this.yaw : stance ? Math.atan2(t.x - u.x, t.z - u.z) : u.blocking || this.faceT > 0 ? this.yaw : moved && len > .1 ? Math.atan2(wx, wz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * (stance ? 14 : 11)); }
+    // on a phone the view helps along: it swings gently toward the way you run, and keeps an enemy you are fighting in the picture
+    if (this.a.isTouch && !this.look && !this.first && u.alive && !u.onShip && !this.room) { if (stance) this.yaw += clamp(angDiff(this.yaw, Math.atan2(t.x - u.x, t.z - u.z)), -1, 1) * dt * 1.9; else if (len > .3 && my > -.5) this.yaw -= mx * dt * .75; }
+    this.camera(dt); this.view.yaw = this.yaw; this.view.pitch = this.pitch; this.view.first = this.first;
+    const aim = !this.first && !u.d.ranged && len > .4 ? Math.atan2(wx, wz) : this.yaw; this.target = this.findTarget(aim) || (aim !== this.yaw ? this.findTarget() : null);
+    { const o = this.target; if (o && !this.first) { const r = o.kind === 'bld' ? o.size * .75 : (o.d?.rad ?? o.r ?? .5) * 1.6 + .2; this.mark.position.set(o.x, heightAt(o.x, o.z) + .07, o.z); this.mark.scale.setScalar(r / .6); this.mark.visible = true; } else this.mark.visible = false; }
+    if (u.alive && u.cd <= 0 && !u.blow && !u.cast && (this.holding || (this.queued && performance.now() - this.queued < 350))) this.strike();
     if (this.room && !this.room.b.alive) this.exitRoom(true);
-    // context buttons
-    const act = this.action(), key = act ? act.label + act.sub : '';
-    if (key !== this.actKey) { this.actKey = key; const el = document.getElementById('bAct'); el.classList.toggle('hide', !act); if (act) el.innerHTML = `${act.label}<small>${act.sub}</small>`; }
-    const bk = !u.d.ranged && !u.d.ship && !u.d.fly && u.d.dmg > 0; if (bk !== this.blockKey) { this.blockKey = bk; document.getElementById('bBlock').classList.toggle('hide', !bk); } document.getElementById('bBlock').classList.toggle('on', !!u.blocking);
-    const mk = u.d.hero && !u.d.magic && !u.onShip && !this.room ? (u.d.horse ? 'Dismount' : 'Mount') : '';
-    if (mk !== this.mountKey) { this.mountKey = mk; const el = document.getElementById('bMount'); el.classList.toggle('hide', !mk); if (mk) el.innerHTML = `${mk}<small>horse</small>`; }
+    this.held.update(dt, u, this.first, angDiff(yaw0, this.yaw), this.pitch - pitch0); this.a.pvh?.update(dt);
+  }
+  camera(dt) {
+    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, base = u.yOver ?? groundY(u.x, u.z), sh = u.onShip;
+    if (!u.alive) { this.fell += dt; this.yaw += dt * .22; this.pitch += (-.5 - this.pitch) * Math.min(1, dt * 1.2); } // fallen: the camera draws back and circles slowly
+    const cp = Math.cos(this.pitch); _d.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); const duck = u.dodgeT > this.g.time ? .22 : 0;
+    _h.set(u.x, base + (u.alive ? 1.62 * sc - (first ? duck : 0) : .7), u.z); // the pivot follows him softly, the view turns at once
+    if (this.snap) { this.piv.copy(_h); this.snap = false; } else { const k = 1 - Math.exp(-dt * (first ? 45 : 14)), ky = 1 - Math.exp(-dt * (first ? 22 : 9)); this.piv.x += (_h.x - this.piv.x) * k; this.piv.z += (_h.z - this.piv.z) * k; this.piv.y += (_h.y - this.piv.y) * ky; }
+    this.fovK = (this.fovK || 0) + ((this.running && Math.hypot(this.vx, this.vz) > u.d.spd ? 1 : 0) - (this.fovK || 0)) * Math.min(1, dt * 4); this.a.setFov?.((first ? FOV.first : FOV.third) + this.fovK * 5);
+    if (first) { this.bob = (this.bob || 0) + (u.speedNow || 0) * dt * 2.1; const b = Math.min(1, (u.speedNow || 0) / 5); _w.copy(this.piv).addScaledVector(_d, .22); _w.y += -Math.abs(Math.cos(this.bob)) * .035 * b; cam.position.copy(_w); cam.lookAt(_w.add(_d)); FOW.cut.value.w = 0; this.seeThrough(this.piv, cam.position); return; }
+    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.horse ? 1.25 : 1)) * (this.room ? .5 : 1) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
+    // over his right shoulder, so that he never covers what he is fighting
+    const side = this.room || sh ? 0 : .5 * Math.min(1, L / 4) * sc; _w.copy(this.piv).addScaledVector(_d, -L); _w.x -= Math.cos(this.yaw) * side; _w.z += Math.sin(this.yaw) * side; _w.y += .32 + L * .045; _w.y = Math.max(_w.y, heightAt(_w.x, _w.z) + .45, sh ? WL + 1.2 : -99);
+    if (this.room) { const r = this.room, c = Math.cos(r.ry), sn = Math.sin(r.ry), dx = _w.x - r.b.x, dz = _w.z - r.b.z, lx = clamp(dx * c - dz * sn, -r.it.W / 2 + .2, r.it.W / 2 - .2), lz = clamp(dx * sn + dz * c, -r.it.D / 2 + .2, r.it.D / 2 - .25); _w.x = r.b.x + lx * c + lz * sn; _w.z = r.b.z - lx * sn + lz * c; _w.y = clamp(_w.y, r.b.mesh.position.y + .5, r.b.mesh.position.y + r.it.H - .2); } // keep it inside the room
+    cam.position.copy(_w); const gap = _w.distanceTo(this.piv); _h.copy(this.piv); _h.x -= Math.cos(this.yaw) * side; _h.z += Math.sin(this.yaw) * side; _h.y += .2; cam.lookAt(_h.addScaledVector(_d, 6));
+    this.seeThrough(this.piv, cam.position); const C = FOW.cut.value; C.set(this.piv.x, this.piv.y - .3, this.piv.z, this.room ? 0 : Math.min(1.5, gap * .28)); // leaves in between are thinned out
   }
   act() { const a = this.action(); if (a) a.run(); }
-  turn(dxPx, dyPx, k) {
-    k *= this.a.settings?.look || 1;
-    if (this.a.isTouch) k *= Math.min(1.3, Math.max(.7, 900 / innerWidth)); this.yaw -= dxPx * k; this.pitch = clamp(this.pitch - dyPx * k * .8, -1.2, .9); }
+  turn(dxPx, dyPx, k) { k *= this.a.settings?.look || 1; if (this.a.isTouch) k *= Math.min(1.3, Math.max(.7, 900 / innerWidth)); this.yaw -= dxPx * k; this.pitch = clamp(this.pitch - dyPx * k * .8, -1.2, .9); }
 
-  // ---------- pointer events ----------
-  // Mouse/trackpad: drag (either button) to look around, click to strike, double-click for full mouse-look (Esc to release).
+  // ---------- fingers, mouse and trackpad ----------
+  // Touch: left thumb moves, right thumb looks, two fingers on the right zoom. Mouse: the first click takes hold of the pointer
+  // (Esc lets go): then moving looks, left strikes, right blocks. Where that isn't possible, dragging looks and a click strikes.
   down(e) {
     if (e.pointerType === 'mouse') {
-      if (document.pointerLockElement) { if (e.button === 0) { this.holding = true; this.strike(); } return; }
-      this.drag = { x: e.clientX, y: e.clientY, btn: e.button, moved: 0, t: performance.now() };
-      return;
+      if (document.pointerLockElement) { if (e.button === 0) { this.holding = true; this.strike(); } else if (e.button === 2) this.blockHeld = true; return; }
+      this.drag = { x: e.clientX, y: e.clientY, btn: e.button, moved: 0 }; if (e.button === 0) this.lockMouse(); return;
     }
     if (e.clientX < innerWidth * .45 && !this.joy) {
-      this.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
-      this.joyEl.style.left = e.clientX + 'px'; this.joyEl.style.top = e.clientY + 'px';
+      this.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY }; this.joyEl.style.left = e.clientX + 'px'; this.joyEl.style.top = e.clientY + 'px';
       this.joyEl.classList.remove('hide'); this.knob.style.transform = ''; this.joyIdle.classList.add('hide');
     } else if (!this.look) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    else if (!this.pinch && e.clientX > innerWidth * .45) this.pinch = { id: e.pointerId, x: e.clientX, y: e.clientY, d: Math.hypot(e.clientX - this.look.x, e.clientY - this.look.y), from: this.camDist };
   }
   move(e) {
     if (e.pointerType === 'mouse') {
-      if (document.pointerLockElement) this.turn(e.movementX, e.movementY, .0025);
+      if (document.pointerLockElement) { if (Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) this.turn(e.movementX, e.movementY, .0025); } // (browsers sometimes report one wild jump)
       else if (this.drag) { const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y; this.drag.moved += Math.abs(dx) + Math.abs(dy); this.drag.x = e.clientX; this.drag.y = e.clientY; this.turn(dx, dy, .005); }
       return;
     }
     if (this.joy && e.pointerId === this.joy.id) {
-      let dx = e.clientX - this.joy.x0, dy = e.clientY - this.joy.y0; const d = Math.hypot(dx, dy);
-      if (d > JOY_R) { dx *= JOY_R / d; dy *= JOY_R / d; }
-      this.knob.style.transform = `translate(${dx}px,${dy}px)`;
-      this.stick.x = dx / JOY_R; this.stick.y = -dy / JOY_R;
-    } else if (this.look && e.pointerId === this.look.id) {
-      this.turn(e.clientX - this.look.x, e.clientY - this.look.y, .0055);
-      this.look.x = e.clientX; this.look.y = e.clientY;
+      let dx = e.clientX - this.joy.x0, dy = e.clientY - this.joy.y0; const d = Math.hypot(dx, dy); if (d > JOY_R) { dx *= JOY_R / d; dy *= JOY_R / d; }
+      this.knob.style.transform = `translate(${dx}px,${dy}px)`; const v = Math.min(1, d / JOY_R), k = v < .12 ? 0 : (v - .12) / .88 / (v || 1); this.stick.x = dx / JOY_R * k; this.stick.y = -dy / JOY_R * k; // (a small dead spot in the middle)
+      return;
     }
+    const P = this.pinch; if (P && (e.pointerId === P.id || e.pointerId === this.look?.id)) {
+      const o = e.pointerId === P.id ? P : this.look; o.x = e.clientX; o.y = e.clientY; const d = Math.hypot(P.x - this.look.x, P.y - this.look.y); if (!this.first && P.d > 20) this.camDist = clamp(P.from * P.d / Math.max(20, d), NEAR, FAR);
+    } else if (this.look && e.pointerId === this.look.id) { this.turn(e.clientX - this.look.x, e.clientY - this.look.y, .0055); this.look.x = e.clientX; this.look.y = e.clientY; }
   }
   up(e) {
     if (e.pointerType === 'mouse') {
-      if (e.button === 0) this.holding = false;
-      if (this.drag && this.drag.moved < 5 && this.drag.btn === 0) this.strike(); // a click (not a drag) strikes
-      this.drag = null;
+      if (e.button === 0) this.holding = false; if (e.button === 2) this.blockHeld = false;
+      if (this.drag && this.drag.moved < 5 && this.drag.btn === 0 && e.type === 'pointerup') this.strike(); this.drag = null; // a click (not a drag) strikes
+      return;
     }
     if (this.joy && e.pointerId === this.joy.id) { this.joy = null; this.stick.x = this.stick.y = 0; this.joyEl.classList.add('hide'); this.joyIdle.classList.remove('hide'); }
-    if (this.look && e.pointerId === this.look.id) this.look = null;
+    if (this.pinch && (e.pointerId === this.pinch.id || e.pointerId === this.look?.id)) { if (e.pointerId === this.look?.id) this.look = { id: this.pinch.id, x: this.pinch.x, y: this.pinch.y }; this.pinch = null; }
+    else if (this.look && e.pointerId === this.look.id) this.look = null;
   }
-  cancel() { this.drag = null; this.joy = this.look = null; this.stick.x = this.stick.y = 0; this.joyEl.classList.add('hide'); }
-  wheel(e) {
-    // vertical scroll / trackpad pinch = zoom; sideways two-finger swipe = turn
+  cancel() { this.drag = this.joy = this.look = this.pinch = null; this.stick.x = this.stick.y = 0; this.holding = this.blockHeld = false; this.queued = 0; this.joyEl.classList.add('hide'); if (this.unit && this.a.isTouch) this.joyIdle.classList.remove('hide'); }
+  wheel(e) { // vertical scroll or trackpad pinch = zoom; sideways two-finger swipe = turn
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey) { this.yaw -= e.deltaX * .004; return; }
-    if (!this.first) this.camDist = clamp(this.camDist * Math.exp(e.deltaY * (e.ctrlKey ? .01 : .001)), 2.2, 9);
+    if (!this.first) this.camDist = clamp(this.camDist * Math.exp(e.deltaY * (e.ctrlKey ? .01 : .001)), NEAR, FAR);
   }
-  lockMouse() { if (!this.a.isTouch && !document.pointerLockElement) this.a.canvas.requestPointerLock?.(); }
+  lockMouse() { if (this.a.isTouch || document.pointerLockElement) return; try { this.a.canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not allowed here: dragging still looks around */ } }
 }
+export { NAME };

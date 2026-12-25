@@ -89,6 +89,17 @@ const P = {
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 .5c0 1.6-2.5 2-2.5 3.5M12 17h.01"/>',
   play: '<path d="M8 5l11 7-11 7z"/>',
+  // hero view
+  dodge: '<path d="M4 20c1-7 5-11 12-11"/><path d="M12 4.5L17 9l-4.5 5"/><path d="M4 6h3M3 10h3"/>',
+  spin: '<path d="M4 12a8 8 0 0113.6-5.7"/><path d="M20 12a8 8 0 01-13.6 5.7"/><path d="M18 2.5v4.3h-4.3M6 21.5v-4.3h4.3"/>',
+  quake: '<path d="M12 2v8M8.5 7L12 10.5 15.5 7"/><path d="M2.5 15l4-1 2.5 3 3-4 3 4 2.5-3 4 1"/><path d="M5 20.5h14"/>',
+  throw: '<path d="M4 20L16 8"/><path d="M14 4h6v6l-4-2z"/><path d="M4 13l2.5-2.5M11 20l2.5-2.5"/>',
+  fire: '<path d="M12 2.5c1 4 5.5 5.5 5.5 11a5.5 5.5 0 01-11 0c0-2.2 1-3.5 2.2-4.6 0 2.2 1 3.3 2.1 3.3C12.4 9.8 11 6.5 12 2.5z"/>',
+  frost: '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2L3.8 16.8"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
+  bolt: '<path d="M13.5 2L5 13.5h6L10 22l9-12h-6z"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  door: '<path d="M12 4h7v16h-7M3 12h11M10 8l4 4-4 4"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.star}</svg>`;
 /** Symbol for an upgrade, by what it does. */
