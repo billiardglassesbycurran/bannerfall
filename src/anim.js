@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
+import { horseGeo, horseMap } from './horse.js';
 
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
 // Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
@@ -89,7 +90,7 @@ Object.assign(KINDS, {
 });
 // animals: pace = ground speed each clip was made for, runAt = speed where walking turns into a gallop
 const BEAST = { idle: 'Idle', walk: 'Walk', run: 'Gallop', death: 'Death' };
-const HORSE = { model: 'horse', clips: BEAST, pace: { walk: 1.9, run: 6.2, runAt: 3.2 }, cloth: 1 };
+const HORSE = { model: 'horse', clips: BEAST, pace: { walk: 1.9, run: 6.2, runAt: 3.2 } }; // coat and tack: horse.js
 Object.assign(KINDS, {
   deer: { model: 'deer', clips: { idle: 'Eat', walk: 'Walk', run: 'Run', death: 'Death' }, pace: { walk: 1.3, run: 5.5, runAt: 2.4 }, minRate: .6 }, // grazes when standing
   bear: { model: 'bear', clips: { idle: 'Eat', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Attack', .2, 1.52, 1.2]], pace: { walk: 1.1, run: 5, runAt: 1.8 }, minRate: .6 },
@@ -99,10 +100,12 @@ Object.assign(KINDS, {
   wolf: { model: 'wolf', clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Attack', .15, .99, 1.4]], pace: { walk: 1.3, run: 6, runAt: 2.6 }, minRate: .6 },
   boar: { model: 'boar', clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Attack', .15, 1.19, 1.3]], pace: { walk: .9, run: 5, runAt: 2 }, minRate: .6 },
   fox: { model: 'fox', clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, pace: { walk: 1, run: 6.5, runAt: 2.4 }, minRate: .6 },
-  h_bay: { ...HORSE },
-  h_light: { ...HORSE, coat: { Main: 0x7a4a26, Main_Dark: 0x4a2a14, Main_Light: 0xa8743e, Hair: 0x2a1a10 } },
-  h_dark: { ...HORSE, coat: { Main: 0x2a1c14, Main_Dark: 0x17100c, Main_Light: 0x3c2a1e, Hair: 0x0c0a08 } },
-  h_white: { ...HORSE, coat: { Main: 0xaea89c, Main_Dark: 0x6e6a64, Main_Light: 0xc4bfb3, Hair: 0x8f8a80, Muzzle: 0x5a524b } },
+  h_knight: { ...HORSE, coat: 'bay', tack: 'knight' },
+  h_cross: { ...HORSE, coat: 'grey', tack: 'cross' },
+  h_light: { ...HORSE, coat: 'chestnut', tack: 'plain' },
+  h_dark: { ...HORSE, coat: 'black', tack: 'steppe' },
+  h_hero: { ...HORSE, coat: 'grey', tack: 'rich' },
+  h_cart: { ...HORSE, coat: 'bay', tack: 'plain' },
 });
 // riders: seated lower body, with the fighting clips played on the upper body only ("seat+clip")
 const SIT = 'sit', RIDE = { idle: SIT, walk: SIT, run: SIT }, RFALL = [['d_left', 1.5, 1.2, ''], ['ss_death', .6, 1.2, '']], ride = hits => hits.map(h => [SIT + '+' + h[0], h[1], h[2], h[3]]);
@@ -113,7 +116,7 @@ Object.assign(KINDS, {
   r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: { ...RIDE, aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' }, deaths: RFALL },
 });
 // mounted unit types: [horse, rider]
-const MOUNTS = { knight: ['h_bay', 'r_knight'], crusader: ['h_white', 'r_knight'], lightcav: ['h_light', 'r_light'], horsearcher: ['h_dark', 'r_archer'], khanguard: ['h_dark', 'r_archer'], herohorse: ['h_white', 'r_hero'] };
+const MOUNTS = { knight: ['h_knight', 'r_knight'], crusader: ['h_cross', 'r_knight'], lightcav: ['h_light', 'r_light'], horsearcher: ['h_dark', 'r_archer'], khanguard: ['h_dark', 'r_archer'], herohorse: ['h_hero', 'r_hero'] };
 // the men who work the machines: each has a place [to the left, height, ahead] while it rolls and while it stands or shoots
 const HEAVE = { idle: 'idle', guard: 'idle', walk: 'ss_walk&P', jog: JOG + '&P', run: 'ss_run&P', berries: 'f_pull' };
 Object.assign(KINDS, {
@@ -124,7 +127,7 @@ Object.assign(KINDS, {
 const CREWS = {
   catapult: [{ k: 'c_crew', roll: [.46, 0, -1.5], rest: [1.12, 0, -.75], face: -.5 }, { k: 'c_crew', roll: [-.46, 0, -1.5], rest: [-1.12, 0, -.35], face: .6 }],
   bombard: [{ k: 'c_crew', roll: [.42, 0, -1.75], rest: [1.05, 0, -.9], face: -.3 }, { k: 'c_crew', roll: [-.42, 0, -1.75], rest: [-1.05, 0, -.7], face: .3 }],
-  warwagon: [{ k: 'h_bay', roll: [0, 0, 2.5], on: 1 }, { k: 'c_gunner', roll: [0, .78, -.62], on: 1 }],
+  warwagon: [{ k: 'h_cart', roll: [0, 0, 2.5], on: 1 }, { k: 'c_gunner', roll: [0, .78, -.62], on: 1 }],
   battlecar: [{ k: 'c_driver', roll: [.38, .5, -.18], on: 1 }, { k: 'c_gunner', roll: [0, .78, -1.12], on: 1 }],
 };
 export const ANIM = { on: false, ready: false, kinds: KINDS, mounts: MOUNTS, crews: CREWS, rigs: {}, pbr: true, ground: null }; // ground(x, z) = height of the land (set by main.js)
@@ -155,7 +158,7 @@ export function loadLazy() {
 }
 function makeRig(id, model, lo) {
   const M = MODELS[id], rig = M.animal ? bakeAnimal(model, namesFor(id), M) : bakeMixamo(model, LAZY.all, namesFor(id), M, LAZY.hips); rig.id = id;
-  if (!rig.map) { rig.parts = rounded(rig.parts); }
+  if (!rig.map) { rig.parts = rounded(rig.parts); rig.alphaTest = .45; } // (the horse: painted here, hair and the edges of the cloths are cut out)
   if (lo) try { rig.lod = lodParts(lo, rig); if (!rig.map) rig.lod = rounded(rig.lod); } catch (e) { console.warn('No light model for', id, e); }
   ANIM.rigs[id] = rig;
 }
@@ -269,6 +272,7 @@ function rounded(parts) {
 
 // ---------- team colours: repaint parts of the character's palette in the team colour ----------
 function teamMap(rig, teamColor, look) {
+  if (rig.id === 'horse') return rig.teamMaps[teamColor] || (rig.teamMaps[teamColor] = horseMap(teamColor));
   if (!rig.map?.image) return rig.map;
   const key = teamColor + (look || ''); if (rig.teamMaps[key]) return rig.teamMaps[key];
   const S = MODELS[rig.id]?.animal ? Math.min(1024, rig.map.image.width) : rig.map.image.width >= 1024 ? 512 : 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -380,19 +384,12 @@ const MXG = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE
 const MXS = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1)).setPosition(0, .07, .045);
 const MX_SLOT = { stafl: ['mixamorigLeftHand', MXS], handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
 export function unitGeo(rig, def, teamColor = 0x888888, light = false) {
+  if (def.tack) return mergeGeometries(horseGeo(rig, def, teamColor, light, withAttrs), false);
   const list = [], is = (m, names) => names.some(n => m.name.startsWith(n));
   for (const m of light ? rig.lod : rig.parts) {
     if ((def.parts && !is(m, def.parts)) || (def.hide && is(m, def.hide))) continue;
     const g = m.geometry.clone(); g.applyMatrix4(m.bindMatrix);
-    const flat = rig.map ? null : (def.coat?.[m.material.name] !== undefined ? new THREE.Color(def.coat[m.material.name]) : m.material.color.clone()); // animals: one flat colour per part
-    const at = withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, flat); if (flat) dapple(at); list.push(at);
-  }
-  if (def.cloth) { // horses: a saddle and a saddle cloth in the team colour, shaped to the horse's back (modelled in the rest pose, riding the torso bone)
-    const bi = rig.boneIdx.Torso2 ?? rig.boneIdx.Torso ?? 0, top = rig.raw.back, w = rig.raw.wide;
-    const piece = (sx, sy, sz, x, y, z, col) => list.push(withAttrs(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z), bi, 1, col));
-    piece(w * 2 + .1, .07, 1.5, 0, top + .03, .2, teamColor);
-    for (const s of [-1, 1]) { piece(.06, .72, 1.5, s * (w + .03), top - .31, .2, teamColor); piece(.07, .1, 1.5, s * (w + .035), top - .68, .2, 0xd8b85a); }
-    piece(w * 1.3, .16, .8, 0, top + .13, .15, 0x3a2618); piece(w * 1.3, .22, .12, 0, top + .2, -.25, 0x3a2618);
+    list.push(withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, rig.map ? null : m.material.color.clone()));
   }
   const add = (name, tool) => {
     for (const [bone, geo, color, mat] of GEAR[name]()) {
@@ -405,11 +402,6 @@ export function unitGeo(rig, def, teamColor = 0x888888, light = false) {
   return mergeGeometries(list, false);
 }
 
-/** A living coat: soft patches, and darker toward the hooves. */
-function dapple(g) {
-  const P = g.attributes.position, C = g.attributes.color; g.computeBoundingBox(); const { min, max } = g.boundingBox, H = max.y - min.y || 1, k = 3.2 / H;
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i) * k, y = P.getY(i) * k, z = P.getZ(i) * k, n = Math.sin(x * 3.1 + z * 1.7) * Math.sin(y * 2.7 - z * 2.3) + .5 * Math.sin(x * 7.3 - y * 5.1) * Math.sin(z * 6.7 + y * 3), s = 1 + n * .1; C.setXYZ(i, C.getX(i) * s, C.getY(i) * s, C.getZ(i) * s); }
-}
 /** A still copy of an animated unit standing idle (for button portraits and the Unity export). */
 export function animFigure(kind, teamColor) {
   if (MOUNTS[kind]) { // horse + rider
@@ -426,7 +418,7 @@ export function animFigure(kind, teamColor) {
     n.fromBufferAttribute(Nn, i).applyMatrix3(n3.setFromMatrix4(m)).normalize(); Nn.setXYZ(i, n.x, n.y, n.z);
   }
   g.deleteAttribute('aSkinI'); g.deleteAttribute('aSkinW'); g.computeBoundingBox();
-  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: teamMap(rig, teamColor, def.look), vertexColors: true, roughness: .62, metalness: .08 })); mesh.name = kind; return mesh;
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: teamMap(rig, teamColor, def.look), vertexColors: true, roughness: .62, metalness: .08, alphaTest: rig.alphaTest })); mesh.name = kind; return mesh;
 }
 
 // ---------- shader: pose each figure from its rows of the bone texture ----------
@@ -472,7 +464,7 @@ export function patch(mat, depth, rig, live) {
 }
 /** The look of a unit type: the character's own texture in the team colour, with steel, bronze or cloth sheen. */
 export function unitMaterial(rig, def, teamColor, live) {
-  const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.42, .45], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || [.62, .08];
+  const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.42, .45], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || (def.tack ? [.5, 0] : [.62, .08]);
   return patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: look[0], metalness: look[1], ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig, live);
 }
 export const shadowMaterial = (rig, live) => (live ? patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig, live) : rig.depthMat || (rig.depthMat = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig)));
