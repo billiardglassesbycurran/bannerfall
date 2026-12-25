@@ -611,6 +611,13 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (!tut && !mis && !app.multi) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
+/** One sentence on why the game is over: the armies may still be on the field. */
+function endWhy(g, won) {
+  if (g.mode === 'castle') return g.castleHold?.[won ? 0 : 1] >= 300 ? (won ? 'Your Castle stood for five minutes. The realm is yours!' : 'The enemy Castle stood for five minutes. The realm is theirs.') : won ? 'The enemy is wiped out. The realm is yours!' : 'Your people have been wiped out.';
+  if (g.mode === 'battle') return g.field?.broken >= 0 ? (won ? 'You held all three banners, and the enemy army broke and fled!' : 'The enemy held all three banners, and your army broke.') : won ? 'The enemy army is beaten. The day is yours!' : 'Your army is beaten.';
+  if (g.mode === 'survival') return won ? 'You withstood all ten waves!' : `Your Town Hall fell in wave ${app.ai?.wave || 1} of 10.`;
+  return won ? 'The enemy Town Hall has fallen. The day is yours!' : 'Your Town Hall has fallen.';
+}
 function showEnd(res) {
   session.ended(); // (an online match leaves the game behind "Continue" alone)
   if (app.mode === 'pov') exitPOV();
@@ -619,8 +626,7 @@ function showEnd(res) {
   $('endT').textContent = res === 'win' ? (cm ? 'MISSION COMPLETE' : 'VICTORY') : 'DEFEAT';
   if (cm && res === 'win' && cm.id === MISSIONS.length - 1) { $('endS').textContent = 'The Warlord is beaten and the valley is free. Campaign complete!'; $('end').classList.remove('hide'); return; }
   const s = app.game.time | 0;
-  $('endS').textContent = (res === 'win' ? 'The day is yours, Commander.' : 'Your banner has fallen.') + ` (${s / 60 | 0}m ${s % 60}s)`;
-  if (app.game.mode === 'castle') $('endS').textContent = res === 'win' ? (app.game.castleHold?.[0] >= 300 ? 'Your Castle stood for five minutes. The realm is yours!' : 'The enemy is wiped out. The realm is yours!') + ` (${s / 60 | 0}m ${s % 60}s)` : (app.game.castleHold?.[1] >= 300 ? 'The enemy Castle stood for five minutes. The realm is theirs.' : 'Your people have been wiped out.');
+  $('endS').textContent = (cm ? res === 'win' ? 'The day is yours, Commander.' : 'Your banner has fallen.' : endWhy(app.game, res === 'win')) + ` (${s / 60 | 0}m ${s % 60}s)`;
   $('end').classList.remove('hide');
 }
 const reloadTo = hash => session.go(hash);
