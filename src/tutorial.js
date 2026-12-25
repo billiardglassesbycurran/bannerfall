@@ -5,7 +5,7 @@ import { dist, angDiff } from './util.js';
 
 const $ = id => document.getElementById(id);
 /** The button in the panel with exactly this name on it. */
-const panel = name => [...document.querySelectorAll('#card .btn')].find(b => b.querySelector('.bl')?.textContent.trim() === name);
+export const panel = name => [...document.querySelectorAll('#card .btn')].find(b => b.querySelector('.bl')?.textContent.trim() === name);
 const mine = (g, f) => g.units.filter(u => u.team === 0 && u.alive && f(u)), own = (g, type) => g.blds.find(b => b.team === 0 && b.alive && b.type === type);
 const pea = u => u.type === 'peasant', idle = u => pea(u) && u.task.type === 'idle' && !u.boarded, fights = u => u.d.acq && !u.d.ship;
 const picked = (a, f) => a.sel.some(e => e.kind === 'unit' && e.team === 0 && e.alive && f(e));

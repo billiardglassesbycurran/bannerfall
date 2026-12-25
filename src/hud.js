@@ -150,9 +150,9 @@ export class HUD {
 
   /** One line of help while nothing is selected: only the first few times, and it fades after a while. */
   hintLine(on) {
-    if (on === this.hintOn) return; this.hintOn = on; const el = $('hint'), a = this.a; clearTimeout(this.hintT); el.classList.add('gone');
+    if (on === this.hintOn) return; this.hintOn = on; const el = $('hint'), a = this.a; clearTimeout(this.hintT); if (a.guide?.nudge.cur) return; el.classList.add('gone'); // (a reminder uses the same line: nudge.js)
     if (!on || (a.tut && !a.tut.done) || (this.hints = (this.hints || 0) + 1) > 3) return;
-    el.innerHTML = this.hints === 2 ? (a.isTouch ? 'Hold your finger on any button to see what it does.' : 'Rest the mouse on any button to see what it does.') : a.hint(); el.classList.remove('gone'); this.hintT = setTimeout(() => el.classList.add('gone'), 8000);
+    el.innerHTML = this.hints === 2 ? (a.isTouch ? 'Hold your finger on any button to see what it does.' : 'Rest the mouse on any button to see what it does.') : a.hint(); el.classList.remove('gone'); this.hintT = setTimeout(() => { if (!a.guide?.nudge.cur) el.classList.add('gone'); }, 8000);
   }
   /** Picture and health bar of what's selected (one unit/building, or the first of a group). */
   head(e, n) {
