@@ -1,6 +1,6 @@
 // The computer opponent, for each mode. Skirmish and Castle mode: a town that grows, an army that defends it, marches together,
 // attacks when it is strong enough and falls back when it is losing. The numbers per difficulty are in data.js (DIFF).
-import { BD, TECH, UD } from './data.js';
+import { BD, TECH, UD, waveSize } from './data.js';
 import { clamp, dist } from './util.js';
 import { BASES, blocked, N, SIZE, MAP, navCell, walkable, resources } from './world.js';
 import { nearestWalkable, findPath } from './path.js';
@@ -16,10 +16,10 @@ function waterNear(x, z, r) {
 
 // v0.55: on Knight and Warlord every match the enemy follows one of five plans, so no two games open the same way.
 // Each plan bends the difficulty's numbers: first / every = times the attack timing, peas = extra villagers, a = times how late it advances an age,
-// bar = times how late its first Barracks comes, mix = its army, towers = extra towers, raids = riders keep hunting your workers.
+// bar = times how late its first Barracks comes, army = times how many soldiers it keeps, mix = its army, towers = extra towers, raids = riders keep hunting your workers.
 export const STYLES = {
   balanced: {},
-  rusher: { first: .62, every: .8, peas: -4, a: 1.2, bar: .62, bold: .8, mix: { inf: .65, arch: .25, cav: .1, siege: 0 }, barracks: 2 },   // foot soldiers at your door early, thin economy
+  rusher: { first: .6, every: .8, a: 1.1, bar: .6, bold: .75, army: 1.3, mix: { inf: .65, arch: .25, cav: .1, siege: 0 }, barracks: 2 },   // foot soldiers at your door early, thin economy
   boomer: { first: 1.5, every: 1.1, peas: 6, a: .82, bar: 1.3, towers: 1, mix: { inf: .3, arch: .25, cav: .3, siege: .15 } },             // big economy, quick ages, a late heavy army
   raider: { first: 1.1, bar: .9, mix: { inf: .25, arch: .15, cav: .55, siege: .05 }, raids: 1 },                                           // riders, and constant raids on your workers
   fortress: { first: 1.35, every: 1.15, bar: 1.1, towers: 3, mix: { inf: .3, arch: .45, cav: .05, siege: .2 } },                           // towers, archers and siege
@@ -42,7 +42,7 @@ export class AI {
   }
   setStyle(k) {
     const S = STYLES[k] || STYLES.balanced, B = this.g.diffD, a = S.a || 1; this.style = STYLES[k] ? k : 'balanced'; this.S = S;
-    this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: [B.peas[0] + (S.peas || 0), B.peas[1], B.peas[2] + (S.peas || 0)], bar: B.bar * (S.bar || 1), a1: B.a1 * a, a2: B.a2 * a, a3: B.a3 * a, bold: B.bold * (S.bold || 1), towers: B.towers + (S.towers || 0), mix: S.mix || B.mix };
+    this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: [B.peas[0] + (S.peas || 0), B.peas[1], B.peas[2] + (S.peas || 0)], bar: B.bar * (S.bar || 1), a1: B.a1 * a, a2: B.a2 * a, a3: B.a3 * a, bold: B.bold * (S.bold || 1), army: [B.army[0] * (S.army || 1), B.army[1] / (S.army || 1), B.army[2]], towers: B.towers + (S.towers || 0), mix: S.mix || B.mix };
   }
   /** "Continue": the plans have been read back (save.js); every man finds his band again, and the men sent after the army the band they are to join. */
   resume() {
@@ -309,7 +309,8 @@ export class AI {
   }
   /** Upgrades: first the ones the army we have can use. */
   research(hall, s, saving) {
-    const g = this.g, T = g.T[this.team]; this.nextTech = null; if (saving || (g.diff === 0 && T.techs.size + s.blds.reduce((a, b) => a + b.queue.filter(q => q.tech).length, 0) > Math.max(g.T[1 - this.team].techs.size, g.time / 500))) return; // (a Squire learns about as much as you do)
+    const g = this.g, T = g.T[this.team]; this.nextTech = null; if (saving) return;
+    if (g.diff < 2) { const you = g.T[1 - this.team].techs.size; let n = T.techs.size; for (const b of s.blds) for (const q of b.queue) if (q.tech) n++; if (n > (g.diff ? you + 1 : Math.max(you, g.time / 500))) return; } // (a Squire learns about as much as you do, a Knight is only an upgrade or two ahead of somebody who doesn't care for them)
     let foot = 0, bows = 0, ride = 0; for (const u of s.mil) u.d.cls === 'cav' ? ride++ : u.d.ranged ? bows++ : foot++; const melee = foot + ride;
     const v = { wheelbarrow: 9, handcart: 7, axe: 5, plough: 4, goldmining: 3, forging: melee, chainmail: melee * .9, fletching: bows * 1.2, veterans: foot * .8, ironcast: melee, plate: melee, bodkin: bows, pikemen: foot * .4, marksmen: bows, chivalry: ride, elite: 5, masonry: 2, guardtower: (s.nb.tower || 0) * 2, champions: foot, paladins: ride, royalbows: bows, blastfurnace: melee, gillnets: s.boats.length, careening: s.fleet.length, watch: 1 };
     let best = null, bb = null, bv = 2.5;
@@ -338,7 +339,7 @@ export class AI {
   produce(hall, s, danger) {
     const g = this.g, T = g.T[this.team]; if (T.pop >= T.cap) return;
     let total = s.mil.length; for (const b of s.blds) if (b.type !== 'hall' && b.type !== 'dock') for (const q of b.queue) if (q.type) total++; // (with those in training)
-    const most = this.wantArmy() * (danger && g.diff ? 1.25 : 1);
+    const most = this.wantArmy() * (danger && g.diff ? 1.25 : 1) + (g.diff ? clamp((T.f + T.w + T.g - 1200) / 60, 0, 25) : 0); // (nor do its stores lie full for long)
     // how far each kind of soldier is behind its share of the army decides what the next one is
     const yards = s.blds.filter(b => b.built && b.d.trains && b.type !== 'hall' && b.type !== 'dock'), share = {}, have = {}; let sum = 0;
     for (const b of yards) for (const [t, w] of this.choices(b)) if (share[t] === undefined) sum += share[t] = w;
@@ -660,7 +661,7 @@ export class AI {
     const g = this.g;
     if (this.wave < 10 && g.time >= this.nextWave) {
       this.wave++; this.nextWave = g.time + 70 + this.wave * 4;
-      const n = Math.round((3 + this.wave * 2.2) * this.D.waveMul), B = BASES[1], A = BASES[0];
+      const n = waveSize(g.diff, this.wave), B = BASES[1], A = BASES[0];
       const S = nearestWalkable(B.x + (A.x - B.x) * .35, B.z + (A.z - B.z) * .35, 12) || B; // waves start part-way over (the map is big)
       for (let i = 0; i < n; i++) {
         const r = Math.random(); let type = 'sword';
