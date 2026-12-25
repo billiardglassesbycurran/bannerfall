@@ -133,7 +133,7 @@ export class HUD {
     if (a.pending) btns.push({ grp: 'Placing', label: '&#10005;', sub: 'cancel', on: () => a.cancelPending() });
     else if (!mine.length && sel[0]?.kind === 'res' && !sel[0].fish && g.mode !== 'battle') {
       const r = sel[0];
-      for (const n of [1, 3, 5]) btns.push({ grp: 'Send', label: `+${n}`, sub: n === 1 ? 'peasant' : 'peasants', on: () => { const k = g.sendPeasants(0, r, n); a.toast(k ? `${k} peasant${k > 1 ? 's' : ''} sent.` : 'No free peasants.', 1.5); } });
+      for (const n of [1, 3, 5]) btns.push({ grp: 'Send', label: `+${n}`, sub: n === 1 ? 'peasant' : 'peasants', on: () => { const k = g.sendPeasants(0, r, n); if (k || g.farT !== g.time) a.toast(k ? `${k} peasant${k > 1 ? 's' : ''} sent.` : 'No free peasants.', 1.5); } });
     } else if (mine.length && mine[0].kind === 'unit') {
       const peas = mine.filter(u => u.type === 'peasant'), mil = mine.filter(u => u.type !== 'peasant' && !u.d.ship), ships = mine.filter(u => u.d.ship);
       if (peas.length && g.mode !== 'battle' && (this.page === 'eco' || this.page === 'mil' || this.page === 'def')) {

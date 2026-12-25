@@ -174,6 +174,8 @@ export function nearestWalkable(x, z, maxR = 8, walk = cellWalk) {
   }
   return null;
 }
+/** Which connected piece of land (or water) somebody at (x,z) stands on. */
+export const pieceAt = (walk, x, z) => gridOf(walk).piece[cellOf(x, z)];
 /** The spot nearest to (x,z) that somebody standing at (sx,sz) can get to on their own feet (or keel). `taken` = squares given to others already. */
 export function reachable(walk, sx, sz, x, z, taken) {
   const G = gridOf(walk); let s = cellOf(sx, sz); if (!G.p[s]) { const f = nearestWalkable(sx, sz, 5, walk); if (!f) return { x, z }; s = cellOf(f.x, f.z); }

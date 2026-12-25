@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { UD, BD, DIFF, CIVS, TECH, AGES } from './data.js';
 import { N, SIZE, WL, heightAt, groundY, blocked, resCell, cellWalk, navCell, navBlock, water, resources, takeRes, BASES, updateAnimals, hurtAnimal, animals, BEASTS, packJoin } from './world.js';
-import { route, look, regrid, pathTick, nearestWalkable, reachable, canReach, overWater, wayOut } from './path.js';
+import { route, look, regrid, pathTick, nearestWalkable, reachable, pieceAt, canReach, overWater, wayOut } from './path.js';
 import { crowd } from './crowd.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
 import { M } from './geo.js';
@@ -170,7 +170,7 @@ export class Game {
   sendPeasants(team, res, n = 1) {
     const peas = this.units.filter(u => u.alive && u.team === team && u.type === 'peasant' && !u.boarded && !u.possessed && !(u.task.type === 'gather' && u.task.res === res) && u.task.type !== 'build' && u.task.type !== 'repair');
     peas.sort((a, b) => ((a.task.type === 'idle' ? 0 : 40) + dist(a, res)) - ((b.task.type === 'idle' ? 0 : 40) + dist(b, res)));
-    const go = peas.slice(0, n); for (const u of go) this.gather(u, res); return go.length;
+    let k = 0; for (const u of peas) if (k < n && this.gather(u, res) !== false) k++; return k; // (somebody who can't get there stays at his work)
   }
   /** Town bell: peasants near a Town Hall hide inside it (more arrows); ring again for all clear. */
   ringBell(team) {
@@ -316,14 +316,14 @@ export class Game {
   amove(u, x, z) { this.setTask(u, { type: 'amove', x, z }); }
   gather(u, res) {
     if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z);
-    if (!this.reaches(u, res)) { this.cantReach(u, res.x, res.z); res = u.team === 0 ? null : this.nearestRes(u.x, u.z, res.rt, 40, !!res.fish, u); if (!res) return; } // (the player's villagers carry on with what they were doing)
+    if (!this.reaches(u, res)) { this.cantReach(u, res.x, res.z); res = u.team === 0 ? null : this.nearestRes(u.x, u.z, res.rt, 40, !!res.fish, u); if (!res) return false; } // (the player's villagers carry on with what they were doing)
     this.setTask(u, { type: 'gather', res });
   }
   /** Can u walk (or sail) to where this can be gathered? (Animals move about, so they always count as within reach.) */
   reaches(u, r) { return !!(u.boarded || (r.animal && r.hp > 0)) || canReach(this.walkFor(u), u.x, u.z, r.x, r.z, r.r + (u.d.ship ? 1.6 : .95)); }
   /** Still can't get at it after a while: something else of the kind near by, or stop. */
   otherRes(u, r) { const q = this.nearestRes(u.x, u.z, r.rt, 25, !!r.fish, u, r); if (q) this.gather(u, q); else this.setTask(u, { type: 'idle' }); }
-  cantReach(u, x, z) { if (u.team === 0 && !u.d.ship && this.time - (this.lastFar ?? -9) > 5) { this.lastFar = this.time; this.toast(overWater(this.walkFor(u), x, z) ? 'They can\'t walk there. Build a Dock and take them over the water in a Transport Ship.' : 'They can\'t get there: something is in the way.', 4); } }
+  cantReach(u, x, z) { if (u.team === 0) this.farT = this.time; if (u.team === 0 && !u.d.ship && this.time - (this.lastFar ?? -9) > 5) { this.lastFar = this.time; this.toast(overWater(this.walkFor(u), x, z) ? 'They can\'t walk there. Build a Dock and take them over the water in a Transport Ship.' : 'They can\'t get there: something is in the way.', 4); } }
   /** A free place to work at, round a mine, a bush or a tree: the nearest one nobody else has taken (null = all taken). */
   seat(u, r) {
     const R = r.r + .75, n = Math.max(6, Math.round(R * 6.6)), S = r.seats || (r.seats = []), wk = this.walkFor(u); let best = null, bi = 0, bd = 1e9;
@@ -390,12 +390,15 @@ export class Game {
   }
   formation(sel, x, z) {
     if (!sel.length) return;
-    { const u = sel.find(u => !u.d.fly), p = u && reachable(this.walkFor(u), u.x, u.z, x, z), off = p ? Math.hypot(p.x - x, p.z - z) : 0; // can't be walked to: as near as they can get
-      if (off > 4 && cellWalk(x | 0, z | 0)) this.cantReach(u, x, z); if (off > .8) { x = p.x; z = p.z; } }
+    let to = null, off = 1e9, lead = null; const seen = new Set(), taken = new Set(); // can't be walked to: as near as those who get nearest can (asked once for each island or shore they stand on)
+    for (const u of sel) if (!u.d.fly) {
+      const wk = this.walkFor(u), k = pieceAt(wk, u.x, u.z) * (u.d.ship ? -1 : 1); if (seen.has(k)) continue; seen.add(k);
+      const p = reachable(wk, u.x, u.z, x, z), d = Math.hypot(p.x - x, p.z - z); if (d < off) { off = d; to = p; lead = u; }
+    }
+    if (to && off > 4 && cellWalk(x | 0, z | 0)) this.cantReach(lead, x, z); if (to && off > .8) { x = to.x; z = to.z; }
     const cx = sel.reduce((s, u) => s + u.x, 0) / sel.length, cz = sel.reduce((s, u) => s + u.z, 0) / sel.length;
     const a = Math.atan2(x - cx, z - cz), fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
     const cols = Math.ceil(Math.sqrt(sel.length * 1.6)), sp = 1.15;
-    const taken = new Set();
     sel.sort((p, q) => ((p.x - cx) * rx + (p.z - cz) * rz) - ((q.x - cx) * rx + (q.z - cz) * rz));
     // battle line: infantry in front, archers behind, siege at the back, cavalry out on the wings; all face the march direction
     const cav = sel.filter(u => u.d.horse && !u.d.hero && !u.d.ship), foot = sel.filter(u => !cav.includes(u));

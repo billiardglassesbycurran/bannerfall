@@ -387,8 +387,8 @@ $('pno').addEventListener('click', e => { e.stopPropagation(); app.cancelPending
 app.resClick = res => {
   const g = app.game; if (!g || g.mode === 'battle' || res.fish) return;
   if (app.sel.some(e => e.kind === 'unit' && e.type === 'peasant' && e.alive)) return;
-  const n = g.sendPeasants(0, res, 1);
-  app.toast(n ? `A peasant is on the way to ${{ f: 'gather berries', w: 'chop wood', g: 'mine gold' }[res.rt]}.` : 'No free peasants — train more at the Town Hall.', 2);
+  const n = g.sendPeasants(0, res, 1); if (!n && g.farT === g.time) return; // (told already that nobody can get there)
+  app.toast(n ? `A peasant is on the way to ${{ f: 'gather berries', w: 'chop wood', g: 'mine gold', s: 'quarry stone' }[res.rt]}.` : 'No free peasants — train more at the Town Hall.', 2);
   if (n) showMarker(res.x, res.z, 0x9dff8a, res);
 };
 app.infoText = () => {
