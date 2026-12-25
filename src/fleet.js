@@ -1,6 +1,6 @@
 // Room for ships: a hull is 4 to 12 m long, so every ship gets her own stretch of water, clear of the shore, the docks and the other
 // ships. Used for the place a fleet is sent to and for ships that have just been built.
-import { navCell } from './world.js';
+import { navCell, cellWalk } from './world.js';
 import { pieceAt } from './path.js';
 import { SHIP_LEN } from './models.js';
 import { clamp } from './util.js';
@@ -13,11 +13,11 @@ const lie = (u, x, z, a) => ({ x, z, a, s: Math.sin(a), c: Math.cos(a), h: (SHIP
 const afloat = (p, m) => ALONG.every(k => navCell((p.x + p.s * p.h * k * m) | 0, (p.z + p.c * p.h * k * m) | 0));
 const off = (x, z, q) => { x -= q.x; z -= q.z; const t = clamp(x * q.s + z * q.c, -q.h, q.h); return Math.hypot(x - q.s * t, z - q.c * t) - q.w; }; // from a point to a hull
 const touch = (p, q) => Math.hypot(p.x - q.x, p.z - q.z) < p.h + q.h + p.w + q.w && ALONG.some(k => off(p.x + p.s * p.h * k, p.z + p.c * p.h * k, q) < p.w);
-/** The free berth nearest to (x, z), its heading as near to a as the water allows (in a river she lies along it, not across). B: the berths already taken (the new one is added). */
-export function berth(u, x, z, a, B) {
+/** The free berth nearest to (x, z), its heading as near to a as the water allows (in a river she lies along it, not across). B: the berths already taken (the new one is added). ok: only places that pass this. */
+export function berth(u, x, z, a, B, ok) {
   const sea = pieceAt(navCell, u.x, u.z), w = u.d.rad * .95;
   for (let r = Math.max(0, (B.ring || 0) - 5); r <= 40; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx += Math.abs(dz) === r ? 1 : 2 * r) {
-    const px = x + dx, pz = z + dz; if (!navCell(px | 0, pz | 0) || pieceAt(navCell, px, pz) !== sea || B.some(q => off(px, pz, q) < w)) continue;
+    const px = x + dx, pz = z + dz; if (!navCell(px | 0, pz | 0) || pieceAt(navCell, px, pz) !== sea || (ok && !ok(px, pz)) || B.some(q => off(px, pz, q) < w)) continue;
     for (const m of [1.8, 1]) for (const t of TURNS) { const p = lie(u, px, pz, a + t); if (afloat(p, m) && !B.some(q => touch(p, q))) { B.push(p); return p; } }
   }
   return null;
@@ -37,5 +37,6 @@ export function afresh(g, u) {
 export function launch(g, b, u, stay) {
   const near = others(g, [u], b.x, b.z), a = Math.atan2(u.x - b.x, u.z - b.z), p = berth(u, u.x, u.z, a, near.filter(q => !q.fish)); if (!p) return; // (fishing boats at the dock make way)
   u.x = u.px = p.x; u.z = u.pz = p.z; u.yaw = p.a; if (!stay) return;
-  near.push({ x: b.x, z: b.z, a: 0, s: 0, c: 1, h: 0, w: 9 }); const q = berth(u, p.x, p.z, p.a, near); if (q) { g.moveTo(u, q.x, q.z); u.task.face = q.a; }
+  const R = u.d.rad + 2.4, shore = (x, z) => { for (let i = 0; i < 12; i++) if (cellWalk((x + Math.sin(i * .5236) * R) | 0, (z + Math.cos(i * .5236) * R) | 0)) return true; return false; }; // near enough to step aboard
+  near.push({ x: b.x, z: b.z, a: 0, s: 0, c: 1, h: 0, w: 9 }); const q = berth(u, p.x, p.z, p.a, near, shore) || berth(u, p.x, p.z, p.a, near); if (q) { g.moveTo(u, q.x, q.z); u.task.face = q.a; }
 }
