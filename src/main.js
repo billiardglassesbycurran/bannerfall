@@ -73,10 +73,20 @@ scene.fog = new THREE.Fog(0xd5e0e2, 110, 380);
 CLOUDS.value = cloudTexture();
 const camera = new THREE.PerspectiveCamera(48, 1, .2, 900); camera.layers.enable(1); // layer 1 = grass (skipped in reflections)
 // sky reflections: render the sky once into an environment map that lights and reflects off every surface
-if (qLevel !== 'low') {
-  const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(); envScene.add(buildSky());
-  scene.environment = pmrem.fromScene(envScene, .04, .1, 1000).texture; scene.environmentIntensity = .75; pmrem.dispose();
+let envRT = null, envScene = null;
+function buildEnv() {
+  if (qLevel === 'low') return; if (!envScene) { envScene = new THREE.Scene(); envScene.add(buildSky()); scene.environmentIntensity = .75; }
+  const pmrem = new THREE.PMREMGenerator(renderer), old = envRT; envRT = pmrem.fromScene(envScene, .04, .1, 1000); scene.environment = envRT.texture; pmrem.dispose(); old?.dispose();
 }
+buildEnv();
+// Phones sometimes take the graphics memory away for a moment. three.js brings everything back by itself except this reflection map, which
+// was only ever painted on the graphics chip: without painting it again the world came back dark and yellowish.
+let glLost = false;
+canvas.addEventListener('webglcontextlost', () => {
+  glLost = true; saveGame(app); if (!app.multi) app.hold = true; app.toast?.('Restoring the picture…', 4);
+  setTimeout(() => { if (glLost) app.toast?.('The picture did not come back. Reload the page: your game is saved.', 60); }, 6000);
+});
+canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { glLost = false; if (!app.multi) app.hold = false; try { buildEnv(); renderer.shadowMap.needsUpdate = true; } catch (e) { oops(e); } }, 0));
 const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x6a5838, qLevel === 'low' ? 1.2 : .58); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffecd0, qLevel === 'low' ? 2.8 : 3.3);
 const SUN_DIR = new THREE.Vector3(-.5, .62, .35).normalize();
