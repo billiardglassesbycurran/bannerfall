@@ -6,6 +6,7 @@ import { Builder, P, M, TEXMAT } from './geo.js';
 import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { GM, buildingParts } from './gltfmodels.js';
+import { CIV_LOOK, banner, roofStyle, peopleShape } from './looks.js';
 import { ANIM, AnimBatch, MountBatch, animFigure } from './anim.js';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
@@ -78,12 +79,15 @@ function prism(w, h, d) {
   tri([-W, 0, -D], [-W, 0, D], [-W, h, 0]); tri([W, 0, -D], [W, h, 0], [W, 0, D]);
   // slopes: u runs along the ridge, v up the slope (so roof-tile photos line up)
   const q = (a, b, c, d2) => { tri(a, b, c, [a[0], 0], [b[0], 0], [c[0], L]); tri(a, c, d2, [a[0], 0], [c[0], L], [d2[0], L]); };
-  q([-W, 0, D], [W, 0, D], [W, h, 0], [-W, h, 0]); q([W, 0, -D], [-W, 0, -D], [-W, h, 0], [W, h, 0]);
+  q([-W, 0, D], [W, 0, D], [W, h, 0], [-W, h, 0]); q([W, 0, -D], [-W, 0, -D], [-W, h, 0], [W, h, 0]); q([-W, 0, -D], [W, 0, -D], [W, 0, D], [-W, 0, D]); // slopes, and the underside of the eaves
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
 }
+let style = null, gableC = C.plaster; // whose building is being drawn (buildingGeo sets it): roofs and banners follow the people
+const SHEDS = new Set(['store', 'range', 'stable', 'workshop', 'lumber', 'mining', 'dock', 'well', 'market']); // timber gables instead of plaster
 /** Gable roof with rows of tiles/thatch on both slopes. */
 function roof(b, w, h, d, col, x, y, z) {
-  b.add(prism(w, h, d), col, x, y, z);
+  h *= CIV_LOOK[style]?.roofK || 1; if (roofStyle(b, style, w, h, d, col, x, y, z, gableC)) return;
+  b.add(prism(w, h, d), col, x, y, z); if (style) b.add(prism(w + .012, h * .87, d * .87), gableC, x, y + .01, z); // the gable ends are wall, not roof
   if (M.photo) { box(b, mixHex(col, 0x000000, .3), x, y + h + .02, z, w + .1, .1, .14, Math.PI / 4); return; } // photo tiles already show rows; just a ridge cap
   const D = d / 2, L = Math.hypot(h, D), a = Math.atan2(h, D), rows = Math.max(4, Math.round(L / .28));
   for (const s of [1, -1]) for (let i = 0; i < rows; i++) {
@@ -773,8 +777,7 @@ function timberWalls(b, w, h, d, y) {
   for (const sz of [-1, 1]) { box(b, C.timber, 0, y + h - .05, sz * d / 2, w, .1, .06); box(b, C.timber, 0, y + .05, sz * d / 2, w, .1, .06); box(b, C.timber, -w / 4, y + h / 2, sz * d / 2, .08, h, .05, 0, 0, .6); box(b, C.timber, w / 4, y + h / 2, sz * d / 2, .08, h, .05, 0, 0, -.6); }
 }
 function flag(b, tc, x, y, z, h = 2) {
-  b.add(P.cyl(.04, .05, h, 5), C.wood, x, y + h / 2, z); b.add(P.ball(.07, 6, 4), C.gold, x, y + h + .03, z);
-  box(b, tc, x + .4, y + h - .3, z, .75, .5, .02);
+  banner(b, style, tc, x, y, z, h);
 }
 /** Crenellations (castle teeth) along a square wall top. */
 function crenel(b, cx, y, cz, w, d, col = C.stone) {
@@ -832,7 +835,15 @@ function wallPiece(b, gate, conn, stone, tc, castle = false, wtower = false, pla
   if (plain || !NAT.props?.leaf) for (const u of [-.15, .15]) { P2(u, .85, 0, .29, 1.7, .08, C.dwood); P2(u, .5, .045, .3, .07, .03, C.iron || 0x3a3a3a); P2(u, 1.25, .045, .3, .07, .03, C.iron || 0x3a3a3a); }
   P2(0, 1.75, .06, .5, .3, .02, tc);
 }
-export function buildingGeo(kind, team, look) { return grown(shapeGeo(kind, team, look), kind); } // the built-in shape, at today's size
+/** The built-in shape in its people's colours, at today's size. Buildings that look the same share it (a town has many, and all change with each age). */
+export function buildingGeo(kind, team, look) {
+  const key = kind + TEAM[team] + JSON.stringify(look || 0) + team, L = CIV_LOOK[look?.civ], was = { tile: C.tile, thatch: C.thatch, plaster: C.plaster, timber: C.timber };
+  let g = shapes.get(key); if (g) return g;
+  try { style = look?.civ || null; if (L) for (const k in was) C[k] = L[k]; gableC = SHEDS.has(kind) ? C.wood : C.plaster; g = grown(shapeGeo(kind, team, look), kind); } finally { style = null; Object.assign(C, was); }
+  if (shapes.size > 400) shapes.clear(); // (walls have many forms; nothing breaks, they are simply made again)
+  shapes.set(key, g); return g;
+}
+const shapes = new Map();
 function shapeGeo(kind, team, look = { age: 1 }) {
   const tc = TEAM[team], b = new Builder(), age = look.age || 0, roofC = age >= 1 ? C.tile : C.thatch;
   if (kind === 'wall' || kind === 'gate' || kind === 'walltower') { wallPiece(b, kind === 'gate', look.conn || 0, !!look.stone, tc, !!look.castle, kind === 'walltower', !!look.plain); return b.build(); }
@@ -859,6 +870,7 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     return b.build();
   }
   const base = (s, h = .35, col = C.dstone) => box(b, col, 0, h / 2 - .5, 0, s, h + 1, s);
+  if (peopleShape(b, kind, look.civ, look, tc, { roof, flag, base, prism, C })) return b.build();
   if (kind === 'hall') {
     base(4.8, .4 + age * .1);
     if (look.fort) { // stone keep with corner turrets
@@ -910,7 +922,7 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     if (age >= 1) { box(b, C.stone, 0, 1.15, -.2, 3.6, 1.6, 2.6); box(b, C.dstone, 0, .65, -.2, 3.7, .5, 2.7); }
     else timberWalls(b, 3.6, 1.5, 2.6, .35);
     roof(b, 3.9, 1.1, 3.0, roofC, 0, 1.95, -.2);
-    if (age >= 2) { crenel(b, 0, 1.95, -.2, 3.7, 2.7); flag(b, tc, -1.6, .35, -1.6, 3.2); }
+    if (age >= 2) { box(b, C.stone, -1.5, 1.95, -1.25, 1.0, 3.5, 1.0); box(b, C.dstone, -1.5, 3.65, -1.25, 1.14, .2, 1.14); crenel(b, -1.5, 3.88, -1.25, 1.0, 1.0); box(b, 0x2a2018, -1.5, 3.0, -.73, .14, .5, .04); flag(b, tc, -1.5, 3.7, -1.25, 1.7); } // a watch tower
     box(b, C.dwood, 0, .9, 1.12, .8, 1.1, .06);
     box(b, tc, -1.1, 1.3, 1.13, .55, .9, .03); box(b, tc, 1.1, 1.3, 1.13, .55, .9, .03);
     box(b, C.wood, -1.3, .8, 1.7, 1.0, .08, .08); for (let i = 0; i < 4; i++) box(b, C.steel, -1.7 + i * .25, .9, 1.68, .03, .9, .03, .2);
@@ -981,7 +993,7 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     base(1.9, .3);
     b.add(P.cyl(.62, .78, 2.4, 8), age >= 1 ? C.stone : C.plaster, 0, 1.5, 0); b.add(P.cone(.85, 1.0, 8), roofC, 0, 3.2, 0);
     box(b, C.dwood, 0, .65, .74, .4, .8, .06);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; box(b, C.timber, Math.sin(a) * .75, 2.7 + Math.cos(a) * .75, .82, .08, 1.5, .04, 0, 0, a); box(b, C.linen, Math.sin(a) * .8, 2.7 + Math.cos(a) * .8, .84, .32, 1.1, .02, 0, 0, a); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; box(b, C.timber, Math.sin(a) * .75, 2.7 + Math.cos(a) * .75, .82, .08, 1.5, .04, 0, 0, a); box(b, C.linen, Math.sin(a) * .8, 2.7 + Math.cos(a) * .8, .84, .32, 1.1, .02, 0, 0, a); for (let k = 0; k < 4; k++) { const r = .38 + k * .28; box(b, C.timber, Math.sin(a) * r, 2.7 + Math.cos(a) * r, .86, .36, .03, .02, 0, 0, a); } }
     b.add(P.cyl(.07, .07, .2, 6), C.dwood, 0, 2.7, .76, Math.PI / 2, 0, 0);
     for (const x of [-.7, .7]) b.add(P.cyl(.18, .2, .35, 8), C.linen, x, .45, -.7); // sacks of grain
   } else if (kind === 'lumber') { // an open shed with stacked logs and a chopping block
@@ -1020,7 +1032,7 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     b.add(P.cyl(.95, 1.05, 6.4, 12), C.stone, 0, 3.4, 0); b.add(P.cyl(1.08, 1.08, .35, 12), C.dstone, 0, 6.75, 0);
     for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; box(b, C.stone, Math.cos(a) * .98, 7.1, Math.sin(a) * .98, .26, .4, .26); }
     b.add(P.cone(1.1, 1.8, 12), C.tile, 0, 8.0, 0); flag(b, tc, 0, 8.8, 0, 1.4);
-    for (let i = 0; i < 3; i++) box(b, 0x2a2018, 0, 2 + i * 1.5, 1.0, .16, .5, .04); box(b, C.dwood, 0, .85, 1.0, .5, 1.0, .05);
+    for (let i = 0; i < 3; i++) box(b, 0x2a2018, 0, 2 + i * 1.5, 1.0, .16, .5, .08); box(b, C.timber, 0, .85, 1.0, .62, 1.08, .12); box(b, C.dwood, 0, .83, 1.05, .5, 1.0, .06);
   } else if (kind === 'tower') {
     base(1.9, .3);
     const g = look.guard, H = g ? 5.2 : 4.0, W = g ? 1.6 : 1.4;
@@ -1049,7 +1061,7 @@ export function buildingMesh(kind, team, shadows, look) {
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }
-    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3);
+    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null;
     const f = new THREE.Mesh(fb.build(), M.stone); f.castShadow = shadows; g.add(f);
     return g;
   }

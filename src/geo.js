@@ -10,7 +10,7 @@ import { detailTexture } from './textures.js';
 
 const _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 
-/** hex colour -> photo texture id (1 stone, 2 plaster, 3 roof tiles, 4 thatch, 5 wood). 0 = plain colour. */
+/** hex colour -> photo texture id (1 stone, 2 plaster, 3 roof tiles, 4 thatch, 5 wood, 6 window, 7 lantern: these two glow at night). 0 = plain colour. */
 export const TEXMAT = new Map();
 
 /** Return a non-indexed copy of geo with a per-vertex colour, transformed by position/rotation/scale. */
@@ -77,6 +77,7 @@ export function jitter(g, amt, seed = 1) {
 // ---------------- materials ----------------
 export const U = {
   time: { value: 0 }, detail: { value: null },
+  glow: { value: 0 }, // 0 by day .. 1 at night: windows and lanterns light up (sky.js)
   tWall: { value: null }, tPlaster: { value: null }, tTiles: { value: null }, tThatch: { value: null }, tWood: { value: null },
 };
 export const M = {};
@@ -104,7 +105,7 @@ export function windify(mat, start, amp, key, twoSidedLight = false) {
 /** Buildings, rocks and mines: photo textures projected from 3 sides (no UVs needed), chosen per vertex. */
 function building(mat) {
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { tDetail: U.detail, tWall: U.tWall, tPlaster: U.tPlaster, tTiles: U.tTiles, tThatch: U.tThatch, tWood: U.tWood });
+    Object.assign(sh.uniforms, { uGlow: U.glow, tDetail: U.detail, tWall: U.tWall, tPlaster: U.tPlaster, tTiles: U.tTiles, tThatch: U.tThatch, tWood: U.tWood });
     sh.vertexShader = 'attribute float tm; varying float vTm; varying vec3 vWP; varying vec3 vWN; varying vec2 vUV;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         mat4 wm = modelMatrix * instanceMatrix;
@@ -113,17 +114,22 @@ function building(mat) {
       #endif
       vWP = (wm * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(wm) * objectNormal); vTm = tm; vUV = uv;`);
     const photo = !!U.tWall.value;
-    sh.fragmentShader = 'uniform sampler2D tDetail, tWall, tPlaster, tTiles, tThatch, tWood; varying float vTm; varying vec3 vWP; varying vec3 vWN; varying vec2 vUV;\n' +
+    sh.fragmentShader = 'uniform float uGlow; uniform sampler2D tDetail, tWall, tPlaster, tTiles, tThatch, tWood; varying float vTm; varying vec3 vWP; varying vec3 vWN; varying vec2 vUV;\n' +
       `vec3 tri(sampler2D t, float s) { vec3 bw = pow(abs(vWN), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
-        return texture2D(t, vWP.zy * s).rgb * bw.x + texture2D(t, vWP.xz * s).rgb * bw.y + texture2D(t, vWP.xy * s).rgb * bw.z; }\n` +
+        return texture2D(t, vWP.zy * s).rgb * bw.x + texture2D(t, vWP.xz * s).rgb * bw.y + texture2D(t, vWP.xy * s).rgb * bw.z; }
+      vec3 photo(vec3 c, vec3 avg) { const vec3 L = vec3(0.3, 0.59, 0.11); return clamp(mix(vec3(dot(c, L) / dot(avg, L)), c / avg, 0.3), 0.25, 2.2); }\n` +
       sh.fragmentShader.replace('#include <map_fragment>', photo ? `
       if (vTm < 0.5) { vec3 dt = tri(tDetail, 0.45); diffuseColor.rgb *= mix(1.0, dot(dt, vec3(0.333)) / 0.19, 0.5); }
       else if (vTm < 1.5) diffuseColor.rgb = tri(tWall, 0.55) * 1.6 * (diffuseColor.r / 0.32);
-      else if (vTm < 2.5) diffuseColor.rgb = mix(vec3(0.62, 0.58, 0.5), tri(tPlaster, 0.4) * 2.0, 0.55);
-      else if (vTm < 3.5) diffuseColor.rgb = texture2D(tTiles, vUV * 0.7).rgb * 1.1;
-      else if (vTm < 4.5) diffuseColor.rgb = texture2D(tThatch, vUV * 0.6).rgb * 1.15;
-      else diffuseColor.rgb = tri(tWood, 0.9) * 0.9;` : `
-      { vec3 dt = tri(tDetail, 0.45); diffuseColor.rgb *= mix(1.0, dot(dt, vec3(0.333)) / 0.19, 0.5); }`);
+      // (each photo is divided by its own average colour, so the piece's colour is what you see: these photos are dark, and multiplied as they were
+      // roofs, timber and doors came out nearly black)
+      else if (vTm < 2.5) diffuseColor.rgb = photo(tri(tPlaster, 0.4), vec3(0.171, 0.103, 0.045)) * 0.75;
+      else if (vTm < 3.5) diffuseColor.rgb = photo(texture2D(tTiles, vUV * 0.7).rgb, vec3(0.107, 0.035, 0.012));
+      else if (vTm < 4.5) diffuseColor.rgb = photo(texture2D(tThatch, vUV * 0.6).rgb, vec3(0.342, 0.245, 0.141));
+      else if (vTm < 5.5) diffuseColor.rgb = photo(tri(tWood, 0.9), vec3(0.121, 0.097, 0.059));` : `
+      { vec3 dt = tri(tDetail, 0.45); diffuseColor.rgb *= mix(1.0, dot(dt, vec3(0.333)) / 0.19, 0.5); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (vTm > 5.5) totalEmissiveRadiance += (vTm < 6.5 ? vec3(1.0, 0.52, 0.17) : vec3(1.0, 0.2, 0.06)) * uGlow * (1.5 + 0.5 * sin(vWP.x * 1.7 + vWP.z * 2.3)); // lamp light behind the windows, not all rooms alike`);
   };
   mat.customProgramCacheKey = () => 'building' + !!U.tWall.value;
   return mat;

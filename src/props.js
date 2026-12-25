@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
-import { GM, fitK } from './gltfmodels.js';
+import { modelFor, fitK } from './gltfmodels.js';
 import { M } from './geo.js';
 import { heightAt, WL, SIZE } from './world.js';
 import { hash2 } from './util.js';
@@ -35,8 +35,8 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 
 /** The building model's walls in its own space: [x0, x1, z0, z1] (custom models are fitted exactly as gltfmodels.js buildingParts does). */
 function walls(b, civ) {
-  const m = (civ && GM[b.type + '@' + civ]) || GM[b.type], s = b.size;
-  if (!m) { const h = s * .44; return [-h, h, -h, h]; }
+  const m = modelFor(b.type, civ), s = b.size;
+  if (!m) { const h = s * (b.type === 'castle' ? .52 : .44); return [-h, h, -h, h]; }
   const g = growOf(b.type), k = fitK(m, s / g, g);
   return [m.box.min.x * k, m.box.max.x * k, m.box.min.z * k, m.box.max.z * k];
 }
