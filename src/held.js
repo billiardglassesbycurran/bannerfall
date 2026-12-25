@@ -18,7 +18,7 @@ const SPEAR = {
   rest: P([.27, -.36, -.42], [-.1, .3, -.95]), low: P([.3, -.42, -.42], [-.05, .5, -.86]), block: P([.2, -.3, -.55], [-.8, .56, -.2]),
   cuts: [[P([.34, -.3, -.16], [-.12, .1, -1]), P([.13, -.23, -.86], [-.07, .05, -1]), P([.16, -.26, -.7], [-.08, .1, -1])], [P([.32, -.12, -.16], [-.12, -.04, -1]), P([.12, -.15, -.86], [-.06, -.08, -1]), P([.16, -.22, -.7], [-.08, .02, -1])]],
 };
-const STAFF = { rest: P([.36, -.5, -.66], [.02, .66, -.75]), low: P([.36, -.56, -.62], [.05, .82, -.56]), block: P([.2, -.36, -.6], [-.72, .68, -.15]), cuts: [[P([.4, -.36, -.4], [.12, .9, -.1]), P([.16, -.34, -.86], [-.06, .34, -.93]), P([.2, -.4, -.8], [-.04, .46, -.88])]] };
+const STAFF = { rest: P([.35, -.39, -.68], [-.02, .5, -.86]), low: P([.35, -.45, -.64], [.02, .7, -.71]), block: P([.2, -.36, -.6], [-.72, .68, -.15]), cuts: [[P([.4, -.36, -.52], [.1, .78, -.62]), P([.16, -.34, -.86], [-.06, .34, -.93]), P([.2, -.4, -.8], [-.04, .46, -.88])]] };
 const SET = { spear: SPEAR, halberd: SPEAR, staff: STAFF };
 const SWORDS = { greatsword: [1.22, .046, .3, 2], longsword: [.88, .037, .15, 1], gladius: [.64, .045, .14, 1] }; // blade length, half width, grip, hands
 
@@ -98,6 +98,7 @@ export class HeldWeapon {
         if (t < -wind * .38) this.mixTo(C, A, ease(-wind, -wind * .38, t)); else if (t < .015) { this.copy(C, A); const v = ease(-wind * .38, .03, t); this.mixTo(C, B, v * v * .5 + v * .5); } else if (t < .13) { this.copy(C, B); this.mixTo(C, F, 1 - (1 - Math.min(1, (t - .015) / .115)) ** 2); } else { this.copy(C, F); this.mixTo(C, base, ease(.13, .55, t)); }
       }
       if (cast?.k === 'spin' || (u.spec === 'spin' && T - (u.specAt || 0) < .5)) this.mixTo(C, SWORD.cuts[0][1], .8); if (this.sh === null) this.mixTo(C, set.block, this.blk);
+      if (this.glow) { this.heat = (this.heat || 0) + ((cast || t >= -wind && t < .3 ? 1 : 0) - (this.heat || 0)) * (1 - Math.exp(-dt * 9)); this.glow.scale.setScalar(.26 + .3 * this.heat + .02 * Math.sin(T * 3.1)); this.glow.material.opacity = .55 + .45 * this.heat; } // the crystal flares up as you cast
       _d.copy(C.d); _x.set(Math.cos(C.r), 0, Math.sin(C.r)); _x.addScaledVector(_d, -_x.dot(_d)).normalize(); _z.crossVectors(_x, _d); this.w.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _d, _z)); this.w.position.copy(C.p); this.w.position.x += bx + this.sway.x; this.w.position.y += by + this.sway.y;
     }
     if (this.sh) { const b = this.blk, jolt = Math.max(0, 1 - (T - (u.blockHitT ?? -9)) * 6); this.sh.position.set(-.43 + b * .31 - bx + this.sway.x, -.4 + b * .2 + by + this.sway.y - jolt * .03, -.6 + b * .06 + jolt * .07); this.sh.rotation.set(-.12 + b * .06, .62 - b * .5, .1 - b * .08); }

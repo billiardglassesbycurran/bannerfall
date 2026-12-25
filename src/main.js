@@ -467,7 +467,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onZone = z => fx.zone(z);
   g.onBlock = t => { t.blockHitT = g.time; if (g.time - (t.blockFx ?? -9) < .25) return; t.blockFx = g.time; if (t === pov.unit) { app.shake(.18); app.buzz?.(18); } fx.sparks(t.x + Math.sin(t.yaw) * .5, t.y + 1.2, t.z + Math.cos(t.yaw) * .5, 7); app.sfx('clang', t.x, t.z, .9); };
   // fighting by hand (duel.js): the sound of the swing, the weight of the hit, and a word when you dodge or parry
-  g.onPose = (u, o, dt) => pov.pose(u, o, dt);
+  g.onPose = (u, o, dt) => pov.pose(u, o, dt); g.muzzle = u => pov.muzzle(u);
   g.onBlow = (u, m, wind) => { if (m === 'shot' || m === 'heal') return; setTimeout(() => { if (u.alive) app.sfx(m === 'cut' ? 'swing' : m === 'kick' ? 'dodge' : 'heavy', u.x, u.z, .75); }, Math.max(0, wind - .13) * 1000); };
   g.onLand = (u, hits, m) => {
     if (m === 'kick' && hits.length) app.sfx('kick', u.x, u.z, .9); if (u !== pov.unit) return; const big = m === 'last' || m === 'leap'; if (g.puppet) app.pvh.watch(hits, big); if (!hits.length) return;

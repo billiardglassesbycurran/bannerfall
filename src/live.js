@@ -138,6 +138,8 @@ export class LiveFigure {
       sk.spin(sk.below(nm + 'Leg'), b2, Qn().setFromUnitVectors(c2.sub(b2).normalize(), V().subVectors(_t, b2).normalize())); const back = keep.multiply(_q.fromArray(sk.wq, foot).invert()); sk.spin(sk.below(nm + 'Foot'), sk.at(nm + 'Foot', V()), back); // the sole keeps its own angle
     }
   }
+  /** A point on the weapon in his right hand, d metres up from the grip, in the world. */
+  hold(d, out) { const sk = this.sk, i = sk.id.mixamorigRightHand, q = _q.fromArray(sk.wq, i * 4); _p.fromArray(sk.wp, i * 3); return out.set(d, .085, .035).applyQuaternion(q).add(_p).applyMatrix4(this.mesh.matrixWorld); }
   /** Both ends of the cutting edge in the world. */
   blade(base, tip) {
     const sk = this.sk, i = sk.id.mixamorigRightHand, [a0, b] = BLADE[this.weapon], a = a0 + (b - a0) * .3, q = _q.fromArray(sk.wq, i * 4); _p.fromArray(sk.wp, i * 3); _n.set(1, 0, 0).applyQuaternion(q); _o.set(0, .085, .035).applyQuaternion(q).add(_p);
