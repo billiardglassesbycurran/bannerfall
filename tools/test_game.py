@@ -84,6 +84,40 @@ BOXDRAG = """async (hold) => { const a = bannerfall, rts = a.rts, cv = a.canvas;
   return { selected, dragPans: +Math.hypot(rts.focus.x - f[0], rts.focus.z - f[1]).toFixed(2) }; }"""
 
 
+def ready(page, secs=135):
+    """Waits until the page (re)loaded and the game or the menu is up."""
+    for _ in range(int(secs / 1.5)):
+        try:
+            if page.evaluate('!!window.bannerfall && !document.getElementById("loading")'): return True
+        except Exception: pass  # it is just being loaded again
+        time.sleep(1.5)
+    return False
+
+
+def saved_games(p, base):
+    """A reload comes back to the running game, Continue brings everything back, a mission never costs the own game, a broken save never locks anybody out."""
+    print('Saved games')
+    STATE = """() => { const a = bannerfall, g = a.game; return { time: +g.time.toFixed(1), paused: !!a.paused, menu: !document.getElementById('home').classList.contains('hide'), mission: g.mission?.name || null, res: ['f', 'w', 'g', 's'].map(k => Math.floor(g.T[0][k])).join(),
+      blds: g.blds.filter(b => b.alive).map(b => `${b.team}${b.type}@${b.cx},${b.cz} ${Math.round(b.hp)}/${Math.round(b.maxHp)} ${(b.cargo || []).length} ${b.rally ? 'r' : ''}`).sort().join('|'), units: g.units.filter(u => u.alive && u.team === 0).map(u => u.type + ' ' + u.task.type).sort().join('|') }; }"""
+    page, errors = open_game(p, base, 'play=skirmish,1,franks,romans&map=riverlands', viewport={'width': 915, 'height': 412}, has_touch=True, is_mobile=True)
+    was = page.evaluate("""(S) => { const a = bannerfall, g = a.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); g.cheat(0, 'res', 1); for (const t of ['feudal', 'stonewalls']) g.applyTech(0, t);
+      const at = (t, r0) => { for (let r = r0; r < 40; r++) for (let k = 0; k < 24; k++) { const x = Math.round(h.x + Math.cos(k) * r), z = Math.round(h.z + Math.sin(k) * r); if (g.canPlace(t, x, z)) return g.placeBuilding(0, t, x, z, true); } };
+      at('wall', 9); const t = at('tower', 10), ar = g.spawnUnit(0, 'archer', h.x + 5, h.z + 5), sw = g.spawnUnit(0, 'sword', h.x + 6, h.z + 5); g.garrison?.(ar, t); g.setTask(sw, { type: 'follow', leader: g.hero, off: { a: 0, d: 3 } }); h.rally = { x: h.x + 9, z: h.z + 9 };
+      for (let i = 0; i < 1200; i++) { g.update(.05); a.ai.update(.05); } a.setPause(true); return (0, eval)(S)(); }""", STATE)
+    page.reload(); ready(page); now = page.evaluate(STATE); same = [k for k in ('res', 'blds', 'units') if was[k] != now[k]]
+    check(now['paused'] and not now['menu'] and abs(now['time'] - was['time']) < .2 and not same, f"a reload comes back to the running game, paused ({now['time']} s)" + ''.join(f'\n   {k}: {was[k]}\n    -> {now[k]}' for k in same))
+    page.evaluate("document.getElementById('bQuit').click()"); time.sleep(1); ready(page)
+    page.goto(base + 'index.html?m=1#mission=0,franks&map=riverlands'); ready(page); m = page.evaluate(STATE); page.evaluate("() => { const g = bannerfall.game; g.over = 'lose'; g.onEnd('lose'); }")
+    page.goto(base + 'index.html?m=2'); ready(page); check(bool(m['mission']) and page.is_visible('#bContinue'), 'a lost mission leaves your own saved game alone')
+    page.evaluate("document.getElementById('bContinue').click()"); time.sleep(2); ready(page); now = page.evaluate(STATE); check(now['time'] >= was['time'] and now['blds'] == was['blds'], 'Continue opens it again')
+    page.evaluate("() => { document.getElementById('bResume').click(); document.getElementById('bQuit').click(); }"); time.sleep(1); ready(page)
+    page.evaluate("() => { const k = 'bf.save3', d = JSON.parse(localStorage.getItem(k)); d.civs = ['atlantis', 'romans']; localStorage.setItem(k, JSON.stringify(d)); }"); page.reload(); ready(page)
+    page.evaluate("document.getElementById('bContinue').click()"); time.sleep(2); ready(page); time.sleep(.5)
+    check(page.is_visible('#home') and page.is_visible('#ask') and page.evaluate("!bannerfall.game && !localStorage.getItem('bf.save3')"), 'a broken saved game is put aside and the menu still works')
+    errors = [e for e in errors if "can't be opened" not in e and 'load texture blob' not in e]  # (the console says which save it was; and leaving the menu cuts off the ships that were still loading)
+    check(not err_box(page) and not errors, 'saved games: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
+
+
 def main():
     live = '--live' in sys.argv
     base = LIVE if live else serve()
@@ -292,6 +326,7 @@ def main():
             if i == 5: check(r['train'] == 'ok' and r['held'] > 20 and r['wave'] >= 1 and r['guards'] >= 1, 'castle mission: the Castle trains Royal Guards and the hold timer runs')
         check(not err_box(page) and not errors, 'campaign: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
+        saved_games(p, base)
         print('God mode')
         page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
         r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, A = await import(new URL('src/anim.js', location.href).href); await A.loadLazy();
