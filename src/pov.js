@@ -239,7 +239,7 @@ export class POVView {
     if (sh?.alive) { // steering a ship, from its deck or as the ship itself
       const L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4); sh.yaw += turn; this.yaw += turn;
       const ok = v && g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0; if (sh !== u) { u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14; u.speedNow = 0;
-      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .03 }[sh.type] ?? .02) * sh.scale + Math.sin(T * 1.6 + sh.id) * .04; }
+      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .82 }[sh.type] ?? .02) * sh.scale + Math.sin(T * 1.6 + sh.id) * .04; }
     } else {
       // a body has weight: it takes a moment to get going and a shorter one to stop
       const ux = len > .01 ? wx / len * sp : 0, uz = len > .01 ? wz / len * sp : 0, k = 1 - Math.exp(-dt * (len > .01 ? 11 : 15)); this.vx += (ux - this.vx) * k; this.vz += (uz - this.vz) * k; let vx = this.vx, vz = this.vz;

@@ -270,9 +270,12 @@ const feel = app.feel = new Feel(app); // warnings, music mood, vibration, the s
 // destination marker
 // a ring that closes in on the spot you tapped (bigger when zoomed out), or locks onto the enemy, tree or animal you picked, sized to it
 const marker = new THREE.Mesh(new THREE.RingGeometry(.3, .45, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf3d78a, transparent: true, depthWrite: false }));
-marker.visible = false; scene.add(marker); let markerT = 0, markerOn = null, markerR = 1;
+marker.visible = false; marker.frustumCulled = false; scene.add(marker); let markerT = 0, markerOn = null, markerR = 1;
+const ringXZ = marker.geometry.attributes.position.array.slice(), top = (x, z) => Math.max(heightAt(x, z), WL);
+/** Lays the ring over the ground as it is: along slopes, over bumps, and on the water rather than on the sea bed. */
+function drapeMarker() { const p = marker.geometry.attributes.position, { x, z } = marker.position, s = marker.scale.x, y = top(x, z); for (let i = 0; i < p.count; i++) p.setY(i, (top(x + ringXZ[i * 3] * s, z + ringXZ[i * 3 + 2] * s) - y) / s); p.needsUpdate = true; }
 function showMarker(x, z, col = 0xf3d78a, on = null) {
-  markerOn = on && on.kind ? on : null; marker.material.color.set(col); marker.position.set(x, heightAt(x, z) + .08, z); marker.visible = true; markerT = 0;
+  markerOn = on && on.kind ? on : null; marker.material.color.set(col); marker.position.set(x, top(x, z) + .08, z); marker.visible = true; markerT = 0;
   markerR = markerOn ? ((markerOn.kind === 'bld' ? markerOn.size * .72 : markerOn.d?.rad ?? markerOn.r ?? .5) + .6) / .45 : Math.max(1.3, rts.dist / 14);
 }
 app.showMarker = showMarker;
@@ -1038,7 +1041,7 @@ function frame() {
     markerT += real; const life = markerOn ? 1.1 : .8, k = markerT / life;
     if (markerOn) { marker.position.set(markerOn.x, (markerOn.kind === 'res' || markerOn.y === undefined ? Math.max(heightAt(markerOn.x, markerOn.z), markerOn.fish ? WL : -99) : markerOn.y) + .08, markerOn.z); marker.scale.setScalar(markerR * (1 + .1 * Math.sin(markerT * 15))); }
     else marker.scale.setScalar(markerR * (1 + 1.3 * Math.max(0, 1 - markerT / .22)));
-    marker.material.opacity = Math.min(1, 2.5 * (1 - k)); if (k >= 1 || markerOn?.alive === false) marker.visible = false;
+    drapeMarker(); marker.material.opacity = Math.min(1, 2.5 * (1 - k)); if (k >= 1 || markerOn?.alive === false) marker.visible = false;
   }
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);

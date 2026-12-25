@@ -73,7 +73,7 @@ const KINDS = {
   berserker: { model: 'brute', clips: GS, hits: quick([G2, G3, G4, G1, GO], 1.45), hurts: GHURT },
   archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: BOW, hurts: GHURT },
   crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
-  repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
+  repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow', 'magazine'], ranged: 'xbow', clips: XB, hurts: GHURT },
   healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'm_idle*idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
   // villagers: a tool and a move for every job (tools = pieces shown only while they are in use: see TOOL)
   peasant: { model: 'brute', hide: ['Weapon'], tools: ['axe', 'pick', 'hammer', 'hoe', 'logs', 'sack', 'basket'],
@@ -343,7 +343,19 @@ const GEAR = {
     return [['handslotl', limb, WOOD, T(0, 0, .04)], ['handslotl', new THREE.CylinderGeometry(.008, .008, len, 4), 0xe8e2d0, T(0, 0, zs + .04)], ['handslotl', new THREE.CylinderGeometry(.04, .04, .16, 6), DARK, T(0, 0, .04)]];
   },
   bigaxe: () => [['handslotr', new THREE.CylinderGeometry(.03, .036, 1.25, 6), WOOD, T(0, .35, 0)], ['handslotr', new THREE.CylinderGeometry(.24, .24, .035, 10, 1, false, 0, 2.2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), STEEL, T(0, .82, .05)], ['handslotr', new THREE.BoxGeometry(.06, .14, .1), DARK, T(0, .86, -.03)]],
-  xbow: () => [['gripr', new THREE.BoxGeometry(.06, .7, .07), WOOD, T(0, .18, .05)], ['gripr', new THREE.TorusGeometry(.32, .02, 4, 10, 2.2).rotateZ(-1.1 + Math.PI / 2).rotateX(Math.PI / 2).rotateY(Math.PI / 2), DARK, T(0, .48, 0)], ['gripr', new THREE.BoxGeometry(.08, .12, .05), STEEL, T(0, .08, .08)]],
+  // a crossbow (+Z is its top side): tiller with a shoulder end, a steel bow with its string pulled back to the nut, a bolt in the groove, a stirrup and a trigger
+  xbow: () => {
+    const R = .36, arc = 1.8, y0 = .47, tx = R * Math.sin(arc / 2), ty = y0 - R + R * Math.cos(arc / 2), nut = .13, out = [], add = (g, c, m = T(0, 0, 0)) => out.push(['gripr', g, c, m]);
+    const taper = (g, k, f) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) f(p, i, (p.getY(i) / k + .5)); g.computeVertexNormals(); return g; };
+    add(taper(new THREE.BoxGeometry(.05, .56, .06), .56, (p, i, t) => { p.setX(i, p.getX(i) * (1.05 - t * .25)); if (p.getZ(i) < 0) p.setZ(i, p.getZ(i) * (1.15 - t * .4)); }), WOOD, T(0, .22, .035)); // tiller
+    add(taper(new THREE.BoxGeometry(.05, .24, .06), .24, (p, i, t) => { if (p.getZ(i) < 0) p.setZ(i, p.getZ(i) - (1 - t) * .055); }), WOOD, T(0, -.18, .035)); // shoulder end, deeper towards the back
+    add(new THREE.TorusGeometry(R, .015, 5, 12, arc).rotateZ(Math.PI / 2 - arc / 2).scale(1, 1, 1.7), STEEL, T(0, y0 - R, .055)); add(new THREE.BoxGeometry(.07, .06, .075), DARK, T(0, y0 - .005, .04)); // the bow and its binding
+    for (const s of [-1, 1]) { const dx = s * tx, dy = ty - nut, l = Math.hypot(dx, dy); add(new THREE.CylinderGeometry(.0055, .0055, l, 4), 0xe8e2d0, T(dx / 2, nut + dy / 2, .068, 0, 0, -Math.atan2(dx, dy))); }
+    add(new THREE.CylinderGeometry(.018, .018, .034, 6).rotateZ(Math.PI / 2), STEEL, T(0, nut - .012, .066)); add(new THREE.TorusGeometry(.045, .009, 4, 7, Math.PI), STEEL, T(0, y0 + .02, .035)); // nut, stirrup
+    add(new THREE.CylinderGeometry(.008, .008, .36, 5), 0xc9a870, T(0, nut + .18, .075)); add(new THREE.ConeGeometry(.015, .06, 4), STEEL, T(0, nut + .39, .075)); add(new THREE.BoxGeometry(.045, .07, .004), 0xb03a2a, T(0, nut + .045, .075)); // bolt
+    add(new THREE.BoxGeometry(.014, .17, .012), STEEL, T(0, -.03, -.035, .35)); return out;
+  },
+  magazine: () => [['gripr', new THREE.BoxGeometry(.05, .22, .07), 0x7a1f1a, T(0, .25, .11)], ['gripr', new THREE.BoxGeometry(.058, .018, .078), BRASS, T(0, .355, .11)], ['gripr', new THREE.BoxGeometry(.058, .018, .078), BRASS, T(0, .145, .11)]], // the repeating crossbow's box of bolts
   // villagers' tools and loads (each shown only while it is in use)
   pick: () => [['handslotr', new THREE.CylinderGeometry(.026, .03, .95, 6), WOOD, T(0, .32, 0)], ['handslotr', new THREE.ConeGeometry(.034, .36, 5).rotateX(Math.PI / 2 + .28), STEEL, T(0, .74, .2)], ['handslotr', new THREE.ConeGeometry(.034, .3, 5).rotateX(-Math.PI / 2 - .28), STEEL, T(0, .75, -.17)], ['handslotr', new THREE.BoxGeometry(.06, .09, .1), DARK, T(0, .77, .01)]],
   hammer: () => [['handslotr', new THREE.CylinderGeometry(.02, .024, .5, 6), WOOD, T(0, .12, 0)], ['handslotr', new THREE.BoxGeometry(.075, .08, .2), STEEL, T(0, .37, .01)]],
@@ -367,9 +379,9 @@ const GEAR = {
   quiver: () => [['chest', new THREE.CylinderGeometry(.09, .075, .6, 7), DARK, T(.1, .1, -.3, 0, 0, -.45)], ['chest', new THREE.CylinderGeometry(.07, .07, .12, 5), 0xd8d2c0, T(.25, .42, -.3, 0, 0, -.45)]],
 };
 /** One GEAR weapon as a single vertex-coloured shape (grip at the origin, +Y up the weapon): the weapon you see in 1st person (pov.js). */
-export function gearGeo(name) {
+export function gearGeo(name, more) {
   const pos = [], nor = [], col = [], c = new THREE.Color();
-  for (const [, geo, color, mat] of GEAR[name]?.() || []) {
+  for (const [, geo, color, mat] of [...GEAR[name]?.() || [], ...GEAR[more]?.() || []]) {
     const g = geo.toNonIndexed().applyMatrix4(mat); c.set(color === 'team' ? 0x8a8a8a : color);
     for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v);
     for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
@@ -383,7 +395,7 @@ export function gearGeo(name) {
 const MXR = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1)).setPosition(0, .085, .035);
 const MXL = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1)).setPosition(0, .085, .035);
 // a gun-style grip (crossbows on the rifle clips): the stock runs along the fingers' direction
-const MXG = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)).setPosition(0, .085, .035);
+const MXG = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)).setPosition(0, .085, .035); // (a crossbow's top side is the back of the thumb)
 // a staff held loosely in the left hand: it runs along the fingers, the top past the wrist (so it rises overhead when the arm is raised)
 const MXS = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1)).setPosition(0, .07, .045);
 const MX_SLOT = { stafl: ['mixamorigLeftHand', MXS], handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
