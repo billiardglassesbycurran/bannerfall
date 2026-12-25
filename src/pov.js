@@ -54,6 +54,7 @@ export class POVView {
   leave() {
     const u = this.unit; if (!u) return;
     if (this.room) this.exitRoom();
+    if (u.onShip && !u.alive) this.getOff(u.onShip); // (he fell on deck: no passenger)
     if (u.onShip) { if (!this.disembark(true)) { const sh = u.onShip; if (sh.cargo && sh.cargo.length < sh.d.carry) { this.getOff(sh); u.boarded = sh; sh.cargo.push(u); } else { const p = nearestWalkable(sh.x, sh.z, 30); if (p) { u.x = p.x; u.z = p.z; } this.getOff(sh); } } }
     u.aimHold = false; u.blocking = false; u.blow = null; if (u.swingT < 0) u.swingT = 9; this.mark.visible = false; this.held.drop(); this.target = null; for (const b of this.ghosts) this.ghost(b, false); this.ghosts.clear(); FOW.cut.value.w = 0;
     this.fig?.dispose(); this.fig = null; u.possessed = false; u.speedNow = 0;
@@ -71,7 +72,7 @@ export class POVView {
     if (u.d.ship) return null; let best = null, bd = 1e9;
     for (const s of g.units) if (s.alive && s.team === u.team && s.d.ship && !s.possessed) { const d = Math.hypot(s.x - u.x, s.z - u.z) - s.d.rad; if (d < 3.2 && d < bd) { bd = d; best = s; } }
     if (best) return { label: 'Board', sub: best.d.name.replace(' Ship', ''), run: () => this.board(best) };
-    if (u.d.horse || g.time - (u.hitT ?? -9) < 4) return null;
+    if (u.d.horse || u.d.cls === 'siege' || u.d.cls === 'monster' || g.time - (u.hitT ?? -9) < 4) return null;
     for (const b of g.blds) if (b.alive && b.built && b.team === u.team && ENTERABLE[b.type] && g.edgeDist(u, b) < 1.6 && !b.d.wall) return { label: 'Go inside', sub: b.d.name, run: () => this.enterRoom(b) };
     return null;
   }
@@ -88,7 +89,7 @@ export class POVView {
   }
   /** Walk through the open door of one of your buildings to go inside (or press Go inside anywhere along its walls). */
   autoEnter(dx, dz) {
-    const u = this.unit, g = this.g; if (g.time < (this.noEnterT || 0) || g.time - (u.hitT ?? -9) < 4 || u.d.horse) return;
+    const u = this.unit, g = this.g; if (g.time < (this.noEnterT || 0) || g.time - (u.hitT ?? -9) < 4 || u.d.horse || u.d.cls === 'siege' || u.d.cls === 'monster') return;
     for (const b of g.blds) {
       if (!b.alive || !b.built || b.team !== u.team || !ENTERABLE[b.type] || g.edgeDist(u, b) > 1.3) continue;
       const ry = b.mesh.rotation.y, s = b.size / 2, fx = Math.sin(ry), fz = Math.cos(ry); if (dx * fx + dz * fz > -.6) continue; // walking straight at the front
@@ -150,8 +151,14 @@ export class POVView {
       if (sc > bs) { bs = sc; best = e; }
     };
     for (const e of g.units) if (e.alive && e.team !== u.team && !e.boarded && !e.fowHidden) see(e, e.d.rad, e.y, 1.8 * e.scale * (e.d.horse ? 1.4 : 1), 0);
+    const men = best && !u.d.vsBld;
     for (const a of animals) if (a.alive && a.hp > 0) see(a, a.r || .5, a.y ?? heightAt(a.x, a.z), a.farm === 'sheep' || a.sp === 'fox' ? .7 : 1.3, a.angry === u ? 0 : -.5); // an enemy comes before a cow
-    if (!best) for (const b of g.blds) if (b.alive && b.team !== u.team && g.edgeDist(u, b) < (ranged ? maxD : u.d.rng + 1.2)) { const dx = b.x - u.x, dz = b.z - u.z; if ((dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1) > .5) best = b; }
+    // buildings: the one you face, measured to its body (the middle of a big one may be well aside). Soldiers come first, except for siege engines; a cow standing beside the house doesn't
+    if (!men) for (const b of g.blds) {
+      const d = b.alive && b.team !== u.team && !b.fowHidden ? Math.max(0, g.edgeDist(u, b)) : 99; if (d >= (ranged ? maxD : u.d.rng + 1.2)) continue;
+      const dx = b.x - u.x, dz = b.z - u.z, off = Math.max(0, Math.acos(clamp((dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1), -1, 1)) - Math.atan2(b.size / 2, d + b.size / 2)); if (off > (ranged ? .45 : .6)) continue;
+      const bias = u.d.vsBld ? .6 : -.4, sc = (first ? -off * 4 - d / maxD + bias * .3 : Math.cos(off) * 2 - d / maxD * (ranged ? 1 : 1.6) + bias) + (b === this.target ? .25 : 0); if (sc > bs) { bs = sc; best = b; }
+    }
     return best;
   }
   /** A blow: the next one of the combo, a leap when running at an enemy, a kick out of the block. A tap that comes a little early is remembered. */
@@ -183,14 +190,20 @@ export class POVView {
     return this.g.units.filter(e => e.alive && e.team === u.team && e !== u && !e.possessed && !e.routed && !e.boarded && !e.d.hero && !e.d.ship && e.d.dmg > 0 && e.type !== 'peasant' &&
       (who === 'all' || dist(e, u) < (who === 'near' ? 30 : 70)) && (who === 'arch' ? e.d.ranged && e.d.cls !== 'siege' : who === 'foot' ? !e.d.ranged && !e.d.horse && e.d.cls !== 'siege' : who === 'cav' ? !!e.d.horse : true));
   }
+  /** Whom an order to attack is about: the one you are fighting, or else the enemy you look at, however far (your sword is short, your voice is not). */
+  ahead() {
+    const u = this.unit, t = this.target, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); if (t && !t.animal) return t; let best = null, bs = .88;
+    for (const L of [this.g.units, this.g.blds]) { for (const e of L) if (e.alive && e.team !== u.team && !e.boarded && !e.fowHidden) { const dx = e.x - u.x, dz = e.z - u.z, d = Math.hypot(dx, dz) || 1, s = (dx * fx + dz * fz) / d - d * .002; if (d < 45 && s > bs) { bs = s; best = e; } } if (best) break; }
+    return best;
+  }
   /** An order from the hero view to the chosen troops (`this.who`): follow | guard | attack | charge | hold. */
   order(what) {
     const u = this.unit, g = this.g; if (!u || !u.alive) return;
     const who = this.who || 'near', list = this.troops(who).sort((a, b) => dist(a, u) - dist(b, u)).slice(0, 80), n = list.length;
     const many = { near: 'soldiers nearby', all: 'soldiers', arch: 'archers', foot: 'foot soldiers', cav: 'riders' }[who], name = n === 1 ? many.replace(/s( |$)/, '$1') : many;
     if (!n) { this.a.toast(`No ${many} to command.`, 2); return; }
-    const t = this.target;
-    if (what === 'attack' && (!t || t.animal)) { this.a.toast('Aim at an enemy first, then order the attack.', 2); return; }
+    const t = what === 'attack' ? this.ahead() : this.target;
+    if (what === 'attack' && !t) { this.a.toast('Look at an enemy first, then order the attack.', 2); return; }
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), S = N - 3, cx = clamp(u.x + fx * 26, 3, S), cz = clamp(u.z + fz * 26, 3, S);
     list.forEach((f, i) => {
       if (what === 'follow') { const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5; g.setTask(f, { type: 'follow', leader: u, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } }); }
@@ -204,21 +217,21 @@ export class POVView {
     this.a.toast(`${n} ${name}: ${{ follow: 'follow you', guard: 'protect you', attack: 'attack the ' + (t?.d?.name || 'enemy'), charge: 'charge ahead!', hold: 'hold here' }[what]}`, 2);
   }
   toggleFollow() {
-    const u = this.unit; if (!u) return;
-    const g = this.g;
+    const u = this.unit; if (!u?.alive) return;
+    const g = this.g, afloat = !!(u.onShip || u.d.ship), can = e => e.alive && e !== u && e !== u.onShip && e.team === u.team && e.type !== 'peasant' && e.type !== 'fishboat' && !e.boarded && !!e.d.ship === afloat; // (from a ship: your other ships)
     if (this.followers.some(f => f.alive && f.task.type === 'follow' && f.task.leader === u)) {
       for (const f of this.followers) if (f.alive && f.task.type === 'follow') g.setTask(f, { type: 'idle' });
       this.followers = []; this.a.toast('Your troops hold their ground.', 2);
     } else {
-      const sel = this.a.sel.filter(e => e.kind === 'unit' && e.alive && e !== u && e.type !== 'peasant' && e.team === u.team);
-      const near = sel.length ? sel : g.units.filter(e => e.alive && e.team === u.team && e !== u && e.type !== 'peasant' && dist(e, u) < 30);
+      const sel = this.a.sel.filter(e => e.kind === 'unit' && can(e));
+      const near = sel.length ? sel : g.units.filter(e => can(e) && dist(e, u) < 30);
       near.sort((a, b) => dist(a, u) - dist(b, u));
       this.followers = near.slice(0, 40);
       this.followers.forEach((f, i) => {
         const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5;
         g.setTask(f, { type: 'follow', leader: u, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } });
       });
-      this.a.toast(this.followers.length ? `${this.followers.length} soldiers rally to you!` : 'No soldiers nearby to follow you.', 2);
+      this.a.toast(this.followers.length ? `${this.followers.length} ${afloat ? 'ship' : 'soldier'}${this.followers.length > 1 ? 's rally' : ' rallies'} to you!` : `No ${afloat ? 'ships' : 'soldiers'} nearby to follow you.`, 2);
     }
     this.updateFollowBtn();
   }
@@ -235,7 +248,7 @@ export class POVView {
     setBlock(g, u, (this.blockHeld || keys.KeyC || keys.KeyB) && !u.onShip && !this.room); // guard up: blows from the front glance off, but you walk slowly
     const t = this.target, foe = t && t.kind === 'unit' && t.alive && dist(t, u) < 6.5 && !u.d.ranged && !u.d.horse, stance = foe && !this.running && (u.blocking || T - (u.hitT ?? -9) < 4 || T - (u.blowT ?? -9) < 4 || dist(t, u) < 4); // squared up to an enemy: you circle him instead of turning your back
     let pace = u.blocking ? .45 : u.blow || u.cast ? .55 : this.running ? 1.45 : 1; if (stance && !u.blow && !u.blocking) { const a = len > .1 ? Math.abs(angDiff(Math.atan2(t.x - u.x, t.z - u.z), Math.atan2(wx, wz))) : 0; pace *= a > 2.2 ? .7 : a > .9 ? .85 : 1; }
-    const sp = u.d.spd * pace * len * (u.stunT > T ? 0 : 1) * (u.chillT > T ? .5 : 1) * (u.alive ? 1 : 0); let moved = false;
+    const sp = u.d.spd * pace * len * (u.stunT > T ? 0 : 1) * (u.alive ? 1 : 0); let moved = false; // (ice slows him in Game.step, like everybody)
     if (sh?.alive) { // steering a ship, from its deck or as the ship itself
       const L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4); sh.yaw += turn; this.yaw += turn;
       const ok = v && g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0; if (sh !== u) { u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14; u.speedNow = 0;
@@ -245,13 +258,13 @@ export class POVView {
       const ux = len > .01 ? wx / len * sp : 0, uz = len > .01 ? wz / len * sp : 0, k = 1 - Math.exp(-dt * (len > .01 ? 11 : 15)); this.vx += (ux - this.vx) * k; this.vz += (uz - this.vz) * k; let vx = this.vx, vz = this.vz;
       if (this.lunge) { vx = vx * .3 + this.lunge.x; vz = vz * .3 + this.lunge.z; if ((this.lunge.t -= dt) <= 0) this.lunge = null; } // stepping into a blow
       if (u.dodgeT > T) { const q = Math.min(1, (u.dodgeT - T) / DODGE.time * 1.6); vx = u.dashX * DODGE.speed * q; vz = u.dashZ * DODGE.speed * q; }
-      const v = Math.hypot(vx, vz);
+      const v = Math.hypot(vx, vz), x0 = u.x, z0 = u.z;
       if (this.room) { // walking around inside a building
         const r = this.room, [lx, lz] = this.local(); if (v > .05) { const c = Math.cos(r.ry), sn = Math.sin(r.ry), ax = vx * .7 * dt, az = vz * .7 * dt, nx = lx + ax * c - az * sn, nz = lz + ax * sn + az * c;
           if (nz > r.it.D / 2 - .5 && nz > lz && Math.abs(nx) < .8) this.exitRoom(true); else this.setLocal(clamp(nx, -r.it.W / 2 + .3, r.it.W / 2 - .3), clamp(nz, -r.it.D / 2 + .3, r.it.D / 2 - .35)); moved = true; }
         if (this.room) u.yOver = r.b.mesh.position.y;
-      } else if (v > .05 && u.alive) { moved = g.step(u, vx * dt, vz * dt); if (!moved) this.vx = this.vz = 0; if (!u.d.ship && len > .3) this.autoEnter(wx / len, wz / len); }
-      u.speedNow = moved ? v * (this.room ? .7 : 1) : 0;
+      } else if (v > .05 && u.alive) { moved = u.d.fly ? (u.x = clamp(u.x + vx * dt, 2, N - 2), u.z = clamp(u.z + vz * dt, 2, N - 2), true) : g.step(u, vx * dt, vz * dt); if (!moved) this.vx = this.vz = 0; if (!u.d.ship && len > .3) this.autoEnter(wx / len, wz / len); }
+      u.speedNow = moved ? Math.min(v, Math.hypot(u.x - x0, u.z - z0) / (dt || 1)) : 0; // (the legs go as fast as he really gets along: pushing against a wall he stands)
     }
     if (u.onShip && !u.onShip.alive) this.getOff(u.onShip); if (this.camDist0 && !u.onShip) { this.camDist = this.camDist0; this.camDist0 = 0; } // his ship is gone (Game.kill lets him go): the view comes in again
     u.aimHold = !!(u.d.ranged && this.target);
@@ -265,6 +278,7 @@ export class POVView {
     const aim = !this.first && !u.d.ranged && len > .4 ? Math.atan2(wx, wz) : this.yaw; this.target = this.findTarget(aim) || (aim !== this.yaw ? this.findTarget() : null);
     { const o = this.target; if (o && !this.first) { const r = o.kind === 'bld' ? o.size * .75 : (o.d?.rad ?? o.r ?? .5) * 1.6 + .2; this.mark.position.set(o.x, heightAt(o.x, o.z) + .07, o.z); this.mark.scale.setScalar(r / .6); this.mark.visible = true; } else this.mark.visible = false; }
     const f = this.fighter; if (f?.alive && f.cd <= 0 && !f.blow && !f.cast && (this.holding || (this.queued && performance.now() - this.queued < 350))) this.strike();
+    if (this.room?.b.alive && u.alive && T - (u.hitT ?? -9) < .25) { this.a.toast('Enemies at the door: out you go!', 2); this.exitRoom(true); } // (blows and arrows reach him through the walls, and in here he can't strike back)
     if (this.room && !this.room.b.alive) this.exitRoom(true);
     this.held.update(dt, u, this.first && !sh, angDiff(yaw0, this.yaw), this.pitch - pitch0); this.a.pvh?.update(dt);
   }

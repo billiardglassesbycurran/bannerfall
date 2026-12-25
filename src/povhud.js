@@ -38,15 +38,15 @@ export class PovHud {
     for (const b of document.querySelectorAll('[data-ord]')) b.addEventListener('click', e => { e.stopPropagation(); this.order(b.dataset.ord); });
     this.nums = Array.from({ length: 10 }, () => { const e = document.createElement('span'); e.className = 'dmg'; $('pov').append(e); return { e, t: 9 }; }); this.ni = 0;
     this.warns = Array.from({ length: 3 }, () => { const e = document.createElement('div'); e.className = 'warn hide'; $('pov').append(e); return e; });
-    tap('bHeir', () => { const s = this.heir; if (s?.alive) { app.exitPOV(); app.enterPOV(s); } }); tap('bLeave', () => app.exitPOV());
+    tap('bHeir', () => { const s = this.heir?.alive ? this.heir : this.next(this.u); app.exitPOV(); if (s) app.enterPOV(s); }); tap('bLeave', () => app.exitPOV());
     $('miniw').addEventListener('pointerdown', e => { if (app.mode !== 'pov') return; e.stopPropagation(); e.preventDefault(); $('miniw').classList.toggle('wide'); }, true); // in hero view a tap makes the map bigger or smaller
   }
   who(w) { this.p.who = w; for (const b of document.querySelectorAll('[data-who]')) b.classList.toggle('on', b.dataset.who === w); }
   /** An order for your troops, by button or key (mission III asks whether one was given). */
-  order(what) { const p = this.a.pov, t = p.target; if (p.unit?.alive && p.troops(p.who || 'near').length && (what !== 'attack' || (t && !t.animal))) this.ordered = true; p.order(what); this.orders(false); }
-  orders(on) { $('povord').classList.toggle('hide', !on); $('bOrders').classList.toggle('on', on); }
+  order(what) { const p = this.a.pov; if (p.unit?.alive && p.troops(p.who || 'near').length && (what !== 'attack' || p.ahead())) this.ordered = true; p.order(what); this.orders(false); }
+  orders(on) { $('povord').classList.toggle('hide', !on); $('bOrders').classList.toggle('on', on); if (on && document.pointerLockElement) document.exitPointerLock(); }
   view(first) { const b = $('bView'); b.innerHTML = `${sym('eye')}<small>${first ? '3rd person' : '1st person'}</small>` + (this.touch ? '' : '<i class="k">V</i>'); }
-  ability(i) { const u = this.p.unit, k = u && abilsOf(u)[i]; if (!k || !u.alive) return; const t = this.p.target; if (!t || t.kind !== 'unit') u.yaw = this.p.yaw; this.a.useAbility(u, k, t); }
+  ability(i) { const u = this.p.unit, k = u && abilsOf(u)[i]; if (!k || !u.alive || this.p.room || u.onShip) return; const t = this.p.target; if (!t || t.kind !== 'unit') u.yaw = this.p.yaw; this.a.useAbility(u, k, t); }
   /** You take over a unit. */
   enter(u) {
     const a = this.a, d = u.d; this.u = u; this.type = ''; $('hud').classList.add('hide'); $('pov').classList.remove('hide'); $('povfall').classList.add('hide'); $('pov').append($('miniw')); $('miniw').classList.remove('wide'); document.body.classList.add('povon'); $('joyIdle').classList.toggle('hide', !this.touch);
@@ -75,9 +75,10 @@ export class PovHud {
     // red edges: bright when you are hit, a slow pulse when little life is left
     this.hurtK = Math.max(0, this.hurtK - dt * 1.7); const red = Math.max(this.hurtK, u.alive && hp < .28 ? .2 + .12 * Math.sin(T * 4.2) : 0); if (Math.abs(red - (this.red0 ?? -1)) > .008) { this.red0 = red; $('hurtfx').style.opacity = red.toFixed(3); }
     if (this.dirT > 0) { this.dirT -= dt; const el = $('hurtdir'); el.style.opacity = Math.max(0, Math.min(1, this.dirT * 1.6)).toFixed(2); if (this.from) el.style.transform = `rotate(${(-angDiff(p.yaw, Math.atan2(this.from.x - u.x, this.from.z - u.z)) * 57.3).toFixed(1)}deg)`; }
+    { const held = u.alive && u.stunT > T; if (held !== this.held) { this.held = held; $('povact').classList.toggle('held', held); if (held) this.word(u.frozenT > T ? 'Frozen!' : 'Stunned!'); } } // (nothing you press works until it wears off)
     // who you are aiming at, over his head
     { const t = u.alive ? p.target : null, el = $('pvtgt'), at = t && this.at(t.x, this.top(t), t.z), on = !!at && at[1] > -30; if (on !== this.tOn) { this.tOn = on; el.classList.toggle('hide', !on); $('xhair').classList.toggle('on', !!t); }
-      if (on) { this.put(el, [Math.min(innerWidth - 70, Math.max(70, at[0])), Math.max(this.touch ? 40 : 46, at[1])]); const k = Math.max(0, t.hp / t.maxHp); if (t.id + ':' + k !== this.tKey) { this.tKey = t.id + ':' + k; $('pvtn').textContent = t.animal ? NAME(t) : t.d.name; $('pvth').style.width = k * 100 + '%'; } } }
+      if (on) { const x = Math.min(innerWidth - 70, Math.max(70, at[0])); this.put(el, [x, Math.max(x > this.barX - 52 ? 100 : this.touch ? 40 : 46, at[1])]); const k = Math.max(0, t.hp / t.maxHp); if (t.id + ':' + k !== this.tKey) { this.tKey = t.id + ':' + k; $('pvtn').textContent = t.animal ? NAME(t) : t.d.name; $('pvth').style.width = k * 100 + '%'; } } }
     const aim = p.first || !!p.fighter?.d.ranged || !!p.fighter?.d.ship; if (aim !== this.aim) { this.aim = aim; $('xhair').classList.toggle('hide', !aim); }
     // a spark over an enemy who is about to strike you: amber = here it comes, white = block now and you turn it aside
     { let n = 0; if (u.alive && !u.onShip && !p.room) g.unitsNear(u.x, u.z, 6, e => { if (n >= 3 || !e.alive || e.team === u.team || e.d.ranged || !(e.engT > T - .3) || !(e.cd > 0 && e.cd < WARN) || dist(e, u) > e.d.rng + e.d.rad + 1.1 || Math.abs(angDiff(e.yaw, Math.atan2(u.x - e.x, u.z - e.z))) > .7) return; const at = this.at(e.x, e.y + 1.62 * e.scale * (e.d.horse ? 1.5 : 1), e.z); if (!at) return; const w = this.warns[n++], now = e.cd < PARRY; w.classList.remove('hide'); w.classList.toggle('now', now); w.style.transform = `translate3d(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px,0) scale(${(now ? 1.15 : .55 + .6 * (1 - (e.cd - PARRY) / (WARN - PARRY))).toFixed(2)})`; });
@@ -85,6 +86,7 @@ export class PovHud {
       for (let i = n; i < (this.wn || 0); i++) this.warns[i].classList.add('hide'); this.wn = n; }
     for (const s of this.nums) if (s.t < .8) { s.t += dt; if (s.t >= .8) { s.e.style.opacity = 0; continue; } const at = this.at(s.x, s.y, s.z); if (at) { at[0] += s.side * (26 + s.t * 34); at[1] -= s.t * 46; this.put(s.e, at); s.e.style.opacity = Math.min(1, (0.8 - s.t) * 4).toFixed(2); } else s.e.style.opacity = 0; }
     if ((this.t2 = (this.t2 || 0) - dt) <= 0) { // the slower things, eight times a second
+      this.barX = $('povbar').getBoundingClientRect().left; // (from here on the target's name goes below the buttons)
       this.t2 = .12; if (u.d.hero) abilsOf(u).forEach((k, i) => { const b = $(ABTN[i]), left = g.abilityLeft(u, k), part = left / ABIL[k].cd; b.style.setProperty('--cd', (part * 360).toFixed(0) + 'deg'); b.classList.toggle('cool', left > 0); b.querySelector('b').textContent = left > 0 ? Math.ceil(left) : ''; const was = this['l' + i]; if (was > 0 && left <= 0) { b.classList.remove('ready'); void b.offsetWidth; b.classList.add('ready'); this.a.sfx?.('ready'); } this['l' + i] = left; });
       const dw = Math.max(0, (u.dodgeT || -9) - .3 + 1.1 - T) / 1.1, db = $('bDodge'); db.style.setProperty('--cd', (Math.min(1, dw) * 360).toFixed(0) + 'deg'); $('bBlock').classList.toggle('on', !!u.blocking); $('bStrike').classList.toggle('rip', u.ripT > T);
       const act = p.action(), key = act ? act.label + act.sub : ''; if (key !== this.actKey) { this.actKey = key; const el = $('bAct'); el.classList.toggle('hide', !act); if (act) el.innerHTML = `${sym(act.label === 'Board' ? 'ship' : act.label === 'Go ashore' ? 'unload' : 'door')}<span>${act.label}<small>${act.sub}</small></span>` + (this.touch ? '' : '<i class="k">G</i>'); }
@@ -100,8 +102,10 @@ export class PovHud {
   hurt(amt, src) { this.hurtK = Math.min(1, Math.max(this.hurtK, .3) + amt / 60); this.lagW = .45; if (src) { this.from = src; this.dirT = 1.1; } }
   word(text, cls) { const el = $('povword'); el.textContent = text; el.className = ''; void el.offsetWidth; el.className = 'show ' + (cls || ''); }
   /** You have fallen: fight on as the nearest soldier, or go back to the command view. */
+  next(u) { return u && this.a.game.units.filter(e => e.alive && e.team === u.team && e !== u && !e.boarded && !e.d.ship && e.d.dmg > 0 && e.type !== 'peasant' && e.d.cls !== 'siege' && dist(e, u) < 60).sort((a, b) => dist(a, u) - dist(b, u))[0]; }
   fallen(u) {
-    const g = this.a.game, pick = g.units.filter(e => e.alive && e.team === u.team && e !== u && !e.boarded && !e.d.ship && e.d.dmg > 0 && e.type !== 'peasant' && e.d.cls !== 'siege' && dist(e, u) < 60).sort((a, b) => dist(a, u) - dist(b, u))[0]; this.heir = pick;
+    const g = this.a.game, pick = this.heir = this.next(u);
+    if (document.pointerLockElement) document.exitPointerLock(); // the buttons need the mouse
     $('pov').classList.add('fell'); $('fallsub').textContent = u.d.hero ? (g.heroRespawn > 0 ? `Your ${u.d.magic ? 'Wizard' : 'Commander'} will be back in your town in ${Math.ceil(g.heroRespawn)} seconds.` : 'Your army fights on without you.') : `The ${u.d.name} is dead. The fight goes on.`; $('bHeir').classList.toggle('hide', !pick); if (pick) $('bHeir').innerHTML = `Fight on<small>as ${/^[AEIOU]/.test(pick.d.name) ? 'an' : 'a'} ${pick.d.name}</small>`; $('povfall').classList.remove('hide');
     clearTimeout(this.fallT); this.fallT = setTimeout(() => { if (this.u === u && !u.alive) this.a.exitPOV(); }, pick ? 7000 : 3200);
   }

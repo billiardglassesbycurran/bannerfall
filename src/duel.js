@@ -76,7 +76,7 @@ export function dodge(g, u, x, z) {
 }
 /** What gets through to the unit you play as: 1 = all of it, .3 = caught on the guard, 0 = nothing (dodged, or parried in the nick of time). */
 export function guard(g, t, src) {
-  const T = g.time; if (src.kind === 'unit' && t.safeT > T) { g.onEvade?.(t); return 0; }
+  const T = g.time; if ((src.kind === 'unit' || src.animal) && t.safeT > T) { g.onEvade?.(t); return 0; }
   if (!t.blocking || Math.abs(angDiff(t.yaw, Math.atan2(src.x - t.x, src.z - t.z))) > 1.25) return 1;
   if (src.kind === 'unit' && !src.d.ranged && T - (t.blockAt ?? -9) < PARRY) { stagger(g, src, t, 1.1, .5); t.ripT = T + 1.5; t.cd = Math.min(t.cd, .05); g.onParry?.(t, src); return 0; }
   g.onBlock?.(t, src); return .3;

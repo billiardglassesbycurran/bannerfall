@@ -657,8 +657,11 @@ function startMission(i, civ) {
 // ---------------- 1st/3rd person ----------------
 function enterPOV(unit) {
   if (!unit || !unit.alive) return;
+  const at = unit.boarded, sh = at?.d?.ship && at.alive && at.cargo.includes(unit) && !at.possessed ? at : null; // aboard a ship: up on deck, to the helm
+  if (at && !sh) { app.toast(`Your ${unit.d.name} is inside: let him out first.`, 2.5); return; }
+  if (sh) { sh.cargo.splice(sh.cargo.indexOf(unit), 1); unit.boarded = null; }
   rts.cancel(); if (app.pending) app.cancelPending();
-  app.mode = 'pov'; pov.enter(unit); app.pvh.enter(unit);
+  app.mode = 'pov'; pov.enter(unit); app.pvh.enter(unit); if (sh) pov.board(sh);
   if (!app.tut || app.tut.done) app.toast(`You are now playing as ${unit.d.hero ? 'your ' + unit.d.name : (/^[AEIOU]/.test(unit.d.name) ? 'an ' : 'a ') + unit.d.name}.`, 2.5);
 }
 function exitPOV() {
@@ -717,7 +720,7 @@ onBtn('bFs', () => session.toggleFull());
 onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' : 'Sound: off'; });
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
 function setPause(v) { // (online the battle goes on behind the menu)
-  app.paused = v && !app.multi; if (v) online.menu(); sound.setPaused(app.paused); $('pause').classList.toggle('hide', !v); if (!v) return;
+  app.paused = v && !app.multi; if (v && document.pointerLockElement) document.exitPointerLock(); if (v) online.menu(); sound.setPaused(app.paused); $('pause').classList.toggle('hide', !v); if (!v) return;
   app.kept = !!app.multi || !!session.keep(); $('pauseS').textContent = app.multi ? 'The battle goes on while this menu is open.' : app.kept ? 'Your game is saved. In the main menu, Continue brings it back.' : 'This one is not saved: if you leave, it starts again from the beginning.';
 }
 const goFullscreen = () => session.full(); // (phones only; not when the player has switched it off)
@@ -912,8 +915,8 @@ addEventListener('blur', () => { app.keys = {}; rts.cancel(); pov.cancel(); });
 addEventListener('keydown', e => {
   app.keys[e.code] = true;
   if (app.mode === 'menu' || e.repeat || app.hold) return;
+  { const shut = $('pause').classList.contains('hide'); if (e.code === 'KeyP' || (e.code === 'Escape' && !shut)) { setPause(shut); return; } if (!shut) return; } // (under the menu no other key does anything to the game)
   if (e.code === 'Tab') { e.preventDefault(); app.mode === 'pov' ? exitPOV() : enterPOV(rideTarget()); return; }
-  { const shut = $('pause').classList.contains('hide'); if (e.code === 'KeyP' || (e.code === 'Escape' && !shut && app.mode === 'rts')) { setPause(shut); return; } }
   if (app.mode === 'rts') {
     if (e.code === 'Escape') { app.back(); return; }
     if ((e.code === 'KeyA' && (e.ctrlKey || e.metaKey)) || e.code === 'F2') { e.preventDefault(); $('bAll').click(); return; }

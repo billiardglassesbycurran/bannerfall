@@ -160,6 +160,12 @@ body.povon #tutor { top:calc(64px + var(--st)); } body.povon:has(#tutor:not(.hid
 #goals .new { animation:goaldone .7s ease-out; } @keyframes goaldone { 0% { background-color:rgba(170,255,140,.75); } 100% { background-color:rgba(170,255,140,0); } } #povgoal.ok { animation:goalring .7s ease-out; } @keyframes goalring { 0% { box-shadow:0 0 0 0 rgba(170,255,140,.9); } 100% { box-shadow:0 0 0 14px rgba(170,255,140,0); } } #goals .new i, #povgoal.ok i { animation:goaltick .45s ease-out; } @keyframes goaltick { 0% { transform:scale(0); } 65% { transform:scale(1.5); } 100% { transform:scale(1); } }
 @media (max-height:480px) { #goals { max-width:228px; pointer-events:auto; cursor:pointer; min-height:44px; } #goals.all { background:rgba(24,16,9,.97); max-width:300px; } }
 #povgoal { position:fixed; left:50%; top:calc(64px + var(--st)); transform:translateX(-50%); z-index:4; display:flex; align-items:center; gap:8px; width:max-content; max-width:46vw; padding:4px 13px 4px 9px; border:1px solid rgba(216,180,90,.5); border-radius:14px; background-color:rgba(20,13,7,.72); color:#f6e9cc; font-size:13px; line-height:1.2; text-shadow:0 1px 0 #000; pointer-events:none; } #povgoal.ok { color:#c4f0b4; border-color:#8fe07a; }
+/* hero view on an upright phone: name and map under the row of buttons, the Act button above the fighting buttons, messages beside the map */
+@media (orientation:portrait) and (max-width:700px) {
+  #pvname { top:calc(62px + var(--st)); } #pov #miniw { top:calc(124px + var(--st)); } #pov #bAct { bottom:calc(196px + var(--sb)); } #povhelp, #bAct:not(.hide) ~ #povhelp { bottom:calc(256px + var(--sb)); }
+  body.povon #toasts, body.povon:has(#povgoal:not(.hide)) #toasts { top:calc(128px + var(--st)); left:calc(114px + var(--sl)); right:calc(8px + var(--sr)); width:auto; transform:none; } #povgoal { left:auto; right:calc(8px + var(--sr)); transform:none; max-width:calc(100vw - 200px); top:calc(72px + var(--st)); } body.povon #tutor { top:calc(230px + var(--st)); } body.povon:has(#povord:not(.hide)) #toasts { top:calc(196px + var(--st)); }
+}
+@media (orientation:landscape) and (max-width:1000px) { body.povon:has(#povord:not(.hide)) #toasts { left:calc(114px + var(--sl)); right:calc(400px + var(--sr)); width:auto; transform:none; } }
 body.povon #goals, body:not(.povon) #povgoal { display:none; } body.povon:has(#povgoal:not(.hide)) #toasts { top:calc(98px + var(--st)); }
 
 /* ---------------- a reminder for beginners (nudge.js) stands in the line of hints: a tap does it ---------------- */

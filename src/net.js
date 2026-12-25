@@ -514,7 +514,7 @@ export class GuestSync {
       case 'z': { const r = f[4] / 10, life = f[5] / 10; if (SPELLS[f[1]] && spot(f[2] / 100, f[3] / 100) && r > 0 && r < 8 && life >= 0 && life < 20) g.onZone?.({ kind: SPELLS[f[1]], x: f[2] / 100, z: f[3] / 100, r, life }); return; } // a spell's mark on the ground
       case 'c': case 'a': { // a hero begins a special attack: the wind-up... and it lands
         const k = AB[f[2]]; if (!a?.d?.hero || !k) return; const wind = ABIL[k].wind || 0;
-        if (f[0] === 'c') { if (a.team === 0 && T - (this.castT ?? -9) < 1.5) return; a.spec = k === 'spear' ? null : k; a.specAt = T + wind; if (k === 'spear') a.swingT = -wind; g.onCast?.(a, k, wind); return; } // (my own started when I pressed the button)
+        if (f[0] === 'c') { if (a.team === 0 && T - (this.castT ?? -9) < 1.5) return; a.spec = k === 'spear' ? null : k; a.specAt = T + wind; if (k === 'spear' || a.d.horse) a.swingT = -wind; g.onCast?.(a, k, wind); return; } // (my own started when I pressed the button)
         a.spec = k === 'spear' ? null : k; a.cast = null; if (Math.abs((a.specAt ?? -9) - T) > .35) a.specAt = T; if (!a.possessed) a.swingT = 0;
         if (k === 'slam') a.slamAt = { x: a.x + Math.sin(a.yaw) * 1.6, z: a.z + Math.cos(a.yaw) * 1.6 }; if (k === 'frost') for (const o of g.units) if (o.alive && o.team !== a.team && !o.d.ship && dist(o, a) < 5.5) o.frozenT = T + .5;
         if (k === 'chain') { const p = f.slice(3).map(v => v / 100); a.boltPts = p.length >= 6 && p.length <= 18 && p.length % 3 === 0 ? Array.from({ length: p.length / 3 }, (_, i) => p.slice(i * 3, i * 3 + 3)) : null; }

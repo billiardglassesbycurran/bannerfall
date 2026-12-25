@@ -308,11 +308,11 @@ export class Game {
   bears(dt) {
     if ((this.bearT = (this.bearT || 0) + dt) > .5) { this.bearT = 0; for (const a of animals) if (a.bear && a.alive && a.hp > 0 && !a.angry && !(a.calmT > this.time) && BEASTS[a.sp || 'bear'].sense) { let best = null, bd = BEASTS[a.sp || 'bear'].sense; this.unitsNear(a.x, a.z, bd, u => { if (u.alive && !u.d.ship && !u.d.fly && !u.boarded) { const d = Math.hypot(u.x - a.x, u.z - a.z); if (d < bd) { bd = d; best = u; } } }); if (best) { a.angry = best; packJoin(a, best); this.onBear?.(a, best); } } }
     for (const a of animals) {
-      if (a.kick) { const k = a.kick; a.kick = null; if (a.hp > 0 && k.alive && Math.hypot(k.x - a.x, k.z - a.z) < 2.8) this.damage(k, 4, null); } // an elk's kick
+      if (a.kick) { const k = a.kick; a.kick = null; if (a.hp > 0 && k.alive && Math.hypot(k.x - a.x, k.z - a.z) < 2.8) this.damage(k, 4, k.possessed ? a : null); } // an elk's kick
       const e = a.bear && a.hp > 0 && a.angry; if (!e || !e.alive) continue;
       const W = BEASTS[a.sp || 'bear'];
       if (Math.hypot(e.x - a.x, e.z - a.z) < 2 && this.time - a.biteAt > W.gap) {
-        a.biteAt = this.time; this.damage(e, W.bite[e.type === 'peasant' ? 0 : 1], null);
+        a.biteAt = this.time; this.damage(e, W.bite[e.type === 'peasant' ? 0 : 1], e.possessed ? a : null); // (hero view: the guard and the dodge count, and you see where it came from)
         if (e.alive && e.type !== 'peasant' && e.d.dmg > 0 && !e.possessed && (e.task.type === 'idle' || e.task.type === 'move' && !e.task.forced)) this.attack(e, a); // soldiers fight back
       }
     }
@@ -550,7 +550,7 @@ export class Game {
     if (t.possessed && src && src !== t) { const k = guard(this, t, src); if (!k) return; m *= k; } // hero view: dodged, parried or caught on the guard
     let rear = false;
     if (t.kind === 'unit' && src?.kind === 'unit') {
-      if (!src.possessed) m *= PACE; // fights last longer, so manoeuvre matters
+      if (!src.possessed && !(t.possessed && t.d.hero && !t.d.magic)) m *= PACE; // fights last longer, so manoeuvre matters (but not what a played Commander takes: his own blows land in full too, and halved ones hardly scratched him)
       m *= counterMul(src.d, t.d);
       if (!src.d.ranged && !t.d.ship) { // flanking: hits from the side or behind hurt more
         let df = Math.abs(((Math.atan2(src.x - t.x, src.z - t.z) - t.yaw) % TAU + TAU * 1.5) % TAU - Math.PI);
@@ -623,7 +623,7 @@ export class Game {
     }
     (u.abil || (u.abil = {}))[k] = T + ABIL[k].cd;
     const wind = ABIL[k].wind || 0; u.cast = { k, t, at: T + wind }; u.blowW = wind; u.spec = k === 'spear' ? null : k; u.specAt = T + wind; u.cd = Math.max(u.cd, wind + .55); u.path = null;
-    if (k === 'spear') u.swingT = -wind; // (an ordinary overhand blow)
+    if (k === 'spear' || u.d.horse) u.swingT = -wind; // (an ordinary overhand blow; in the saddle he has no other)
     this.onCast?.(u, k, wind); return true;
   }
   /** Counts down a hero's special attack; it lands even if he is walking, but a stun breaks it off. */
@@ -636,13 +636,13 @@ export class Game {
     const T = this.time, fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), dmg = u.d.dmg * (1 + .1 * (u.vet || 0)), foe = o => this.foeOf(u, o); u.swingT = 0;
     const beasts = (x, z, r, k) => { for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - x, a.z - z) - (a.r || .5) <= r && hurtAnimal(a, dmg * k, u, T)) this.onHunt?.(a); }; // the blows that hit all round catch animals too
     if (k === 'spin') { // Whirlwind: everyone within 3 m is hit and thrown back
-      this.unitsNear(u.x, u.z, 4.5, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz) || 1; if (d - (o.d.rad || .4) > 3) return; this.damage(o, dmg * 2.2, u); if (o.alive && !o.d.horse) this.step(o, dx / d * 1.4, dz / d * 1.4); });
+      this.unitsNear(u.x, u.z, 4.5, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz) || 1; if (d - (o.d.rad || .4) > 3) return; this.damage(o, dmg * 2.2, u); if (o.alive && !o.d.horse && !(o.safeT > T)) this.step(o, dx / d * 1.4, dz / d * 1.4); }); // (safeT: the player dodged it)
       beasts(u.x, u.z, 3, 2.2);
     }
     if (k === 'slam') { // Earthshaker: triple damage in front, splash and a 2 s stun around the blow
       const cx = u.x + fx * 1.6, cz = u.z + fz * 1.6; let main = null, md = 2.6, hit = 0;
       this.unitsNear(cx, cz, 4, o => { if (!foe(o)) return; const d = Math.hypot(o.x - cx, o.z - cz); if (d < md) { md = d; main = o; } });
-      this.unitsNear(cx, cz, 4, o => { if (!foe(o) || Math.hypot(o.x - cx, o.z - cz) - (o.d.rad || .4) > 2.8) return; this.damage(o, o === main ? dmg * 4 : dmg * 1.5, u); hit++; if (o.alive) { o.stunT = T + 2; o.path = null; } });
+      this.unitsNear(cx, cz, 4, o => { if (!foe(o) || Math.hypot(o.x - cx, o.z - cz) - (o.d.rad || .4) > 2.8) return; this.damage(o, o === main ? dmg * 4 : dmg * 1.5, u); hit++; if (o.alive && !(o.safeT > T)) { o.stunT = T + 2; o.path = null; } });
       beasts(cx, cz, 2.8, 2.5);
       if (!hit) { const b = this.blds.find(b => b.alive && b.team !== u.team && this.edgeDist({ x: cx, z: cz }, b) < 1.5); if (b) this.damage(b, dmg * 2, u); }
       u.slamAt = { x: cx, z: cz };
@@ -651,7 +651,7 @@ export class Game {
       this.shoot(u, spear, dmg * 3.2, null, 'fireball');
     }
     if (k === 'frost') { // Frost Nova: everyone within 5 m is hurt and frozen
-      this.unitsNear(u.x, u.z, 6.5, o => { if (!foe(o)) return; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d - (o.d.rad || .4) > 5) return; this.damage(o, dmg * 1.6, u); if (o.alive) { o.stunT = T + 3; o.frozenT = T + 3; o.path = null; } });
+      this.unitsNear(u.x, u.z, 6.5, o => { if (!foe(o)) return; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d - (o.d.rad || .4) > 5) return; this.damage(o, dmg * 1.6, u); if (o.alive && !(o.safeT > T)) { o.stunT = T + 3; o.frozenT = T + 3; o.path = null; } });
       this.addZone('ice', u.x, u.z, 5, 8, u); // the ground stays frozen: enemies crossing it are slowed
       beasts(u.x, u.z, 5, 1.6);
     }
