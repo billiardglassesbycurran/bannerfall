@@ -34,9 +34,11 @@ export class Online {
       if (document.hidden) { this.remember(true); L.send({ k: 'away' }); } else { L.heard = this.tickT = now(); L.send({ k: 'back' }); }
     });
     addEventListener('pagehide', () => { const L = this.link; if (!L) return; this.remember(true, 1); if (this.a.game?.over) L.send({ k: 'bye' }); L.close(); }); // the friend sees at once that we are gone
-    addEventListener('hashchange', () => { if (!/^#join=/.test(location.hash) || app.multi) return; if (app.mode === 'menu') this.boot(); else location.reload(); }); // an invite link opened while the game is already on screen
+    addEventListener('hashchange', () => { if (!/^#join=/.test(location.hash) || app.multi || this.going) return; if (app.mode === 'menu') this.boot(); else location.reload(); }); // an invite link opened while the game is already on screen
     setInterval(() => { try { this.tick(); } catch (e) { oops(e); } }, 250);
   }
+
+  go(hash) { this.going = true; this.h.reloadTo(hash); }
 
   // ---------- the lobby ----------
   /** The line under the buttons, and which buttons there are. */
@@ -60,7 +62,7 @@ export class Online {
   async host(code) {
     const a = this.a, want = has(MAP_LIST, a.cfg.map) ? a.cfg.map : 'riverlands';
     if (want !== MAP.id) { // maps are built when the page loads: switch to the chosen one first, then host
-      try { localStorage.setItem('bf.cfg', JSON.stringify(a.cfg)); } catch { /* ignore */ } this.useMap(want, 1 + Math.random() * 99998 | 0); this.h.reloadTo(code ? 'host=' + code : 'host'); return;
+      try { localStorage.setItem('bf.cfg', JSON.stringify(a.cfg)); } catch { /* ignore */ } this.useMap(want, 1 + Math.random() * 99998 | 0); this.go(code ? 'host=' + code : 'host'); return;
     }
     const L = this.open('host', code || newCode()); this.token = null; this.say('Setting up…');
     try { await L.host(this.code, !!code); } catch (e) { if (L === this.link) this.stop(e.message); return; }
@@ -98,7 +100,7 @@ export class Online {
   }
   map(m) {
     if (this.phase !== 'lobby' || !has(MAP_LIST, m.map) || !(Number.isInteger(m.seed) && m.seed >= 0 && m.seed < 1e9)) return;
-    if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { this.say('Loading the map…'); this.useMap(m.map, m.seed); const code = this.code; this.link.close(); this.link = null; this.h.reloadTo('join=' + code); return; }
+    if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { this.say('Loading the map…'); this.useMap(m.map, m.seed); const code = this.code; this.link.close(); this.link = null; this.go('join=' + code); return; }
     this.link.send({ k: 'ready' });
   }
   ready() {
@@ -138,7 +140,7 @@ export class Online {
     const L = this.link; this.trying = true; try { await L.join(this.code, 15000); if (L === this.link && this.phase === 'play') this.introduce(); } catch { /* not yet */ } setTimeout(() => { this.trying = false; }, 2500);
   }
   /** The friend is not there: the battle stands still, and the player is told why. */
-  wait() { const a = this.a; a.hold = true; this.waitT = now(); a.rts.cancel(); a.pov.cancel(); if (document.pointerLockElement) document.exitPointerLock(); a.setPause(false); show('wait', true); this.countdown(); }
+  wait() { const a = this.a; a.hold = true; this.waitT = now(); a.rts.cancel(); a.pov.cancel(); if (document.pointerLockElement) document.exitPointerLock(); a.setPause(false); $('toasts').textContent = ''; show('wait', true); this.countdown(); }
   countdown() {
     const left = this.refused ? 0 : Math.max(0, Math.ceil(WAIT - (now() - this.waitT) / 1000)), txt = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
     txt('waitT', left ? 'Waiting for your friend…' : this.refused ? 'The match is over' : 'Your friend has not come back');
@@ -152,7 +154,7 @@ export class Online {
   friendLeft() {
     if (this.phase !== 'play') return; const g = this.a.game; this.left = true; if (!g || g.over) { this.again(); return; } mem.del(); this.resume(true); this.a.setPause(false); g.over = 'win'; this.h.showEnd('win'); $('endS').textContent = 'Your friend left the match. The day is yours, Commander.'; this.again();
   }
-  leave() { const L = this.link; L?.send({ k: 'bye' }); mem.del(); this.phase = 'idle'; setTimeout(() => { L?.close(); this.h.reloadTo(''); }, 250); }
+  leave() { const L = this.link; L?.send({ k: 'bye' }); mem.del(); this.phase = 'idle'; setTimeout(() => { L?.close(); this.go(''); }, 250); }
   /** The menu button during an online match (the battle goes on behind it). */
   menu() { const on = !!this.a.multi; $('pauseT').textContent = on ? 'MENU' : 'PAUSED'; show('pauseN', on); show('bRestart', !on); $('bQuit').textContent = on ? 'Leave match' : 'Main menu'; }
   /** Things that can't be undone want a second tap. */
@@ -161,7 +163,7 @@ export class Online {
   again(me) {
     const b = $('bReplay'); if (me) { if (!this.link?.open || this.left) { this.a.toast('Your friend has left.', 2); b.classList.add('hide'); return; } if (!this.askedAgain) { this.askedAgain = true; this.link.send({ k: 'again' }); } }
     if (this.left) { b.classList.add('hide'); return; } b.textContent = this.askedAgain ? 'Waiting for your friend…' : this.theyAgain ? 'Your friend wants to play again!' : 'Play again';
-    if (!this.askedAgain || !this.theyAgain || !this.a.game?.over) return; const { role, code, link } = this; this.phase = 'idle'; setTimeout(() => { link.close(); this.link = null; this.h.reloadTo((role === 'host' ? 'host=' : 'join=') + code); }, 300);
+    if (!this.askedAgain || !this.theyAgain || !this.a.game?.over) return; const { role, code, link } = this; this.phase = 'idle'; setTimeout(() => { link.close(); this.link = null; this.go((role === 'host' ? 'host=' : 'join=') + code); }, 300);
   }
 
   // ---------- the way back after a reload ----------
@@ -175,7 +177,7 @@ export class Online {
     const h = location.hash, take = /^#(host|join)(?:=(\w*))?$/.exec(h), clean = () => history.replaceState(null, '', location.pathname + location.search);
     if (take) { mem.del(); clean(); this.h.showSetup('online'); const code = (take[2] || '').toUpperCase(); if (take[1] === 'host') this.host(CODE.test(code) ? code : null); else { $('joinCode').value = code.slice(0, 5); this.join(code, true); } return true; }
     const d = mem.get(); if (!d) return false; if (h.length > 1) { mem.del(); return false; } // (another game was chosen)
-    if (d.map !== MAP.id || (d.map === 'random' && d.seed !== MAP.seed)) { if (d.tried) { mem.del(); return false; } mem.set({ ...d, tried: 1 }); this.useMap(d.map, d.seed); this.h.reloadTo(''); return true; }
+    if (d.map !== MAP.id || (d.map === 'random' && d.seed !== MAP.seed)) { if (d.tried) { mem.del(); return false; } mem.set({ ...d, tried: 1 }); this.useMap(d.map, d.seed); this.go(''); return true; }
     this.h.showSetup('online'); this.back(d).catch(oops); return true;
   }
   async back(d) {

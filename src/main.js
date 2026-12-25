@@ -695,7 +695,7 @@ for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('cl
 for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click', () => { app.cfg.diff = +b.dataset.d; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } app.toast?.(b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 3.5); });
 for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click', () => {
-  if (b.dataset.q === qLevel) return; if (app.multi) { app.toast('The graphics quality can be changed after the match.', 3); return; } // (it reloads the page)
+  if (b.dataset.q === qLevel) return; if (app.multi) { b.parentElement.querySelector('.lbl').textContent = 'Graphics (can be changed after the match)'; return; } // (it reloads the page)
   try { localStorage.setItem('bf.quality', b.dataset.q); localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
   reloadTo('');
 });
