@@ -137,6 +137,7 @@ export function heightAt(x, z) {
 // 0 free · 1 cliff/water/edge · 2 tree · 3 gold · 4 building · 6 berries · 7 farm (walkable)
 export const blocked = new Uint8Array(N * N);
 export const resCell = new Array(N * N).fill(null);
+export const opened = []; // squares that became free since the route finder (path.js) last looked: felled trees, emptied mines
 export const cidx = (x, z) => (z | 0) * N + (x | 0);
 export const cellWalk = (cx, cz) => cx >= 0 && cz >= 0 && cx < N && cz < N && (blocked[cz * N + cx] === 0 || blocked[cz * N + cx] === 7);
 export const walkable = (x, z) => cellWalk(x | 0, z | 0);
@@ -1112,7 +1113,7 @@ export function takeRes(res, amt) {
   const got = Math.min(amt, res.amt); res.amt -= got;
   if (res.amt <= 0 && res.alive) {
     res.alive = false;
-    for (const c of res.cells) { blocked[c] = 0; resCell[c] = null; }
+    for (const c of res.cells) { blocked[c] = 0; resCell[c] = null; opened.push(c); }
     if (res.rt === 'w') addStump(res.x, res.z, res.id);
     if (res.inst) { _m.makeScale(0, 0, 0); for (const m of res.inst.meshes || [res.inst.mesh]) { m.setMatrixAt(res.inst.i, _m); m.instanceMatrix.needsUpdate = true; } }
     if (res.mesh) res.mesh.removeFromParent();

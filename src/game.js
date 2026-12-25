@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { UD, BD, DIFF, CIVS, TECH, AGES } from './data.js';
 import { N, SIZE, WL, heightAt, groundY, blocked, resCell, cellWalk, navCell, navBlock, water, resources, takeRes, BASES, updateAnimals, hurtAnimal, animals, BEASTS, packJoin } from './world.js';
-import { findPath, nearestWalkable } from './path.js';
+import { route, look, regrid, pathTick, nearestWalkable } from './path.js';
+import { crowd } from './crowd.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
 import { M } from './geo.js';
 import { stepEnv, isNight } from './sky.js';
@@ -201,7 +202,7 @@ export class Game {
     const u = {
       id: nextId++, kind: 'unit', type, team, d, x: p.x, z: p.z, y: heightAt(p.x, p.z), yaw: team === 0 ? Math.PI * .75 : -Math.PI * .25,
       hp: d.hp, maxHp: d.hp, task: { type: 'idle' }, path: null, carry: null, cd: 0, swingT: 1, phase: Math.random() * 6, speedNow: 0,
-      batch, slot: batch.alloc(), alive: true, cargo: d.carry ? [] : null, boarded: null, dead: false, deathT: 0, selected: false, possessed: false, scale: d.scale || 1, think: Math.random() * .5, morale: 100, routed: 0, run: 0, px: p.x, pz: p.z,
+      batch, slot: batch.alloc(), alive: true, cargo: d.carry ? [] : null, boarded: null, dead: false, deathT: 0, selected: false, possessed: false, scale: d.scale || 1, think: Math.random() * .5, morale: 100, routed: 0, run: 0, px: p.x, pz: p.z, gs: 0, vx: 0, vz: 0, slipT: 0, side: 0, there: false, atX: NaN, atZ: NaN,
     };
     this.units.push(u); return u;
   }
@@ -239,13 +240,14 @@ export class Game {
     const b = { id: nextId++, kind: 'bld', type, team, d, x, z, y, cx, cz, size: s, hp: built ? d.hp * (this.civ[team].bld || 1) * this.T[team].bldHp * (d.wall ? this.T[team].wallHp || 1 : 1) : 1, maxHp: d.hp * (this.civ[team].bld || 1) * this.T[team].bldHp * (d.wall ? this.T[team].wallHp || 1 : 1), built, progress: built ? 1 : 0, queue: [], rally: null, mesh, alive: true, atkCd: 1, food: (d.food || 0) * (this.civ[team].farm || 1) * this.T[team].farm, farmer: null, cargo: type === 'hall' ? [] : null, selected: false };
     b.prev = [];
     for (let zz = cz; zz < cz + s; zz++) for (let xx = cx; xx < cx + s; xx++) { const i = zz * N + xx; b.prev.push([i, blocked[i]]); blocked[i] = d.walk ? 7 : d.gate ? 8 : 4; bldAt[i] = b; if (d.dock) navBlock[i] = 1; }
+    regrid(b.prev);
     // push units out of the footprint
     if (!d.walk) for (const u of this.units) if (u.alive && bldAt[(u.z | 0) * N + (u.x | 0)] === b) { const p = nearestWalkable(u.x, u.z, 6); if (p) { u.x = p.x; u.z = p.z; u.path = null; } }
     this.setBuildVisual(b);
     this.blds.push(b); if (d.wall) { if (d.gate) for (const u of this.units) if (u.alive && u.team === team) u.path = null; this.joinWalls(b); } this.recount(); return b;
   }
   /** Remove a building without rubble or events (used when loading a save). */
-  unplace(b) { b.alive = false; b.mesh.removeFromParent(); b.scaffold?.removeFromParent(); b.ring?.removeFromParent(); for (const [i, v] of b.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; } if (b.d.wall) this.joinWalls(b); }
+  unplace(b) { b.alive = false; b.mesh.removeFromParent(); b.scaffold?.removeFromParent(); b.ring?.removeFromParent(); for (const [i, v] of b.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; } regrid(b.prev); if (b.d.wall) this.joinWalls(b); }
   setBuildVisual(b) {
     b.mesh.scale.set(1, b.built ? 1 : .12 + .88 * b.progress, 1);
     if (!b.built && !b.scaffold) { b.scaffold = new THREE.Mesh(scaffoldGeo(b.size, b.type === 'tower' ? 5 : b.size > 3 ? 3.2 : 2.2), M.vc); b.scaffold.position.copy(b.mesh.position); b.scaffold.castShadow = true; this.scene.add(b.scaffold); }
@@ -578,7 +580,7 @@ export class Game {
       if (t.cargo?.length) this.ungarrison(t);
       this.onDestroyed?.(t);
       t.mesh.removeFromParent(); t.scaffold?.removeFromParent(); t.selected = false; if (t.ring) { t.ring.removeFromParent(); t.ring = null; }
-      for (const [i, v] of t.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; }
+      for (const [i, v] of t.prev) { blocked[i] = v; bldAt[i] = null; navBlock[i] = 0; } regrid(t.prev);
       if (t.d.wall) { this.joinWalls(t); for (const u of this.units) if (u.alive) u.path = null; } // a breach: everyone re-plans
       if (!t.d.wall) this.rubble(t);
       if (t.type === 'hall') { const more = this.blds.some(b => b.alive && b.team === t.team && b.type === 'hall'); if (!more) this.T[t.team].hallLost = true; this.toast(t.team === 0 ? (more ? 'One of your Town Halls has fallen!' : 'Your Town Hall has fallen!') : (more ? 'An enemy Town Hall burns!' : 'The enemy Town Hall burns!')); }
@@ -659,27 +661,42 @@ export class Game {
       u.x = Math.max(1, Math.min(SIZE - 1, u.x)); u.z = Math.max(1, Math.min(SIZE - 1, u.z));
       u.speedNow = u.d.spd; this.face(u, Math.atan2(dx, dz), dt); return false;
     }
-    if (!u.path || u.repath <= 0 || (u.goal && Math.hypot(u.goal.x - x, u.goal.z - z) > 1.5)) {
-      const far = Math.hypot(x - u.x, z - u.z) > 80; // long marches on the big maps get a bigger search
-      u.path = findPath(u.x, u.z, x, z, reach, far ? 40000 : 14000, this.walkFor(u)); u.pi = 0; u.repath = 3 + Math.random(); u.goal = { x, z };
-      const end = u.path[u.path.length - 1]; if (end && Math.hypot(end.x - x, end.z - z) > reach + 2) u.repath = 6 + Math.random() * 2; // can't get there: don't keep searching
-      if (!u.path.length) { u.path = null; return true; }
+    const sp = u.d.spd, wk = this.walkFor(u), T = this.time; if (T - (u.mvT ?? -9) > dt * 1.5) u.vx = u.vz = 0; u.mvT = T; // (setting off from standing)
+    if (u.there || (reach && Math.hypot(x - u.x, z - u.z) <= reach)) return this.arrive(u, x, z);
+    if (!wk(u.x | 0, u.z | 0)) { const p = nearestWalkable(u.x, u.z, 5, wk); if (p) { const dx = p.x - u.x, dz = p.z - u.z, d = Math.hypot(dx, dz) || 1, k = Math.min(1, sp * dt / d); u.x += dx * k; u.z += dz * k; u.speedNow = sp; this.face(u, Math.atan2(dx, dz), dt); return false; } } // inside something: out by the nearest side
+    let R = u.path; u.repath -= dt;
+    if (R) { // has the goal moved (an enemy on the run, the leader)? In plain sight simply keep after it, else find the way again now and then. A place that can't be walked to stays so until a building goes up or down
+      const m = Math.abs(R.x - x) + Math.abs(R.z - z);
+      if (R.reach !== reach || (R.short && R.v !== R.G.v)) R = null;
+      else if (m && !R.c.length && m < 2) { R.ax = R.ex += x - R.x; R.az = R.ez += z - R.z; R.x = x; R.z = z; R.best = 1e9; }
+      else if (m > 1.5 || (m && u.repath <= 0)) R = null;
     }
-    u.repath -= dt;
-    const wp = u.path[u.pi]; if (!wp) { u.path = null; return true; }
-    const dx = wp.x - u.x, dz = wp.z - u.z, d = Math.hypot(dx, dz), sp = u.d.spd * dt;
-    if (d <= sp + .05) { u.x = wp.x; u.z = wp.z; u.pi++; if (u.pi >= u.path.length) { u.path = null; return true; } }
-    else this.step(u, dx / d * sp, dz / d * sp);
-    u.speedNow = u.d.spd * (u.chillT > this.time ? .5 : 1); this.face(u, Math.atan2(dx, dz), dt);
+    if (!R) {
+      R = route(wk, u.x, u.z, x, z, reach); if (R === null) return this.arrive(u, x, z);
+      if (R) { u.path = R; u.lookT = 0; u.repath = 3; u.atX = u.atZ = NaN; } else R = u.path; // (the search has to wait for the next step: carry on as before)
+    }
+    let wx = u.vx, wz = u.vz, want = sp, a = u.side;
+    if (R) {
+      const near = Math.hypot(R.ax - u.x, R.az - u.z), j = R.j;
+      if ((u.lookT -= dt) <= 0 || (near < .5 && j < R.c.length)) { u.lookT = .25 + u.id % 8 * .02; if (!look(R, u.x, u.z, u.id * .618 % 1)) u.path = null; else if (R.j === j && near < .5) R.tight = true; }
+      const d = Math.hypot(wx = R.ax - u.x, wz = R.az - u.z), togo = (R.c.length - R.j) * 1.42 + d, last = R.j >= R.c.length;
+      if (togo < R.best - .25) { R.best = togo; R.t = T; } else if (T - R.t > 1.2 && !last) { R.t = T; u.slipT = T + 1; } // wedged in a gateway or a crowd: squeeze through for a moment
+      if (last) { if (d < Math.max(.07, Math.hypot(u.vx, u.vz) * dt * .6) || ((reach <= 1.6 || R.short) && d < 3 && T - R.t > .7)) return this.arrive(u, x, z); if (reach <= .6 || R.short) want = Math.min(sp, d * 5 + .25); a *= Math.min(1, d / 2); } // near enough when others stand there; slow down for the last step
+    }
+    // speed and direction change smoothly, so the legs always match the ground
+    const l = Math.hypot(wx, wz) || 1, c = Math.cos(a) * want / l, s = Math.sin(a) * want / l, ax = wx * c - wz * s - u.vx, az = wz * c + wx * s - u.vz, k = Math.min(1, sp * 7 * dt / (Math.hypot(ax, az) || 1)); u.vx += ax * k; u.vz += az * k;
+    if (!this.step(u, u.vx * dt, u.vz * dt)) { u.vx = u.vz = 0; u.lookT = 0; }
+    u.speedNow = Math.max(.02, Math.min(sp * 1.2, u.gs)); if (Math.abs(u.vx) + Math.abs(u.vz) > .3) this.face(u, Math.atan2(u.vx, u.vz), dt);
     return false;
   }
+  arrive(u, x, z) { u.path = null; u.there = false; u.atX = x; u.atZ = z; return true; }
   step(u, dx, dz) {
     if (u.chillT > this.time) { dx *= .5; dz *= .5; } // wading through a Frost Nova's ice
-    const nx = u.x + dx, nz = u.z + dz, wk = this.walkFor(u), ok = (x, z) => wk(x | 0, z | 0);
-    if (ok(nx, nz)) { u.x = nx; u.z = nz; return true; }
-    if (ok(nx, u.z)) { u.x = nx; return true; }
-    if (ok(u.x, nz)) { u.z = nz; return true; }
-    u.repath = Math.min(u.repath || 0, .2); return false;
+    const nx = u.x + dx, nz = u.z + dz, wk = this.walkFor(u);
+    if (wk(nx | 0, nz | 0)) { u.x = nx; u.z = nz; return true; }
+    if (wk(nx | 0, u.z | 0)) { u.x = nx; return true; }
+    if (wk(u.x | 0, nz | 0)) { u.z = nz; return true; }
+    return false;
   }
   /** In reach of the enemy: the first blow of a fight needs a moment to be raised (after that, blows follow at the weapon's own pace, even while chasing). */
   engage(u) { if (this.time - (u.engT ?? -9) > 1.5) u.cd = Math.max(u.cd, u.d.ranged ? WINDUP_BOW : WINDUP); u.engT = this.time; u.spec = u.cast ? u.spec : null; }
@@ -688,7 +705,7 @@ export class Game {
   // ---------------- per-unit AI ----------------
   updateUnit(u, dt) {
     u.cd -= dt; u.swingT += dt; u.speedNow = 0; u.think -= dt;
-    { const mv = Math.hypot(u.x - u.px, u.z - u.pz); u.px = u.x; u.pz = u.z; u.run = mv > u.d.spd * dt * .55 ? Math.min(20, u.run + mv) : Math.max(0, u.run - dt * 5); }
+    { const mv = Math.hypot(u.x - u.px, u.z - u.pz); u.gs += (mv / dt - u.gs) * Math.min(1, dt * 12); u.px = u.x; u.pz = u.z; u.run = mv > u.d.spd * dt * .55 ? Math.min(20, u.run + mv) : Math.max(0, u.run - dt * 5); }
     if (u.blow) stepBlow(this, u);
     if (u.cast) { this.stepCast(u, dt); if (u.cast && !u.possessed) return; } // in the middle of a special attack
     if (u.stunT > this.time && !u.possessed) { u.path = null; return; } // stunned (Earthshaker): reeling, can't move or fight
@@ -914,25 +931,14 @@ export class Game {
     if (this.over && this.over !== 'continue') { /* keep animating */ }
     this.time += dt;
     if (this.god?.on) for (const t of [0, 1]) if (this.god.T[t].res) for (const r of ['f', 'w', 'g', 's']) if (this.T[t][r] < 50000) this.T[t][r] = 99999;
-    this.rebuildHash();
+    this.rebuildHash(); pathTick();
     if ((this.moraleT = (this.moraleT || 0) + dt) >= 1) { this.moraleT = 0; this.moraleTick(); this.envNews(); }
     if (this.cycle) stepEnv(this.env, dt);
     updateAnimals(dt, this.time); this.bears(dt);
     this.field?.update(dt); this.fow?.update(dt); if (this.mission && !this.over) { this.mission.tick?.(this, dt); if ((this.misT = (this.misT || 0) + dt) > 1) { this.misT = 0; this.checkEnd(); } }
     for (const b of this.blds) b.nbNow = 0;
     for (const u of this.units) if (u.alive) { if (u.boarded) { u.x = u.boarded.x; u.z = u.boarded.z; continue; } this.updateUnit(u, dt); }
-    // separation
-    for (const u of this.units) {
-      if (!u.alive || u.boarded) continue;
-      this.unitsNear(u.x, u.z, 1.5, o => {
-        if (o.id <= u.id || !o.alive || !!o.d.ship !== !!u.d.ship || u.d.fly || o.d.fly) return;
-        const dx = o.x - u.x, dz = o.z - u.z, d2 = dx * dx + dz * dz, r = (u.d.rad + o.d.rad) * .95;
-        if (d2 < r * r && d2 > 1e-6) {
-          const d = Math.sqrt(d2), push = (r - d) * .5, ux = dx / d * push, uz = dz / d * push;
-          if (!u.possessed) this.step(u, -ux, -uz); if (!o.possessed) this.step(o, ux, uz);
-        } else if (d2 <= 1e-6) { o.x += .05; }
-      });
-    }
+    crowd(this, dt); // elbow room
     for (const b of this.blds) { b.nb = b.nbNow || 0; if (b.alive) this.updateBuilding(b, dt); }
     this.updateShots(dt);
     if (this.hero && !this.hero.alive && this.heroRespawn > 0 && !this.over) {
