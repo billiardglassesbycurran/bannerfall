@@ -2,6 +2,8 @@
 // will stand on. The taps and clicks themselves are handled in main.js and rts.js.
 import * as THREE from 'three';
 import { N, WL, blocked, heightAt } from './world.js';
+import { bldAt } from './game.js';
+import { BD } from './data.js';
 
 // Two looks per colour: the built-in shapes carry their own colours per corner, the loaded models have none (asking for them would draw those black).
 const MATS = [[0x86ec90, 0x0f5a18, .58], [0xff7460, 0x7a1208, .62]].map(([color, emissive, opacity]) => [true, false].map(vertexColors =>
@@ -9,6 +11,33 @@ const MATS = [[0x86ec90, 0x0f5a18, .58], [0xff7460, 0x7a1208, .62]].map(([color,
 /** Colour a preview (one shape or a group of parts) green or red. */
 export function paintGhost(obj, ok) {
   const m = MATS[ok ? 0 : 1]; obj.traverse(o => { if (o.isMesh) o.material = m[o.geometry.attributes.color ? 0 : 1]; });
+}
+
+const onWall = t => t === 'gate' || t === 'walltower'; // these may also replace a piece of your own wall
+export const spotOK = (g, type, cx, cz) => g.canPlace(type, cx, cz) || (onWall(type) && !!g.gateSpot(0, cx, cz));
+/** The allowed spot nearest to (cx, cz), at most `far` squares away, that the player can see (seen(x, z) of its middle). Gates look for your wall first. */
+export function freeSpot(g, type, cx, cz, far, seen) {
+  const s = BD[type].size;
+  for (const test of onWall(type) ? [(x, z) => g.gateSpot(0, x, z), spotOK.bind(null, g, type)] : [spotOK.bind(null, g, type)]) {
+    let best = null, bd = 1e9;
+    for (let r = 0; r <= far && !(best && r * r > bd); r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx += Math.abs(dz) === r ? 1 : Math.max(1, 2 * r)) {
+      const d = dx * dx + dz * dz; if (d < bd && test(cx + dx, cz + dz) && seen(cx + dx + s / 2, cz + dz + s / 2)) { bd = d; best = [cx + dx, cz + dz]; }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+/** Why you can't build here, in a few words. */
+export function whyNot(g, type, cx, cz) {
+  const s = BD[type].size, n = {}; let lo = 1e9, hi = -1e9;
+  if (cx < 4 || cz < 4 || cx + s > N - 4 || cz + s > N - 4) return 'Too close to the edge of the map.';
+  if (BD[type].dock) return 'A Dock goes on the shore: half on land, half on deep water.';
+  for (let z = cz; z < cz + s; z++) for (let x = cx; x < cx + s; x++) {
+    const v = blocked[z * N + x], h = heightAt(x + .5, z + .5); lo = Math.min(lo, h); hi = Math.max(hi, h);
+    const k = bldAt[z * N + x] ? 'A building is' : v === 2 ? 'Trees are' : v === 3 ? 'Rocks are' : v === 6 ? 'Berry bushes are' : v === 1 ? h < WL + .1 ? 'Water is' : 'A cliff is' : v ? 'Something is' : ''; if (k) n[k] = (n[k] || 0) + 1;
+  }
+  const worst = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; if (worst) return worst + ' in the way.';
+  return hi - lo > 1.3 ? 'The ground is too steep here.' : 'Enemies are standing here.';
 }
 
 const MAXC = 100, GREEN = [.25, .95, .32], RED = [1, .16, .1], FREE = [.62, .5, .32]; // FREE: room here, but not for the whole building

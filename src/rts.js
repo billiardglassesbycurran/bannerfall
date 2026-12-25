@@ -43,6 +43,11 @@ export class RTSView {
       const ex = m.x < E ? -1 : m.x > innerWidth - E ? 1 : 0, ey = m.y < E ? 1 : m.y > innerHeight - E ? -1 : 0;
       if (ex || ey) { this.focus.x += (fx * ey + rx * ex) * sp; this.focus.z += (fz * ey + rz * ex) * sp; }
     }
+    // dragging a building's preview against the edge of the screen moves the map along
+    for (const p of this.ptrs.values()) if (p.mode === 'ghost') {
+      const ex = p.x < 44 ? -1 : p.x > innerWidth - 44 ? 1 : 0, ey = p.y < 70 ? 1 : p.y > innerHeight - 44 ? -1 : 0;
+      if (ex || ey) { this.focus.x += (fx * ey + rx * ex) * sp * .8; this.focus.z += (fz * ey + rz * ex) * sp * .8; this.a.ghostTo(p.x, p.y, p.grab); }
+    }
     // glide after a swipe
     if (Math.abs(this.vel.x) + Math.abs(this.vel.y) > .02) { this.pan(this.vel.x * dt * 1000, this.vel.y * dt * 1000); const d = Math.exp(-dt * 4.5); this.vel.x *= d; this.vel.y *= d; }
     this.dist += (this.distT - this.dist) * Math.min(1, dt * 12);
@@ -52,6 +57,8 @@ export class RTSView {
     const cp = Math.cos(pitch) * this.dist;
     this.cam.position.set(this.focus.x + Math.sin(this.yaw) * cp, this.focus.y + Math.sin(pitch) * this.dist, this.focus.z + Math.cos(this.yaw) * cp);
     this.cam.lookAt(this.focus);
+    // placing a building: the preview stays under the mouse while the view moves, and never gets left behind off the screen
+    if (this.a.pending) { const f = this.focus, k = f.x * 7 + f.z * 131 + this.dist * 17 + this.yaw * 1009; if (!(Math.abs(k - this.seen) < .05)) { this.seen = k; this.still = 0; if (m.in && !this.ptrs.size) this.a.hoverAt(m.x, m.y); } else if (!this.ptrs.size && (this.still += dt) > .12 && this.still < 9) { this.still = 9; this.a.ghostBack?.(); } }
   }
 
   // ---------- picking ----------
@@ -158,7 +165,7 @@ export class RTSView {
   }
   tap(sx, sy, touch, btn, shift, ctrl) {
     const a = this.a;
-    if (a.pending) { const p = this.pickGround(sx, sy); if (p) a.pendingAt(p.x, p.z, this.pick(sx, sy, touch).ent, shift); return; }
+    if (a.pending) { if (!touch && btn === 2) { a.back(); return; } const p = this.pickGround(sx, sy); if (p) a.pendingAt(p.x, p.z, this.pick(sx, sy, touch).ent, shift); return; }
     if (!touch && btn === 2) { this.orderAt(sx, sy, false); return; } // right-click: always an order
     // a tap or left-click does the "smart" thing: with your troops selected, tap an enemy to attack it,
     // the ground to march there, a tree/bush/deer/mine/quarry to gather it; tap your own units to select them
@@ -186,7 +193,7 @@ export class RTSView {
   down(e) {
     this.vel.x = this.vel.y = 0;
     const p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), btn: e.button, type: e.pointerType, mode: null, alt: e.altKey };
-    this.ptrs.set(e.pointerId, p);
+    this.ptrs.set(e.pointerId, p); if (p.type === 'touch' && this.ptrs.size === 1) p.grab = this.a.ghostGrab?.(p.x0, p.y0); // took hold of a building's preview
     if (p.type === 'touch' && this.ptrs.size === 2) { for (const q of this.ptrs.values()) q.mode = 'multi'; this.box.classList.add('hide'); this.pinch = null; }
     // touch: hold a finger still for a moment and the next drag draws a selection box (a short buzz tells you it's ready)
     if (p.type === 'touch' && this.ptrs.size === 1 && !this.a.pending) setTimeout(() => {
@@ -203,6 +210,7 @@ export class RTSView {
     if (p.mode === 'multi') return this.multi();
     if (!p.mode && moved > (p.type === 'touch' ? 10 : 6) && p.btn === 0 && !p.alt && this.a.lineDrag?.('start', p.x0, p.y0)) p.mode = 'line'; // drawing a wall / fence
     if (p.mode === 'line') { this.a.lineDrag('move', p.x, p.y); return; }
+    if (!p.mode && p.grab && moved > 8) p.mode = 'ghost'; if (p.mode === 'ghost') { this.a.ghostTo(p.x, p.y, p.grab); return; }
     if (p.type === 'touch') {
       if (!p.mode && moved > 10) p.mode = (this.boxMode || p.armed) && !this.a.pending ? 'box' : 'pan';
       if (p.mode === 'pan') {

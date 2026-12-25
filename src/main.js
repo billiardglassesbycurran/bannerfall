@@ -26,7 +26,7 @@ import { loadModels, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
-import { paintGhost, Footprint } from './place.js';
+import { paintGhost, Footprint, spotOK, freeSpot, whyNot } from './place.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -285,7 +285,8 @@ app.order = (ent, x, z) => {
 };
 app.setPending = p => {
   app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
-  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' && (p.btype === 'gate' || p.btype === 'walltower') ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : p.type === 'place' ? (isTouch ? 'Tap the map to position, then ✓' : 'Click to place (Shift: place several)') : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : 'a ' + UD[p.unit].name} · ✕ when done` : 'Tap the rally point';
+  $('ptxt').classList.remove('bad'); $('pok').classList.remove('dis'); offerAnother(null);
+  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : 'a ' + UD[p.unit].name} · ✕ when done` : 'Tap the rally point';
 };
 /** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
 app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
@@ -296,8 +297,40 @@ const squares = new Footprint(scene); // the ground it will stand on
 app.startPlace = type => {
   app.setPending({ type: 'place', btype: type });
   ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); scene.add(ghost);
-  const p = rts.pickGround(innerWidth / 2, innerHeight * .42); if (p) moveGhost(p.x, p.z);
+  ghostHome();
 };
+const placeHelp = p => p.btype === 'gate' || p.btype === 'walltower' ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : isTouch ? `Drag the ${BD[p.btype].name} where you want it, then ✓` : 'Click to place (Shift: place several)';
+/** Is this spot in plain view: on the screen and not under the bars? */
+const _sv = new THREE.Vector3(), inView = (x, z, m = 24) => { const s = rts.toScreen(x, heightAt(x, z), z, _sv); return !!s && s[0] > m && s[0] < innerWidth - m && s[1] > 36 + m && s[1] < innerHeight - 48 - m; };
+/** Bring the preview to the middle of the view, onto the nearest spot where the building fits. */
+function ghostHome() {
+  const p = app.pending, c = rts.pickGround(innerWidth / 2, innerHeight * .45) || rts.focus; if (!p) return;
+  moveGhost(c.x, c.z); if (p.ok) return;
+  const f = freeSpot(app.game, p.btype, p.cx, p.cz, 16, (x, z) => inView(x, z, 50)); if (f) { const s = BD[p.btype].size / 2; moveGhost(f[0] + s, f[1] + s); }
+}
+/** The line beside the ✓: how to place it, or in red what is wrong. Also when wood runs short while you are looking for a spot. */
+function placeSays() {
+  const p = app.pending; if (p?.type !== 'place' || LINE[p.btype]) return;
+  const T = app.game.T[0], c = BD[p.btype].cost, poor = ['f', 'w', 'g', 's'].find(k => (c[k] || 0) > (T[k] || 0)), bad = !p.ok ? whyNot(app.game, p.btype, p.cx, p.cz) : poor ? `Not enough ${{ f: 'food', w: 'wood', g: 'gold', s: 'stone' }[poor]}: it costs ${c[poor]}.` : '';
+  $('ptxt').textContent = bad || placeHelp(p); $('ptxt').classList.toggle('bad', !!bad); $('pok').classList.toggle('dis', !!bad); p.bad = !!bad;
+}
+app.placeSays = placeSays;
+/** Dragging the preview: a finger that starts on it takes it along (rts.js). grab = how far from its middle you took hold of it; null = the finger is not on it. */
+app.ghostGrab = (sx, sy) => {
+  const p = app.pending; if (p?.type !== 'place' || LINE[p.btype] || !ghost) return null; const g = ghost.position, s = BD[p.btype].size;
+  if (rts.hitScore(sx, sy, g.x, g.y, g.z, s * .6, s * .5, 34, new THREE.Vector3(), new THREE.Vector3()) > 1) return null;
+  const at = rts.pickGround(sx, sy); return at ? { x: g.x - at.x, z: g.z - at.z } : null;
+};
+app.ghostTo = (sx, sy, grab) => { const at = rts.pickGround(sx, sy); if (at) moveGhost(at.x + grab.x, at.z + grab.z, 1.5); };
+/** The view moved and left the preview behind: bring it back into sight (called when the map has come to rest). */
+app.ghostBack = () => { const p = app.pending; if (p?.type === 'place' && !p.a && ghost && isTouch && !inView(ghost.position.x, ghost.position.z, 4)) ghostHome(); };
+/** You often want more than one house or farm: a button for the next one, for a few seconds (with a mouse, Shift does it). */
+const AGAIN = { house: 1, farm: 1 }; let againT;
+function offerAnother(type) {
+  const b = $('bAnother'); clearTimeout(againT); b.classList.toggle('hide', !type); if (!type) return;
+  b.innerHTML = `<img class="bi" src="${portrait('b:' + type)}" alt=""><span>Another ${BD[type].name}</span>`; b.onclick = e => { e.stopPropagation(); app.sfx('click'); app.startPlace(type); };
+  againT = setTimeout(() => offerAnother(null), 6000);
+}
 const LINE = { wall: 1, fence: 1 }; // buildings drawn as a line (press and drag, or tap start + end)
 /** Cells of a wall line from a to b, stepping only sideways or forwards so there are no diagonal gaps. */
 function wallCells(a, b) {
@@ -323,18 +356,20 @@ function showWallLine(p) {
   squares.line(on);
   $('ptxt').textContent = `${cells.length} ${p.btype} pieces · ${cells.length * cost} wood` + (p.drag ? ' · let go to build' : isTouch ? ' · tap to move the end, then ✓' : ' · click to build');
 }
-function moveGhost(x, z) {
+/** Put the preview at (x, z). snap = how many squares it may slip aside by itself onto a spot where the building fits (for fingers). */
+function moveGhost(x, z, snap = 0) {
   const p = app.pending; if (!p || p.type !== 'place' || !ghost) return;
   const s = BD[p.btype].size; p.cx = Math.round(x - s / 2); p.cz = Math.round(z - s / 2);
   ghost.position.set(p.cx + s / 2, BD[p.btype].dock ? WL + .02 : heightAt(p.cx + s / 2, p.cz + s / 2) + .05, p.cz + s / 2);
-  p.ok = app.game.canPlace(p.btype, p.cx, p.cz) || ((p.btype === 'gate' || p.btype === 'walltower') && !!app.game.gateSpot(0, p.cx, p.cz));
+  p.ok = spotOK(app.game, p.btype, p.cx, p.cz);
+  if (!p.ok && snap && !LINE[p.btype] && !BD[p.btype].dock) { const f = freeSpot(app.game, p.btype, p.cx, p.cz, Math.ceil(snap), (fx, fz) => Math.hypot(fx - x, fz - z) < snap + .8); if (f) { [p.cx, p.cz] = f; p.ok = true; ghost.position.set(p.cx + s / 2, heightAt(p.cx + s / 2, p.cz + s / 2) + .05, p.cz + s / 2); } }
   if (!p.ok && BD[p.btype].dock) { // docks snap onto the nearest bit of shore, so a tap near (or on) the water is enough
     let best = null, bd = 1e9;
     for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) { const d = dx * dx + dz * dz; if (d < bd && app.game.canPlace(p.btype, p.cx + dx, p.cz + dz)) { bd = d; best = [p.cx + dx, p.cz + dz]; } }
     if (best) { [p.cx, p.cz] = best; p.ok = true; ghost.position.set(p.cx + s / 2, WL + .02, p.cz + s / 2); }
   }
   if (LINE[p.btype]) { ghost.visible = !p.a; if (p.a) showWallLine(p); }
-  paintGhost(ghost, p.ok); if (!p.a) squares.show(p.cx, p.cz, s, p.ok);
+  paintGhost(ghost, p.ok); if (!p.a) squares.show(p.cx, p.cz, s, p.ok); placeSays();
 }
 function confirmPlace(keep) {
   const p = app.pending; if (!p || p.type !== 'place') return;
@@ -350,14 +385,15 @@ function confirmPlace(keep) {
     clearLineGhosts(); p.a = null; p.cells = null; if (!keep) app.cancelPending(); else { ghost.visible = true; app.setPending(p); }
     return;
   }
-  if (!app.game.afford(0, d.cost)) { app.toast('Not enough resources.', 2); app.cancelPending(); return; }
+  if (isTouch && !inView(ghost.position.x, ghost.position.z, 0)) { ghostHome(); return; } // never build where you are not looking
+  placeSays(); if (p.bad) { const t = $('ptxt'); t.classList.remove('nudge'); void t.offsetWidth; t.classList.add('nudge'); return; } // the red line says why
   const b = app.game.startBuilding(0, p.btype, p.cx, p.cz, builders);
   if (!b) { app.toast("Can't build there.", 2); return; }
-  if (!keep) app.cancelPending();
+  if (!keep) app.cancelPending(); if (isTouch && AGAIN[p.btype]) offerAnother(p.btype);
 }
 app.pendingAt = (x, z, ent, shift) => {
   const p = app.pending, g = app.game;
-  if (p.type === 'place') { moveGhost(x, z); if (!isTouch) confirmPlace(shift); return; }
+  if (p.type === 'place') { moveGhost(x, z, isTouch ? 3 : 1); if (!isTouch) confirmPlace(shift); return; }
   if (p.type === 'amove') {
     const units = app.sel.filter(e => e.kind === 'unit' && e.team === 0 && e.alive && e.type !== 'peasant');
     g.formation(units, x, z); for (const u of units) u.task.type = 'amove';
@@ -385,7 +421,7 @@ app.lineDrag = (phase, sx, sy) => {
   confirmPlace(true); // stay in drawing mode so you can draw the next stretch; ✕ (or Esc / right-click) when done
   return true;
 };
-app.hoverAt = (sx, sy) => { if (app.pending?.type === 'place') { const p = rts.pickGround(sx, sy); if (p) moveGhost(p.x, p.z); } };
+app.hoverAt = (sx, sy) => { if (app.pending?.type === 'place') { const p = rts.pickGround(sx, sy); if (p) moveGhost(p.x, p.z, 1); } };
 $('pok').addEventListener('click', e => { e.stopPropagation(); confirmPlace(false); });
 $('pno').addEventListener('click', e => { e.stopPropagation(); app.cancelPending(); });
 
