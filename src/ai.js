@@ -285,7 +285,7 @@ export class AI {
     if (T.age >= 1) {
       const first = mix.cav > mix.arch ? ['stable', 'range'] : ['range', 'stable'];
       for (const k of first) if (!nOf(k) && room > yards - 1 && (k === 'range' ? mix.arch : mix.cav) > .08) return k;
-      if (nOf('tower') < Math.min(D.towers, 1 + (time - D.a1) / 150) && s.mil.length >= 4) return 'tower';
+      if ((g.diff || time > 900) && nOf('tower') < Math.min(D.towers, 1 + (time - D.a1) / 150) && s.mil.length >= 4) return 'tower';
       if (!nOf('smith') && s.mil.length >= 7 && g.diff + n / 10 >= 2) return 'smith';
       if (T.age >= 2 && !nOf('workshop') && nOf('range') && (mix.siege > 0 || s.foeB.some(b => b.d.wall || b.type === 'tower')) && g.diff >= 1) return 'workshop';
       if (g.diff >= 1 && !nOf('dock') && !this.noDock && time > (MAP.sea ? 260 : 420) && n >= 14) { if (this.dockSpot === undefined) this.dockSpot = this.findDockSpot(hall); if (!this.dockSpot) this.noDock = true; else return 'dock'; }
@@ -301,7 +301,7 @@ export class AI {
   }
   /** Upgrades: first the ones the army we have can use. */
   research(hall, s, saving) {
-    const g = this.g, T = g.T[this.team]; this.nextTech = null; if (saving || (g.diff === 0 && T.techs.size > g.time / 170)) return;
+    const g = this.g, T = g.T[this.team]; this.nextTech = null; if (saving || (g.diff === 0 && T.techs.size + s.blds.reduce((a, b) => a + b.queue.filter(q => q.tech).length, 0) > Math.max(g.T[1 - this.team].techs.size, g.time / 500))) return; // (a Squire learns about as much as you do)
     let foot = 0, bows = 0, ride = 0; for (const u of s.mil) u.d.cls === 'cav' ? ride++ : u.d.ranged ? bows++ : foot++; const melee = foot + ride;
     const v = { wheelbarrow: 9, handcart: 7, axe: 5, plough: 4, goldmining: 3, forging: melee, chainmail: melee * .9, fletching: bows * 1.2, veterans: foot * .8, ironcast: melee, plate: melee, bodkin: bows, pikemen: foot * .4, marksmen: bows, chivalry: ride, elite: 5, masonry: 2, guardtower: (s.nb.tower || 0) * 2, champions: foot, paladins: ride, royalbows: bows, blastfurnace: melee, gillnets: s.boats.length, careening: s.fleet.length, watch: 1 };
     let best = null, bb = null, bv = 2.5;
@@ -313,8 +313,12 @@ export class AI {
   mix() { // the plan's army, bent toward what our people do best
     if (this.mixC) return this.mixC; const m = { ...this.D.mix }, L = LEAN[this.g.civKeys?.[this.team]] || {}; let t = 0; for (const k in m) t += m[k] *= L[k] || 1; for (const k in m) m[k] /= t; return this.mixC = m;
   }
-  /** How many soldiers to keep. A Squire looks at what you have: a little less than you. */
-  wantArmy() { const A = this.D.army, n = A[0] + this.g.time / A[1]; return Math.min(this.g.diff ? n : Math.max(n, this.s.foes.length * .8 + 2), A[2]); }
+  /** How many soldiers to keep. A Squire takes its measure from you: a few men against a beginner, three for every four of somebody who arms quickly;
+   *  and after half an hour it grows tired of the war. */
+  wantArmy() {
+    const A = this.D.army, t = this.g.time, n = A[0] + t / A[1]; if (this.g.diff) return Math.min(n, A[2]);
+    const f = this.s.foes.length, q = f / clamp(t / 60 * 3.6 - 4, 4, 45); return Math.min(Math.max(n, f * clamp((q - .75) * 2.5, .1, .75) + 1), A[2] - clamp((t - 1900) / 60, 0, A[2] - 8));
+  }
   /** What a building could train now, each with how much we want it. */
   choices(b) {
     const g = this.g, uq = g.civ[this.team].unique?.type, mix = this.mix(), out = [];
@@ -324,18 +328,19 @@ export class AI {
     return out;
   }
   produce(hall, s, danger) {
-    const g = this.g, T = g.T[this.team]; if (T.pop >= T.cap) return; const total = s.mil.length;
-    if (total >= this.wantArmy() * (danger ? 1.25 : 1)) return;
+    const g = this.g, T = g.T[this.team]; if (T.pop >= T.cap) return;
+    let total = s.mil.length; for (const b of s.blds) if (b.type !== 'hall' && b.type !== 'dock') for (const q of b.queue) if (q.type) total++; // (with those in training)
+    const most = this.wantArmy() * (danger && g.diff ? 1.25 : 1);
     // how far each kind of soldier is behind its share of the army decides what the next one is
     const yards = s.blds.filter(b => b.built && b.d.trains && b.type !== 'hall' && b.type !== 'dock'), share = {}, have = {}; let sum = 0;
     for (const b of yards) for (const [t, w] of this.choices(b)) if (share[t] === undefined) sum += share[t] = w;
     for (const u of s.mil) have[u.type] = (have[u.type] || 0) + 1; for (const b of yards) for (const q of b.queue) if (q.type) have[q.type] = (have[q.type] || 0) + 1;
     const rich = T.f > 500 && T.g > 200, k0 = this.keep; if (danger) this.keep = { f: 0, w: 0, g: 0, s: 0 };
     for (const b of yards) {
-      if (b.queue.length >= (rich ? 4 : 2)) continue;
+      if (total >= most) break; if (b.queue.length >= (rich ? 4 : 2)) continue;
       if (b.type === 'temple') { if (s.healers.length < 1 + g.diff && !b.queue.length && total >= 12 && this.can(UD.healer.cost)) g.train(b, 'healer'); continue; }
       const l = this.choices(b).map(([t]) => [t, share[t] / sum - (have[t] || 0) / (total + 4) + Math.random() * .08]).sort((x, y) => y[1] - x[1]);
-      for (const [t, lack] of l) { if (lack < -.12 && !rich && !danger) break; if (this.can(g.stat(this.team, t).cost) && g.train(b, t) === 'ok') { have[t] = (have[t] || 0) + 1; break; } }
+      for (const [t, lack] of l) { if (lack < -.12 && !rich && !danger) break; if (this.can(g.stat(this.team, t).cost) && g.train(b, t) === 'ok') { have[t] = (have[t] || 0) + 1; total++; break; } }
     }
     this.keep = k0;
   }
@@ -384,7 +389,7 @@ export class AI {
     team.sort((a, b) => dist(a, lead) - dist(b, lead)); let sent = 0;
     for (const u of team) {
       if (!this.busy(u) && !(u.d.hero && u.hp < u.maxHp * .4 && bd > 14)) { if (!hold) g.amove(u, lead.x, lead.z); else if (!near2(u, post, 6)) g.moveTo(u, post.x + (Math.random() - .5) * 5, post.z + (Math.random() - .5) * 5); }
-      sent += might(u); if (sent > pT * 2.2 + 2) break; // a lone rider doesn't draw out the whole army
+      sent += might(u); if (sent > (g.diff ? pT * 2.2 + 2 : pT * 1.2 + .5)) break; // a lone rider doesn't draw out the whole army
     }
     if (bad) for (const b of this.bands) if (!(b.stage === 'fight' && b.target?.type === 'hall' && b.target.hp < b.target.maxHp * .5)) this.goHome(b); // the attack can wait: the town is in trouble
     // villagers: hide in the Town Hall when it gets hot (a Squire only thinks of it when the hall itself is burning)
@@ -411,12 +416,15 @@ export class AI {
     for (const b of this.bands) { b.units = b.units.filter(u => u.alive && u.band === b); if (!b.units.length) b.gone = true; } this.bands = this.bands.filter(b => !b.gone);
     const home = s.mil.filter(u => !u.band && !u.raider && !u.scout && !u.boarded), hero = s.heroes.find(h => !h.band);
     if (!danger) {
-      for (const u of home) if (u.task.type === 'idle' && !this.busy(u) && !near2(u, R, 8)) g.amove(u, R.x + (Math.random() - .5) * 8, R.z + (Math.random() - .5) * 8);
+      const back = { x: hall.x * 2 - R.x, z: hall.z * 2 - R.z }; // (a Squire splits its guard: half of it stands behind the Town Hall)
+      for (const u of home) { const Q = !g.diff && u.id % 2 && walkable(back.x | 0, back.z | 0) ? back : R; if (u.task.type === 'idle' && !this.busy(u) && !near2(u, Q, 8)) g.amove(u, Q.x + (Math.random() - .5) * 8, Q.z + (Math.random() - .5) * 8); }
       if (hero && hero.task.type === 'idle') { const q = hero.hp < hero.maxHp * .5 ? { x: hall.x + 6, z: hall.z + 6 } : R; if (!near2(hero, q, 5)) g.moveTo(hero, q.x + 1.5, q.z + 1.5); } // a wounded hero stays by the hall
       for (const h of s.healers) if (h.task.type === 'idle' && !near2(h, R, 5)) g.moveTo(h, R.x, R.z);
     }
     for (const b of this.bands) this.march(b, hall, s);
-    if (danger || time < this.nextAttack) return;
+    if (danger) return;
+    if (!s.foePeas.length && s.foes.length < 4 && time > 300 && this.nextAttack < 1e8 && home.length >= 3 && !this.bands.some(b => b.main)) return void this.launch([...home, ...(hero ? [hero] : [])], this.weakSpot(hall, s)); // they have nobody left to rebuild with: finish it
+    if (time < this.nextAttack) return;
     const main = this.bands.find(b => b.main && b.stage !== 'home'), P = this.power(home), Q = this.power(s.foes), old = this.bands.some(b => b.stage === 'home');
     if (main) { // send the men trained meanwhile after them, as a group, never one by one
       if (g.diff >= 1 && home.length >= 6 - g.diff && time > (this.sentAt || 0) + 45) { this.sentAt = time; this.band(home, main.target, { main: false, join: main }); }
@@ -428,20 +436,24 @@ export class AI {
     const wait = time - (this.readyAt || (this.readyAt = time)); // the longer it waits, the bolder it gets
     if (mine < Q * (D.bold - wait / 600) && !full) return;
     this.readyAt = 0; const men = home.filter(u => !this.wantRaiders || !(u.type === 'lightcav' && home.filter(o => o.type === 'lightcav').indexOf(u) < 3)); if (men.length < 4) return;
+    if (!full) { const at = this.weakSpot(hall, s); men.sort((a, b) => dist(a, at) - dist(b, at)); men.length = Math.max(4, Math.ceil(men.length * D.share)); } // (somebody has to mind the town)
     this.launch(ready ? [...men, hero] : men, this.weakSpot(hall, s)); this.nextAttack = time + D.every;
     g.toast(this.wave === 1 && this.style === 'rusher' ? 'The enemy rushes at you before your walls are up!' : 'The enemy army is marching on you!');
   }
   launch(men, target) { this.wave++; return this.band(men, target, { main: true }); }
   band(units, target, o = {}) { const b = { units: [...units], target, stage: 'march', born: this.g.time, size: units.length, k: 0, ...o }; for (const u of units) u.band = b; this.bands.push(b); return b; }
-  /** Squire: a small party, in proportion to what the player has to meet it with, sent at the edge of the town. It turns back after a while. */
+  /** Squire: a small party, in proportion to what the player has to meet it with, sent at the edge of the town. It turns back after a while.
+   *  Somebody who has just lost his army is left alone to recover; only after 35 minutes does everybody come at once, with a warning. */
   party(hall, s, home, P, Q) {
-    const g = this.g, time = g.time, ask = clamp(Q * (.55 + time / 3600), 3.2, 4 + time / 75), men = []; let p = 0; // it grows bolder as the game goes on
-    for (const u of home.sort((a, b) => (a.d.stone ? 1 : 0) - (b.d.stone ? 1 : 0))) { if (p >= ask || men.length >= home.length * (time > 1500 ? .9 : .7)) break; men.push(u); p += might(u); }
+    const g = this.g, time = g.time, all = time > 2100; if (!all && Q < 3 && s.foes.length < 4) { this.nextAttack = time + 45; return; }
+    if (all && !this.warned) { this.warned = true; this.nextAttack = time + 90; g.toast('Your scouts report: the enemy is gathering everyone for one great attack!', 6); return; }
+    const ask = all ? 1e9 : clamp(Q * (.5 + time / 4500), 3, 4 + time / 90), men = []; let p = 0;
+    for (const u of home.sort((a, b) => (a.d.stone ? 1 : 0) - (b.d.stone ? 1 : 0))) { if (p >= ask || (!all && men.length >= home.length * .6)) break; men.push(u); p += might(u); }
     if (men.length < 3) { this.nextAttack = time + 30; return; }
-    const hero = s.heroes.find(h => !h.band && h.hp > h.maxHp * .6); if (hero && this.wave >= 3) men.push(hero);
-    const hallToo = time > 1300 || this.wave >= 5; let t = null, bs = 1e9; // first the outlying buildings; the Town Hall only later on
-    for (const b of s.foeB) if (!b.d.wall && (hallToo || b.type !== 'hall')) { const v = dist(b, hall) * .12 + (hallToo && b.type === 'hall' ? -4 : 0) + this.guns(b.team, b.x, b.z) * 2; if (v < bs) { bs = v; t = b; } }
-    const b = this.launch(men, t || s.foeB[0]); b.stay = hallToo ? 1e9 : 60 + time / 40; this.nextAttack = time + this.D.every; g.toast('The enemy army is marching on you!');
+    const hero = s.heroes.find(h => !h.band && h.hp > h.maxHp * .6); if (hero && (all || this.wave >= 3)) men.push(hero);
+    let t = null, bs = 1e9; // the outlying buildings; the Town Hall only in the great attack
+    for (const b of s.foeB) if (!b.d.wall && (all || b.type !== 'hall')) { const v = dist(b, hall) * .12 - (all && b.type === 'hall' ? 40 : 0) + this.guns(b.team, b.x, b.z) * 2; if (v < bs) { bs = v; t = b; } }
+    const b = this.launch(men, t || s.foeB[0]); b.stay = all ? 1e9 : 50 + time / 40; this.nextAttack = time + this.D.every; g.toast('The enemy army is marching on you!');
   }
   /** Moves one band of men: along the road together, into the fight, and home again when it goes badly. */
   march(b, hall, s) {

@@ -145,12 +145,12 @@ export const CIV_LIST = Object.keys(CIVS);
 // The computer opponent (ai.js). gather = how fast its villagers work compared with yours; peas = villagers: [at the start, one more every … s, at most];
 // army = soldiers it keeps: [from the start, one more every … s, at most]; bar = first Barracks (s); a1-a3 = when it saves up for the Bronze, Iron and Castle Age;
 // first / every = earliest first attack and the pause between attacks (s); bold = how strong it wants to be, compared with you, before it attacks;
-// nerve = it falls back when its attackers are weaker than this share of the defenders; press = how many of its soldiers go for you at once in hero view;
+// share = how much of the army goes along; nerve = it falls back when its attackers are weaker than this share of the defenders; press = how many of its soldiers go for you at once in hero view;
 // mix = the army it aims for; waveMul = size of Survival waves.
 export const DIFF = [
-  { name: 'Squire', gather: .9, peas: [7, 40, 24], army: [2, 40, 24], bar: 190, a1: 330, a2: 840, a3: 1700, first: 440, every: 200, bold: 1, nerve: .5, towers: 1, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .7 },
-  { name: 'Knight', gather: 1.1, peas: [12, 22, 38], army: [4, 12, 60], bar: 150, a1: 250, a2: 540, a3: 1100, first: 330, every: 130, bold: 1.05, nerve: .55, towers: 2, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: 1 },
-  { name: 'Warlord', gather: 1.35, peas: [16, 16, 44], army: [6, 9, 80], bar: 115, a1: 200, a2: 430, a3: 860, first: 250, every: 95, bold: 1, nerve: .6, towers: 2, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.4 },
+  { name: 'Squire', gather: 1, peas: [7, 40, 24], army: [0, 130, 24], bar: 190, a1: 330, a2: 840, a3: 1700, first: 450, every: 230, bold: 1, share: .6, nerve: .5, towers: 1, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .7 },
+  { name: 'Knight', gather: 1, peas: [7, 33, 30], army: [1, 32, 40], bar: 170, a1: 270, a2: 600, a3: 1200, first: 420, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: 1 },
+  { name: 'Warlord', gather: 1.15, peas: [13, 18, 42], army: [4, 12, 75], bar: 125, a1: 210, a2: 450, a3: 900, first: 300, every: 110, bold: 1.05, share: .9, nerve: .6, towers: 2, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.4 },
 ];
 
 export const MODES = {
