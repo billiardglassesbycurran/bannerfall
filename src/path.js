@@ -2,7 +2,7 @@
 // the squares, once, and everybody going there walks downhill on it. A whole map takes about a millisecond, so a hundred soldiers cost no more
 // than one. The squares are also grouped into connected pieces (the mainland, each island, a walled yard), so a place nobody can walk to is
 // swapped for the nearest one they can reach before any searching is done.
-import { N, cellWalk, opened, water } from './world.js';
+import { N, cellWalk, opened, water, blocked } from './world.js';
 
 const NN = N * N, FAR = 65535, KEEP = 10, WORK = 60000; // WORK = squares searched per game step before the next one has to wait for the next step
 const NONE = [], stack = new Int32Array(NN), grids = new Map(); // walk function -> its grid (each side's land: only your own gates let you through; and the water)
@@ -16,9 +16,9 @@ class Spread {
     const d = this.d, q0 = this.q[0], P = G.piece; d.fill(FAR); for (const b of this.q) b.length = 0;
     this.G = G; this.v = G.v; this.tx = tx; this.tz = tz; this.reach = reach; this.pc = pc; this.at = 0; left -= 800;
     // the squares to end up on: any within reach, else the ones nearest to the goal that can be walked to
-    let r = reach ? Math.max(reach, .75) : 0, c = cellOf(tx, tz), n = 0; if (!r && P[c] === pc) { d[c] = 0; q0.push(c); }
+    let r = reach > .7 ? reach : 0, c = cellOf(tx, tz), n = 0; if (!r && P[c] === pc) { d[c] = 0; q0.push(c); }
     for (let k = 0; k < 2 && !q0.length; k++) {
-      if (k || !r) { c = G.close(tx, tz, pc); r = Math.hypot(c % N + .5 - tx, (c / N | 0) + .5 - tz) + (reach ? .6 : .01); }
+      if (k || !r) { c = G.close(tx, tz, pc); r = Math.hypot(c % N + .5 - tx, (c / N | 0) + .5 - tz) + (reach > .7 ? .6 : .01); }
       const x0 = Math.max(1, tx - r | 0), x1 = Math.min(N - 2, tx + r | 0), z0 = Math.max(1, tz - r | 0), z1 = Math.min(N - 2, tz + r | 0);
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (P[z * N + x] === pc && (x + .5 - tx) ** 2 + (z + .5 - tz) ** 2 <= r * r) { d[z * N + x] = 0; q0.push(z * N + x); }
     }
@@ -55,12 +55,12 @@ class Spread {
 
 /** Which squares one kind of walker can use, and which connected piece each square belongs to. */
 class Grid {
-  constructor(walk) { this.walk = walk; this.p = new Uint8Array(NN); this.piece = new Uint16Array(NN); this.v = 0; this.maps = []; for (let c = 0; c < NN; c++) this.p[c] = walk(c % N, c / N | 0) ? 1 : 0; this.name(); }
+  constructor(walk) { this.walk = walk; this.p = new Uint8Array(NN); this.piece = new Uint16Array(NN); this.size = []; this.v = 0; this.maps = []; for (let c = 0; c < NN; c++) this.p[c] = walk(c % N, c / N | 0) ? 1 : 0; this.name(); }
   name() {
-    const p = this.p, P = this.piece; P.fill(0); this.stale = false;
+    const p = this.p, P = this.piece, S = this.size; P.fill(0); S.length = 1; this.stale = false;
     for (let i = 0, n = 0; i < NN; i++) if (p[i] && !P[i]) {
-      let k = 0; n++; stack[k++] = i; P[i] = n;
-      while (k) { const c = stack[--k]; if (p[c + 1] && !P[c + 1]) { P[c + 1] = n; stack[k++] = c + 1; } if (p[c - 1] && !P[c - 1]) { P[c - 1] = n; stack[k++] = c - 1; } if (p[c + N] && !P[c + N]) { P[c + N] = n; stack[k++] = c + N; } if (p[c - N] && !P[c - N]) { P[c - N] = n; stack[k++] = c - N; } }
+      let k = 0; n++; S[n] = 0; stack[k++] = i; P[i] = n;
+      while (k) { const c = stack[--k]; S[n]++; if (p[c + 1] && !P[c + 1]) { P[c + 1] = n; stack[k++] = c + 1; } if (p[c - 1] && !P[c - 1]) { P[c - 1] = n; stack[k++] = c - 1; } if (p[c + N] && !P[c + N]) { P[c + N] = n; stack[k++] = c + N; } if (p[c - N] && !P[c - N]) { P[c - N] = n; stack[k++] = c - N; } }
     }
   }
   /** Look at one square again. Opening one beside a single piece (a felled tree) simply adds it to that piece. */
@@ -120,18 +120,22 @@ export function lineWalk(ax, az, bx, bz, walk = cellWalk) {
 
 /** The way from (sx,sz) to within `reach` metres of (tx,tz), or as near as one can walk (then .short = metres missing).
  *  null = already there; false = this step's searching is used up, ask again in the next step. Follow it with look(). */
-export function route(walk, sx, sz, tx, tz, reach = 0) {
+export function route(walk, sx, sz, tx, tz, reach = 0, own = false) {
   const G = gridOf(walk), p = G.p, d0 = Math.hypot(tx - sx, tz - sz); if (d0 <= Math.max(reach, .04)) return null;
   let s = cellOf(sx, sz); if (!p[s]) { const f = nearestWalkable(sx, sz, 5, walk); if (!f) return null; s = cellOf(f.x, f.z); }
   const R = { G, v: G.v, x: tx, z: tz, reach, c: NONE, j: -1, ex: tx, ez: tz, ax: tx, az: tz, short: 0, tight: false, best: 1e9, t: 0 }, pc = G.piece[s];
   { const k = (d0 - Math.max(0, reach - .05)) / d0, ex = sx + (tx - sx) * k, ez = sz + (tz - sz) * k; if (p[cellOf(ex, ez)] && clear(p, sx, sz, ex, ez)) return R; } // in plain sight: straight there
   let end = cellOf(tx, tz); if (G.piece[end] !== pc) end = -1;
-  const M = G.map(tx, tz, reach, pc, end, d0); if (!M || (M.d[s] > M.at && left <= 0)) return false; if (!M.grow(s)) { M.start(G, tx, tz, reach, pc); if (!M.grow(s)) return null; } // (standing where a tree was felled after the map was made)
+  const M = G.map(tx, tz, reach, pc, end, own ? 0 : d0); if (!M || (M.d[s] > M.at && left <= 0)) return false; if (!M.grow(s)) { M.start(G, tx, tz, reach, pc); if (!M.grow(s)) return null; } // (standing where a tree was felled after the map was made)
   const c = M.down(s); if (!c) { G.v++; return false; } left -= 100 + c.length;
   if (Math.abs(M.tx - tx) + Math.abs(M.tz - tz) > .05) { // walking with others: leave them as soon as our own place is in sight
     let k = 0; const at = i => clear(p, c[i] % N + .5, (c[i] / N | 0) + .5, tx, tz);
     while (k < c.length && !(Math.abs(c[k] % N - tx) < 40 && Math.abs((c[k] / N | 0) - tz) < 40 && at(k))) k += 3;
-    if (k < c.length) { c.length = k + 1; clear(p, c[k] % N + .5, (c[k] / N | 0) + .5, tx, tz, c); } else { M.grow(end); const b = M.down(end) || []; for (let i = b.length - 2; i >= 0; i--) c.push(b[i]); c.push(end); }
+    if (k < c.length) { c.length = k + 1; clear(p, c[k] % N + .5, (c[k] / N | 0) + .5, tx, tz, c); } else {
+      M.grow(end); const b = M.down(end) || [], A = c.length ? c[c.length - 1] : s, B = b.length ? b[b.length - 1] : end;
+      if (A !== B && !clear(p, A % N + .5, (A / N | 0) + .5, B % N + .5, (B / N | 0) + .5, c)) return own ? null : route(walk, sx, sz, tx, tz, reach, true); // the two ways end on different sides of something
+      for (let i = b.length - 2; i >= 0; i--) c.push(b[i]); c.push(end);
+    }
   }
   R.c = c; const e = c.length ? c[c.length - 1] : s; if (reach || e !== end) { R.ex = e % N + .5; R.ez = (e / N | 0) + .5; }
   R.short = Math.max(0, Math.hypot(R.ex - tx, R.ez - tz) - reach); if (!c.length && Math.hypot(R.ex - sx, R.ez - sz) < .3) return null;
@@ -175,6 +179,17 @@ export function reachable(walk, sx, sz, x, z, taken) {
   const G = gridOf(walk); let s = cellOf(sx, sz); if (!G.p[s]) { const f = nearestWalkable(sx, sz, 5, walk); if (!f) return { x, z }; s = cellOf(f.x, f.z); }
   let c = cellOf(x, z); if (G.piece[c] === G.piece[s] && !(taken && taken.has(c))) { taken?.add(c); return { x, z }; }
   c = G.close(x, z, G.piece[s], taken); if (c < 0) return { x, z }; taken?.add(c); return { x: c % N + .5, z: (c / N | 0) + .5 };
+}
+/** For somebody shut in on a few squares between trees, bushes, rocks and houses: the nearest open place he can squeeze out to, past the plants or rocks only (null = not shut in, or walls hold him). */
+export function wayOut(walk, x, z) {
+  const G = gridOf(walk), pc = G.piece[cellOf(x, z)]; if (!pc || G.size[pc] > 24) return null;
+  let best = null, bd = 5;
+  for (let cz = Math.max(1, z - 4 | 0); cz <= Math.min(N - 2, z + 4 | 0); cz++) for (let cx = Math.max(1, x - 4 | 0); cx <= Math.min(N - 2, x + 4 | 0); cx++) {
+    const q = G.piece[cz * N + cx], d = Math.hypot(cx + .5 - x, cz + .5 - z); if (!q || q === pc || d >= bd || G.size[q] < 400) continue; let ok = true;
+    for (let i = 1, n = Math.ceil(d / .2); i < n && ok; i++) { const b = blocked[(z + (cz + .5 - z) * i / n | 0) * N + (x + (cx + .5 - x) * i / n | 0)]; ok = b !== 1 && b !== 4 && b !== 8; }
+    if (ok) { bd = d; best = { x: cx + .5, z: cz + .5 }; }
+  }
+  return best;
 }
 /** Is the place at (x,z) across the water (a big enough piece of land with a shore), rather than shut in by rocks, trees or walls? */
 export function overWater(walk, x, z) {
