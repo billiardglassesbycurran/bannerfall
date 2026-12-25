@@ -41,7 +41,7 @@ function order(t, at) {
   t = dec(t, at); for (let n = 0; t && n < 5; n++) { if (typeof t.type === 'string' && !['t', 'b', 'res', 'leader', 'ship'].some(k => t[k]?.gone)) break; t = t.resume || t.back; }
   if (!t || typeof t.type !== 'string') return null; if (t.drop?.gone) delete t.drop; return t;
 }
-const AI_SKIP = ['g', 'D', 'S', 'team', 't', 'tick']; // (what the enemy looks up again by itself)
+const AI_SKIP = ['g', 'D', 'S', 'team', 't', 'tick', 's', 'site', 'siteAt', 'siteN', 'lastPeas', 'near', 'guests', 'danger', 'mixC', 'mixT', 'foeMix', 'pressT']; // (what the enemy looks up again by itself)
 const FLAGS = ['raider', 'scout', 'inArmy', 'routed', 'stunT', 'frozenT', 'chillT', 'faceYaw']; // times are the game's own clock, which is saved too
 
 // ---------------- write ----------------
@@ -131,7 +131,7 @@ export function applySave(app, d) {
   if (Array.isArray(d.heroKind)) g.heroKind = d.heroKind.map(k => (k === 'wizard' ? 'wizard' : 'hero')); // the Commander or the Wizard comes back after falling
   if (d.god && g.god.on) g.god.T = [0, 1].map(i => ({ ...d.god.T?.[i] }));
   for (const t of [0, 1]) g.refreshLooks(t);
-  if (d.ai && app.ai) { Object.assign(app.ai, dec(d.ai, at)); app.ai.setStyle(app.ai.style); }
+  if (d.ai && app.ai) { Object.assign(app.ai, dec(d.ai, at)); app.ai.resume(); }
   if (d.ms && g.ms) Object.assign(g.ms, dec(d.ms, at)); if (d.tut && app.tut?.load) app.tut.load(dec(d.tut, at));
   if (d.groups && app.groups) for (const k of Object.keys(d.groups)) if (Array.isArray(d.groups[k])) app.groups[k] = dec(d.groups[k], at).filter(u => u.alive);
   g.recount(); if (d.fow && g.fow) g.fow.load(d.fow);

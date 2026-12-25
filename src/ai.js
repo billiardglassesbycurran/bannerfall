@@ -44,6 +44,12 @@ export class AI {
     const S = STYLES[k] || STYLES.balanced, B = this.g.diffD, a = S.a || 1; this.style = STYLES[k] ? k : 'balanced'; this.S = S;
     this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: [B.peas[0] + (S.peas || 0), B.peas[1], B.peas[2] + (S.peas || 0)], bar: B.bar * (S.bar || 1), a1: B.a1 * a, a2: B.a2 * a, a3: B.a3 * a, bold: B.bold * (S.bold || 1), towers: B.towers + (S.towers || 0), mix: S.mix || B.mix };
   }
+  /** "Continue": the plans have been read back (save.js); every man finds his band again, and the men sent after the army the band they are to join. */
+  resume() {
+    this.setStyle(this.style); const main = this.bands.find(b => b.main);
+    for (const b of this.bands) { b.units = (b.units || []).filter(u => u?.alive); for (const u of b.units) u.band = b; if (b.join) b.join = b === main ? null : main; }
+    if (this.land) for (const u of this.land.units) u.band = this;
+  }
   my(fn) { return this.g.units.filter(u => u.alive && u.team === this.team && !(u.waitT > this.g.time) && (!fn || fn(u))); }
   /** In the middle of a fight, running away, or waiting his turn in front of the one you play as: leave him alone. */
   busy(u) { const T = this.g.time, k = u.task; return u.routed || u.stunT > T || u.waitT > T || (k.type === 'attack' && k.t.alive && k.t.kind === 'unit' && dist(u, k.t) < 14); }
