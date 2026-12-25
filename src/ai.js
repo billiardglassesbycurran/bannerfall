@@ -576,7 +576,7 @@ export class AI {
     }
     if (time < (this.nextLand || 540) || this.danger || this.nextAttack > 1e8) return; const ship = s.boats.find(u => u.d.carry && u.task.type === 'idle' && !u.cargo.length); if (!ship) return;
     const men = s.mil.filter(u => !u.band && !u.raider && !u.scout && !u.boarded && !u.d.stone && u.hp > u.maxHp * .6); this.nextLand = time + 20; if (men.length < 9 + g.diff * 2) return;
-    const at = this.beach(s); if (!at) { this.nextLand = 1e9; return; } men.sort((a, b) => dist(a, ship) - dist(b, ship)); men.length = Math.min(ship.d.carry, 6 + g.diff * 2 + (time / 300 | 0));
+    const at = this.beach(s); if (!at) { this.nextLand = 1e9; return; } men.sort((a, b) => dist(a, ship) - dist(b, ship)); men.length = Math.min(men.length, ship.d.carry, 6 + g.diff * 2 + (time / 300 | 0));
     for (const u of men) { u.band = this; g.setTask(u, { type: 'board', ship }); } this.land = { ship, units: men, at, from: { x: ship.x, z: ship.z }, stage: 'board', t0: time }; this.nextLand = time + 240 - g.diff * 40;
   }
   /** A stretch of shore near the player's town, out of reach of their towers, from where one can walk to it. */
