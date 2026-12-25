@@ -746,6 +746,7 @@ export class Game {
       u.speedNow = u.d.spd; this.face(u, Math.atan2(dx, dz), dt); return false;
     }
     const sp = u.d.spd, wk = this.walkFor(u), T = this.time; if (T - (u.mvT ?? -9) > dt * 1.5) u.vx = u.vz = 0; u.mvT = T; // (setting off from standing)
+    if (!u.path) u.there = false; // (a new order)
     if (u.there || (reach && Math.hypot(x - u.x, z - u.z) <= reach)) return this.arrive(u, x, z);
     if (u.out && Math.hypot(u.out.x - u.x, u.out.z - u.z) < .3) u.out = null;
     if (u.out || !wk(u.x | 0, u.z | 0)) { const p = u.out || nearestWalkable(u.x, u.z, 5, wk); if (p) { const dx = p.x - u.x, dz = p.z - u.z, d = Math.hypot(dx, dz) || 1, k = Math.min(1, sp * dt / d); u.x += dx * k; u.z += dz * k; u.speedNow = sp; this.face(u, Math.atan2(dx, dz), dt); return false; } } // inside something: out by the nearest side
