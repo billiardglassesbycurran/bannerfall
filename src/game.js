@@ -37,7 +37,7 @@ const WINDUP = .28, WINDUP_BOW = .45; // a soldier who has just come into reach 
 export const RANKS = ['', 'Veteran', 'Elite', 'Champion'];
 const CASTLE_HOLD = 300; // seconds a Castle must stand to win Castle mode
 const PACE = .5, TAU = Math.PI * 2;
-const RAZE = .34; // blades do little to timber and stone (a hero's, your own in hero view and any against a wall: .6): a town must not be gone before its owner has turned round, and siege engines are made for it
+const RAZE = .34; // blades do little to timber and stone (a hero's and your own in hero view, except against a Town Hall, and any against a wall: .6): a town must not be gone before its owner has turned round, and siege engines are made for it
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
 const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }) }; // the Wizard's bolts and fireballs glow
