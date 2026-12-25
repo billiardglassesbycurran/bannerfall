@@ -238,16 +238,15 @@ export class HUD {
   ping(x, z) { this.pings.push({ x, z, t: performance.now() }); if (this.pings.length > 6) this.pings.shift(); }
   drawMini() {
     const c = this.mctx, g = this.a.game, K = this.mini.width / N; c.drawImage(this.bg, 0, 0, N * K, N * K);
-    for (const r of resources) if (r.alive && (r.rt === 'g' || r.rt === 's' || r.fish || r.animal)) { c.fillStyle = r.fish ? '#cfefff' : r.bear ? '#5a3418' : r.animal ? '#c08a50' : r.rt === 's' ? '#d8d4ca' : '#ffd84a'; c.beginPath(); c.arc(r.x * K, r.z * K, r.fish || r.animal ? 2.6 : 4, 0, 6.3); c.fill(); }
+    for (const r of resources) if (r.alive && !r.fowHidden && (r.rt === 'g' || r.rt === 's' || r.fish || r.animal)) { c.fillStyle = r.fish ? '#cfefff' : r.bear ? '#5a3418' : r.animal ? '#c08a50' : r.rt === 's' ? '#d8d4ca' : '#ffd84a'; c.beginPath(); c.arc(r.x * K, r.z * K, r.fish || r.animal ? 2.6 : 4, 0, 6.3); c.fill(); }
     const F = g.fow?.on ? g.fow : null;
     for (const b of g.blds) if (b.alive && (!F || !b.team || F.explored(b.x, b.z))) { c.fillStyle = (TEAM_CSS[b.team] || TEAM_CSS[1]).map; c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 1; c.fillRect(b.cx * K, b.cz * K, b.size * K, b.size * K); c.strokeRect(b.cx * K + .5, b.cz * K + .5, b.size * K - 1, b.size * K - 1); }
     for (const u of g.units) if (u.alive && !u.boarded && !u.fowHidden) {
       c.fillStyle = u.selected ? '#ffffff' : (TEAM_CSS[u.team] || TEAM_CSS[1]).dot; c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineWidth = 1;
       const r = u.d.ship ? 4.5 : 2.8; c.beginPath(); c.arc(u.x * K, u.z * K, r, 0, 6.3); c.fill(); c.stroke();
     }
-    if (F) { // fog of war on the minimap: unexplored black, out of sight dimmed
-      const img = this.fogImg || (this.fogImg = c.createImageData(N, N)), d = img.data;
-      for (let i = 0; i < N * N; i++) { d[i * 4 + 3] = F.vis[i] ? 0 : F.seen[i] ? 110 : 235; }
+    if (F) { // fog of war on the minimap: mist over unexplored land, out of sight dimmed
+      const img = this.fogImg || (this.fogImg = c.createImageData(N, N)); F.mini(img.data);
       const fc = this.fogCan || (this.fogCan = Object.assign(document.createElement('canvas'), { width: N, height: N }));
       fc.getContext('2d').putImageData(img, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(fc, 0, 0, N * K, N * K);
     }

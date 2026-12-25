@@ -411,6 +411,7 @@ export function buildTerrain(Q, tex) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const mat = M.pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.defines = { ...mat.defines, FOW_LAND: '', FOW_RELIEF: '' }; // unexplored: veiled spot by spot, with a hint of the hills (fow.js)
   const bump = !!(tex.photo && tex.grassN && M.pbr); // ground normal maps (Medium/High): pebbles, cracks and tufts catch the sun
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tR: { value: tex.rock }, tS: { value: tex.sand }, tCloud: CLOUDS, uTime: U.time });
@@ -509,7 +510,7 @@ export function buildWater(Q) {
     uWA: { value: Array.from({ length: WAKES }, () => new THREE.Vector4()) }, uWB: { value: Array.from({ length: WAKES }, () => new THREE.Vector4()) }, uWN: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
-    uniforms, transparent: true, fog: true, depthWrite: false,
+    uniforms, transparent: true, fog: true, depthWrite: false, defines: { FOW_LAND: '' },
     vertexShader: `uniform mat4 uTexMat; varying vec3 vWP; varying vec4 vRefl;
       #include <fog_pars_vertex>
       void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; vRefl = uTexMat * wp;
@@ -648,7 +649,7 @@ export function buildDistant(scene) {
       c.setHSL(hue, .18, .28 + t * .2).lerp(new THREE.Color(0xe8eef4), Math.min(1, snow)); col.set([c.r, c.g, c.b], i * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.BackSide })); m.position.set(SIZE / 2, 0, SIZE / 2); g.add(m);
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.BackSide })); m.material.defines = { FOW_LAND: '' }; m.position.set(SIZE / 2, 0, SIZE / 2); g.add(m);
   }
   scene.add(g); return g;
 }

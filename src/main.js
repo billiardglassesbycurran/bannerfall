@@ -1,7 +1,7 @@
 // Bannerfall — entry point: renderer, lighting, menus, game modes, input routing and the main loop.
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
-import { cullTiles, setShadowReach, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
+import { cullTiles, setShadowReach, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
@@ -518,7 +518,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.recount();
   app.ai = new AI(g, 1);
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
-  g.fow = new FogOfWar(g, mode !== 'battle' && app.settings.fog !== false);
+  g.fow = new FogOfWar(g, mode !== 'battle' && app.settings.fog !== false, resources);
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0, noSave: true }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
   rts.yaw = -Math.PI / 4;
@@ -922,7 +922,7 @@ renderer.setAnimationLoop(() => {
     const gt = g ? g.time : t, o = ANIMAL;
     for (const s of SPECIES) {
       s.list.forEach((a, i) => {
-        o.hidden = !a.alive || a.fowHidden || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA; if (!o.hidden) { o.x = a.x; o.y = a.y ?? heightAt(a.x, a.z); o.z = a.z; o.yaw = a.yaw; o.dt = dt; o.spd = a.moving ? Math.max(.25, a.spd || .9) : 0; o.dead = a.hp <= 0; o.dT = o.dead ? gt - (a.deadAt ?? gt - 9) : 0; o.swT = a.bear ? gt - a.biteAt : 9; }
+        o.hidden = !a.alive || (a.fowHidden && app.mode !== 'pov') || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA; if (!o.hidden) { o.x = a.x; o.y = a.y ?? heightAt(a.x, a.z); o.z = a.z; o.yaw = a.yaw; o.dt = dt; o.spd = a.moving ? Math.max(.25, a.spd || .9) : 0; o.dead = a.hp <= 0; o.dT = o.dead ? gt - (a.deadAt ?? gt - 9) : 0; o.swT = a.bear ? gt - a.biteAt : 9; }
         s.batch.set(i, o);
       });
       s.batch.flush();
@@ -956,7 +956,7 @@ renderer.setAnimationLoop(() => {
   hud.update(real);
   water.userData.reflect?.(renderer, scene, camera); // mirror image for the water (High quality)
   renderer.shadowMap.needsUpdate = true;
-  camera.updateMatrixWorld(); FOW.cam.value.copy(camera.matrixWorld);
+  camera.updateMatrixWorld(); FOW.cam.value.copy(camera.matrixWorld); { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
   if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff);
 });

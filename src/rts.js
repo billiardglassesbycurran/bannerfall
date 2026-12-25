@@ -111,7 +111,7 @@ export class RTSView {
     const b = this.pickBuilding(sx, sy); if (b) return { ent: b, p: p || new THREE.Vector3(b.x, b.y, b.z) };
     if (rs) return { ent: rs.ent, p: p || new THREE.Vector3(rs.ent.x, 0, rs.ent.z) };
     if (!p) return { ent: null, p: null };
-    { let best = null, bd = touch ? 2 : 1.3; for (const a of animals) if (a.alive) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; best = a; } } if (best) return { ent: best, p }; } // deer
+    { let best = null, bd = touch ? 2 : 1.3; for (const a of animals) if (a.alive && !a.fowHidden) { const d = Math.hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; best = a; } } if (best) return { ent: best, p }; } // deer
     const cx = p.x | 0, cz = p.z | 0, r = touch ? 1 : 0;
     let best = null, bd = 9;
     for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
