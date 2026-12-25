@@ -1,4 +1,4 @@
-// Room for ships (v0.59): a hull is 4 to 12 m long, so every ship gets her own stretch of water, clear of the shore, the docks and the other
+// Room for ships: a hull is 4 to 12 m long, so every ship gets her own stretch of water, clear of the shore, the docks and the other
 // ships. Used for the place a fleet is sent to and for ships that have just been built.
 import { navCell } from './world.js';
 import { pieceAt } from './path.js';
