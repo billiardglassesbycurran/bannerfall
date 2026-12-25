@@ -264,7 +264,7 @@ def main():
               return out; }""")
             print('   ', r)
             check(r['hero'] == hero and r['third']['aimed'] > 0 and r['third']['after'] < r['third']['hp'], f'{hero}: blows land on a farm animal in 3rd person')
-            check(r['first']['aimed'] > 0 and r['first']['after'] < r['first']['hp'] and r['first']['held'] in ('kingsword', 'staff') and not r['third']['held'], f'{hero}: and in 1st person, with the weapon in view')
+            check(r['first']['aimed'] > 0 and r['first']['after'] < r['first']['hp'] and r['first']['held'] in ('kingsword', 'archstaff') and not r['third']['held'], f'{hero}: and in 1st person, with the weapon in view')
             page.wait_for_timeout(600); page.screenshot(path=str(OUT / f'pov_{hero}.png'))
             check(not err_box(page) and not errors, f'{hero} view: no errors ' + (err_box(page) + ' '.join(errors))[:300])
             page.context.browser.close()

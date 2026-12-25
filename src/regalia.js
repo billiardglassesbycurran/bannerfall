@@ -1,5 +1,5 @@
-// The Commander's own gear, so that nobody mistakes him for a trooper: a closed helm of blackened steel edged in gold, with a mane of
-// horsehair in his side's colour, a wolf's fur over his shoulders and a broad sword. Every piece is [slot, shape, colour, place] like
+// The heroes' own gear, so that nobody mistakes them for troopers. The Commander: a closed helm of blackened steel edged in gold, with a mane of
+// horsehair in his side's colour, a wolf's fur over his shoulders and a broad sword. The Wizard: further down. Every piece is [slot, shape, colour, place] like
 // the rest of the soldiers' gear (GEAR in anim.js), in metres.
 import * as THREE from 'three';
 
@@ -68,5 +68,46 @@ function kingsword(steel) {
   return out;
 }
 
+// ---------- the Wizard: a deep hood with burning eyes, a cowl, a silver beard and a staff that carries a star ----------
+const STAR = 0x7fe4ff, SILVER = [0xa9b2bf, 0x808b9b], DUSK = 0x171a26; // (STAR shines by itself, day and night: `shine`)
+/** Marks a shape that shines by itself (see patch in anim.js). */
+export const shine = g => { g.userData.glow = 1; return g; };
+/** A sheet of cloth through rows of points, seen from outside (o) or from inside. */
+const sheet = (rows, o) => { const n = rows[0].length, ix = []; for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if (o) ix.push(a, b, c, b, d, c); else ix.push(a, c, b, b, c, d); } return wool(geo(rows.flat(2), ix)); };
+/** A flat band of gold along a row of points, a little proud of the cloth on both sides. */
+const band = (row, off, w) => { const p = [], ix = []; row.forEach((v, i) => { const q = off(v, i), r = [0, 1, 2].map(k => q[k] - v[k]), l = Math.hypot(...r) || 1; p.push(v[0] - r[0] / l * .004, v[1] - r[1] / l * .004, v[2] - r[2] / l * .004, v[0] + r[0] / l * w, v[1] + r[1] / l * w, v[2] + r[2] / l * w); if (i) { const a = i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a, a - 2, a, a - 1, a - 1, a, a + 1); } }); const g = geo(p, ix).toNonIndexed(); g.computeVertexNormals(); g.setIndex([...Array(g.attributes.position.count).keys()]); return g; };
+const ARCH = [[-.8, -1], [-.93, -.62], [-1, -.2], [-.98, .22], [-.84, .6], [-.52, .88], [0, 1], [.52, .88], [.84, .6], [.98, .22], [1, -.2], [.93, -.62], [.8, -1]]; // the opening of the hood, from collar to collar
+const HOOD = [[.172, .112, .238, -.115, .085], [.168, .134, .262, -.13, .085], [.1, .15, .286, -.135, .06], [.01, .156, .289, -.14, .02], [-.08, .15, .266, -.14, -.01], [-.15, .126, .214, -.14, -.02], [-.2, .086, .13, -.14, -.01], [-.222, .035, .03, -.14, 0]]; // from the brim to the back of the head: z, half its width, its top, its foot, how far the foot lies behind the top
+const ring = ([z, w, top, foot, lean], grow = 0) => ARCH.map(([x, y]) => { const m = (top + foot) / 2, h = (top - foot) / 2 + grow; return [x * (w + grow), m + y * h, z - lean * (1 - y) / 2 + (Math.abs(x) < .1 && y > 0 ? .012 : 0)]; });
+function hood() {
+  const out = [], rows = HOOD.map(r => ring(r)), H = (g, c, m = here()) => out.push(['head', g, c, m]);
+  H(sheet(rows, true), 'team-'); H(sheet(HOOD.map(r => ring(r, -.007)), false), VOID); // the cloth, and the dark inside it
+  H(band(rows[0], (v, i) => rows[1][i], .024), GOLD);
+  for (const s of [-1, 1]) H(shine(new THREE.OctahedronGeometry(.0135).scale(1.5, .62, .7).rotateZ(s * .3)), STAR, here().setPosition(s * .034, .083, .118));
+  H(new THREE.OctahedronGeometry(.024).scale(.8, 1.25, .5), GOLD, here().setPosition(0, .243, .184)); H(shine(new THREE.OctahedronGeometry(.0165).scale(.8, 1.25, .8)), STAR, here().setPosition(0, .243, .19));
+  // the beard: locks of silver hair from cheek to cheek, longest at the chin
+  const P = [[], []], I = [[], []], f = new THREE.Vector3(), e = new THREE.Vector3();
+  for (let i = 0; i < 9; i++) { const u = (i - 4) / 4, k = i % 2, len = .3 - .17 * Math.abs(u) ** 1.3 - k * .05, a = [u * .07, .02 + .05 * u * u, .122 - .05 * u * u], t = [u * .055, a[1] - len, a[2] + .115 - .05 * Math.abs(u)], w = .025, o = P[k].length / 3; e.set(1, 0, -u * .7).normalize(); f.set(u * .7, 0, 1).normalize(); for (const [q, r] of [[0, .8], [.45, 1]]) for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) P[k].push(a[0] + (t[0] - a[0]) * q + (e.x * x + f.x * z) * w * r, a[1] + (t[1] - a[1]) * q, a[2] + (t[2] - a[2]) * q + .03 * Math.sin(q * 3) + (e.z * x + f.z * z) * w * r); P[k].push(...t); for (let c = 0; c < 4; c++) { const d = (c + 1) % 4; I[k].push(o + c, o + c + 4, o + d, o + d, o + c + 4, o + d + 4, o + c + 4, o + 8, o + d + 4); } }
+  P.forEach((p, k) => { const g = geo(p, I[k]).toNonIndexed(); g.computeVertexNormals(); g.setIndex([...Array(g.attributes.position.count).keys()]); H(wool(g), SILVER[k]); });
+  return out;
+}
+/** The cowl: cloth in folds round his neck and shoulders, with a hem of gold and a clasp that shines. */
+function cowl() {
+  const n = 28, R = [[.1, .095, .235], [.145, .13, .24], [.195, .15, .2], [.225, .165, .13], [.24, .175, .05]], rows = R.map(([x, z, y], j) => [...Array(n + 1)].map((_, i) => { const a = i / n * Math.PI * 2 - Math.PI, c = Math.cos(a), s = Math.sin(a), f = 1 + (j / 4) * .055 * Math.cos(a * 9), tip = j === 4 ? .07 * Math.max(0, c) ** 3 + .1 * Math.max(0, -c) ** 3 : 0; return [s * x * f, y - tip - (4 - j) * .02 * Math.max(0, c) ** 2 - (j === 4 ? .012 * Math.cos(a * 9) : 0), (c > 0 ? .02 : -.045) + c * z * f]; }));
+  const last = rows[4], c = last[n >> 1];
+  return [['chest', sheet(rows, false), 'team-', here()], ['chest', sheet(rows.map(r => r.map(([x, y, z]) => [x * .97, y - .006, z * .97])), true), DUSK, here()], ['chest', band(last, (v, i) => rows[3][i], .024), GOLD, here()],
+    ['chest', new THREE.OctahedronGeometry(.046).scale(.8, 1.1, .4), GOLD, here().setPosition(0, .1, c[2] + .004)], ['chest', shine(new THREE.OctahedronGeometry(.031).scale(.8, 1.15, .7)), STAR, here().setPosition(0, .1, c[2] + .014)]];
+}
+/** The staff: dark wood bound in gold, two horns of gold at its head, and between them a crystal with splinters round it. */
+function archstaff() {
+  const WOOD = 0x2a1d16, out = [], h = (g, c, m = here()) => out.push(['handslotl', g, c, m]), at = (x, y, z, rz = 0, ry = 0) => new THREE.Matrix4().makeRotationY(ry).multiply(new THREE.Matrix4().makeRotationZ(rz)).setPosition(x, y, z);
+  h(new THREE.CylinderGeometry(.021, .018, 1.72, 7), WOOD, at(0, -.2, 0)); h(new THREE.ConeGeometry(.02, .1, 7).rotateX(Math.PI), GOLD, at(0, -1.08, 0));
+  for (const y of [-.98, -.14, .14, .6]) h(new THREE.CylinderGeometry(.026, .026, .022, 8), GOLD, at(0, y, 0)); h(new THREE.CylinderGeometry(.045, .024, .075, 8), GOLD, at(0, .665, 0));
+  const horn = new THREE.CatmullRomCurve3([[.02, .68], [.1, .73], [.142, .83], [.118, .94], [.05, 1.03]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+  for (let i = 0; i < 3; i++) { const g = new THREE.TubeGeometry(horn, 9, .017, 5), P = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3(); for (let j = 0; j < P.count; j++) { const t = (j / 6 | 0) / 9; horn.getPointAt(Math.min(1, t), c); v.fromBufferAttribute(P, j).sub(c).multiplyScalar(1.15 - t * 1.1).add(c); P.setXYZ(j, v.x, v.y, v.z); } h(g, GOLD, at(0, 0, 0, 0, i * 2.094)); }
+  h(shine(new THREE.OctahedronGeometry(.062).scale(.8, 1.75, .8)), STAR, at(0, .87, 0)); for (let i = 0; i < 3; i++) { const a = i * 2.094 + 1.05; h(shine(new THREE.OctahedronGeometry(.017).scale(.7, 1.7, .7)), STAR, at(Math.sin(a) * .088, .82 + i * .055, Math.cos(a) * .088, .3)); }
+  return out;
+}
+
 /** The pieces, for GEAR in anim.js. */
-export const REGALIA = { helm, mantle, kingsword: () => kingsword(0xd6dbe1) };
+export const REGALIA = { helm, mantle, kingsword: () => kingsword(0xd6dbe1), hood, cowl, archstaff };

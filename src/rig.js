@@ -18,11 +18,14 @@ const BLOW = /slash|over|leap|plant|kick|spin|atk|attack|bolt|fire|nova|chain|th
 const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // bones a rider's fighting clip drives; the rest stay seated
 const ARMS = /Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // 'a*b' mixes: only the arms come from b (its back is often hunched over the weapon)
 
+// ... and what the left hand holds: a bow at ease or a staff (hand = where [to his left, up, ahead, metres], dir = which way the weapon's top points; swing = how far it goes along with his steps).
+// cast = the arm does what the clip says, and the staff leans the way the forearm goes instead of lying along it
+const LEFT = { bow: { hand: [.31, .97, .2], dir: [.12, .82, .56] }, staff: { hand: [.36, 1.1, .3], dir: [.03, 1, .05] }, stride: { hand: [.35, 1.1, .3], dir: [.05, 1, .14], swing: .1 }, trail: { hand: [.33, 1.02, .16], dir: [.1, .72, .69], swing: .16 }, cast: {} };
 const CARRY = { low: [-.3, -.58, .76], side: [-.68, -.48, .55] }; // the weapon's direction (x = to his left, y = up, z = ahead)
 /** 'seat+a>b@pace*arms|left%carry&swinging arms' → its parts. */
 export function parseClip(n) {
   const m = /^(?:([^+*|>@%&]+)\+)?([^+*|>@%&]+)(?:>([^+*|>@%&]+)@([\d.]+))?(?:\*([^+*|%&]+))?(?:\|([^+*|%&]+))?(?:%(\w+))?(?:&([LRP]+))?$/.exec(n) || [];
-  return { seat: m[1], main: m[2], to: m[3], pace: +m[4] || 0, arms: m[5], left: m[6], carry: CARRY[m[7]], free: m[8] && [m[8].includes('L') && 'Left', m[8].includes('R') && 'Right'].filter(Boolean), reach: m[8] === 'P' };
+  return { seat: m[1], main: m[2], to: m[3], pace: +m[4] || 0, arms: m[5], left: m[6], carry: CARRY[m[7]], hold: LEFT[m[7]], free: m[8] && [m[8].includes('L') && 'Left', m[8].includes('R') && 'Right'].filter(Boolean), reach: m[8] === 'P' };
 }
 
 // ---------- moves made here: the packs have no spear work, so the spear arm is placed joint by joint over the sword-and-shield stance ----------
@@ -50,6 +53,10 @@ export const SYNTH = {
   '~spear_high': { base: 'ss_idle', dur: .95, at: stab({ hand: [-.34, 1.5, -.12], dir: [.06, -.12, 1], turn: -.5, lean: -.04 }, { hand: [-.12, 1.42, .6], dir: [.06, -.34, 1], turn: .45, lean: .24 }) },
 };
 
+// the archer's hands (hand bones: fingers along +Y, the palm faces +Z, centimetres): where the string lies in the drawing fingers, where the arrow passes his bow fist,
+// the middle of the string at rest, how an arrow sticks out of his drawing hand before it lies on the string; and the moments of bow_draw (s)
+const HOOK = [0, 11.5, 5], REST = [-5.2, 8.8, 2.6], STRING = [.8, -7.3, 5.3], HELD = [.35, -.25, .9], NOCK = { take: .37, on: .6, full: .84 };
+const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Quaternion(), _h = new THREE.Vector3(), _g = new THREE.Vector3(), _y = new THREE.Vector3(), _p1 = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _va = new THREE.Vector3(), _vc = new THREE.Vector3(), _vd = new THREE.Vector3(), _ve = new THREE.Vector3(), _mb = new THREE.Matrix4();
 /** Bend an arm (or leg) so its end reaches a point: a = shoulder, b = elbow, c = wrist positions, t = the target (pulled into reach), pole = which way the elbow points. Returns the new elbow. */
 export function bend(a, b, c, t, pole, out) {
@@ -73,7 +80,7 @@ export class Skel {
     this.up = new Uint8Array(n); this.arm = new Uint8Array(n); this.larm = new Uint8Array(n);
     this.names.forEach((nm, i) => { this.up[i] = UPPER.test(nm); this.arm[i] = ARMS.test(nm); this.larm[i] = ARMS.test(nm) && /Left/.test(nm); });
     this.wq = new Float32Array(n * 4); this.wp = new Float32Array(n * 3); // where every bone is, after solve()
-    this.R = {}; this.I = {}; this.sc = 1; // readers and loop measurements by clip; sc = body → game size (set once the body has been measured)
+    this.R = {}; this.I = {}; this.none = -1; this.sc = 1; // readers and loop measurements by clip; sc = body → game size (set once the body has been measured)
   }
   /** Rotation and place of every bone from its local rotations q and the hips' place hp. scale = game units per rest unit. */
   solve(q, hp, scale = this.s) {
@@ -100,10 +107,23 @@ export class Skel {
   at(name, out) { return out.fromArray(this.wp, this.id[name] * 3); }
   /** Local rotation of bone i from the solved ones. */
   local(i, out) { const p = this.par[i]; _qa.fromArray(this.wq, i * 4); (p < 0 ? _qb.copy(this.baseQ) : _qb.fromArray(this.wq, p * 4)).invert(); _qb.multiply(_qa).toArray(out, i * 4); }
+  /** An archer's bow, string and arrow, set on the posed body (after solve and the finishing touches): t = how far he is in bow_draw (s), -1 = he is not shooting.
+   *  He takes an arrow from the quiver, lays it on the string and draws: the string follows his fingers, the arrow points from them past his fist, and the bow turns square to it. */
+  bow(t, scale = this.s) {
+    const id = this.id, L = id.mixamorigLeftHand, R = id.mixamorigRightHand, s = id.mixamorigLeft_arch2, a = id.mixamorigarrow; this.none = -1; if (s === undefined || a === undefined) return;
+    const { wp, wq } = this, on = (i, p, out) => out.fromArray(p).multiplyScalar(scale).applyQuaternion(_qa.fromArray(wq, i * 4)).add(_va.fromArray(wp, i * 3)), H = on(R, HOOK, _h), k = ease(NOCK.on, NOCK.full, t);
+    H.toArray(wp, a * 3); if (t < NOCK.take) { this.none = a; return; } // (no arrow in his hand yet)
+    if (k > 0) for (let i = 0; i < 2; i++) { // (twice: the fist moves a little as the wrist turns)
+      const d = on(L, REST, _g).sub(H).normalize(), y = _y.set(0, 1, 0).applyQuaternion(_qa.fromArray(wq, L * 4)); this.spin(this.below('mixamorigLeftHand'), _p1.fromArray(wp, L * 3), _qc.setFromUnitVectors(y, d).slerp(ONE, 1 - k)); H.toArray(wp, a * 3);
+    }
+    const m = ease(NOCK.on - .05, NOCK.on, t); if (m > 0) { _va.fromArray(wp, s * 3).add(_y.copy(H).sub(on(L, STRING, _g)).multiplyScalar(m)).toArray(wp, s * 3); }
+    const hold = _y.fromArray(HELD).normalize().applyQuaternion(_qa.fromArray(wq, R * 4)), to = on(L, REST, _g).sub(H).normalize(); _qc.setFromUnitVectors(UP, hold.lerp(to, ease(NOCK.take + .08, NOCK.on, t)).normalize()).toArray(wq, a * 4);
+  }
   /** The matrices the graphics card needs (3 rows of 4 numbers per bone), written into out from offset o. */
   write(out, o, scale = this.s) {
-    const { wq, wp, inv, n } = this;
+    const { wq, wp, inv, n, none } = this;
     for (let i = 0; i < n; i++) {
+      if (i === none) { out.fill(0, o + i * 12, o + i * 12 + 12); for (let c = 0; c < 3; c++) out[o + i * 12 + c * 4 + 3] = wp[i * 3 + c]; continue; } // something that is not there: shrunk to nothing in his hand
       const x = wq[i * 4], y = wq[i * 4 + 1], z = wq[i * 4 + 2], w = wq[i * 4 + 3], e = inv[i].elements;
       const r00 = (1 - 2 * (y * y + z * z)) * scale, r01 = 2 * (x * y - w * z) * scale, r02 = 2 * (x * z + w * y) * scale, r10 = 2 * (x * y + w * z) * scale, r11 = (1 - 2 * (x * x + z * z)) * scale, r12 = 2 * (y * z - w * x) * scale, r20 = 2 * (x * z - w * y) * scale, r21 = 2 * (y * z + w * x) * scale, r22 = (1 - 2 * (x * x + y * y)) * scale;
       const k = o + i * 12;
@@ -166,6 +186,8 @@ export function sample(sk, all, name) {
     if (P.main === 'sit') astride(sk, Q, H);
     if (P.reach) { sk.solve(Q, H); reach(sk, seat ? 0 : .3); for (const i of sk.order) sk.local(i, Q); }
     else if (P.free) { sk.solve(Q, H); const g = Math.min(1, Math.max(0, (pace - 1.3) / 2.8)), s = Math.cos((u - A.phase + .25) * 6.28319); for (const side of P.free) swingArm(sk, side, side === 'Left' ? -s : s, g); for (const i of sk.order) if (sk.arm[i]) sk.local(i, Q); }
+    if (P.hold) { sk.solve(Q, H); holdLeft(sk, P.hold, P.hold.swing ? Math.cos((u - A.phase + .25) * 6.28319) * P.hold.swing : 0, !!seat); for (const i of sk.order) if (sk.larm[i]) sk.local(i, Q); }
+    if (/^xb_/.test(P.arms || P.main)) { sk.solve(Q, H); brace(sk); for (const i of sk.order) if (sk.larm[i]) sk.local(i, Q); }
     if (P.carry) { sk.solve(Q, H); aimHand(sk, P.carry); sk.local(sk.id.mixamorigRightHand, Q); }
     if (S) { sk.solve(Q, H); place(sk, S.at(u * S.dur), !!seat); for (const i of sk.order) sk.local(i, Q); }
     q.set(Q, f * nB * 4); h.set(H, f * 3);
@@ -201,6 +223,24 @@ function place(sk, o, seated) {
   const L = new THREE.Vector3(o.left[0] * m + sk.wp[sk.hips * 3], o.left[1] * m + (seated ? hy - m : 0), o.left[2] * m + sk.wp[sk.hips * 3 + 2]), la = sk.at('mixamorigLeftArm', V()), lb = sk.at('mixamorigLeftForeArm', V()), le = bend(la, lb, sk.at('mixamorigLeftHand', V()), L, new THREE.Vector3(.7, -.5, -.6), V());
   sk.spin(sk.below('mixamorigLeftArm'), la, new THREE.Quaternion().setFromUnitVectors(lb.clone().sub(la).normalize(), le.clone().sub(la).normalize()));
   const l2 = sk.at('mixamorigLeftForeArm', V()), h2 = sk.at('mixamorigLeftHand', V()); sk.spin(sk.below('mixamorigLeftForeArm'), l2, new THREE.Quaternion().setFromUnitVectors(h2.sub(l2).normalize(), L.clone().sub(l2).normalize()));
+  const f = L.clone().sub(l2).normalize(), P = new THREE.Vector3(-1, -.35, -.25); P.addScaledVector(f, -f.dot(P)).normalize(); _qa.setFromRotationMatrix(_mb.makeBasis(new THREE.Vector3().crossVectors(f, P), f, P)).toArray(sk.wq, sk.id.mixamorigLeftHand * 4); // the wrist straight, the palm toward the crossbow
+}
+/** The left hand round a bow or a staff (LEFT): the arm brings it there, the wrist turns until the thumb (the bone's -X) points up the weapon. s = how far forward it swings with this step. */
+function holdLeft(sk, o, s, seated) {
+  const m = sk.m, V = () => new THREE.Vector3(), A = 'mixamorigLeftArm', F = 'mixamorigLeftForeArm', W = 'mixamorigLeftHand', turn = (n, from, to) => sk.spin(sk.below(n), sk.at(n, V()), new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize()));
+  if (o.hand) {
+    const hy = sk.wp[sk.hips * 3 + 1], t = new THREE.Vector3(o.hand[0] * m + sk.wp[sk.hips * 3], o.hand[1] * m + (seated ? hy - m : 0), (o.hand[2] + s) * m + sk.wp[sk.hips * 3 + 2]), a = sk.at(A, V()), b = sk.at(F, V()), e = bend(a, b, sk.at(W, V()), t, new THREE.Vector3(.5, -.6, -.7), V());
+    turn(A, b.clone().sub(a), e.clone().sub(a)); const b2 = sk.at(F, V()); turn(F, sk.at(W, V()).sub(b2), t.clone().sub(b2));
+  }
+  const f = sk.at(W, V()).sub(sk.at(F, V())).normalize(), X = o.dir ? new THREE.Vector3(...o.dir) : new THREE.Vector3(f.x * .7, 1 + f.y * .4, f.z * .7); X.normalize().negate();
+  f.addScaledVector(X, -X.dot(f)); if (f.lengthSq() < .02) f.set(0, 0, 1).addScaledVector(X, -X.z); f.normalize(); _qa.setFromRotationMatrix(_mb.makeBasis(X, f, new THREE.Vector3().crossVectors(X, f))).toArray(sk.wq, sk.id[W] * 4);
+}
+/** A crossbow lies on the palm of the left hand, a forearm's length ahead of the right one (which holds its handle: +X = its top side, +Y = where it points). */
+function brace(sk) {
+  const V = () => new THREE.Vector3(), R = _qa.fromArray(sk.wq, sk.id.mixamorigRightHand * 4).clone(), ax = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(R), Z = ax(1, 0, 0), Y = ax(0, .55, -.84).normalize(), c = sk.m * .01;
+  const W = sk.at('mixamorigRightHand', V()).add(ax(8.6, 41, 3.7).multiplyScalar(c)).addScaledVector(Y, -9.5 * c).addScaledVector(Z, -5 * c), A = 'mixamorigLeftArm', F = 'mixamorigLeftForeArm', H = 'mixamorigLeftHand', a = sk.at(A, V()), b = sk.at(F, V()), e = bend(a, b, sk.at(H, V()), W, new THREE.Vector3(.7, -.8, -.1), V());
+  const turn = (n, from, to) => sk.spin(sk.below(n), sk.at(n, V()), new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize())); turn(A, b.clone().sub(a), e.clone().sub(a)); const b2 = sk.at(F, V()); turn(F, sk.at(H, V()).sub(b2), W.clone().sub(b2));
+  _qa.setFromRotationMatrix(_mb.makeBasis(new THREE.Vector3().crossVectors(Y, Z), Y, Z)).toArray(sk.wq, sk.id[H] * 4);
 }
 /** An empty arm swings as people walk and run: forward with the opposite leg, the elbow bent more the faster he goes. s = -1 (back) .. 1 (forward), g = 0 (strolling) .. 1 (running). */
 function swingArm(sk, side, s, g) {

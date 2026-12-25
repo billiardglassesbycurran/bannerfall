@@ -11,8 +11,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
 import { horseGeo, horseMap } from './horse.js';
-import { capeGeo } from './cape.js';
-import { REGALIA, IRON, GOLD } from './regalia.js';
+import { capeGeo, behindCape } from './cape.js';
+import { REGALIA, IRON, GOLD, shine } from './regalia.js';
 import { clamp, file, smooth } from './util.js';
 
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
@@ -58,7 +58,7 @@ const FALLS = [['d_back', 1.32, 1.15, 'f'], ['gs_death', .35, 1.25, 'f'], ['gs_d
 const SHURT = [['ss_guardup', .12, .6], ['gs_hit2*gs_hit2' + SH, .16, .72]], GHURT = [['gs_hit1', .14, .78], ['gs_hit2', .16, .8]];
 const JOG = 'ss_walk>ss_run@3', UPJOG = 'm_walk>m_run@3'; // (UPJOG: upright, for those who carry a staff)
 const SS = { idle: 'idle|ss_idle%low', guard: 'ss_idle', walk: 'ss_walk', jog: JOG, run: 'ss_run', block: 'ss_block' }, GS = { idle: 'idle+gs_idle', guard: 'gs_idle', walk: 'gs_walk', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' };
-const BOW = { idle: 'idle+bow_idle', guard: 'bow_idle', walk: 'ss_walk*bow_run&R', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'bow_draw', shoot: 'bow_draw' }, XB = { idle: 'idle+xb_idle', guard: 'xb_idle', walk: 'xb_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'xb_fire', shoot: 'xb_fire' };
+const BOW = { idle: 'idle%bow', guard: 'bow_idle', walk: 'ss_walk*bow_run&R', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'bow_draw', shoot: 'bow_draw' }, XB = { idle: 'idle+xb_idle', guard: 'xb_idle', walk: 'xb_walk', jog: JOG + '*xb_walk', run: 'ss_run*xb_walk', aim: 'xb_fire', shoot: 'xb_fire' };
 const quick = (hits, r) => hits.map(h => [h[0], h[1], h[2], r]);
 const KINDS = {
   sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword', 'plume'], clips: SS, hits: [CUT, WHIRL, CHOP, LOW], hurts: SHURT },
@@ -68,18 +68,18 @@ const KINDS = {
   hero: { model: 'uriel', look: 'regal', cape: 1, helm: 1, gear: ['kingsword', 'helm', 'mantle'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%side&L', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
     // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
     hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
-  wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'idle', guard: 'm_idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R', run: 'm_run*idle&R', block: 'm_guard_idle' },
-    hits: [['m_bolt', .93, 1.7, 1.45], ['m_bolt2', .85, 1.6, 1.45], ['m_bolt3', .95, 1.75, 1.45]], inTurn: 1, hurts: [['h_front', .05, .7], ['h_left', .05, .7]], spec: { fireball: ['m_fire', .9, 2, 1.5], frost: ['m_nova', .9, 2, 1.5], chain: ['m_chain', .9, 2, 1.5] }, size: 1.02 },
+  wizard: { model: 'ganfaul', look: 'arcane', cape: 1, hood: 1, gear: ['archstaff', 'hood', 'cowl'], clips: { idle: 'idle%staff', guard: 'm_idle%cast', walk: 'm_walk*idle%stride&R', jog: UPJOG + '*idle%trail&R', run: 'm_run*idle%trail&R', block: 'm_guard_idle%cast' },
+    hits: [['m_bolt%cast', .93, 1.7, 1.45], ['m_bolt2%cast', .85, 1.6, 1.45], ['m_bolt3%cast', .95, 1.75, 1.45]], inTurn: 1, hurts: [['h_front', .05, .7], ['h_left', .05, .7]], spec: { fireball: ['m_fire%cast', .9, 2, 1.5], frost: ['m_nova%cast', .9, 2, 1.5], chain: ['m_chain%cast', .9, 2, 1.5] }, size: 1.02 },
   guard: { model: 'cguard1', look: 'steel', gear: ['greatsword', 'tallcrest'], clips: GS, hits: [G1, G2, GO, G3], hurts: GHURT, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', gear: ['halberd', 'crest'], clips: GS, hits: [GO, G1, G2], hurts: GHURT },
   berserker: { model: 'brute', clips: GS, hits: quick([G2, G3, G4, G1, GO], 1.45), hurts: GHURT },
-  archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: BOW, hurts: GHURT },
-  crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: { ...XB, load: '~xb_load' }, hurts: GHURT },
-  repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow', 'magazine'], ranged: 'xbow', clips: XB, hurts: GHURT },
-  healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
+  archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], gear: ['shaft'], ranged: 'bow', clips: BOW, hurts: GHURT },
+  crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow', 'xgrip'], ranged: 'xbow', clips: { ...XB, load: '~xb_load' }, hurts: GHURT },
+  repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow', 'xgrip', 'magazine'], ranged: 'xbow', clips: XB, hurts: GHURT },
+  healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle%staff', walk: 'm_walk*idle%stride&R', jog: UPJOG + '*idle%trail&R' }, hits: [['m_bolt2%cast', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
   // people you meet in the rooms (rooms.js): a palace guard at ease with his halberd upright, townsfolk with empty hands, a priest leaning on his staff
-  watch: { model: 'cguard1', look: 'steel', gear: ['pole', 'tallcrest'], clips: { idle: 'idle' }, size: 1.06 },
-  folk: { model: 'mxpeasant', clips: { idle: 'idle' } }, priest: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle' } },
+  watch: { model: 'cguard1', look: 'steel', gear: ['pole', 'tallcrest'], clips: { idle: 'idle%staff' }, size: 1.06 },
+  folk: { model: 'mxpeasant', clips: { idle: 'idle' } }, priest: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'idle%staff' } },
   // villagers: a tool and a move for every job (tools = pieces shown only while they are in use: see TOOL)
   peasant: { model: 'brute', hide: ['Weapon'], tools: ['axe', 'pick', 'hammer', 'hoe', 'logs', 'sack', 'basket'],
     clips: { idle: 'idle', guard: 'gs_idle', walk: 'ss_walk*idle&LR', jog: JOG + '*idle&LR', run: 'ss_run*idle&LR', carry: JOG + '*xb_walk', berries: 'f_pull', butcher: 'f_dig' },
@@ -118,7 +118,7 @@ Object.assign(KINDS, {
   r_knight: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword'], clips: RIDE, hits: ride([CUT, CHOP]), deaths: RFALL },
   r_hero: { model: 'uriel', look: 'regal', cape: 2, helm: 1, gear: ['kingsword', 'helm', 'mantle'], clips: RIDE, hits: ride([G1, G2, GO]), inTurn: 1, deaths: RFALL },
   r_light: { model: 'cguard2', gear: ['spear', 'cloak'], clips: { ...RIDE, guard: SIT + '+~spear_idle' }, hits: ride([['~spear_thrust', .42, .95, 1.15]]), deaths: RFALL },
-  r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: { ...RIDE, aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' }, deaths: RFALL },
+  r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], gear: ['shaft'], ranged: 'bow', clips: { ...RIDE, aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' }, deaths: RFALL },
 });
 // mounted unit types: [horse, rider]
 const MOUNTS = { knight: ['h_knight', 'r_knight'], crusader: ['h_cross', 'r_knight'], lightcav: ['h_light', 'r_light'], horsearcher: ['h_dark', 'r_archer'], khanguard: ['h_dark', 'r_archer'], herohorse: ['h_hero', 'r_hero'] };
@@ -225,7 +225,7 @@ function bakeMixamo(gltf, all, names, M, clipHips) {
   for (const c of clips) {
     const fall = /death|^d_|^f_dig/.test(c.name); let up = 0; // people lying or kneeling on the ground: lifted by whatever part of them would sink into it
     for (let f = 0; f < c.n; f++, r++) {
-      for (let k = 0; k < 3; k++) hp[k] = c.h[f * 3 + k] * sc; hp[1] += lift + up; sk.solve(c.q.subarray(f * nB * 4), hp, S); sk.write(buf, 0, S);
+      for (let k = 0; k < 3; k++) hp[k] = c.h[f * 3 + k] * sc; hp[1] += lift + up; sk.solve(c.q.subarray(f * nB * 4), hp, S); sk.bow(/bow_draw$/.test(c.name) ? f / FPS : -1, S); sk.write(buf, 0, S);
       if (fall && f % 3 === 0) { let low = 0; measure(body, buf, 0, (x, y) => { if (y < low) low = y; }, 9); if (low < -.01) { up -= low; for (let b = 0; b < nB; b++) buf[b * 12 + 7] -= low; } else up *= .97; }
       toHalf(buf, half, r * nB * 12);
     }
@@ -305,6 +305,18 @@ function recolour(d, th, rules, look, mixamo, bright, calm, size) {
     if (look === 'regal') { // the Commander: gilt edges on blackened steel, dark gloves, and only the small enamel in his side's colour
       const px = (i / 4) % size / size, py = (i / 4 / size | 0) / size, glove = px > .73 && px < .86 && py > .63 && py < .87, plate = ((px - .5) / .1) ** 2 + ((py - .447) / .053) ** 2 < 1 || (py < .184 && (px > .15 || py < .035) && px < .28), gilt = glove || h > .152 ? 0 : clamp((e - (plate ? .56 : h > .125 ? .4 : .27)) / .13, 0, 1);
       if (glove || H < 0) { const g0 = .115, s0 = .66, l0 = Math.min(.74, l * 1.3 + .03), l1 = glove ? l * .55 + .02 : Math.min(.62, l * 1.25 + .035), k = gilt * gilt * (3 - 2 * gilt); H = k > .5 ? g0 : .6; S = k > .5 ? s0 * (k * 2 - 1) : .12 * (1 - k * 2); L = l1 + (l0 - l1) * k; made = true; }
+    } else if (look === 'arcane') { // the Wizard: robes like the night sky with gilt seams, a sash in his side's colour, gems that burn blue
+      const px = (i / 4) % size / size, py = (i / 4 / size | 0) / size, red = H >= 0 && s > .4, at = (a, b, c, f) => px > a && px < b && py > c && py < f; made = true;
+      if (red && (at(.08, .12, .52, .57) || (px > .86 && py > .8))) { H = .53; S = .9; L = Math.min(.8, l * 1.5 + .12); } // gems
+      else if (red && (at(.355, .6, .375, .6) || at(.19, .37, 0, .1))) L *= 1.1; // the sash (already dyed)
+      else if (px < .2 && py < .225) { H = h; S = s * .5; L = l * .62; } // his face, in the shadow of the hood
+      else if (at(0, .2, .225, .58) && !(py > .51 && px > .04 && px < .16)) { H = .64; S = .3; L = l * .26 + .01; } // a dark tunic over the bare chest
+      else if (red) { H = .112; S = .62; L = Math.min(.6, l * 1.5 + .1); }
+      else if (at(.19, .46, .08, .35)) { H = .58; S = .32; L = l * .8; } // the claw
+      else if (at(.1, .28, .69, .86) && s < .4) { H = .115; S = .42; L = Math.min(.8, l * 1.45 + .04); } // the skull on his shoulder: old gold
+      else if (h > .5 && h < .72 && s > .1) { H = .65; S = .4; L = l * .85 + .02; }
+      else if (s < .25 && !at(.36, .83, 0, .175)) { H = .62; S = .12; L = Math.min(.8, l * 1.15 + .02); }
+      else { H = h; S = s * .9; L = Math.min(.9, l * (s < .25 ? 1.6 : 1.05)); }
     } else if (H < 0 && look) {
       if (look === 'gold') { if (s < .25 && l > (mixamo ? .05 : .22) && l < .85) { H = .115; S = .62; L = Math.min(.78, mixamo ? l * 1.7 + .08 : l * 1.05); } } // the Commander's gilded armour
       else if (look === 'steel') { if (s < .2 && l > .06 && l < .85) { H = .6; S = .05; L = Math.min(.86, l * 1.55 + .14); } } // the Royal Guard's polished plate
@@ -342,6 +354,7 @@ function withAttrs(g, skinI, skinW, color, tool = 0) {
   if (!g.attributes.normal) g.computeVertexNormals(); out.setAttribute('normal', g.attributes.normal.clone());
   const uv = color == null && g.attributes.uv ? g.attributes.uv.clone() : new THREE.BufferAttribute(new Float32Array(n * 2).fill(2 / 256), 2); // gear: the white corner (metal pieces: marked by a coordinate below the picture, see patch)
   if (color === STEEL || color === BRASS || color === IRON || color === GOLD) for (let i = 0; i < n; i++) uv.setY(i, -1);
+  if (g.userData.glow) for (let i = 0; i < n; i++) uv.setY(i, -3); // it shines by itself
   if (g.userData.cloth) for (let i = 0; i < n; i++) uv.setX(i, -1); // wool: never shiny (marked by a coordinate to the left of the picture)
   out.setAttribute('uv', uv);
   const col = new Float32Array(n * 3).fill(1); if (color != null) { const c = new THREE.Color(color); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3); }
@@ -378,7 +391,7 @@ function brush(r0, r1, w, a0, a1, n, half = -1) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.setIndex([...Array(pos.length / 3).keys()]); return g;
 }
 const GEAR = {
-  staff: () => [['stafl', new THREE.CylinderGeometry(.026, .034, 1.9, 6), WOOD, T(0, .35, 0)], ['stafl', new THREE.TorusGeometry(.07, .018, 4, 8), DARK, T(0, 1.32, 0)], ['stafl', new THREE.OctahedronGeometry(.085), 0x8fd6ff, T(0, 1.42, 0)]], // the Wizard's staff with a glowing crystal
+  staff: () => [['handslotl', new THREE.CylinderGeometry(.024, .03, 1.78, 6), WOOD, T(0, -.2, 0)], ['handslotl', new THREE.TorusGeometry(.07, .018, 4, 8), DARK, T(0, .75, 0)], ['handslotl', shine(new THREE.OctahedronGeometry(.06)), 0x8fd6ff, T(0, .75, 0)]], // the Wizard's staff with a glowing crystal
   spear: () => [['handslotr', new THREE.CylinderGeometry(.026, .03, 2.2, 6), WOOD, T(0, .1, 0)], ['handslotr', blade(1.2, .36, .1, .035, .5), STEEL, T(0, 0, 0)], ['handslotr', new THREE.CylinderGeometry(.034, .04, .14, 6), STEEL, T(0, 1.15, 0)], ['handslotr', new THREE.ConeGeometry(.032, .12, 6).rotateX(Math.PI), STEEL, T(0, -1.05, 0)]],
   axe: () => [['handslotr', new THREE.CylinderGeometry(.03, .035, .95, 6), WOOD, T(0, .32, 0)], ['handslotr', axeHead(.3, .24, .05), STEEL, T(0, .68, .13)], ['handslotr', new THREE.BoxGeometry(.07, .13, .1), DARK, T(0, .68, -.01)]],
   bow: () => {
@@ -387,6 +400,7 @@ const GEAR = {
     return [['handslotl', limb, WOOD, T(0, 0, .04)], ['handslotl', new THREE.CylinderGeometry(.008, .008, len, 4), 0xe8e2d0, T(0, 0, zs + .04)], ['handslotl', new THREE.CylinderGeometry(.04, .04, .16, 6), DARK, T(0, 0, .04)]];
   },
   bigaxe: () => [['handslotr', new THREE.CylinderGeometry(.03, .036, 1.25, 6), WOOD, T(0, .35, 0)], ['handslotr', new THREE.CylinderGeometry(.24, .24, .035, 10, 1, false, 0, 2.2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), STEEL, T(0, .82, .05)], ['handslotr', new THREE.BoxGeometry(.06, .14, .1), DARK, T(0, .86, -.03)]],
+  shaft: () => [['arrow', new THREE.CylinderGeometry(.0065, .0065, .74, 5), 0xc9a870, T(0, .37, 0)], ['arrow', new THREE.ConeGeometry(.013, .06, 4), STEEL, T(0, .77, 0)], ...[0, 1, 2].map(i => ['arrow', new THREE.BoxGeometry(.004, .11, .03).translate(0, .07, .019).rotateY(i * 2.0944), i ? 0xe6ddc8 : 'team', T(0, 0, 0)])], // the arrow an archer draws (Skel.bow in rig.js moves it)
   // a crossbow (+Z is its top side): tiller with a shoulder end, a steel bow with its string pulled back to the nut, a bolt in the groove, a stirrup and a trigger
   xbow: () => {
     const R = .36, arc = 1.8, y0 = .47, tx = R * Math.sin(arc / 2), ty = y0 - R + R * Math.cos(arc / 2), nut = .13, out = [], add = (g, c, m = T(0, 0, 0)) => out.push(['gripr', g, c, m]);
@@ -399,6 +413,7 @@ const GEAR = {
     add(new THREE.CylinderGeometry(.008, .008, .36, 5), 0xc9a870, T(0, nut + .18, .075)); add(new THREE.ConeGeometry(.015, .06, 4), STEEL, T(0, nut + .39, .075)); add(new THREE.BoxGeometry(.045, .07, .004), 0xb03a2a, T(0, nut + .045, .075)); // bolt
     add(new THREE.BoxGeometry(.014, .17, .012), STEEL, T(0, -.03, -.035, .35)); return out;
   },
+  xgrip: () => [['gripr', new THREE.BoxGeometry(.034, .05, .12), WOOD, T(0, -.004, -.05, -.18)]], // the handle under it (the crossbow stands on his fist)
   magazine: () => [['gripr', new THREE.BoxGeometry(.05, .22, .07), 0x7a1f1a, T(0, .25, .11)], ['gripr', new THREE.BoxGeometry(.058, .018, .078), BRASS, T(0, .355, .11)], ['gripr', new THREE.BoxGeometry(.058, .018, .078), BRASS, T(0, .145, .11)]], // the repeating crossbow's box of bolts
   // villagers' tools and loads (each shown only while it is in use)
   pick: () => [['handslotr', new THREE.CylinderGeometry(.026, .03, .95, 6), WOOD, T(0, .32, 0)], ['handslotr', new THREE.ConeGeometry(.034, .36, 5).rotateX(Math.PI / 2 + .28), STEEL, T(0, .74, .2)], ['handslotr', new THREE.ConeGeometry(.034, .3, 5).rotateX(-Math.PI / 2 - .28), STEEL, T(0, .75, -.17)], ['handslotr', new THREE.BoxGeometry(.06, .09, .1), DARK, T(0, .77, .01)]],
@@ -415,7 +430,7 @@ const GEAR = {
   halberd: () => [['handslotr', new THREE.CylinderGeometry(.027, .032, 2.4, 6), WOOD, T(0, .5, 0)], ['handslotr', new THREE.ConeGeometry(.045, .38, 6), STEEL, T(0, 1.88, 0)],
     ['handslotr', new THREE.CylinderGeometry(.21, .21, .028, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), STEEL, T(0, 1.5, .03)],
     ['handslotr', new THREE.BoxGeometry(.03, .05, .2), STEEL, T(0, 1.56, -.12, -.35, 0, 0)], ['handslotr', new THREE.BoxGeometry(.05, .34, .05), DARK, T(0, 1.42, 0)]],
-  pole: () => GEAR.halberd().map(([, ...r]) => ['stafl', ...r]), // the same, held upright at his side
+  pole: () => GEAR.halberd().map(([, ...r]) => ['handslotl', ...r]), // the same, held upright at his side
   crest: (y = .14, r = .19) => [0, 1].map(k => ['head', brush(r, r + .17, .03, -1.3, 1.0, 11, k), k ? 'team-' : 'team', T(0, y, 0)]).concat([['head', brush(r - .01, r + .015, .036, -1.25, .95, 1), DARK, T(0, y, 0)]]),
   tallcrest: () => GEAR.crest(.21, .17), // for the flat top of a great helm
   plume: () => [0, 1].map(k => ['head', brush(.105, .225, .026, -1.95, 1.0, 13, k), k ? 'team-' : 'team', T(0, .085, .01)]).concat([['head', brush(.1, .122, .032, -1.9, .95, 4), DARK, T(0, .085, .01)]]), // on the soldiers' closed helmets: whose man he is, seen from above
@@ -445,14 +460,19 @@ const MXL = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE
 const MXG = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)).setPosition(0, .085, .035); // (a crossbow's top side is the back of the thumb)
 // a staff held loosely in the left hand: it runs along the fingers, the top past the wrist (so it rises overhead when the arm is raised)
 const MXS = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1)).setPosition(0, .07, .045);
-const MX_SLOT = { stafl: ['mixamorigLeftHand', MXS], handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
+const MX_SLOT = { stafl: ['mixamorigLeftHand', MXS], handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], arrow: ['mixamorigarrow', new THREE.Matrix4()], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
 /** The packs' hands came open and flat. Where a fist would close, in the hand bone's own space (fingers along +Y, the palm faces +Z): k = the knuckles, R = its half width. */
 function handOf(rig, bone) {
   const all = rig.hands || (rig.hands = {}), bi = rig.boneIdx[bone]; if (bone in all || bi === undefined) return all[bone];
   const inv = rig.bind[bi].clone().invert(), v = new THREE.Vector3(), P = [];
   for (const m of rig.parts) if (!/^(Weapon|Sword|Shield|Bow)/.test(m.name)) { const { position: p, skinIndex: I, skinWeight: W } = m.geometry.attributes; for (let i = 0; i < p.count; i++) for (let j = 0; j < 4; j++) if (I.getComponent(i, j) === bi && W.getComponent(i, j) > .8) P.push(v.fromBufferAttribute(p, i).applyMatrix4(m.bindMatrix).applyMatrix4(inv).toArray()); }
   const L = Math.max(0, ...P.map(p => p[1])), F = P.filter(p => p[1] > L * .7).map(p => p[2]).sort((a, b) => a - b);
-  return all[bone] = F.length ? { bi, inv, z: F[F.length >> 1], k: L * .46, R: L * .54 / 3.7 } : null;
+  return all[bone] = F.length ? { bi, inv, z: F[F.length >> 1], k: L * .46, L: L * .54 } : null;
+}
+/** How far a man's fingers are bent, [right hand, left hand], in radians from the knuckles to their tips: a closed fist round a haft, fingers hooked on a string, a hand under a crossbow, a loose hand. */
+function grasp(def) {
+  const has = r => (def.gear || []).some(n => r.test(n));
+  return def.ranged === 'bow' ? [2.5, 3.7] : def.ranged === 'xbow' ? [3.7, 2.1] : def.tools || has(/sword|spear|gladius|halberd|axe/) ? [3.7, 3.7] : has(/staff|pole/) ? [1.5, 3.7] : def.model === 'demon' ? null : [1.4, 1.4];
 }
 /** Winds the fingers of a hand round what it holds. */
 function fist(g, h) {
@@ -463,27 +483,36 @@ function fist(g, h) {
     if (N) { v.fromBufferAttribute(N, i).applyAxisAngle(ax, a); N.setXYZ(i, v.x, v.y, v.z); }
   }
 }
-/** Under a closed helm there is no face: it is left out (hair would come through the steel). */
-function behead(g, head) {
-  const { skinIndex: I, skinWeight: W } = g.attributes, on = i => { let w = 0; for (let j = 0; j < 4; j++) if (I.getComponent(i, j) === head) w += W.getComponent(i, j); return w > .6; }, a = g.index ? [...g.index.array] : [...Array(I.count).keys()], out = [];
-  for (let i = 0; i < a.length; i += 3) if (!(on(a[i]) && on(a[i + 1]) && on(a[i + 2]))) out.push(a[i], a[i + 1], a[i + 2]);
+/** Leaves out the triangles whose three corners are all `gone` (1), or one of them for certain (3). */
+function without(g, gone) {
+  const n = g.attributes.position.count, off = [...Array(n).keys()].map(gone), a = g.index ? [...g.index.array] : [...Array(n).keys()], out = [];
+  for (let i = 0; i < a.length; i += 3) if (+off[a[i]] + +off[a[i + 1]] + +off[a[i + 2]] < 3) out.push(a[i], a[i + 1], a[i + 2]);
   if (out.length < a.length) g.setIndex(out);
 }
+/** What a helm, a hood or a cloak hides or would let through. Under a closed helm there is no face (hair would come through the steel); under a hood no scalp, no horn and no tip of a shoulder plate; nothing sticks out behind the cloak. */
+function undress(g, rig, def) {
+  const { skinIndex: I, skinWeight: W, position: P } = g.attributes, by = (i, b) => { let w = 0; for (let j = 0; j < 4; j++) if (I.getComponent(i, j) === b) w += W.getComponent(i, j); return w > .6; }, head = rig.boneIdx.mixamorigHead;
+  if (def.helm) without(g, i => by(i, head)); if (!def.hood) return;
+  const H = metres(rig, 'mixamorigHead'), C = metres(rig, 'mixamorigSpine2'), v = new THREE.Vector3(), horn = rig.boneIdx.L_horn;
+  without(g, i => { v.fromBufferAttribute(P, i).applyMatrix4(H); return by(i, horn) || (by(i, head) ? v.y > .165 : Math.abs(v.x) < .21 && v.y > -.06 && v.z < .2 && (v.y > .1 ? 3 : 1)) || behindCape(v.fromBufferAttribute(P, i).applyMatrix4(C)) * 3; });
+}
+/** From the rest pose of a figure to the space of one of its bones, in metres. */
+const metres = (rig, bone) => { const b = rig.bind[rig.boneIdx[bone]], s = new THREE.Vector3().setFromMatrixScale(b).x; return new THREE.Matrix4().makeScale(s, s, s).multiply(b.clone().invert()); };
 const horses = new Map();
 /** light = the light model; bare = without the cloak (live.js hangs a real one on him). */
 export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = false) {
   if (def.tack) { const k = [def.tack, def.coat, teamColor, light].join(); let g = horses.get(k); if (!g) horses.set(k, g = mergeGeometries(horseGeo(rig, def, teamColor, light, withAttrs), false)); return g.clone(); } // (sewing one takes a while: once for the button's picture and the horse itself)
   const list = [], is = (m, names) => names.some(n => m.name.startsWith(n)), grip = {};
-  if (rig.mixamo && (def.tools || (def.gear || []).some(n => /sword|spear|gladius|halberd|axe/.test(n)))) for (const b of ['mixamorigRightHand', 'mixamorigLeftHand']) grip[b] = handOf(rig, b); // (staffs and crossbows lie along open fingers)
+  const close = rig.mixamo && grasp(def); if (close) ['mixamorigRightHand', 'mixamorigLeftHand'].forEach((b, i) => { const h = handOf(rig, b); if (h) grip[b] = { ...h, R: h.L / close[i] }; });
   for (const m of light ? rig.lod : rig.parts) {
     if ((def.parts && !is(m, def.parts)) || (def.hide && is(m, def.hide))) continue;
-    const g = m.geometry.clone(); if (def.helm) behead(g, rig.boneIdx.mixamorigHead); g.applyMatrix4(m.bindMatrix); for (const b in grip) if (grip[b]) fist(g, grip[b]);
+    const g = m.geometry.clone(); g.applyMatrix4(m.bindMatrix); if (def.helm || def.hood) undress(g, rig, def); for (const b in grip) fist(g, grip[b]);
     list.push(withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, rig.map ? null : m.material.color.clone()));
   }
   const add = (name, tool) => {
     for (const [bone, geo, color, mat] of GEAR[name]()) {
       const slot = rig.mixamo && MX_SLOT[bone], bi = rig.boneIdx[slot ? slot[0] : bone]; if (bi === undefined) continue; geo.applyMatrix4(mat);
-      if (slot) { const s = new THREE.Vector3().setFromMatrixScale(rig.bind[bi]).x; const h = grip[slot[0]]; geo.applyMatrix4(h ? slot[1].clone().setPosition(0, h.k * s, (h.z + h.R) * s) : slot[1]).applyMatrix4(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s)); }
+      if (slot) { const s = new THREE.Vector3().setFromMatrixScale(rig.bind[bi]).x; const h = grip[slot[0]]; geo.applyMatrix4(h ? slot[1].clone().setPosition(bone === 'gripr' ? .058 : 0, h.k * s, (h.z + h.R) * s) : slot[1]).applyMatrix4(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s)); }
       list.push(withAttrs(geo.applyMatrix4(rig.bind[bi]), bi, 1, color === 'team' ? teamColor : color === 'team-' ? new THREE.Color(teamColor).multiplyScalar(.62) : color, tool));
     }
   };
@@ -545,8 +574,8 @@ export function patch(mat, depth, rig, live) {
     if (!depth) v = v.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n gSkin = animM(); objectNormal = mat3(gSkin) * objectNormal;');
     v = v.replace('#include <begin_vertex>', (depth ? 'gSkin = animM();\n' : '') + '#include <begin_vertex>\n transformed = (gSkin * vec4(transformed, 1.0)).xyz;');
     if (!depth) { // weapons are polished metal whatever the figure wears (marked in withAttrs)
-      v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMetal = step(uv.y, -.5) - step(uv.x, -.5);').replace('void main() {', 'varying float vMetal;\nvoid main() {');
-      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vMetal;\nvoid main() {').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, vMetal > 0. ? .3 : 1., abs(vMetal)); metalnessFactor = mix(metalnessFactor, vMetal > 0. ? .8 : 0., abs(vMetal));');
+      v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMetal = uv.y < -2. ? 3. : step(uv.y, -.5) - step(uv.x, -.5);').replace('void main() {', 'varying float vMetal;\nvoid main() {');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vMetal;\nvoid main() {').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (vMetal > 2.) { totalEmissiveRadiance += diffuseColor.rgb * 1.5; diffuseColor.rgb *= .3; }').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n if (vMetal < 2.) roughnessFactor = mix(roughnessFactor, vMetal > 0. ? .3 : 1., abs(vMetal)); if (vMetal < 2.) metalnessFactor = mix(metalnessFactor, vMetal > 0. ? .8 : 0., abs(vMetal));');
     }
     sh.vertexShader = (live ? '#define LIVE\n' : depth ? '#define PLAIN\n' : '') + HEAD + v;
   };
@@ -555,7 +584,7 @@ export function patch(mat, depth, rig, live) {
 }
 /** The look of a unit type: the character's own texture in the team colour, with steel, bronze or cloth sheen. */
 export function unitMaterial(rig, def, teamColor, live) {
-  const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.38, .55], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || (def.tack ? [.5, 0] : [.62, .08]);
+  const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.38, .55], arcane: [.55, .22], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || (def.tack ? [.5, 0] : [.62, .08]);
   return patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: look[0], metalness: look[1], ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig, live);
 }
 export const shadowMaterial = (rig, live) => (live ? patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig, live) : rig.depthMat || (rig.depthMat = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig)));

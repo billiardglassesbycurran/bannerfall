@@ -111,7 +111,7 @@ export class LiveFigure {
     else {
       this.up = 0; this.touch(o, u, dt, view, act, s, sy, cy, riding);
     }
-    for (let i = 0; i < n; i++) sk.wp[i * 3 + 1] += this.up + seat; sk.write(this.buf, 0, this.S); this.tex.needsUpdate = true; this.live.tool.value = def.tools ? 1 : 0;
+    for (let i = 0; i < n; i++) sk.wp[i * 3 + 1] += this.up + seat; if (def.ranged === 'bow') sk.bow(key === 'aim' ? act.t : -1, this.S); sk.write(this.buf, 0, this.S); this.tex.needsUpdate = true; this.live.tool.value = def.tools ? 1 : 0;
     const M = this.mesh; M.position.set(o.x, o.y, o.z); if (riding) M.position.set(o.x + sy * .05 * s, o.y, o.z + cy * .05 * s); const dash = u.dodgeT > now ? 1 : 0; M.scale.setScalar(s);
     M.quaternion.setFromEuler(_e.set(o.dead ? 0 : this.lean + dash * .2 * (vf > 0 ? 1 : -1) * Math.min(1, Math.abs(vf) / 4), o.yaw, o.dead ? 0 : this.roll - dash * .24 * clamp(vl / 5, -1, 1), 'YXZ')); M.updateMatrix(); M.updateMatrixWorld(true);
     const mat = M.material, see = !view.first && !o.hidden; if (mat.colorWrite !== see) { mat.colorWrite = mat.depthWrite = see; } // 1st person: only his shadow
@@ -141,8 +141,8 @@ export class LiveFigure {
       sk.spin(sk.below(nm + 'Leg'), b2, Qn().setFromUnitVectors(c2.sub(b2).normalize(), V().subVectors(_t, b2).normalize())); const back = keep.multiply(_q.fromArray(sk.wq, foot).invert()); sk.spin(sk.below(nm + 'Foot'), sk.at(nm + 'Foot', V()), back); // the sole keeps its own angle
     }
   }
-  /** A point on the weapon in his right hand, d metres up from the grip, in the world. */
-  hold(d, out) { const sk = this.sk, i = sk.id.mixamorigRightHand, q = _q.fromArray(sk.wq, i * 4); _p.fromArray(sk.wp, i * 3); return out.set(d, .085, .035).applyQuaternion(q).add(_p).applyMatrix4(this.mesh.matrixWorld); }
+  /** A point on the staff in his left hand, d metres up from the grip, in the world. */
+  hold(d, out) { const sk = this.sk, i = sk.id.mixamorigLeftHand, q = _q.fromArray(sk.wq, i * 4); _p.fromArray(sk.wp, i * 3); return out.set(-d, .085, .035).applyQuaternion(q).add(_p).applyMatrix4(this.mesh.matrixWorld); }
   /** Both ends of the cutting edge in the world. */
   blade(base, tip) {
     const sk = this.sk, i = sk.id.mixamorigRightHand, [a0, b] = BLADE[this.weapon], a = a0 + (b - a0) * .3, q = _q.fromArray(sk.wq, i * 4); _p.fromArray(sk.wp, i * 3); _n.set(1, 0, 0).applyQuaternion(q); _o.set(0, .085, .035).applyQuaternion(q).add(_p);

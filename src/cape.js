@@ -13,6 +13,8 @@ function shape(u, v, riding, out) {
   if (riding && v > .27) { const a = (Math.min(v, .5) - .27) * LONG, b = Math.max(0, v - .5) * LONG; h = .34 - LONG * .27 - a * .1 - b * .5; z = -.29 - a - b * .86; } // over the high back of the saddle, and down over the horse's
   return out.set(s * w, h, z);
 }
+/** Would this point (in the space of the breastbone) stick out behind the hanging cloak? */
+export const behindCape = p => { const v = Math.max(0, (.34 - p.y) / LONG), s = p.x / (.25 + .25 * v ** .8); return p.y < .36 && v < .5 && Math.abs(s) < 1.12 && p.z < .025 - deep(p.y) - .06 * v + .12 * s * s * (1 - v) * (1 - v); };
 /** How dark the wool is dyed (dark yellow would be green). */
 const dye = c => (c.r > .3 && c.g > c.r * .4 ? .84 : .56);
 /** How much light a fold of the cloth catches, across the cloak. */
