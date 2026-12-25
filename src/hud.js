@@ -2,14 +2,15 @@
 import * as THREE from 'three';
 import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES } from './data.js';
 import { ABIL, RANKS, abilsOf } from './game.js';
-import { portrait, iconHtml, techSymbol, actionSymbol, symbolHtml } from './icons.js';
+import { portrait, iconHtml, techSymbol, actionSymbol, symbolHtml, symbolUrl } from './icons.js';
 import { TEAM_CSS } from './models.js';
 import { N, SIZE, resources, minimapColors, heightAt, WL, BEASTS } from './world.js';
 
 const $ = id => document.getElementById(id);
 const HK = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'];
 const HKL = ['Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/'];
-export const costHtml = c => !c ? '' : ['f', 'w', 'g', 's'].filter(k => c[k]).map(k => `<span class="${k}"><i class="ic ${k}"></i>${c[k]}</span>`).join(' ');
+/** A price in little coloured counters; given what you have (T), the ones you can't pay are red. */
+export const costHtml = (c, T) => !c ? '' : ['f', 'w', 'g', 's'].filter(k => c[k]).map(k => `<span class="${k}${T && c[k] > (T[k] || 0) ? ' no' : ''}"><i class="ic ${k}"></i>${c[k]}</span>`).join(' ');
 /** "Need 30 more wood, 20 more gold" */
 export const missing = (T, c) => ['f', 'w', 'g', 's'].filter(k => (c?.[k] || 0) > (T[k] || 0)).map(k => `${Math.ceil(c[k] - (T[k] || 0))} more ${({ f: 'food', w: 'wood', g: 'gold', s: 'stone' })[k]}`).join(', ');
 const TASK = { patrol: 'Patrolling', garrison: 'Running to the Town Hall', repair: 'Repairing', board: 'Boarding ship', unload: 'Sailing to land troops', idle: 'Idle', move: 'Moving', amove: 'Attacking', attack: 'Fighting', follow: 'Following', build: 'Building', farm: 'Farming', return: 'Carrying to storage' };
@@ -36,7 +37,7 @@ export class HUD {
     this.bg = document.createElement('canvas'); this.bg.width = this.bg.height = N * 2;
     const bctx = this.bg.getContext('2d'); bctx.imageSmoothingEnabled = true; bctx.drawImage(small, 0, 0, N * 2, N * 2);
     this.pings = []; this.floats = []; // "+10 wood" pop-ups over drop-off buildings
-    this.cardT = 0; this.miniT = 0; this.selT = 0; this.buttons = [];
+    this.cardT = 0; this.miniT = 0; this.selT = 0; this.buttons = []; this.els = [];
     this.v = new THREE.Vector3();
     $('card').addEventListener('pointerdown', e => e.stopPropagation());
     const mm = e => { const r = this.mini.getBoundingClientRect(); this.a.rts.lookAt((e.clientX - r.left) / r.width * SIZE, (e.clientY - r.top) / r.height * SIZE); };
@@ -71,13 +72,14 @@ export class HUD {
   // ---------------- selection panel ----------------
   updateSel() {
     const bb = document.getElementById('battlebar'), F = this.a.game?.field, CT = this.a.game?.castleText?.(), show = (!!F || !!CT) && this.a.mode === 'rts'; bb.classList.toggle('hide', !show); document.body.classList.toggle('battle', show); if (F) bb.innerHTML = F.hudText(); else if (CT) bb.innerHTML = CT;
-    const sel = this.a.sel, name = $('selname'), desc = $('seldesc'), q = $('selq');
+    const sel = this.a.sel, name = $('selname'), desc = $('seldesc');
     { const c = $('bClose'), open = !!(this.a.pending || this.page || sel.length); c.classList.toggle('hide', !open); // the ✕ / back button: only when there is something to back out of
       const lab = this.a.pending ? 'cancel' : this.page ? 'back' : 'close'; if (c.dataset.l !== lab) { c.dataset.l = lab; c.innerHTML = (lab === 'back' ? '&#9664;' : '&#10005;') + `<small>${lab}</small>`; } }
-    q.innerHTML = '';
-    this.head(sel[0], sel.length);
-    if (!sel.length) { name.textContent = this.a.game.mode === 'battle' ? 'Select your soldiers' : 'Nothing selected'; desc.innerHTML = this.a.hint(); return; }
-    const e = sel[0];
+    // nothing selected: no panels at all, only a line of help that fades. While placing or picking a target the panels step aside
+    const pend = !!this.a.pending, none = !sel.length && !this.page; document.body.classList.toggle('nosel', none); document.body.classList.toggle('placing', pend); this.hintLine(none && !pend);
+    this.head(sel[0], sel.length); desc.classList.toggle('long', sel[0]?.kind === 'res');
+    const e = sel[0]; if (!e || sel.length < 2 && (e.kind !== 'bld' || e.team !== 0)) this.row(null);
+    if (!e) { name.textContent = desc.textContent = ''; return; }
     if (e.kind === 'res' && e.bear && e.sp && e.sp !== 'bear') { const W = BEASTS[e.sp]; name.textContent = e.hp > 0 ? W.name : W.name + ' (hunted)'; desc.textContent = e.hp > 0 ? (e.sp === 'wolf' ? `Wolves hunt in packs and attack anyone who strays close. Bring several soldiers (${Math.ceil(e.hp)}/${e.maxHp} health).` : `Leaves you alone, but charges whoever hurts it. Hunt it with a few peasants or soldiers (${Math.ceil(e.hp)}/${e.maxHp} health).`) : `${Math.ceil(e.amt)} meat left. Send peasants to gather it.`; return; }
     if (e.kind === 'res' && e.sp === 'fox') { name.textContent = e.hp > 0 ? 'Fox' : 'Fox (hunted)'; desc.textContent = e.hp > 0 ? `Quick and shy: a small meal if you can catch it (${Math.ceil(e.hp)}/${e.maxHp} health).` : `${Math.ceil(e.amt)} meat left. Send peasants to gather it.`; return; }
     if (e.kind === 'res' && e.bear) { name.textContent = e.hp > 0 ? 'Bear' : 'Bear (hunted)'; desc.textContent = e.hp > 0 ? `Dangerous! It charges anyone who comes close and mauls one hunter at a time. Send a group of peasants, or soldiers, to bring it down (${Math.ceil(e.hp)}/${e.maxHp} health) for lots of meat.` : `${Math.ceil(e.amt)} meat left. Peasants gather it fast.`; return; }
@@ -86,53 +88,69 @@ export class HUD {
     if (e.kind === 'res') { name.textContent = e.fish ? 'Fish' : { f: 'Berry bush', w: 'Tree', g: 'Gold mine', s: 'Stone quarry' }[e.rt]; desc.textContent = `${Math.ceil(e.amt)} ${RN[e.rt]} left. ` + (e.fish ? 'Fishing boats (from a Dock) can catch it.' : 'Send peasants to gather it.'); return; }
     if (e.kind === 'bld') {
       name.textContent = (e.team ? 'Enemy ' : '') + e.d.name;
-      let t = `HP ${Math.ceil(e.hp)}/${e.maxHp}`;
+      let t = '';
       if (!e.built) t += ` · Under construction ${Math.floor(e.progress * 100)}%` + (e.team === 0 ? ` · ${e.nb || 0} builder${e.nb === 1 ? '' : 's'}` : '');
       else if (e.cargo?.length) t += ` · ${e.cargo.length} peasants sheltering`;
       else if (e.type === 'farm') t += ` · ${Math.ceil(e.food)} food left`;
       else if (e.d.desc) t += ` · ${e.d.desc}`;
-      desc.textContent = t;
-      if (e.team === 0) e.queue.forEach((it, i) => {
-        const d = document.createElement('div'); d.className = 'qi'; d.innerHTML = `${it.tech ? TECH[it.tech].name : UD[it.type].name}<i style="width:${Math.min(1, it.t) * 100}%"></i>`;
-        d.title = 'Tap to cancel'; d.onpointerdown = ev => { ev.stopPropagation(); this.a.game.cancelTrain(e, i); this.updateSel(); this.updateCard(); }; q.appendChild(d);
-      });
+      desc.textContent = t.slice(3);
+      if (e.team === 0) this.row(e.queue.map(it => ({ id: it, ic: it.tech ? 't:' + it.tech : 'u:' + it.type, x: 1, on: () => { const i = e.queue.indexOf(it); if (i < 0) return; this.a.game.cancelTrain(e, i); this.a.toast(`${it.tech ? TECH[it.tech].name : UD[it.type].name} cancelled, resources returned.`, 2); } })), e.queue[0] ? Math.min(1, e.queue[0].t) : 0);
       return;
     }
     if (sel.length === 1) {
       name.textContent = (e.team ? 'Enemy ' : '') + (e.vet ? RANKS[e.vet] + ' ' : '') + e.d.name + (e.vet ? ' ' + '★'.repeat(e.vet) : '');
-      let t = `HP ${Math.ceil(e.hp)}/${Math.round(e.maxHp)}` + (e.kills ? ` · ${e.kills} kill${e.kills > 1 ? 's' : ''}` : '');
+      let t = (e.kills ? ` · ${e.kills} kill${e.kills > 1 ? 's' : ''}` : '');
       if (e.morale !== undefined && e.d.acq && !e.d.hero && !e.d.ship) t += e.routed ? ' · FLEEING!' : ` · Morale ${Math.round(e.morale)}%` + (e.inspired ? ' (inspired)' : '');
       if (e.team === 0) { let task = TASK[e.task.type] || ''; if (e.task.type === 'gather') task = e.task.res.fish ? 'Fishing' : e.task.res.animal ? (e.task.res.hp > 0 ? 'Hunting' : 'Gathering meat') : `Gathering ${RN[e.task.res.rt]}`; if (e.cargo) task += ` · carrying ${e.cargo.length}/${e.d.carry} troops`; t += ` · ${task}`; if (e.carry) t += ` (carrying ${e.carry.amt | 0} ${RN[e.carry.rt]})`; }
-      desc.textContent = t; return;
+      desc.textContent = t.slice(3); return;
     }
     const counts = {}; for (const u of sel) counts[u.type] = (counts[u.type] || 0) + 1;
     name.textContent = `${sel.length} units`;
+    this.row(Object.entries(counts).map(([k, n]) => ({ id: k, ic: 'u:' + k, n, on: () => this.a.select(this.a.sel.filter(u => u.type === k)) }))); // tap one = only those
     const mil = sel.filter(u => u.morale !== undefined && u.d.acq && !u.d.hero), fl = mil.filter(u => u.routed).length;
-    desc.textContent = Object.entries(counts).map(([k, c]) => `${c} ${c > 1 ? UD[k].plural : UD[k].name}`).join(', ') + (mil.length ? ` · Morale ${Math.round(mil.reduce((s, u) => s + u.morale, 0) / mil.length)}%` + (fl ? ` · ${fl} fleeing` : '') : '');
+    desc.textContent = (Object.keys(counts).length < 2 ? UD[e.type].plural : 'Mixed group') + (mil.length ? ` · Morale ${Math.round(mil.reduce((s, u) => s + u.morale, 0) / mil.length)}%` + (fl ? ` · ${fl} fleeing` : '') : '');
+  }
+  /** Small pictures under the name: what a building is training (tap to cancel), or who is in the group (tap to pick only those). Rebuilt only when they change, so a tap is never lost. */
+  row(items, k = 0) {
+    const q = $('selq'), old = this.rowIds || []; items = items || [];
+    if (items.length !== old.length || items.some((it, i) => it.id !== old[i])) {
+      this.rowIds = items.map(it => it.id); q.innerHTML = '';
+      items.forEach((it, i) => {
+        const b = document.createElement('button'); b.className = 'btn qi'; b.innerHTML = this.pic(it) + (it.x ? '<span class="x">✕</span>' : '') + (it.x && !i ? '<i class="bar"></i>' : '') + (it.n ? '<span class="n"></span>' : '');
+        b.addEventListener('click', ev => { ev.stopPropagation(); it.on(); this.updateSel(); this.updateCard(); }); q.appendChild(b);
+      });
+    }
+    items.forEach((it, i) => { if (it.n) q.children[i].lastChild.textContent = it.n; }); const bar = q.querySelector('.bar'); if (bar) bar.style.width = (k * 100).toFixed(1) + '%';
   }
 
+  /** One line of help while nothing is selected: only the first few times, and it fades after a while. */
+  hintLine(on) {
+    if (on === this.hintOn) return; this.hintOn = on; const el = $('hint'), a = this.a; clearTimeout(this.hintT); el.classList.add('gone');
+    if (!on || (a.tut && !a.tut.done) || (this.hints = (this.hints || 0) + 1) > 3) return;
+    el.innerHTML = a.hint(); el.classList.remove('gone'); this.hintT = setTimeout(() => el.classList.add('gone'), 8000);
+  }
   /** Picture and health bar of what's selected (one unit/building, or the first of a group). */
   head(e, n) {
     const pic = $('selpic'), hp = $('selhp'), g = this.a.game;
-    const key = !e ? null : e.kind === 'unit' ? 'u:' + e.type : e.kind === 'bld' ? 'b:' + e.type : null;
-    const url = key ? portrait(key, e.team || 0, g.civKeys?.[e.team || 0] || 'franks', g.look ? g.look(e.team || 0) : { age: 1 }) : null;
+    const key = !e ? null : e.kind === 'unit' ? 'u:' + e.type : e.kind === 'bld' ? 'b:' + e.type : 's:' + (e.fish ? 'fish' : e.animal ? 'hunt' : { f: 'wheat', w: 'wood', g: 'coin', s: 'stone' }[e.rt]);
+    const url = key?.[0] === 's' ? symbolUrl(key.slice(2)) : key ? portrait(key, e.team || 0, g.civKeys?.[e.team || 0] || 'franks', g.look ? g.look(e.team || 0) : { age: 1 }) : null;
     pic.classList.toggle('hide', !url); if (url && pic.dataset.k !== key + (e.team || 0)) { pic.src = url; pic.dataset.k = key + (e.team || 0); }
     const show = !!e && (e.kind === 'unit' || e.kind === 'bld') && n === 1; hp.classList.toggle('hide', !show);
-    if (show) { const k = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1))); hp.firstChild.style.width = (k * 100).toFixed(1) + '%'; hp.classList.toggle('mid', k < .6 && k >= .3); hp.classList.toggle('low', k < .3); }
+    if (show) { const k = Math.max(0, Math.min(1, e.hp / (e.maxHp || 1))); hp.lastChild.textContent = `${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}`; hp.firstChild.style.width = (k * 100).toFixed(1) + '%'; hp.classList.toggle('mid', k < .6 && k >= .3); hp.classList.toggle('low', k < .3); }
   }
 
   // ---------------- command card ----------------
   updateCard() {
     { const l = document.getElementById('bLead'), hn = UD[this.a.game?.heroType?.(0) || 'hero']?.name || 'Commander', sm = l?.querySelector('small'); if (sm && sm.textContent !== hn) sm.textContent = hn; } // "Play as Commander" or "Play as Wizard"
-    { const f = this.a.sel.find(e => e.kind === 'unit' && e.team === 0 && e.alive), el = document.getElementById('bRide'); if (el) { const n = f ? f.d.name : 'selected'; if (el.dataset.n !== n) { el.dataset.n = n; el.innerHTML = `${symbolHtml('eye')}Play as<small>${n}</small>`; el.classList.toggle('dis', !f); } } }
+    { const f = this.a.sel.find(e => e.kind === 'unit' && e.team === 0 && e.alive), el = document.getElementById('bRide'); if (el) { const n = f ? f.d.name : 'selected'; if (el.dataset.n !== n) { el.dataset.n = n; el.innerHTML = `${symbolHtml('eye')}<span>Play as<small>${n}</small></span>`; el.classList.toggle('dis', !f || !!f.d.hero); } } } // (the hero has a button of his own)
     const a = this.a, g = a.game, sel = a.sel, card = $('card'), btns = []; let max = this.page ? 12 : 10;
     const T = g.T[0], touch = a.isTouch;
     const mine = sel.filter(e => e.alive !== false && e.team === 0);
     const short = n => SHORT[n] || n;
     const ageName = n => AGES[n].replace(' Age', '');
-    const back = () => btns.unshift({ grp: 'Back', label: '&#9664;', sub: 'back', on: () => { this.page = null; } }); // first, so it is never cut off
+    const back = () => btns.unshift({ grp: 'Back', label: 'Back', sub: 'back', on: () => { this.page = null; } }); // first, so it is never cut off
     // what kind of thing is selected decides the panel; pages keep it to 10 buttons
-    if (a.pending) btns.push({ grp: 'Placing', label: '&#10005;', sub: 'cancel', on: () => a.cancelPending() });
+    if (a.pending) { /* the panel steps aside: the bar at the bottom says what to do, and has the ✕ */ }
     else if (!mine.length && sel[0]?.kind === 'res' && !sel[0].fish && g.mode !== 'battle') {
       const r = sel[0];
       for (const n of [1, 3, 5]) btns.push({ grp: 'Send', label: `+${n}`, sub: n === 1 ? 'peasant' : 'peasants', on: () => { const k = g.sendPeasants(0, r, n); a.toast(k ? `${k} peasant${k > 1 ? 's' : ''} sent.` : 'No free peasants.', 1.5); } });
@@ -141,7 +159,7 @@ export class HUD {
       if (peas.length && g.mode !== 'battle' && (this.page === 'eco' || this.page === 'mil' || this.page === 'def')) {
         for (const t of { eco: BUILD_ECO, mil: BUILD_MIL, def: BUILD_DEF }[this.page]) {
           const d = BD[t], req = d.req && !g.has(0, d.req), old = !g.ageOK(0, d);
-          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : costHtml(d.cost), dis: old || req || !g.afford(0, d.cost) || (d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t)), why: d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t) ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires a ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
+          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : costHtml(d.cost, T), dis: old || req || !g.afford(0, d.cost) || (d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t)), why: d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t) ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires a ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
         }
         back();
       } else {
@@ -160,7 +178,7 @@ export class HUD {
           btns.push({ grp: 'Orders', label: { aggressive: 'Aggressive', defensive: 'Defensive', hold: 'Hold' }[st], sub: 'stance &#8635;', on: () => { for (const u of [...mil, ...ships]) u.stance = next; a.toast(`Stance: ${next === 'hold' ? 'hold ground (no chasing)' : next === 'defensive' ? 'defensive (chase a little, then return)' : 'aggressive (chase enemies)'}.`, 2); } });
           const hero = mil.find(u => u.d.hero), hg = hero?.d.magic ? 'Wizard' : 'Commander';
           if (hero && !hero.d.magic) btns.push({ grp: hg, label: hero.d.horse ? 'Dismount' : 'Mount', sub: 'horse', on: () => g.setMount(hero, !hero.d.horse) });
-          if (hero) for (const k of abilsOf(hero)) { const ab = ABIL[k], left = Math.ceil(g.abilityLeft(hero, k)); btns.push({ grp: hg, label: ab.name, sub: left ? left + 's' : 'ready', dis: left > 0, why: `${ab.name} is recharging (${left}s).`, tip: ab.desc, on: () => (a.useAbility ? a.useAbility(hero, k) : g.useAbility(hero, k)) }); }
+          if (hero) for (const k of abilsOf(hero)) { const ab = ABIL[k], left = Math.ceil(g.abilityLeft(hero, k)); btns.push({ grp: hg, label: ab.name, sub: '', left, dis: left > 0, why: `${ab.name} is recharging (${left}s).`, tip: ab.desc, on: () => (a.useAbility ? a.useAbility(hero, k) : g.useAbility(hero, k)) }); }
           if (g.hero?.alive && mil.length && !mil.includes(g.hero)) btns.push({ grp: 'Orders', label: 'Follow', sub: 'commander', on: () => { mil.forEach((u, i) => { const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5; g.setTask(u, { type: 'follow', leader: g.hero, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } }); }); } });
         }
         const tr = ships.find(u => u.d.carry);
@@ -178,43 +196,49 @@ export class HUD {
       if (b.built) {
         for (const t of g.trainsFor(b)) {
           const d = g.stat(0, t), n = b.queue.filter(q => q.type === t).length, old = !g.ageOK(0, d);
-          btns.push({ grp: 'Train', ic: 'u:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : costHtml(d.cost), dis: old || !g.afford(0, d.cost) || b.queue.length >= 5, why: old ? `Requires the ${AGES[d.age]}.` : b.queue.length >= 5 ? 'The queue is full (5).' : null, badge: n || '', on: () => { const r = g.train(b, t); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'full') a.toast('Queue is full.', 2); this.updateSel(); }, tip: d.desc });
+          btns.push({ grp: 'Train', ic: 'u:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : costHtml(d.cost, T), dis: old || !g.afford(0, d.cost) || b.queue.length >= 5, why: old ? `Requires the ${AGES[d.age]}.` : b.queue.length >= 5 ? 'The queue is full (5).' : null, badge: n || '', on: () => { const r = g.train(b, t); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'full') a.toast('Queue is full.', 2); this.updateSel(); }, tip: d.desc });
         }
         for (const k of g.techsFor(b)) {
           const t = TECH[k], old = (t.age || 0) > T.age;
-          btns.push({ grp: 'Research', ic: 't:' + k, cost: t.cost, label: (t.toAge ? '&#9733; ' : '') + short(t.name), sub: old ? ageName(t.age) + ' Age' : costHtml(t.cost), dis: old || !g.afford(0, t.cost) || b.queue.length >= 5, why: old ? `Requires the ${AGES[t.age]}.` : null, tech: 1, on: () => { const r = g.research(b, k); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'no') a.toast('Already advancing.', 2); this.updateSel(); }, tip: t.desc });
+          btns.push({ grp: 'Research', ic: 't:' + k, cost: t.cost, label: (t.toAge ? '&#9733; ' : '') + short(t.name), sub: old ? ageName(t.age) + ' Age' : costHtml(t.cost, T), dis: old || !g.afford(0, t.cost) || b.queue.length >= 5, why: old ? `Requires the ${AGES[t.age]}.` : null, tech: 1, on: () => { const r = g.research(b, k); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'no') a.toast('Already advancing.', 2); this.updateSel(); }, tip: t.desc });
         }
-        if (b.type === 'hall' && g.mode !== 'battle') { const pc = g.stat(0, 'peasant').cost, n = Math.min(5, 5 - b.queue.length), c5 = { f: (pc.f || 0) * Math.max(1, n) }; btns.push({ grp: 'Train', cost: c5, label: 'Peasant ×5', sub: costHtml(c5), dis: n <= 0 || !g.afford(0, c5), why: n <= 0 ? 'The queue is full (5).' : null, on: () => { let k = 0; for (let i = 0; i < n; i++) if (g.train(b, 'peasant') === 'ok') k++; a.toast(`${k} peasant${k === 1 ? '' : 's'} queued.`, 1.5); this.updateSel(); } }); }
+        if (b.type === 'hall' && g.mode !== 'battle') { const pc = g.stat(0, 'peasant').cost, n = Math.min(5, 5 - b.queue.length), c5 = { f: (pc.f || 0) * Math.max(1, n) }; btns.push({ grp: 'Train', cost: c5, label: 'Peasant ×5', sub: costHtml(c5, T), dis: n <= 0 || !g.afford(0, c5), why: n <= 0 ? 'The queue is full (5).' : null, on: () => { let k = 0; for (let i = 0; i < n; i++) if (g.train(b, 'peasant') === 'ok') k++; a.toast(`${k} peasant${k === 1 ? '' : 's'} queued.`, 1.5); this.updateSel(); } }); }
         if (b.d.market && g.mode !== 'battle') for (const rt of ['f', 'w', 's']) {
           const nm = { f: 'Food', w: 'Wood', s: 'Stone' }[rt], pb = g.tradePrice(0, rt, true), ps = g.tradePrice(0, rt, false);
           btns.push({ grp: 'Trade', cost: { g: pb }, label: `Buy ${nm}`, sub: `100 for <i class="ic g"></i>${pb}`, dis: T.g < pb, on: () => { g.trade(0, rt, true); a.sfx?.('gold'); } });
           btns.push({ grp: 'Trade', cost: { [rt]: 100 }, label: `Sell ${nm}`, sub: `100 → <i class="ic g"></i>${ps}`, dis: (T[rt] || 0) < 100, on: () => { g.trade(0, rt, false); a.sfx?.('gold'); } });
         }
-        if (b.type === 'hall' && g.mode !== 'battle') btns.push({ grp: 'Actions', label: b.cargo?.length ? 'All Clear' : 'Bell', sub: b.cargo?.length ? `${b.cargo.length} inside` : 'hide all', on: () => { const n = g.ringBell(0); a.toast(n < 0 ? 'All clear! Back to work.' : n ? `${n} peasants run for the Town Hall!` : 'No peasants nearby.', 2); } });
+        if (b.type === 'hall' && g.mode !== 'battle') btns.push({ grp: 'Actions', label: b.cargo?.length ? 'All Clear' : 'Bell', sub: 'hide all', badge: b.cargo?.length || '', on: () => { const n = g.ringBell(0); a.toast(n < 0 ? 'All clear! Back to work.' : n ? `${n} peasants run for the Town Hall!` : 'No peasants nearby.', 2); } });
         if (b.d.trains) btns.push({ grp: 'Actions', label: 'Rally', sub: 'point', on: () => a.setPending({ type: 'rally', b }) });
       }
-      if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? 'tap again' : '', on: () => { if (this.confirmDel === b.id) { g.kill(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; this.sig = ''; }, 3000); } } });
+      if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? 'tap again' : '', ask: this.confirmDel === b.id, on: () => { if (this.confirmDel === b.id) { g.kill(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; }, 3000); } } });
     }
     if (btns.length > max) btns.length = max; // build pages: all ten economy buildings + Back
     // grouped into labelled sections (Gather / Build / Orders, Train / Research / Actions...), in the order they first appear
     const order = []; for (const b of btns) if (!order.includes(b.grp || '')) order.push(b.grp || '');
     btns.sort((x, y) => order.indexOf(x.grp || '') - order.indexOf(y.grp || ''));
-    // only rebuild DOM when something changed
-    const sig = (this.page || '') + btns.map(b => (b.grp || '') + b.label + b.sub + b.dis + b.badge).join('|');
+    // the same buttons stay in place while only prices, counters or availability change, so a click or a long press is never cut off halfway
+    const shape = btns.map(b => (b.grp || '') + '/' + (b.ic || b.label)).join('|');
     this.buttons = btns;
-    if (sig === this.sig) return; this.sig = sig;
-    card.innerHTML = '';
-    const secs = {};
-    for (const gname of order) { const s = document.createElement('div'); s.className = 'grp'; s.innerHTML = `<div class="cap">${gname}</div>`; const gb = document.createElement('div'); gb.className = 'gb'; s.appendChild(gb); card.appendChild(s); secs[gname] = gb; }
-    btns.forEach((b, i) => {
-      // "plain": no cost and the second line only describes ("chop", "build ▶"): on a phone it gives way to a bigger picture
-      const plain = !b.cost && !/\d|again|inside/i.test((b.sub || '').replace(/<[^>]*>|&#\d+;/g, ''));
-      const el = document.createElement('button'); el.className = 'btn' + (b.dis ? ' dis' : '') + (b.tech ? ' tech' : '') + (plain ? ' plain' : '');
-      el.innerHTML = `${this.pic(b)}<span class="bl">${b.label}</span><span class="cost">${b.sub || ''}</span>${b.badge ? `<span class="q">${b.badge}</span>` : ''}${!touch && HKL[i] ? `<span class="hk">${HKL[i]}</span>` : ''}`;
-      el.title = (b.tip ? b.tip : '') || '';
-      el.addEventListener('click', ev => { ev.stopPropagation(); this.press(b); });
-      secs[b.grp || ''].appendChild(el);
-    });
+    if (shape !== this.shape || this.els.length !== btns.length) {
+      this.shape = shape; card.innerHTML = ''; card.scrollLeft = 0; const secs = {};
+      for (const gname of order) { const s = document.createElement('div'); s.className = 'grp' + (gname === 'Back' ? ' back' : gname === 'Send' ? ' tall' : ''); s.innerHTML = `<div class="cap">${gname}</div>`; const gb = document.createElement('div'); gb.className = 'gb'; s.appendChild(gb); card.appendChild(s); secs[gname] = gb; }
+      this.els = btns.map((b, i) => {
+        const el = document.createElement('button'); el.className = 'btn' + (b.tech ? ' tech' : '') + (b.cost ? '' : ' plain'); // plain: no price, so the picture goes over the name
+        el.innerHTML = `${this.pic(b)}<span class="bl"></span><span class="cost"></span>${!touch && HKL[i] ? `<span class="hk">${HKL[i]}</span>` : ''}`; el.was = {};
+        el.addEventListener('click', ev => { ev.stopPropagation(); const now = this.buttons[i]; if (now) this.press(now); });
+        secs[b.grp || ''].appendChild(el); return el;
+      });
+    }
+    btns.forEach((b, i) => this.paint(this.els[i], b));
+  }
+  /** Write what changed onto a button: name, price, whether it can be used, the red counter, the seconds left. */
+  paint(el, b) {
+    const w = el.was, set = (k, v, fn) => { if (w[k] !== v) { w[k] = v; fn(v); } };
+    const extra = (cls, v) => { let x = el.querySelector('.' + cls); if (!v) { x?.remove(); return; } if (!x) { x = document.createElement('span'); x.className = cls; el.appendChild(x); } x.textContent = v; };
+    set('label', b.label, v => { el.querySelector('.bl').innerHTML = v; }); set('sub', b.sub || '', v => { el.querySelector('.cost').innerHTML = v; });
+    set('dis', !!b.dis, v => el.classList.toggle('dis', v)); set('ask', !!b.ask, v => el.classList.toggle('ask', v));
+    set('badge', b.badge || '', v => extra('q', v)); set('left', b.left || '', v => extra('left', v));
   }
   /** The small picture on a button: a portrait of the unit/building, or a drawn symbol. */
   pic(b) {
@@ -226,7 +250,7 @@ export class HUD {
   press(b) {
     const a = this.a;
     if (b.dis) { const T = this.a.game.T[0], need = b.cost && missing(T, b.cost); a.toast(b.why || (b.sub && b.sub.startsWith('needs') ? `Requires a ${b.sub.slice(6)}.` : need ? `Need ${need}.` : 'Not enough resources.'), 2.2); return; }
-    a.sfx?.('click'); b.on(); this.sig = ''; this.updateCard(); if (b.tip && this.a.isTouch && b.tech) a.toast(b.tip, 2.5);
+    a.sfx?.('click'); b.on(); this.updateCard(); if (b.tip && this.a.isTouch && b.tech) a.toast(b.tip, 2.5);
   }
   hotkey(code) { const i = HK.indexOf(code); const b = this.buttons[i]; if (!b) return false; this.press(b); return true; }
 

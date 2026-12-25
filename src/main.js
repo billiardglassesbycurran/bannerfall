@@ -166,6 +166,7 @@ if (qLevel !== 'low') {
 }
 
 // ---------------- app state ----------------
+document.body.classList.toggle('touch', isTouch);
 const app = {
   isTouch, canvas, camera, terrain, keys: {}, sel: [], pending: null, mode: 'menu', game: null, ai: null, paused: false,
   cfg: { mode: 'skirmish', diff: 1, civ: 'franks' },
@@ -404,8 +405,8 @@ app.infoText = () => {
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');
 app.hint = () => {
   const g = app.game;
-  if (g.mode === 'battle') return isTouch ? 'Tap <b>Army</b>, then tap an enemy or the ground. Or <b>Lead</b> to fight as your Commander.' : 'Ctrl+A selects your army; right-click enemies to attack. H to lead as your Commander.';
-  return isTouch ? 'Tap a peasant, then tap trees, bushes or gold to gather. Peasants build from the panel on the right.' : 'Select peasants to build (Z–M keys). Select a building to train units. Right-click to give orders.';
+  if (g.mode === 'battle') return isTouch ? 'Tap <b>Army</b>, then an enemy or the ground. <b>Play as Commander</b> puts you in the fight.' : 'Ctrl+A selects your army; right-click enemies to attack. H = play as your Commander.';
+  return isTouch ? 'Tap a villager, then a tree, bush or gold mine. Tap a building to train people.' : 'Click a villager to gather and build, or a building to train people. Right-click gives orders.';
 };
 
 // ---------------- modes ----------------
@@ -729,6 +730,7 @@ for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol',
   $(id).addEventListener('input', e => { app.settings[key] = num ? +e.target.value : e.target.checked; applySettings(); });
 $('sAnim').addEventListener('change', () => { if (!app.game) location.reload(); else app.toast('Animated soldiers: applies after you return to the main menu.', 3); }); // models load at start-up
 onBtn('s_reset', () => { Object.assign(app.settings, { bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch }); applySettings(); openSettings(); });
+$('sBig').addEventListener('change', () => resize()); // bigger panels: centre the picture again
 applySettings();
 // auto-pause when the app goes to the background (phone call, switching apps)
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(app); if (document.hidden && app.settings.auto && app.game && !app.game.over && !app.multi) setPause(true); });
@@ -888,11 +890,12 @@ const groups = {}, lastGroup = { n: 0, t: 0 };
 document.addEventListener('mouseleave', () => { rts.mouse.in = false; });
 addEventListener('blur', () => { rts.mouse.in = false; });
 
-function resize() { renderer.setSize(innerWidth, innerHeight, false); fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360))); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); } { const tx = 1 / (innerWidth * renderer.getPixelRatio()), ty = 1 / (innerHeight * renderer.getPixelRatio()); GRADE.uniforms.uTexel.value.set(tx, ty); if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(tx, ty); } camera.aspect = innerWidth / innerHeight; viewOff = -1; updateViewOffset(); hud.resize(); }
-// In command view, centre the picture in the space between the top bar and the bottom panel.
-let viewOff = -1;
+function resize() { renderer.setSize(innerWidth, innerHeight, false); fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360))); if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); } { const tx = 1 / (innerWidth * renderer.getPixelRatio()), ty = 1 / (innerHeight * renderer.getPixelRatio()); GRADE.uniforms.uTexel.value.set(tx, ty); if (fxaaPass) fxaaPass.material.uniforms.resolution.value.set(tx, ty); } camera.aspect = innerWidth / innerHeight; viewOff = -1; panelH = null; updateViewOffset(); hud.resize(); }
+// In command view, centre the picture in the space between the top bar and the panels (counted even while they are hidden, so the picture never jumps when you select something).
+let viewOff = -1, panelH = null;
 function updateViewOffset() {
-  const off = app.mode === 'rts' ? Math.round(((document.getElementById('bottom').offsetHeight || 0) - (document.getElementById('top').offsetHeight || 0)) / 2) : 0;
+  if (app.mode === 'rts' && panelH === null) panelH = Math.round(($('bottom').getBoundingClientRect().height - $('top').getBoundingClientRect().height) / 2);
+  const off = app.mode === 'rts' ? panelH : 0;
   if (off === viewOff) return; viewOff = off;
   if (off > 0) camera.setViewOffset(innerWidth, innerHeight + off * 2, 0, off * 2, innerWidth, innerHeight); else camera.clearViewOffset();
   camera.updateProjectionMatrix();

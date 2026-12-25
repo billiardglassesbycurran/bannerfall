@@ -131,3 +131,5 @@ export function iconHtml(ic) {
   return '';
 }
 export const symbolHtml = k => `<span class="bi sym">${svg(k)}</span>`;
+/** The same symbol as a picture address (for an <img>). */
+export const symbolUrl = k => 'data:image/svg+xml,' + encodeURIComponent(svg(k).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace('currentColor', '#ffe7a6'));
