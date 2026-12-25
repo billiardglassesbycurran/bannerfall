@@ -35,7 +35,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'nature', 'props'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -108,27 +108,23 @@
   <div id="joyIdle" class="hide"><div></div><span>move</span></div>
   <div id="joy" class="hide"><div id="knob"></div></div>
   <div id="xhair" class="hide"></div>
-  <div id="pvname"><span id="pvn"></span><div class="hpbar"><div id="pvhp"></div></div></div>
-  <div id="pvtgt" class="hide"><span id="pvtn"></span><div class="hpbar"><div id="pvth"></div></div></div>
+  <div id="hurtdir" aria-hidden="true"><i></i></div>
+  <div id="pvname"><img id="pvpic" class="hide" alt=""><div><span id="pvn"></span><div class="hpbar"><i id="pvlag"></i><div id="pvhp"></div></div><small id="pvnum"></small></div></div>
+  <div id="pvtgt" class="hide"><div><span id="pvtn"></span><div class="hpbar"><div id="pvth"></div></div></div></div>
   <div id="povbar">
-    <button class="btn" id="bExit">&#9873; Command<small>view</small></button>
-    <button class="btn" id="bView">1st<small>person</small></button>
-    <button class="btn hide" id="bMount">Mount<small>horse</small></button>
-  </div>
-  <div id="povabil" class="hide">
-    <button class="btn" id="bSpin">Whirlwind<small>R</small></button><button class="btn" id="bSlam">Earthshaker<small>T</small></button><button class="btn" id="bSpear">Spear<small>Y</small></button>
+    <button class="btn" id="bOrders"></button><button class="btn" id="bFollow"></button><button class="btn hide" id="bMount"></button><button class="btn" id="bView"></button><button class="btn" id="bExit"></button><button class="btn" id="bHold"></button>
   </div>
   <div id="povord" class="hide">
     <div id="ordwho"><button class="btn" data-who="near">Nearby<small>troops</small></button><button class="btn" data-who="all">All<small>troops</small></button><button class="btn" data-who="arch">Archers<small>only</small></button><button class="btn" data-who="foot">Foot<small>soldiers</small></button><button class="btn" data-who="cav">Riders<small>only</small></button></div>
     <div id="ordwhat"><button class="btn" data-ord="follow">Follow<small>me &middot; 1</small></button><button class="btn" data-ord="guard">Protect<small>me &middot; 2</small></button><button class="btn" data-ord="attack">Attack<small>my target &middot; 3</small></button><button class="btn" data-ord="charge">Charge<small>ahead &middot; 4</small></button><button class="btn" data-ord="hold">Hold<small>here &middot; 5</small></button></div>
   </div>
   <div id="povact">
-    <button class="btn big hide" id="bAct">Board<small>ship</small></button>
-    <button class="btn big" id="bOrders">Orders<small>troops</small></button>
-    <button class="btn big" id="bFollow">Follow<small>me!</small></button>
-    <button class="btn big hide" id="bBlock">Block<small>hold</small></button>
-    <button class="btn big red" id="bStrike">&#9876;<small>strike</small></button>
+    <button class="btn pb" id="bStrike"></button><button class="btn pb hide" id="bBlock"></button><button class="btn pb hide" id="bDodge"></button>
+    <div id="povabil" class="hide"><button class="btn pb" id="bSpin"></button><button class="btn pb" id="bSlam"></button><button class="btn pb" id="bSpear"></button></div>
   </div>
+  <button class="btn hide" id="bAct"></button>
+  <div id="povword" aria-hidden="true"></div>
+  <div id="povfall" class="hide"><b>You have fallen</b><span id="fallsub"></span><div><button class="btn go hide" id="bAgain"></button><button class="btn" id="bLeave">Command<small>view</small></button></div></div>
   <div id="povhelp"></div>
 </div>
 

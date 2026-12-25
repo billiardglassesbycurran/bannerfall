@@ -7,6 +7,7 @@
 //   a>b@3       a jog: walk a and run b blended, foot by foot, so that it covers 3 metres a second
 //   main*arms   main's legs and back with the arms of `arms`        ...|left   and the left arm from `left`
 //   ~name       a move made here (SYNTH)
+//   ...%low     the weapon carried low at his side, pointing ahead and a little down, whatever the arm is doing (at ease)
 import * as THREE from 'three';
 
 export const FPS = 30;
@@ -15,10 +16,11 @@ const BLOW = /slash|over|leap|plant|kick|spin|atk|attack|bolt|fire|nova|chain|th
 const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // bones a rider's fighting clip drives; the rest stay seated
 const ARMS = /Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // 'a*b' mixes: only the arms come from b (its back is often hunched over the weapon)
 
-/** 'seat+a>b@pace*arms|left' → its parts. */
+const CARRY = { low: [-.16, -.36, .92] }; // the weapon's direction (x = to his left, y = up, z = ahead)
+/** 'seat+a>b@pace*arms|left%carry' → its parts. */
 export function parseClip(n) {
-  const m = /^(?:([^+*|>@]+)\+)?([^+*|>@]+)(?:>([^+*|>@]+)@([\d.]+))?(?:\*([^+*|]+))?(?:\|([^+*|]+))?$/.exec(n) || [];
-  return { seat: m[1], main: m[2], to: m[3], pace: +m[4] || 0, arms: m[5], left: m[6] };
+  const m = /^(?:([^+*|>@%]+)\+)?([^+*|>@%]+)(?:>([^+*|>@%]+)@([\d.]+))?(?:\*([^+*|%]+))?(?:\|([^+*|%]+))?(?:%(\w+))?$/.exec(n) || [];
+  return { seat: m[1], main: m[2], to: m[3], pace: +m[4] || 0, arms: m[5], left: m[6], carry: CARRY[m[7]] };
 }
 
 // ---------- moves made here: the packs have no spear work, so the spear arm is placed joint by joint over the sword-and-shield stance ----------
@@ -146,6 +148,7 @@ export function sample(sk, all, name) {
     else if (!loop && BLOW.test(P.main)) { H[0] = h0[0] + (H[0] - h0[0]) * KEEP; H[2] = h0[2] + (H[2] - h0[2]) * KEEP; }
     if (arms) arms.pose(mate(arms, P.arms, u), Q, sk.arm); if (left) left.pose(mate(left, P.left, u), Q, sk.larm);
     if (P.main === 'sit') astride(sk, Q, H);
+    if (P.carry) { sk.solve(Q, H); aimHand(sk, P.carry); sk.local(sk.id.mixamorigRightHand, Q); }
     if (S) { sk.solve(Q, H); place(sk, S.at(u * S.dur), !!seat); for (const i of sk.order) sk.local(i, Q); }
     q.set(Q, f * nB * 4); h.set(H, f * 3);
   }
@@ -168,7 +171,10 @@ function place(sk, o, seated) {
   const a = sk.at('mixamorigRightArm', V()), b = sk.at('mixamorigRightForeArm', V()), c = sk.at('mixamorigRightHand', V()), nb = bend(a, b, c, tgt, new THREE.Vector3(-.55, -.35, -.9), V());
   sk.spin(sk.below('mixamorigRightArm'), a, new THREE.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), nb.clone().sub(a).normalize()));
   const b2 = sk.at('mixamorigRightForeArm', V()), c2 = sk.at('mixamorigRightHand', V()); sk.spin(sk.below('mixamorigRightForeArm'), b2, new THREE.Quaternion().setFromUnitVectors(c2.sub(b2).normalize(), tgt.clone().sub(b2).normalize()));
-  // hand: the weapon runs along the bone's +X (see MXR in anim.js), the fingers (+Y) as near to the forearm's line as they can be
-  const X = new THREE.Vector3(...o.dir).normalize(), Y = sk.at('mixamorigRightHand', V()).sub(sk.at('mixamorigRightForeArm', V())).normalize(); Y.addScaledVector(X, -Y.dot(X)); if (Y.lengthSq() < .01) Y.set(0, -1, 0).addScaledVector(X, X.y); Y.normalize();
+  aimHand(sk, o.dir);
+}
+/** Turn the right hand so that its weapon points along dir: the weapon runs along the bone's +X (see MXR in anim.js), the fingers (+Y) as near to the forearm's line as they can be. */
+function aimHand(sk, dir) {
+  const V = () => new THREE.Vector3(), X = new THREE.Vector3(...dir).normalize(), Y = sk.at('mixamorigRightHand', V()).sub(sk.at('mixamorigRightForeArm', V())).normalize(); Y.addScaledVector(X, -Y.dot(X)); if (Y.lengthSq() < .01) Y.set(0, -1, 0).addScaledVector(X, X.y); Y.normalize();
   _qa.setFromRotationMatrix(_mb.makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y))).toArray(sk.wq, sk.id.mixamorigRightHand * 4);
 }
