@@ -265,12 +265,12 @@ export class HostSync {
       const ok = u.d.fly || g.walkFor(u)(nx | 0, nz | 0) || g.blds.some(b => b.alive && b.team === 1 && g.edgeDist({ x: nx, z: nz }, b) < .6); // (they may walk about inside their own buildings)
       if (ok && !(u.stunT > T)) { p.bank -= d * k; p.x = nx; p.z = nz; p.spd = dt > 0 ? Math.min(max, d * k / Math.max(.08, dt)) : 0; if (p.spd > .3 && p.spd < u.d.spd * 1.7) { p.vx = dx / d * p.spd; p.vz = dz / d * p.spd; } } else p.spd = 0;
     }
-    u.yOver = int(m.h) && m.h > 0 && m.h < 4000 ? (m.h - 1000) / 100 : null; setBlock(g, u, m.b === 1 && !p.sh); if (off) this.release();
+    u.yOver = int(m.h) && m.h > 0 && m.h < 4000 ? (m.h - 1000) / 100 : null; u.indoors = m.r === 1 && !p.sh && g.blds.some(b => b.alive && b.team === 1 && g.edgeDist(p, b) < .6); setBlock(g, u, m.b === 1 && !p.sh); if (off) this.release(); // (in a room of their own nobody can strike them, just as for the host)
   }
   ashore() { const p = this.me, s = p?.sh; if (!s) return; p.sh = null; p.u.onShip = null; p.u.yOver = null; s.possessed = false; s.speedNow = 0; }
   /** The guest is back in command view (or gone): the unit is an ordinary soldier again. */
   release() {
-    const p = this.me, g = this.g; if (!p) return; const { u, sh } = p; this.ashore(); this.me = this.late = null; u.possessed = false; u.yOver = null; u.blow = null; u.speedNow = 0; if (u.swingT < 0) u.swingT = 9; setBlock(g, u, false); if (!u.alive) return;
+    const p = this.me, g = this.g; if (!p) return; const { u, sh } = p; this.ashore(); this.me = this.late = null; u.possessed = u.indoors = false; u.yOver = null; u.blow = null; u.speedNow = 0; if (u.swingT < 0) u.swingT = 9; setBlock(g, u, false); if (!u.alive) return;
     if (sh?.alive) { const q = nearestWalkable(sh.x, sh.z, 7); if (q) { u.x = q.x; u.z = q.z; } else if (sh.cargo && sh.cargo.length < sh.d.carry) { u.boarded = sh; sh.cargo.push(u); } else { const f = nearestWalkable(sh.x, sh.z, 30); if (f) { u.x = f.x; u.z = f.z; } } }
     else { u.x = p.x; u.z = p.z; if (!u.d.fly && !g.walkFor(u)(u.x | 0, u.z | 0)) { const q = nearestWalkable(u.x, u.z, 9); if (q && !u.d.ship) { u.x = q.x; u.z = q.z; } } }
   }
@@ -379,7 +379,7 @@ export class GuestSync {
   tell() {
     const u = this.a.mode === 'pov' ? this.a.pov.unit : null, where = u => ({ k: 'pov', i: u.id, x: cm(u.x), z: cm(u.z), y: ang(u.yaw), h: u.yOver == null ? 0 : cm(u.yOver) + 1000 });
     if (this.me && this.me !== u) { this.l.send({ ...where(this.me), off: 1 }); this.me = null; }
-    if (u?.alive) { const s = u.onShip?.alive ? u.onShip : null; this.me = u; this.l.send({ ...where(u), b: u.blocking ? 1 : 0, s: s ? [s.id, cm(s.x), cm(s.z), ang(s.yaw)] : 0 }); }
+    if (u?.alive) { const s = u.onShip?.alive ? u.onShip : null; this.me = u; this.l.send({ ...where(u), b: u.blocking ? 1 : 0, r: u.indoors ? 1 : 0, s: s ? [s.id, cm(s.x), cm(s.z), ang(s.yaw)] : 0 }); }
   }
 
   // ----- every frame: glide between the pictures from the host -----

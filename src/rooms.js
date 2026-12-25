@@ -271,7 +271,7 @@ export class Rooms {
   /** What blades and helmets mirror in here: a dim warm room with a fire on one side and the door on the other, painted once. */
   env() {
     if (this.low) return; const sc = new THREE.Scene(), box = new THREE.BoxGeometry(1, 1, 1), put = (r, g, b, x, y, z, sx, sy, sz, side) => { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), side })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); sc.add(m); };
-    put(.16, .105, .06, 0, 1, 0, 12, 7, 12, THREE.BackSide); put(.07, .045, .028, 0, -2.4, 0, 12, .2, 12); put(9, 4, 1.1, -5, -.6, -2, .2, 1.4, 2); put(2.6, 2.5, 2.3, 0, 0, 5.8, 1.8, 3.4, .2); put(1.7, 1.5, 1.2, 5.8, 1.4, 1, .2, 1.6, 1.4); put(3.4, 1.7, .6, 1, 3.4, -1, 2, .2, 2);
+    put(.16, .105, .06, 0, 1, 0, 12, 7, 12, THREE.BackSide); put(.07, .045, .028, 0, -2.4, 0, 12, .2, 12); put(9, 4, 1.1, -5, -.6, -2, .2, 1.4, 2); put(.95, .9, .84, 0, 0, 5.8, 1.8, 3.4, .2); put(1.7, 1.5, 1.2, 5.8, 1.4, 1, .2, 1.6, 1.4); put(3.4, 1.7, .6, 1, 3.4, -1, 2, .2, 2);
     const g = new THREE.PMREMGenerator(this.a.renderer), old = this.envRT; this.envRT = g.fromScene(sc, .03); this.scene.environment = this.envRT.texture; this.scene.environmentIntensity = .85; g.dispose(); old?.dispose(); box.dispose(); sc.traverse(o => o.material?.dispose());
   }
   /** Stand-ins so that the shaders are ready before the first visit (warm.js). */
