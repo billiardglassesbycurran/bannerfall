@@ -4,6 +4,7 @@ import { UD, BD, DIFF, CIVS, TECH, AGES, MAX_POP } from './data.js';
 import { N, SIZE, WL, heightAt, groundY, blocked, resCell, cellWalk, navCell, navBlock, water, resources, takeRes, BASES, updateAnimals, hurtAnimal, animals, BEASTS, packJoin } from './world.js';
 import { route, look, regrid, pathTick, nearestWalkable, reachable, pieceAt, canReach, overWater, wayOut } from './path.js';
 import { crowd } from './crowd.js';
+import { helm, sailTo, launch, afresh } from './fleet.js';
 import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMaterial, SHIP_LEN, scaffoldGeo, TeamRings } from './models.js';
 import { M } from './geo.js';
 import { stepEnv, isNight } from './sky.js';
@@ -436,6 +437,7 @@ export class Game {
     if (to && off > 4 && cellWalk(x | 0, z | 0)) this.cantReach(lead, x, z); if (to && off > .8) { x = to.x; z = to.z; }
     const cx = sel.reduce((s, u) => s + u.x, 0) / sel.length, cz = sel.reduce((s, u) => s + u.z, 0) / sel.length;
     const a = Math.atan2(x - cx, z - cz), fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
+    const ships = sel.filter(u => u.d.ship); if (ships.length) { sailTo(this, ships, x, z, a, fight); if (!(sel = sel.filter(u => !u.d.ship)).length) return; } // (a hull needs more room than a man)
     const cols = Math.ceil(Math.sqrt(sel.length * 1.6)), sp = 1.15;
     sel.sort((p, q) => ((p.x - cx) * rx + (p.z - cz) * rz) - ((q.x - cx) * rx + (q.z - cz) * rz));
     // battle line: infantry in front, archers behind, siege at the back, cavalry out on the wings; all face the march direction
@@ -764,18 +766,20 @@ export class Game {
       if (R === null) return this.arrive(u, x, z);
       if (R) { u.path = R; u.lookT = 0; u.repath = 3; u.atX = u.atZ = NaN; } else R = u.path; // (the search has to wait for the next step: carry on as before)
     }
-    let wx = u.vx, wz = u.vz, want = sp, a = u.side;
+    let wx = u.vx, wz = u.vz, want = sp, a = u.side, left = 1e9; const ship = u.d.ship, big = ship && !u.d.fisher; if (big) ease = 1.4;
     if (R) {
       const near = Math.hypot(R.ax - u.x, R.az - u.z), j = R.j;
       if ((u.lookT -= dt) <= 0 || (near < .5 && j < R.c.length)) { u.lookT = .25 + u.id % 8 * .02; if (!look(R, u.x, u.z, u.id * .618 % 1)) u.path = null; else if (R.j === j && near < .5) R.tight = true; }
       const d = Math.hypot(wx = R.ax - u.x, wz = R.az - u.z), togo = (R.c.length - R.j) * 1.42 + d, last = R.j >= R.c.length;
-      if (togo < R.best - .25) { R.best = togo; R.t = T; } else if (T - R.t > 1.2 && !last) { R.t = T; u.slipT = T + 1; } // wedged in a gateway or a crowd: squeeze through for a moment
-      if (last) { if (d < Math.max(.07, Math.hypot(u.vx, u.vz) * dt * .6) || ((reach <= 1.6 || R.short) && d < 3 && T - R.t > .7)) return this.arrive(u, x, z); if (reach <= .6 || R.short) want = Math.min(sp, d * ease + .2); a *= Math.min(1, d / 2); } // near enough when others stand there; slow down for the last step
+      if (togo < R.best - .25) { R.best = togo; R.t = T; } else if (T - R.t > 1.2 && !last) { R.t = T; u.slipT = T + (ship ? 2.5 : 1); } // wedged in a gateway or a crowd: squeeze through for a moment
+      if (last) { if (d < Math.max(.07, Math.hypot(u.vx, u.vz) * dt * .6) || ((reach <= 1.6 || R.short) && d < 3 && T - R.t > .7)) return this.arrive(u, x, z); if (reach <= .6 || R.short) want = Math.min(sp, d * ease + .2); a *= Math.min(1, d / 2); left = d; } // near enough when others stand there; slow down for the last step
     }
     // speed and direction change smoothly, so the legs always match the ground
-    const l = Math.hypot(wx, wz) || 1, c = Math.cos(a) * want / l, s = Math.sin(a) * want / l, ax = wx * c - wz * s - u.vx, az = wz * c + wx * s - u.vz, k = Math.min(1, sp * 7 * dt / (Math.hypot(ax, az) || 1)); u.vx += ax * k; u.vz += az * k;
+    const l = Math.hypot(wx, wz) || 1, c = Math.cos(a) * want / l, s = Math.sin(a) * want / l; let tx = wx * c - wz * s, tz = wz * c + wx * s;
+    if (ship && left > .8) { const o = angDiff(u.yaw, Math.atan2(tx, tz)), v = Math.hypot(tx, tz) * Math.max(big ? .12 : .5, Math.cos(o)); this.face(u, u.yaw + o, dt); tx = Math.sin(u.yaw) * v; tz = Math.cos(u.yaw) * v; if (R && Math.abs(o) > 1.2) R.t = T; } // the bow comes round first, then she gathers way: no hull slides sideways
+    const ax = tx - u.vx, az = tz - u.vz, k = Math.min(1, sp * (big ? 1.8 : 7) * dt / (Math.hypot(ax, az) || 1)); u.vx += ax * k; u.vz += az * k;
     if (!this.step(u, u.vx * dt, u.vz * dt)) { u.vx = u.vz = 0; u.lookT = 0; }
-    u.speedNow = Math.max(.02, Math.min(sp * 1.2, u.gs)); if (Math.abs(u.vx) + Math.abs(u.vz) > .3) this.face(u, Math.atan2(u.vx, u.vz), dt);
+    u.speedNow = Math.max(.02, Math.min(sp * 1.2, u.gs)); if (!ship && Math.abs(u.vx) + Math.abs(u.vz) > .3) this.face(u, Math.atan2(u.vx, u.vz), dt);
     return false;
   }
   arrive(u, x, z) { u.path = null; u.there = false; u.atX = x; u.atZ = z; return true; }
@@ -794,7 +798,7 @@ export class Game {
   toPost(u, t) { const h = t.home; this.setTask(u, h && (u.team === 0 || this.pvp) && Math.hypot(u.x - h.x, u.z - h.z) > 3 ? { type: 'move', x: h.x, z: h.z, post: true } : { type: 'idle' }); }
   /** In reach of the enemy: the first blow of a fight needs a moment to be raised (after that, blows follow at the weapon's own pace, even while chasing). */
   engage(u) { if (this.time - (u.engT ?? -9) > 1.5) u.cd = Math.max(u.cd, u.d.ranged ? WINDUP_BOW : WINDUP); u.engT = this.time; u.spec = u.cast ? u.spec : null; }
-  face(u, a, dt) { u.yaw += angDiff(u.yaw, a) * Math.min(1, dt * 10); }
+  face(u, a, dt) { const d = angDiff(u.yaw, a); u.yaw += u.d.ship ? clamp(d * Math.min(1, dt * 5), -helm(u) * dt, helm(u) * dt) : d * Math.min(1, dt * 10); } // (a hull swings round slowly)
 
   // ---------------- per-unit AI ----------------
   updateUnit(u, dt) {
@@ -817,6 +821,7 @@ export class Game {
     switch (t.type) {
       case 'idle':
         if (u.faceYaw != null) { this.face(u, u.faceYaw, dt); if (Math.abs(angDiff(u.yaw, u.faceYaw)) < .05) u.faceYaw = null; }
+        else if (u.d.ship && !u.d.fisher && (u.moorT = (u.moorT || 0) - dt) <= 0) { u.moorT = 2; afresh(this, u); if (u.task !== t) break; }
         if (u.d.acq && u.think <= 0 && !u.routed) {
           u.think = .4; const st = u.stance || 'aggressive', e = this.nearestEnemy(u, st === 'hold' ? u.d.rng + 1 : u.d.acq);
           if (e) this.joinIn(u, e);
@@ -1027,11 +1032,11 @@ export class Game {
           b.queue.shift();
           const side = b.team === 0 ? 1 : -1;
           const u = this.spawnUnit(b.team, q.type, b.x + side * (b.size / 2 + .8), b.z + side * (b.size / 2 + .8));
-          if (u.d.fisher && !b.rally) { const r = this.nearestRes(u.x, u.z, 'f', 60, true); if (r) this.gather(u, r); }
+          const fish = u.d.fisher && !b.rally && this.nearestRes(u.x, u.z, 'f', 60, true); if (u.d.ship) launch(this, b, u, !b.rally && !fish); if (fish) this.gather(u, fish);
           this.recount();
           if (b.rally) {
             if (b.rally.res?.alive && (b.rally.res.fish ? u.d.fisher : u.type === 'peasant')) this.gather(u, b.rally.res);
-            else this.moveTo(u, b.rally.x, b.rally.z);
+            else if (u.d.ship) this.formation([u], b.rally.x, b.rally.z); else this.moveTo(u, b.rally.x, b.rally.z);
           } else if (u.type === 'peasant' && (b.team === 0 || this.pvp)) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }
           this.onTrained?.(u, b); this.onTrained2?.(u, b);
         }
