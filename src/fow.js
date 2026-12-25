@@ -237,5 +237,5 @@ export class FogOfWar {
   bounds() { this.x0 = this.z0 = S; this.x1 = this.z1 = -1; for (let i = 0; i < S * S; i++) if (this.seen[i]) { const x = i % S, z = i / S | 0; this.x0 = Math.min(this.x0, Math.max(0, x - 6)); this.x1 = Math.max(this.x1, Math.min(S - 1, x + 6)); this.z0 = Math.min(this.z0, Math.max(0, z - 6)); this.z1 = Math.max(this.z1, Math.min(S - 1, z + 6)); } this.fresh = true; }
   save() { if (!this.on) return null; let s = ''; for (let i = 0; i < S * S; i += 8) { let b = 0; for (let k = 0; k < 8; k++) b |= this.seen[i + k] << k; s += String.fromCharCode(b); } return btoa(s); }
   load(str) { if (!str || !this.on) return; const s = atob(str); for (let i = 0; i < s.length; i++) { const b = s.charCodeAt(i); for (let k = 0; k < 8; k++) this.seen[i * 8 + k] = (b >> k) & 1; } data.fill(0); this.bounds(); this.refresh(true); }
-  dispose() { FOW.on.value = 0; this.fresh = true; for (const b of this.g.blds) { if (b.mesh) b.mesh.visible = true; b.fowHidden = false; } for (const r of this.things) r.fowHidden = false; }
+  dispose() { FOW.on.value = 0; this.fresh = true; for (const b of this.g.blds) { if (b.mesh) b.mesh.visible = true; if (b.scaffold) b.scaffold.visible = true; b.fowHidden = false; } for (const r of this.things) r.fowHidden = false; }
 }
