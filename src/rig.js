@@ -8,6 +8,7 @@
 //   main*arms   main's legs and back with the arms of `arms`        ...|left   and the left arm from `left`
 //   ~name       a move made here (SYNTH)
 //   ...%low     the weapon carried low at his side, pointing ahead and a little down, whatever the arm is doing (at ease)
+//   ...&R &L &LR an empty arm (right, left, both) swings loosely in step with the legs
 import * as THREE from 'three';
 
 export const FPS = 30;
@@ -17,10 +18,10 @@ const UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // bo
 const ARMS = /Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // 'a*b' mixes: only the arms come from b (its back is often hunched over the weapon)
 
 const CARRY = { low: [-.3, -.58, .76], side: [-.68, -.48, .55] }; // the weapon's direction (x = to his left, y = up, z = ahead)
-/** 'seat+a>b@pace*arms|left%carry' → its parts. */
+/** 'seat+a>b@pace*arms|left%carry&swinging arms' → its parts. */
 export function parseClip(n) {
-  const m = /^(?:([^+*|>@%]+)\+)?([^+*|>@%]+)(?:>([^+*|>@%]+)@([\d.]+))?(?:\*([^+*|%]+))?(?:\|([^+*|%]+))?(?:%(\w+))?$/.exec(n) || [];
-  return { seat: m[1], main: m[2], to: m[3], pace: +m[4] || 0, arms: m[5], left: m[6], carry: CARRY[m[7]] };
+  const m = /^(?:([^+*|>@%&]+)\+)?([^+*|>@%&]+)(?:>([^+*|>@%&]+)@([\d.]+))?(?:\*([^+*|%&]+))?(?:\|([^+*|%&]+))?(?:%(\w+))?(?:&([LR]+))?$/.exec(n) || [];
+  return { seat: m[1], main: m[2], to: m[3], pace: +m[4] || 0, arms: m[5], left: m[6], carry: CARRY[m[7]], free: m[8] && [m[8].includes('L') && 'Left', m[8].includes('R') && 'Right'].filter(Boolean) };
 }
 
 // ---------- moves made here: the packs have no spear work, so the spear arm is placed joint by joint over the sword-and-shield stance ----------
@@ -148,6 +149,7 @@ export function sample(sk, all, name) {
     else if (!loop && BLOW.test(P.main)) { H[0] = h0[0] + (H[0] - h0[0]) * KEEP; H[2] = h0[2] + (H[2] - h0[2]) * KEEP; }
     if (arms) arms.pose(mate(arms, P.arms, u), Q, sk.arm); if (left) left.pose(mate(left, P.left, u), Q, sk.larm);
     if (P.main === 'sit') astride(sk, Q, H);
+    if (P.free) { sk.solve(Q, H); const g = Math.min(1, Math.max(0, (pace - 1.3) / 2.8)), s = Math.cos((u - A.phase + .25) * 6.28319); for (const side of P.free) swingArm(sk, side, side === 'Left' ? -s : s, g); for (const i of sk.order) if (sk.arm[i]) sk.local(i, Q); }
     if (P.carry) { sk.solve(Q, H); aimHand(sk, P.carry); sk.local(sk.id.mixamorigRightHand, Q); }
     if (S) { sk.solve(Q, H); place(sk, S.at(u * S.dur), !!seat); for (const i of sk.order) sk.local(i, Q); }
     q.set(Q, f * nB * 4); h.set(H, f * 3);
@@ -172,6 +174,12 @@ function place(sk, o, seated) {
   sk.spin(sk.below('mixamorigRightArm'), a, new THREE.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), nb.clone().sub(a).normalize()));
   const b2 = sk.at('mixamorigRightForeArm', V()), c2 = sk.at('mixamorigRightHand', V()); sk.spin(sk.below('mixamorigRightForeArm'), b2, new THREE.Quaternion().setFromUnitVectors(c2.sub(b2).normalize(), tgt.clone().sub(b2).normalize()));
   aimHand(sk, o.dir);
+}
+/** An empty arm swings as people walk and run: forward with the opposite leg, the elbow bent more the faster he goes. s = -1 (back) .. 1 (forward), g = 0 (strolling) .. 1 (running). */
+function swingArm(sk, side, s, g) {
+  const V = () => new THREE.Vector3(), out = side === 'Left' ? 1 : -1, th = -.04 - .16 * g + s * (.3 + .32 * g), el = .24 + 1.12 * g + s * (.1 + .2 * g), arm = `mixamorig${side}Arm`, fore = `mixamorig${side}ForeArm`;
+  const a = sk.at(arm, V()), b = sk.at(fore, V()); sk.spin(sk.below(arm), a, new THREE.Quaternion().setFromUnitVectors(b.sub(a).normalize(), new THREE.Vector3(out * .2, -Math.cos(th), Math.sin(th)).normalize()));
+  const e = sk.at(fore, V()), h = sk.at(`mixamorig${side}Hand`, V()); sk.spin(sk.below(fore), e, new THREE.Quaternion().setFromUnitVectors(h.sub(e).normalize(), new THREE.Vector3(-out * (.04 + .3 * g * Math.max(0, .4 + s)), -Math.cos(th + el), Math.sin(th + el)).normalize()));
 }
 /** Turn the right hand so that its weapon points along dir: the weapon runs along the bone's +X (see MXR in anim.js), the fingers (+Y) as near to the forearm's line as they can be. */
 function aimHand(sk, dir) {

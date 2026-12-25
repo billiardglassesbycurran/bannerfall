@@ -53,19 +53,19 @@ const CUT = ['gs_slash*gs_slash' + SH, .7, 1.16, 1.25], CHOP = ['gs_over*gs_over
 const G1 = ['gs_slash', .7, 1.18, 1.25], G2 = ['gs_slash2', .93, 1.36, 1.25], G3 = ['gs_slash2', 1.79, 2.24, 1.25], G4 = ['gs_slash2', 2.7, 3.15, 1.25], GO = ['gs_over', .98, 1.6, 1.3];
 const FALLS = [['d_back', 1.32, 1.15, 'f'], ['gs_death', .35, 1.25, 'f'], ['gs_death2', .3, 1.2, 'f'], ['ss_death', .1, 1.2, 'f'], ['d_fwd', 1.3, 1.15, 'b'], ['d_left', .95, 1.1, 'r'], ['d_right', 1.2, 1.1, 'l']];
 const SHURT = [['ss_guardup', .12, .6], ['gs_hit2*gs_hit2' + SH, .16, .72]], GHURT = [['gs_hit1', .14, .78], ['gs_hit2', .16, .8]];
-const JOG = 'ss_walk>ss_run@3';
+const JOG = 'ss_walk>ss_run@3', UPJOG = 'm_walk>m_run@3'; // (UPJOG: upright, for those who carry a staff)
 const SS = { idle: 'idle|ss_idle%low', guard: 'ss_idle', walk: 'ss_walk', jog: JOG, run: 'ss_run', block: 'ss_block' }, GS = { idle: 'idle+gs_idle', guard: 'gs_idle', walk: 'gs_walk', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' };
-const BOW = { idle: 'idle+bow_idle', guard: 'bow_idle', walk: 'bow_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'bow_draw', shoot: 'bow_draw' }, XB = { idle: 'idle+xb_idle', guard: 'xb_idle', walk: 'xb_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'xb_fire', shoot: 'xb_fire' };
+const BOW = { idle: 'idle+bow_idle', guard: 'bow_idle', walk: 'ss_walk*bow_run&R', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'bow_draw', shoot: 'bow_draw' }, XB = { idle: 'idle+xb_idle', guard: 'xb_idle', walk: 'xb_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'xb_fire', shoot: 'xb_fire' };
 const quick = (hits, r) => hits.map(h => [h[0], h[1], h[2], r]);
 const KINDS = {
   sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword'], clips: SS, hits: [CUT, WHIRL, CHOP, LOW], hurts: SHURT },
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
-  hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%side', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
+  hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%side&L', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
     // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
     hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
-  wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'm_idle*idle', guard: 'm_idle', walk: 'm_walk*ss_walk|idle', jog: JOG + '*ss_run|idle', run: 'm_run*ss_run|idle', block: 'm_guard_idle' },
+  wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'm_idle*idle', guard: 'm_idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R', run: 'm_run*idle&R', block: 'm_guard_idle' },
     hits: [['m_bolt', .93, 1.7, 1.45], ['m_bolt2', .85, 1.6, 1.45], ['m_bolt3', .95, 1.75, 1.45]], inTurn: 1, hurts: [['h_front', .05, .7], ['h_left', .05, .7]], spec: { fireball: ['m_fire', .9, 2, 1.5], frost: ['m_nova', .9, 2, 1.5], chain: ['m_chain', .9, 2, 1.5] }, size: 1.02 },
   guard: { model: 'cguard1', look: 'steel', gear: ['greatsword', 'crest'], clips: GS, hits: [G1, G2, GO, G3], hurts: GHURT, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', gear: ['halberd', 'crest'], clips: GS, hits: [GO, G1, G2], hurts: GHURT },
@@ -73,10 +73,10 @@ const KINDS = {
   archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: BOW, hurts: GHURT },
   crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
   repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
-  healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'm_idle*idle', walk: 'm_walk*ss_walk|idle', jog: JOG + '*ss_run|idle' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
+  healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'm_idle*idle', walk: 'm_walk*idle&R', jog: UPJOG + '*idle&R' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
   // villagers: a tool and a move for every job (tools = pieces shown only while they are in use: see TOOL)
   peasant: { model: 'brute', hide: ['Weapon'], tools: ['axe', 'pick', 'hammer', 'hoe', 'logs', 'sack', 'basket'],
-    clips: { idle: 'idle', guard: 'gs_idle', walk: 'ss_walk*idle', jog: JOG + '*f_carry', run: 'ss_run', carry: JOG + '*xb_walk', berries: 'f_pull', butcher: 'f_dig' },
+    clips: { idle: 'idle', guard: 'gs_idle', walk: 'ss_walk*idle&LR', jog: JOG + '*idle&LR', run: 'ss_run*idle&LR', carry: JOG + '*xb_walk', berries: 'f_pull', butcher: 'f_dig' },
     // stroke jobs: [clip, the moment the tool lands, from, to]: one stroke per work beat of the game, so sound, chips and tool agree
     work: { chop: ['gs_slash', .72, .2, 1.24], mine: ['gs_over', .98, .32, 1.62], build: ['idle+ss_atk4', .52, .1, .98], farm: ['gs_over', .98, .32, 1.62] }, hits: [G1, GO], hurts: GHURT },
 };
