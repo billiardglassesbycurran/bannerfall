@@ -1025,7 +1025,7 @@ export function ghostObject(kind, look, mat) {
   if (!custom) return new THREE.Mesh(buildingGeo(kind, 0, { ...look, plain: 1 }), mat);
   const g = new THREE.Group(); for (const p of custom) g.add(new THREE.Mesh(p.geo, mat)); g.userData.ghost = true; return g;
 }
-const flagCache = new Map();
+const extras = new Map(); // what our own additions to the bought models look like, by building, colour and people
 export function buildingMesh(kind, team, shadows, look) {
   const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ, growOf(kind));
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
