@@ -202,7 +202,7 @@ export class AI {
   // ---------- the town ----------
   /** Where to gather: the places closest to one of our drop-offs, away from the enemy. Looked up again every few seconds. */
   sites(hall, s) {
-    const g = this.g; if (this.siteAt > g.time && this.siteN === s.blds.length) return this.site; this.siteAt = g.time + 4; this.siteN = s.blds.length;
+    const g = this.g, n = s.blds.reduce((k, b) => k + (b.built ? 1001 : 1), 0); if (this.siteAt > g.time && this.siteN === n) return this.site; this.siteAt = g.time + 4; this.siteN = n; // (looked at afresh as soon as a building is finished: a camp that has just opened makes its own work near)
     const drops = {}, out = { f: [], w: [], g: [], s: [] }; for (const k of KINDS) drops[k] = s.blds.filter(b => b.built && b.d.drop && (typeof b.d.drop !== 'string' || b.d.drop.includes(k)));
     const guns = s.foeB.filter(b => b.d.atk), far = {}, wk = g.walkFor({ d: {}, team: this.team }); // far = the next vein to open once everything near is used up
     for (const r of resources) {

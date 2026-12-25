@@ -16,6 +16,8 @@ Franks, Romans, Chinese, Norse and Mongols: each with their own look, strengths,
 - **Survival** — hold your town against ten raiding waves.
 - **Online** — one against one with a friend: host a game and read out the five letters.
 
+In hero view you can also ride, steer your ships and step inside your buildings: each has its own furnished room.
+
 ## Controls
 The **Help** page in the game explains everything, with pictures.
 
