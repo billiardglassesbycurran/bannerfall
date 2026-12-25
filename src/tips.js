@@ -1,6 +1,6 @@
 // The info card: hold a finger on any button, or rest the mouse on it, and it says what the thing does, what it costs and
 // what it is good against. It never gets in the way: a normal tap works as always, taps go through the card, and the next touch closes it.
-import { UD, BD, TECH } from './data.js';
+import { UD, BD, TECH, MAX_POP } from './data.js';
 import { counterMul } from './game.js';
 import { costHtml, missing } from './hud.js';
 
@@ -39,7 +39,7 @@ const FIXED = {
   bMap: ['Minimap', 'Show or hide the small map.'], bPause: ['Pause', 'Stop the clock: settings, restart or leave.'], bGod: ['God mode', 'Free resources, fast building, dragons and other creatures.'],
   bRotL: ['Turn the view', 'On a phone two fingers turning on the map do the same.'], bRotR: ['Turn the view', 'On a phone two fingers turning on the map do the same.'], bNorth: ['Reset the view', 'Back to the usual angle and height.'], bClose: ['One step back', 'Leave the build page, or let go of what you have selected.'],
   rf: ['Food', 'From berry bushes, farms, hunting and fishing. Feeds new villagers and soldiers.'], rw: ['Wood', 'From trees. For buildings, ships and bows.'], rg: ['Gold', 'From gold mines, or sell goods at a Market. For the better soldiers and upgrades.'], rs: ['Stone', 'From quarries. For towers, strong walls and the Castle.'],
-  rp: ['Population', 'How many people you have, and how many you have room for. Build Houses for more room (up to 200).'],
+  rp: ['Population', `How many people you have, and how many you have room for. Build Houses for more room (up to ${MAX_POP}).`],
 };
 const secs = s => `${Math.round(s)} s`, num = v => Math.round(v * 10) / 10, cap = s => s[0].toUpperCase() + s.slice(1);
 

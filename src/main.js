@@ -188,6 +188,7 @@ for (const el of document.querySelectorAll('#home [data-sym], #title [data-sym]'
 { const v = document.getElementById('homever'); if (v) v.textContent = 'v' + (window.BF_VERSION || ''); }
 { const e = document.querySelector('#home .embers'); if (e) for (let i = 0; i < 26; i++) { const s = document.createElement('i'); s.style.left = (Math.random() * 100).toFixed(1) + '%'; s.style.animationDelay = (-Math.random() * 14).toFixed(1) + 's'; s.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + 's'; s.style.setProperty('--dx', ((Math.random() - .5) * 120).toFixed(0) + 'px'); s.style.setProperty('--sz', (2 + Math.random() * 3).toFixed(1) + 'px'); e.appendChild(s); } } // rising embers
 for (const [id, k] of [['bAll', 'helmet'], ['bIdle', 'zzz'], ['bBox', 'box'], ['bLead', 'crown']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k) + el.innerHTML.replace(/^(&#\d+;|[\u2500-\u2bff\u{1F300}-\u{1FAFF}])\s*/u, ''); }
+for (const [id, k] of [['bMap', 'map'], ['bPause', 'pause'], ['bGod', 'bolt'], ['bRotL', 'rotl'], ['bRotR', 'rotr']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k); } // (drawn, so that every phone shows the same)
 const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene); fx.hAt = heightAt;
 const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low'); // barrels, crates, camp fires, gate doors, farm fields, cobbled yards (props.js)
 const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity, hemi: hemi.intensity }, low: qLevel === 'low', sound });
