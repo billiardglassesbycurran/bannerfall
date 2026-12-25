@@ -462,7 +462,7 @@ export class AI {
     const hero = s.heroes.find(h => !h.band && h.hp > h.maxHp * .6); if (hero && (all || this.wave >= 3)) men.push(hero);
     let t = null, bs = 1e9; // the outlying buildings; the Town Hall only in the great attack
     for (const b of s.foeB) if (!b.d.wall && (all || b.type !== 'hall')) { const v = dist(b, hall) * .12 - (all && b.type === 'hall' ? 40 : 0) + this.guns(b.team, b.x, b.z) * 2; if (v < bs) { bs = v; t = b; } }
-    const b = this.launch(men, t || s.foeB[0]); b.stay = all ? 1e9 : 50 + time / 40; this.nextAttack = time + this.D.every; g.toast('The enemy army is marching on you!');
+    const b = this.launch(men, t || s.foeB[0]); b.stay = all ? 1e9 : 50 + time / 40; this.nextAttack = time + this.D.every; g.toast(all ? 'The whole enemy army is marching on you!' : 'A small enemy war party is on its way to your town.');
   }
   /** Moves one band of men: along the road together, into the fight, and home again when it goes badly. */
   march(b, hall, s) {
@@ -480,7 +480,7 @@ export class AI {
     const near = s.foes.filter(f => near2(f, C, 17)), pN = this.power(near) + this.guns(1 - this.team, C.x, C.z, 11), pU = this.power(U.filter(u => near2(u, C, 26)));
     if (b.stay && b.stage === 'fight' && !b.until) b.until = time + b.stay; // (a Squire's party calls it a day after a while)
     if (g.diff === 0 ? U.length < b.size * .4 || (b.until && time > b.until) : near.length >= 3 && pU < pN * this.D.nerve) { // (a Squire's men don't count heads first: they fight till most have fallen)
-      if (b.main) { this.nextAttack = Math.max(this.nextAttack, time + 40); if (this.team === 1 && near.length) g.toast('The enemy falls back to regroup!', 2.5); } return this.goHome(b);
+      if (b.main) { this.nextAttack = Math.max(this.nextAttack, time + 40); if (this.team === 1 && near.length) g.toast(b.stay < 1e9 ? 'The war party has had enough and goes home.' : 'The enemy falls back to regroup!', 2.5); } return this.goHome(b);
     }
     for (const h of U) if (h.d.hero && h.hp < h.maxHp * .3 && pU < pN * 1.6) { h.band = null; g.moveTo(h, hall.x + 5, hall.z + 5); } // a badly wounded hero leaves the field
     if (!b.target?.alive) { b.target = this.weakSpot(hall, s, C); b.route = null; if (!b.target) return this.goHome(b); }
