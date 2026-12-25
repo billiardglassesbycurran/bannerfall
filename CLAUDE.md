@@ -117,7 +117,10 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   warnings, `ABIL` = the heroes' special attacks, `addZone` = burning or frozen ground. `Game.update(0)` runs while paused: never divide by `dt` without a guard.
 - With upgrades counted: `bldAtk(team, type)`, `bldName(b)`, `bldMul(team, type)` (tips.js uses the same). `usedUp` tells the player when a mine or a wood is empty. The gold line round a selected building is its plot (`plotLine`).
 - An army sent to attack keeps the pace of its slowest man (`pace()`). Men in flight obey nobody: every new order button must go through `heed(units)`. Only siege engines, walls' attackers and heroes do real damage to
-  buildings (`RAZE`); a Town Hall takes no more from a hero than from a soldier, or he would win alone in the first minutes.
+  buildings (`RAZE`); a Town Hall takes no more from a hero than from a soldier, or he would win alone in the first minutes. Arrows bite into timber and thatch, hardly into castle and city walls (`damage`); at most 15 peasants
+  find a window to shoot from in a Town Hall. `razeTold` = the one message that spears and arrows are the wrong tools for it.
+- Soldiers share out their enemies: `room(e, by)` = how many may go for one man (5, more round a horse or a hero, 4 more with bows), `e.onMe` counts them, `nearestEnemy(..., spread)`: 1 = rather somebody with room, 2 = only somebody
+  with room (marching, patrolling or attacking a building). `command()` sends an army that is ordered at one man against his comrades as well. Before this, thirty men ran after one swordsman and forgot the Town Hall.
 - `path.js`: a "distance map" per destination, connected pieces of land (`pieceAt`, `canReach`), ships on water. Always ask before sending somebody (`g.reaches(u, res)`, `cantReach` tells the player why), and give up after a while (`t.late`). `crowd.js`: nobody stands inside anybody else (a hull is a long oval). In plain sight `findPath` gives a straight line. `fleet.js` = berths: every ship gets her own stretch of water.
 - Hero kinds: 'hero' (the Commander) and 'wizard'; use `g.heroType(team)` wherever a hero is made. One Town Hall and one Castle per side, at most `MAX_POP` people.
 - Buildings: `drop` = what may be dropped off, `heal`, `mend`, `one` = one per side. Gates let their own side through (`blocked` = 8, `walkFor`).
@@ -158,9 +161,11 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `ai.js` = the opponent in all of them: a town that grows, bands that march together (`launch`, `march`, `goHome`), `defend`, raids, landings. On Knight and Warlord it picks one of five war plans (`STYLES`; `setStyle` bends
   the `DIFF` numbers into `ai.D`); a Squire takes its measure from the player (`wantArmy`, small `party()`s) and tires after 20 minutes. `sites()` = camps and far
   veins; `late` (0 at minute 20, 1 at minute 35) brings a match to an end; its upgrades stay near yours; `resume()` finds its bands again in a saved game; `awake` = it takes over for a friend who left.
-  Tuned with whole matches played without graphics: an average player beats Squire in 12-25 minutes, a good one is about even with Knight, Warlord wins two of three or more. Changing unit numbers, upgrades or `RAZE`
-  (the one factor for soldiers against buildings) shifts all of this: measure again.
-- Campaign (`campaign.js`): `MISSIONS` = `setup`, `tick`, goals (`done`, and if it helps `n`, `timer`, `at`, `glow`, `keep`); `by()` and `some()` read the chosen strength; `aiOff` = the mission scripts its own enemy.
+  `feat` = the least time between two special attacks of its hero (Squire: never), `back` = how long he stays away when he has fallen: his blows decide most lost sieges, so these two dials move a lot.
+  Tuned with `tools/matches/run.py` (whole matches against simulated people, no graphics, 100 matches in about 3 minutes): somebody in the first match ever beats Squire (all of 16, about 13 minutes); Knight loses 4 of 10
+  to an average player and 8 or 9 of 10 to a good one; Warlord loses 1 of 3 to a good player and 3 of 5 to an expert. Changing unit numbers, upgrades, `RAZE` or the target rules shifts all of this: measure again.
+- Campaign (`campaign.js`): `MISSIONS` = `setup`, `tick`, goals (`done`, and if it helps `n`, `timer`, `at`, `glow`, `keep`); `by()` and `some()` read the chosen strength; `aiOff` = the mission scripts its own enemy;
+  `ms.boss` never earns veteran ranks.
   Each mission also has `learn`, `won`, `star`, `tip`. Progress in localStorage `bf.campaign2`, stars in `bf.stars` (`starsOf`/`saveStars`); `missions.js` = the cards of the campaign page. `goals.js` = the story card and
   the list of goals (one line in hero view), `guide.js` = the gold arrow over the place a goal, a lesson or a reminder is about and the flag on the small map (both views). Test link: `#mission=N,civ,level&map=…`.
 - Tutorial (`tutorial.js`): `STEPS` (words, `done`, `glow` = the button to light up, `mark` = where the arrow points, `always` = set up again after loading); the words follow what the player is doing, and nothing is
@@ -188,7 +193,7 @@ ships ≤ 7k, trees ≤ 700, soldiers ~3.5k with a light version of ~900.
 - `~/.local/bannerfall-tools/bin/python tools/sweep.py` (presses every button for every unit and building, plays as every unit type, all five peoples; must say SWEEP CLEAN) and
   `~/.local/bannerfall-tools/bin/python tools/test_game.py` (all modes, hero view, phone layout with the 44 px check, online in two tabs; must say ALL TESTS PASSED). Pictures go to `tools/test-output/`. `--live` tests GitHub Pages,
   `--soft` uses the slow software renderer. Run them from a frozen copy of the project if you keep editing meanwhile.
-- `tools/balance.py`: equal-value armies fight each other; run it after changing unit numbers.
+- `tools/balance.py`: equal-value armies fight each other; run it after changing unit numbers. `python3 tools/matches/run.py S0x16,K1x20,K2x20,W2x20 NAME`: whole matches against simulated people (`people.js`), needs node.
 - Local preview: `.claude/launch.json`. macOS blocks the preview server from reading the Desktop folder, so it serves a copy: sync it first with
   `rsync -a --delete --exclude .git --exclude .claude ./ <DocumentRoot from .claude/launch.json>/`. A hidden preview pane pauses animation: drive tests with screenshots or the loop below.
 - Fast-forward from the console: `for (let i=0;i<6000;i++){bannerfall.game.update(.05);bannerfall.ai.update(.05)}`.
