@@ -5,6 +5,7 @@ import { Builder, P, M, U, bake, jitter, shadeAO } from './geo.js';
 import { tileFbm, cloudTexture } from './textures.js';
 import { GM } from './gltfmodels.js';
 import { NAT } from './nature.js';
+import { plant, thin, simplify } from './scenery.js';
 export const CLOUDS = { value: null };
 
 // The maps are laid out on a 128-wide "design" grid and stretched by K to the real size (256 = four times the land).
@@ -582,7 +583,7 @@ export function buildWater(Q) {
     const rt = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType }), cam = new THREE.PerspectiveCamera();
     const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WL + .02), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
     uniforms.tReflect.value = rt.texture; uniforms.uReflect.value = 1;
-    m.userData.reflect = (renderer, scene, camera) => {
+    m.userData.reflect = (renderer, scene, camera, fogCam) => {
       const k = Q.ultra ? .75 : .5, w = Math.max(1, renderer.domElement.width * k | 0), h = Math.max(1, renderer.domElement.height * k | 0); // half resolution (Ultra: three quarters)
       if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
       camera.updateMatrixWorld();
@@ -592,7 +593,7 @@ export function buildWater(Q) {
       cam.position.set(cp.x, 2 * WL - cp.y, cp.z); cam.up.set(up.x, -up.y, up.z);
       cam.lookAt(cam.position.x + dir.x, cam.position.y - dir.y, cam.position.z + dir.z);
       cam.projectionMatrix.copy(camera.projectionMatrix); cam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
-      cam.layers.set(0); cam.updateMatrixWorld();
+      cam.layers.set(0); cam.updateMatrixWorld(); fogCam?.value.copy(cam.matrixWorld); // (the fog of war works out places on the map from the camera that draws)
       uniforms.uTexMat.value.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
       const prevT = renderer.getRenderTarget(), prevC = renderer.clippingPlanes;
       m.visible = false; renderer.clippingPlanes = [clip]; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
@@ -739,6 +740,11 @@ function quarryGeo(seed) { // big pale blocks of building stone, some already cu
   for (let i = 0; i < 5; i++) { const a = r() * TAU, d = .5 + r() * .9; b.add(P.box, 0xc8c2b4, Math.cos(a) * d, .6 + r() * .3, Math.sin(a) * d, 0, r() * 3, 0, .4, .3, .3); }
   return b.split();
 }
+function blocksGeo(seed) { // five squared blocks round the foot of a quarry
+  const b = new Builder(), r = mulberry32(seed * 13 + 5);
+  for (let i = 0; i < 5; i++) { const a = r() * TAU, d = .75 + r() * .6; b.add(P.box, 0xb4ae9f, Math.cos(a) * d, .16, Math.sin(a) * d, 0, r() * 3, 0, .42, .3, .3); }
+  return b.build();
+}
 function mineGeo(seed) {
   const b = new Builder(), r = mulberry32(seed);
   for (let i = 0; i < 8; i++) { const a = r() * TAU, d = r() * 1.1, s = .45 + r() * .45; b.addBaked(shadeAO(bake(jitter(P.ico(s, 1), s * .2, seed + i), 0x777169, Math.cos(a) * d, .15, Math.sin(a) * d, r() * 3, r() * 3, 0, 1, .7 + r() * .4, 1), -.3, 1, .55)); }
@@ -782,6 +788,8 @@ function crownNormals(g, cx, cy, cz, up = .35) {
   return g;
 }
 function barkGeo(parts) { const b = new Builder(); for (const [geo, x, y, z, rx, ry, rz] of parts) b.add(geo, 0xb0a090, x, y, z, rx, ry, rz); return b.build(); }
+/** Lighter copies for a distance (keep: share of the leaf cards, grow: how much bigger the ones that stay are) and for the shadow. Leaf cards hang from their trunk side (au, av). */
+const lighter = (t, far, far2, shade, au, av) => ({ far: [t.thinBark, thin(t.leaves, ...far, au, av)], far2: [t.thinBark, thin(t.leaves, ...far2, au, av)], shade: [t.thinBark, thin(t.leaves, ...shade, au, av)] });
 function cardPine(seed) {
   const r = mulberry32(seed), leaves = new Builder();
   const bark = barkGeo([[uvScale(P.cyl(.04, .19, 4.4, 8), 2, 4.4), 0, 2.2, 0, 0, 0, 0]]);
@@ -814,11 +822,13 @@ function cardPine(seed) {
     leaves.addBaked(bakeM(g, 0x93a884, _mm));
   }
   const lg = leaves.build(); shadeAO(lg, .8, 4.6, .5, 0, 0, 1.6);
-  return { bark, leaves: crownNormals(lg, 0, 2.2, 0, .25) };
+  const t = { bark, leaves: crownNormals(lg, 0, 2.2, 0, .25), thinBark: barkGeo([[uvScale(P.cyl(.05, .19, 4.4, 4, true), 2, 4.4), 0, 2.2, 0, 0, 0, 0]]) };
+  t.lod = lighter(t, [.5, 1.2, 1.55], [.25, 1.45, 2.2], [.34, 1.3, 1.9], 0, .5); return t;
 }
 function cardOak(seed) {
   const r = mulberry32(seed), leaves = new Builder(), barkParts = [[uvScale(P.cyl(.12, .22, 2.3, 9), 2, 2.5), 0, 1.15, 0, 0, 0, 0]];
-  for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + r(); barkParts.push([uvScale(P.cyl(.035, .08, 1.4, 6), 1, 1.5), Math.cos(a) * .42, 2.3, Math.sin(a) * .42, Math.sin(a) * .8, 0, -Math.cos(a) * .8]); }
+  const thinParts = [[uvScale(P.cyl(.12, .22, 2.3, 5, true), 2, 2.5), 0, 1.15, 0, 0, 0, 0]];
+  for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + r(), at = [Math.cos(a) * .42, 2.3, Math.sin(a) * .42, Math.sin(a) * .8, 0, -Math.cos(a) * .8]; barkParts.push([uvScale(P.cyl(.035, .08, 1.4, 6), 1, 1.5), ...at]); if (i % 2 === 0) thinParts.push([uvScale(P.cyl(.04, .09, 1.4, 3, true), 1, 1.5), ...at]); }
   // the crown is 3-4 lobes (big boughs), each a cloud of smaller leaf clusters, so the outline is lumpy like a real oak
   const cx = 0, cy = 3.05, R = [1.65, 1.2, 1.65], lobes = [[0, .35, 0, 1]];
   for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + r(); lobes.push([Math.cos(a) * .85, -.1 + r() * .3, Math.sin(a) * .85, .78]); }
@@ -834,7 +844,8 @@ function cardOak(seed) {
     leaves.addBaked(bakeM(g, col, _mm));
   }
   const lg = leaves.build(); shadeAO(lg, 1.9, 4.3, .42, 0, 0, 1.7);
-  return { bark: barkGeo(barkParts), leaves: crownNormals(lg, cx, cy, 0, .4) };
+  const t = { bark: barkGeo(barkParts), leaves: crownNormals(lg, cx, cy, 0, .4), thinBark: barkGeo(thinParts) };
+  t.lod = lighter(t, [.5, 1.36, 1.36], [.25, 1.8, 1.8], [.34, 1.55, 1.55], .5, .15); return t;
 }
 const cz0 = 0;
 function cardBush() {
@@ -847,16 +858,16 @@ function cardBush() {
     leaves.addBaked(bakeM(g, new THREE.Color().setHSL(.26, .4, .34 + r() * .1).getHex(), _mm));
   }
   const lg = crownNormals(shadeAO(leaves.build(), 0, .7, .5), 0, .2, 0, .5);
-  const berries = new Builder();
-  for (let i = 0; i < 22; i++) { const a = r() * TAU, y = .15 + r() * .45, d = .25 + r() * .25; berries.add(P.ball(.045, 6, 4), r() < .7 ? 0xb01e30 : 0x5a1a50, Math.cos(a) * d, y, Math.sin(a) * d); }
-  return { bark: berries.build(), leaves: lg };
+  const berries = new Builder(), few = new Builder();
+  for (let i = 0; i < 22; i++) { const a = r() * TAU, y = .15 + r() * .45, d = .25 + r() * .25, col = r() < .7 ? 0xb01e30 : 0x5a1a50, at = [Math.cos(a) * d, y, Math.sin(a) * d]; berries.add(P.ball(.045, 6, 4), col, ...at); if (i % 3) few.add(new THREE.OctahedronGeometry(.062, 0), col, ...at); }
+  return { bark: berries.build(), leaves: lg, lod: { far: [few.build(), thin(lg, .6, 1.25, 1.25, .5, .1)], shade: [null, thin(lg, .5, 1.35, 1.35, .5, .1)] } };
 }
 
 // fern fronds in assets/tex/fern_color.jpg: [left, top, right, bottom] as fractions of the image (stem at the bottom)
 const FROND = [[.543, .027, .66, .5], [.316, .031, .457, .766], [.09, .113, .234, .879], [.719, .113, .84, .832], [.516, .512, .629, .953]];
 /** A fern: 7-9 photo fronds arching out from the centre, each a bent strip of 3 quads. */
-function fernGeo(seed) {
-  const r = mulberry32(seed), pos = [], uv = [], nrm = [], col = [], idx = [], seg = 3;
+function fernGeo(seed, seg = 3) {
+  const r = mulberry32(seed), pos = [], uv = [], nrm = [], col = [], idx = [];
   const n = 7 + (r() * 3 | 0);
   for (let f = 0; f < n; f++) {
     const [u0, v0, u1, v1] = FROND[(r() * FROND.length) | 0], a = f / n * TAU + r() * .6, len = .5 + r() * .35;
@@ -876,12 +887,12 @@ function fernGeo(seed) {
   return g;
 }
 /** Stumps are left where trees are cut down (plus a few where the first settlers cleared the land). */
-let stumpMesh = null;
+let stumps = null;
 function addStump(x, z, seed) {
-  if (!stumpMesh || stumpMesh.count >= stumpMesh.instanceMatrix.count) return;
-  const i = stumpMesh.count++, h = hash2(x * 7.3, z * 3.1), s = .5 + h * .25;
+  if (!stumps) return;
+  const h = hash2(x * 7.3, z * 3.1), s = .5 + h * .25;
   _q.setFromAxisAngle(UP, seed * 2.4 + h * 9); _m.compose(_v.set(x, heightAt(x, z) - .04, z), _q, _s.set(s, s * (1.5 + h * .5), s));
-  stumpMesh.setMatrixAt(i, _m); stumpMesh.instanceMatrix.needsUpdate = true;
+  stumps.add(_m);
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 // ---------------- deer ----------------
@@ -916,50 +927,16 @@ export function syncAnimals(t) {
   });
   deerMesh.instanceMatrix.needsUpdate = true;
 }
-// ---- map tiles: big instanced sets (trees, rocks, ferns, grass) are split into 64 m squares, so the camera only draws
-// the squares it can actually see. That is what keeps the big maps smooth on phones.
-const TILE = 64, TN = Math.ceil(SIZE / TILE);
-const tileOf = (x, z) => clamp(z / TILE | 0, 0, TN - 1) * TN + clamp(x / TILE | 0, 0, TN - 1);
-/** Split one instanced mesh into one per tile. Returns, for each old instance number, [its tile's mesh, its new number]. */
-function splitTiles(m) {
-  const n = m.count, by = new Map(), where = new Array(n), parent = m.parent;
-  for (let i = 0; i < n; i++) { m.getMatrixAt(i, _m); const t = tileOf(_m.elements[12], _m.elements[14]); let a = by.get(t); if (!a) by.set(t, a = []); where[i] = [a, a.length]; a.push(i); }
-  const meshOf = new Map();
-  for (const a of by.values()) {
-    const p = new THREE.InstancedMesh(m.geometry, m.material, a.length);
-    p.castShadow = m.castShadow; p.receiveShadow = m.receiveShadow; p.layers.mask = m.layers.mask; p.renderOrder = m.renderOrder;
-    a.forEach((i, j) => { m.getMatrixAt(i, _m); p.setMatrixAt(j, _m); if (m.instanceColor) { m.getColorAt(i, _c); p.setColorAt(j, _c); } });
-    p.computeBoundingSphere(); parent?.add(p); meshOf.set(a, p); TILE_SETS.push(p);
-  }
-  m.removeFromParent();
-  return where.map(([a, j]) => [meshOf.get(a), j]);
-}
-const TILE_SETS = []; export let SHADOW_REACH = 80; export function setShadowReach(r) { SHADOW_REACH = r; }
-/** Called every frame. Hero view sees across the whole map from the ground: draw grass only near the camera (x, z) and
- * trees/rocks/ferns only out to `far` (beyond it they are small and deep in haze); far = 0 draws everything (the view from above).
- * Only tiles near the sharp-shadow area round (fx, fz) cast shadows: the shadow box is ±45 m, and a tree further away can't reach it. */
-export function cullTiles(x, z, far, grass, fx, fz) {
-  for (const p of TILE_SETS) {
-    const s = p.boundingSphere, d = Math.hypot(s.center.x - x, s.center.z - z) - s.radius;
-    p.visible = !far || d < (p.layers.mask & 2 ? grass : far);
-    if (p.userData.cs === undefined) p.userData.cs = p.castShadow;
-    if (p.userData.cs) p.castShadow = Math.hypot(s.center.x - fx, s.center.z - fz) - s.radius < SHADOW_REACH;
-  }
-}
-/** Re-point resources (trees, bushes) at their tile meshes after splitting, so felling a tree still hides the right one. */
-function retile(items) {
-  const done = new Map(), get = m => done.get(m) || done.set(m, splitTiles(m)).get(m);
-  for (const it of items) { if (!it.inst) continue; const ms = it.inst.meshes || [it.inst.mesh], i = it.inst.i, sp = ms.map(get); it.inst = { meshes: sp.map(x => x[i][0]), i: sp[0][i][1] }; }
-}
 export function buildResources(scene, Q) {
-  if (animals.length) { deerMesh = new THREE.InstancedMesh(deerGeo(), M.vc, animals.length); deerMesh.castShadow = Q.shadow > 0; deerMesh.frustumCulled = false; scene.add(deerMesh); animals.forEach((a, i) => { a.inst = { mesh: deerMesh, i }; }); syncAnimals(0); }
-  const shadows = Q.shadow > 0;
+  if (animals.length) { deerMesh = new THREE.InstancedMesh(deerGeo(), M.vc, animals.length); deerMesh.castShadow = Q.shadow > 0; deerMesh.frustumCulled = false; scene.add(deerMesh); syncAnimals(0); }
+  const shadows = Q.shadow > 0, sets = new Map(), take = (name, ms, kind, o) => { ms = ms.filter(m => { m.name = name; if (!m.count) m.removeFromParent(); return m.count; }); if (ms.length) sets.set(ms[0], plant(ms, kind, o)); }; // hand a finished set over to scenery.js, which draws only what the camera sees
+  const light = (g, k) => simplify(g, k, !!g.attributes.uv), models = ms => ({ far: ms.map(m => light(m.geometry, .4)), shade: ms.map(m => simplify(m.geometry, .25)) }); // lighter copies of solid models
   const trees = resources.filter(r => r.rt === 'w'), berries = resources.filter(r => r.rt === 'f' && !r.fish);
   if (M.photo) {
     // photo-leaf trees: each species is a pair of instanced meshes (bark + leaves) that share placements
-    const mk = (src, cap) => { const pair = [new THREE.InstancedMesh(src.bark, src.barkMat || M.bark, cap), new THREE.InstancedMesh(src.leaves, src.leafMat, cap)]; for (const m of pair) { m.count = 0; m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); } return pair; };
+    const mk = (src, cap) => { const pair = [new THREE.InstancedMesh(src.bark, src.barkMat || M.bark, cap), new THREE.InstancedMesh(src.leaves, src.leafMat, cap)]; pair.lod = src.lod; for (const m of pair) { m.count = 0; m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); } return pair; };
     // a custom model (tools/models.py) replaces the built-in tree: one instanced mesh per material
-    const mkGM = (slot, cap) => GM[slot].parts.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, cap); m.count = 0; m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); return m; });
+    const mkGM = (slot, cap) => { const ms = GM[slot].parts.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, cap); m.count = 0; m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); return m; }); ms.lod = models(ms); return ms; };
     const pineA = GM.tree_pine ? mkGM('tree_pine', trees.length) : null, oakA = GM.tree_oak ? mkGM('tree_oak', trees.length) : null;
     const kinds = [pineA || mk({ ...cardPine(1), leafMat: M.needles }, trees.length), pineA || mk({ ...cardPine(2), leafMat: M.needles }, trees.length),
       oakA || mk({ ...cardOak(3), leafMat: M.leaves }, trees.length), oakA || mk({ ...cardOak(4), leafMat: M.leaves }, trees.length)];
@@ -970,10 +947,12 @@ export function buildResources(scene, Q) {
       _q.setFromAxisAngle(UP, h * 40); _m.compose(_v.set(t.x, t.y - .1, t.z), _q, _s.set(sc, sc * (.85 + h * .35), sc));
       _c.setHSL(.06 * (hash2(t.x, 5) - .5), .2 * hash2(t.z, 7), .85 + hash2(t.x, 9) * .3);
       for (const m of pair) { m.setMatrixAt(i, _m); m.setColorAt(i, _c); }
-      t.inst = { meshes: pair, i };
+      t.inst = { in: pair[0], i };
     }
-    const bpair = GM.bush ? mkGM('bush', berries.length) : mk({ ...cardBush(), barkMat: M.vc, leafMat: M.leaves }, berries.length);
-    berries.forEach((b, i) => { _q.setFromAxisAngle(UP, i * 2.1); _m.compose(_v.set(b.x, b.y - .05, b.z), _q, _s.set(1, 1, 1)); for (const m of bpair) { m.setMatrixAt(i, _m); m.count = berries.length; } b.inst = { meshes: bpair, i }; });
+    for (const pair of new Set(kinds)) take('trees', pair, 'tree', pair.lod);
+    const bpair = GM.bush ? mkGM('bush', berries.length) : mk({ ...cardBush(), barkMat: M.vcI, leafMat: M.leaves }, berries.length);
+    berries.forEach((b, i) => { _q.setFromAxisAngle(UP, i * 2.1); _m.compose(_v.set(b.x, b.y - .05, b.z), _q, _s.set(1, 1, 1)); for (const m of bpair) { m.setMatrixAt(i, _m); m.count = berries.length; } b.inst = { in: bpair[0], i }; });
+    take('bushes', bpair, 'low', bpair.lod);
   } else {
   // two shapes of each species so forests don't look copy-pasted
     const hi = Q.grass > 5000, kinds = [pineGeo(1, hi), pineGeo(2, hi), oakGeo(3, hi), oakGeo(4, hi)].map(g => { const m = new THREE.InstancedMesh(g, M.foliage, trees.length); m.count = 0; return m; });
@@ -983,29 +962,35 @@ export function buildResources(scene, Q) {
       _q.setFromAxisAngle(UP, h * 40); _v.set(t.x, t.y - .1, t.z); _s.set(sc, sc * (.85 + h * .35), sc);
       _m.compose(_v, _q, _s); mesh.setMatrixAt(i, _m);
       _c.setHSL(.1 * (hash2(t.x, 5) - .5), .15 * hash2(t.z, 7), .82 + hash2(t.x, 9) * .3); mesh.setColorAt(i, _c);
-      t.inst = { mesh, i };
+      t.inst = { in: mesh, i };
     }
     const bushes = new THREE.InstancedMesh(bushGeo(), M.foliage, berries.length);
-    berries.forEach((b, i) => { _q.setFromAxisAngle(UP, i * 2.1); _m.compose(_v.set(b.x, b.y - .05, b.z), _q, _s.set(1, 1, 1)); bushes.setMatrixAt(i, _m); b.inst = { mesh: bushes, i }; });
-    for (const m of [...kinds, bushes]) { m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); }
+    berries.forEach((b, i) => { _q.setFromAxisAngle(UP, i * 2.1); _m.compose(_v.set(b.x, b.y - .05, b.z), _q, _s.set(1, 1, 1)); bushes.setMatrixAt(i, _m); b.inst = { in: bushes, i }; });
+    for (const m of [...kinds, bushes]) { m.castShadow = shadows; m.receiveShadow = shadows; scene.add(m); take(m === bushes ? 'bushes' : 'trees', [m], m === bushes ? 'low' : 'tree', models([m])); }
   }
-  retile([...trees, ...berries]);
+  for (const t of [...trees, ...berries]) t.inst = { set: sets.get(t.inst.in), i: t.inst.i };
   // stone quarries and gold mines: a heap of photo-scanned boulders (pale for stone, dark for gold) with cut blocks / gold nuggets
-  const pileMat = NAT.ok && { s: NAT.rocks[0].mat.clone(), g: NAT.rocks[0].mat.clone() };
-  if (pileMat) { pileMat.s.color.setRGB(1.35, 1.3, 1.2); pileMat.g.color.setRGB(.72, .7, .68); }
-  for (const g of resources.filter(r => r.rt === 'g' || r.rt === 's')) {
-    const { c, m } = g.rt === 's' ? quarryGeo(g.id) : mineGeo(g.id), grp = new THREE.Group();
-    if (pileMat) {
-      const pr = mulberry32(g.id * 13 + 5);
+  // (the boulders are drawn together with the loose rocks further down: same shapes, their own tint)
+  const heaps = resources.filter(r => r.rt === 'g' || r.rt === 's'), KINDS = 4, bits = new Map(); // bits: nuggets and cut blocks, a few arrangements of each
+  const place = (g, set, y, ry, sx, sy, sz, x = 0, z = 0) => { _q.setFromAxisAngle(UP, ry); return { set, x, y, z, m: new THREE.Matrix4().compose(_v.set(x, y, z), _q, _s.set(sx, sy, sz)) }; };
+  for (const g of heaps) {
+    const k = g.rt + g.id % KINDS, pr = mulberry32(g.id * 13 + 5), add = (name, geo, o) => { if (!geo) return; let b = bits.get(name); if (!b) bits.set(name, b = { geo, list: [] }); b.list.push([g, o]); };
+    g.heap = [];
+    if (NAT.ok) {
       for (let i = 0; i < 7; i++) {
-        const p = NAT.rocks[(g.id + i) % NAT.rocks.length], a = i / 7 * TAU + pr(), d = i ? .55 + pr() * .6 : 0, s = (i ? .95 + pr() * .55 : 1.75) * (g.rt === 's' ? 1.05 : 1);
-        const o = new THREE.Mesh(p.geo, pileMat[g.rt]); o.position.set(Math.cos(a) * d, -.08 * s, Math.sin(a) * d); o.rotation.y = pr() * TAU; o.scale.set(s, s * (1.05 + pr() * .55), s); grp.add(o);
+        const a = i / 7 * TAU + pr(), d = i ? .55 + pr() * .6 : 0, s = (i ? .95 + pr() * .55 : 1.75) * (g.rt === 's' ? 1.05 : 1), ry = pr() * TAU;
+        g.heap.push({ rock: (g.id + i) % NAT.rocks.length, ...place(g, null, -.08 * s, ry, s, s * (1.05 + pr() * .55), s, Math.cos(a) * d, Math.sin(a) * d) });
       }
-      if (m) { const n = new THREE.Mesh(m, M.stone); n.scale.set(.75, .9, .75); n.position.y = .05; grp.add(n); } // gold nuggets in the rock
-      if (g.rt === 's') { const bb = new Builder(); for (let i = 0; i < 5; i++) { const a = pr() * TAU, d = .75 + pr() * .6; bb.add(P.box, 0xb4ae9f, Math.cos(a) * d, .16, Math.sin(a) * d, 0, pr() * 3, 0, .42, .3, .3); } grp.add(new THREE.Mesh(bb.build(), M.stone)); }
-    } else { grp.add(new THREE.Mesh(c, M.stone)); if (m) grp.add(new THREE.Mesh(m, M.stone)); }
-    grp.children.forEach(o => { o.castShadow = shadows; o.receiveShadow = true; });
-    grp.position.set(g.x, heightAt(g.x, g.z), g.z); scene.add(grp); g.mesh = grp;
+      if (g.rt === 'g') add(k, bits.get(k)?.geo || mineGeo(g.id % KINDS).m, place(g, null, .05, pr() * TAU, .75, .9, .75)); // gold nuggets in the rock
+      else add(k, bits.get(k)?.geo || blocksGeo(g.id % KINDS), place(g, null, 0, pr() * TAU, 1, 1, 1));
+    } else {
+      const { c, m } = bits.has(k) ? { c: bits.get(k).geo, m: bits.get(k + 'm')?.geo } : (g.rt === 's' ? quarryGeo : mineGeo)(g.id % KINDS), ry = pr() * TAU;
+      add(k, c, place(g, null, 0, ry, 1, 1, 1)); add(k + 'm', m, place(g, null, 0, ry, 1, 1, 1));
+    }
+  }
+  for (const { geo, list } of bits.values()) {
+    const im = new THREE.InstancedMesh(geo, M.stoneI, list.length); im.castShadow = shadows && !NAT.ok; im.receiveShadow = true; im.name = 'mines';
+    list.forEach(([g, o], i) => { o.id = i; im.setMatrixAt(i, heapPiece(g, o, 1)); }); const set = plant([im], 'low', models([im])); for (const [g, o] of list) { o.set = set; g.heap.push(o); }
   }
   // decoration: rocks, grass, ferns, fallen logs and stumps (not obstacles)
   const r = mulberry32(99), rocks = [], tufts = [];
@@ -1023,13 +1008,15 @@ export function buildResources(scene, Q) {
   if (NAT.ok) {
     // photo-scanned mossy rocks: six shapes, plus a few more tucked among the trees
     for (const t of trees) if (hash2(t.x * 5.7, t.z * 2.3) < .12) { const a = r() * TAU, d = .8 + r(); rocks.push([t.x + Math.cos(a) * d, t.z + Math.sin(a) * d, .2 + r() * .3]); }
-    const rm = NAT.rocks.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, rocks.length); m.count = 0; m.castShadow = shadows; m.receiveShadow = true; scene.add(m); return m; });
+    const rm = NAT.rocks.map(p => { const m = new THREE.InstancedMesh(p.geo, p.mat, rocks.length + heaps.length * 7); m.count = 0; m.castShadow = shadows; m.receiveShadow = true; scene.add(m); return m; });
     rocks.forEach(([x, z, s], k) => {
       const m = rm[k % rm.length], i = m.count++, sc = s * 1.9;
       _q.setFromAxisAngle(UP, r() * TAU); _m.compose(_v.set(x, heightAt(x, z) - sc * .12, z), _q, _s.set(sc, sc * (.8 + r() * .5), sc * (.85 + r() * .3)));
       m.setMatrixAt(i, _m); _c.setHSL(.1, .05 + r() * .1, .8 + r() * .3); m.setColorAt(i, _c);
     });
-    rm.forEach(splitTiles);
+    for (const g of heaps) for (const o of g.heap) if (o.rock !== undefined) { const m = rm[o.rock]; o.id = m.count++; m.setMatrixAt(o.id, heapPiece(g, o, 1)); if (g.rt === 's') _c.setRGB(1.35, 1.3, 1.2); else _c.setRGB(.72, .7, .68); m.setColorAt(o.id, _c); }
+    for (const m of rm) take('rocks', [m], 'low', models([m]));
+    for (const g of heaps) for (const o of g.heap) if (o.rock !== undefined) o.set = sets.get(rm[o.rock]);
     // fallen logs lying at the edge of the woods
     const logs = [];
     for (const t of trees) if (hash2(t.z * 4.1, t.x * 6.3) < .035) { const a = r() * TAU, d = 1.3 + r() * .8, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d; if (heightAt(x, z) > WL + .4 && distToRoad(x, z) > 2.5) logs.push([x, z, r() * TAU]); }
@@ -1038,10 +1025,10 @@ export function buildResources(scene, Q) {
       const s = .7 + r() * .35, th = 2.1 + r() * .6, dx = Math.cos(yaw) * 1.2 * s, dz = -Math.sin(yaw) * 1.2 * s, tilt = Math.atan2(heightAt(x + dx, z + dz) - heightAt(x - dx, z - dz), 2.4 * s);
       _q.setFromEuler(new THREE.Euler(0, yaw, tilt, 'YXZ')); _m.compose(_v.set(x, heightAt(x, z) - .06, z), _q, _s.set(s, s * th, s * th)); lm.setMatrixAt(i, _m);
     });
-    lm.castShadow = shadows; lm.receiveShadow = true; scene.add(lm); splitTiles(lm);
+    lm.castShadow = shadows; lm.receiveShadow = true; scene.add(lm); take('logs', [lm], 'low', models([lm]));
     // stumps: one for every tree that gets cut down, and a few where the land round each town was cleared
-    stumpMesh = new THREE.InstancedMesh(NAT.stump.geo, NAT.stump.mat, trees.length + 40); stumpMesh.count = 0;
-    stumpMesh.castShadow = shadows; stumpMesh.receiveShadow = true; stumpMesh.frustumCulled = false; scene.add(stumpMesh);
+    const sm = new THREE.InstancedMesh(NAT.stump.geo, NAT.stump.mat, 1); sm.count = 0; sm.name = 'stumps'; sm.castShadow = shadows; sm.receiveShadow = true;
+    stumps = plant([sm], 'low', { ...models([sm]), spare: trees.length + 40 });
     for (const b of BASES) for (let k = 0, n = 0; k < 60 && n < 8; k++) {
       const a = r() * TAU, d = 10 + r() * 4, x = b.x + Math.cos(a) * d, z = b.z + Math.sin(a) * d, cx = x | 0, cz = z | 0;
       if (cellFree0(cx, cz) && distToRoad(x, z) > 2.5 && heightAt(x, z) > WL + .5) { addStump(x, z, k); n++; }
@@ -1068,7 +1055,7 @@ export function buildResources(scene, Q) {
       const bx = x + dx * (S * .5 + rc() * 2), bz = z + dz * (S * .5 + rc() * 2); // a boulder that came to rest below it
       if (rc() < .6 && steep(bx, bz)) { const s = 1.6 + rc() * rc() * 2.4; _q.setFromAxisAngle(UP, rc() * TAU); _m.compose(_v.set(bx, heightAt(bx, bz) - s * .14, bz), _q, _s.set(s, s * (.8 + rc() * .4), s)); boulder.setMatrixAt(boulder.count, _m); const t2 = .8 + rc() * .2; _c.setRGB(t2, t2, t2); boulder.setColorAt(boulder.count++, _c); }
     }
-    for (const m of [face, cliff, boulder]) { if (m.count) splitTiles(m); else m.removeFromParent(); }
+    for (const m of [face, cliff, boulder]) take('cliffs', [m], 'big', models([m]));
   }
   // ferns on the forest floor, round the foot of the trees
   if (M.fern && want > 0) {
@@ -1086,13 +1073,13 @@ export function buildResources(scene, Q) {
       _q.setFromAxisAngle(UP, r() * TAU); _m.compose(_v.set(x, heightAt(x, z) - .02, z), _q, _s.set(s, s * (.8 + r() * .4), s)); m.setMatrixAt(i, _m);
       _c.setHSL(.06 * (r() - .5), .25 * r(), .78 + r() * .35); m.setColorAt(i, _c);
     });
-    kinds.forEach(splitTiles);
+    kinds.forEach((m, k) => take('ferns', [m], 'low', { far: [fernGeo(11 + k, 1)] }));
   }
   if (!NAT.ok) {
     const rockGeo = shadeAO(bake(jitter(P.ico(1, 1), .18, 5), 0x8a857c), -.6, .8, .6);
-    const rockMesh = new THREE.InstancedMesh(rockGeo, M.stone, rocks.length);
+    const rockMesh = new THREE.InstancedMesh(rockGeo, M.stoneI, rocks.length);
     rocks.forEach(([x, z, s], i) => { _q.setFromEuler(new THREE.Euler(r() * 3, r() * 3, 0)); _m.compose(_v.set(x, heightAt(x, z) - s * .15, z), _q, _s.set(s, s * .55, s * (.8 + r() * .4))); rockMesh.setMatrixAt(i, _m); _c.setHSL(.08, .05 + r() * .08, .75 + r() * .35); rockMesh.setColorAt(i, _c); });
-    rockMesh.castShadow = shadows; rockMesh.receiveShadow = true; scene.add(rockMesh); splitTiles(rockMesh);
+    rockMesh.castShadow = shadows; rockMesh.receiveShadow = true; scene.add(rockMesh); take('rocks', [rockMesh], 'low', {});
   }
   if (tufts.length) {
     // every 8th tuft is in flower (4 colours)
@@ -1103,10 +1090,12 @@ export function buildResources(scene, Q) {
       const m = i % 8 === 0 ? fl[(i >> 3) % 4] : plain, s = .6 + r() * .9;
       _q.setFromAxisAngle(UP, r() * 6); _m.compose(_v.set(x, heightAt(x, z) - .03, z), _q, _s.set(s, s * (.7 + r() * .6), s)); m.setMatrixAt(m.count++, _m);
     });
-    for (const m of [plain, ...fl]) { m.receiveShadow = shadows; m.layers.set(1); scene.add(m); splitTiles(m); }
+    for (const m of [plain, ...fl]) { m.receiveShadow = shadows; m.layers.set(1); scene.add(m); take('grass', [m], 'grass'); }
   }
 }
 
+/** Where one boulder of a heap of gold or stone lies, with the whole heap shrunk to k. */
+function heapPiece(g, o, k) { _m.copy(o.m).scale(_s.setScalar(k)); return _m.setPosition(g.x + o.x * k, heightAt(g.x, g.z) + o.y * k, g.z + o.z * k); }
 /** Take amount from a resource; removes it from the map when empty. Returns amount taken. */
 export function takeRes(res, amt) {
   const got = Math.min(amt, res.amt); res.amt -= got;
@@ -1114,9 +1103,11 @@ export function takeRes(res, amt) {
     res.alive = false;
     for (const c of res.cells) { blocked[c] = 0; resCell[c] = null; }
     if (res.rt === 'w') addStump(res.x, res.z, res.id);
-    if (res.inst) { _m.makeScale(0, 0, 0); for (const m of res.inst.meshes || [res.inst.mesh]) { m.setMatrixAt(res.inst.i, _m); m.instanceMatrix.needsUpdate = true; } }
-    if (res.mesh) res.mesh.removeFromParent();
+    res.inst?.set.remove(res.inst.i);
+    if (res.heap) for (const o of res.heap) o.set?.remove(o.id);
     res.onDeplete?.();
-  } else if ((res.rt === 'g' || res.rt === 's') && res.mesh) res.mesh.scale.setScalar(.6 + .4 * res.amt / res.max);
+  } else if (res.heap) { // the heap gets smaller as it is dug away (in steps too small to see)
+    const k = Math.round((.6 + .4 * res.amt / res.max) * 200) / 200; if (k !== res.heapK) { res.heapK = k; for (const o of res.heap) o.set?.move(o.id, heapPiece(res, o, k)); }
+  }
   return got;
 }

@@ -3,9 +3,10 @@
 // near ones get the full model, further ones a lighter one. `shadeScenery` finds the squares that can throw a shadow into the picture,
 // `mirrorScenery` the ones reflected in the water. Only when such a list changes are the plants of those squares packed together
 // (nearest first) and sent to the graphics card, so a whole forest is a handful of draw calls and nothing off screen is drawn.
+// Squares just outside the picture (SLACK metres) are packed along with it, so a gliding view sends new lists only every few frames.
 import * as THREE from 'three';
 
-const CELL = 8, GC = 16; // size of a square of plants, and of a square of ground
+const CELL = 8, GC = 16, SLACK = 5; // size of a square of plants, and of a square of ground
 // h: how high things stand, w: how far they reach out of their square, d: how deep they start. lod: at what share of the tree
 // distance the lighter model takes over (none = one model for all distances), lod2: the lightest one, for the horizon.
 const KIND = { grass: { h: 1, w: .6 }, low: { h: 2.4, w: 2.6, lod: .6 }, tree: { h: 7.5, w: 2.8, lod: 1, lod2: 2.4 }, big: { h: 9, w: 9, d: 7, lod: 1.5 } };
@@ -140,13 +141,15 @@ export function plant(meshes, kind, { far, far2, shade, spare = 0 } = {}) {
 /** Split the ground sheet: only the squares on screen are handed over, and far, even ones at half detail (their rims stay whole, so no cracks show). */
 export function initGround(mesh, hgt, heightAt) {
   const n = SZ / GC, H = SZ + 1, F = GC * GC * 6, full = new Uint32Array(n * n * F), half = [], at = (i, j) => j * H + i, G = { n, F, full, rows: [mesh], x: [], y: [], z: [], r: [], err: [], state: new Uint8Array(n * n), mstate: new Uint8Array(n * n), dirty: true };
+  // what leaving out corner m, between a and b, would change: the height, and how sharp the edge of a road or a shore is (a full change of ground counts as .8 m)
+  const soft = ['color', 'splat', 'forest'].map(k => mesh.geometry.attributes[k]).filter(Boolean), off = (m, a, b) => { let e = Math.abs(hgt[m] - (hgt[a] + hgt[b]) / 2); for (const t of soft) for (let q = 0, z = t.itemSize, v = t.array; q < z; q++) e = Math.max(e, Math.abs(v[m * z + q] - (v[a * z + q] + v[b * z + q]) / 2) * .8); return e; };
   for (let b = 0; b < n * n; b++) {
     const i0 = b % n * GC, j0 = (b / n | 0) * GC; let p = b * F, lo = 1e9, hi = -1e9, err = 0;
     for (let j = j0; j < j0 + GC; j++) for (let i = i0; i < i0 + GC; i++) { const a = at(i, j), c = a + H; full[p++] = a; full[p++] = c; full[p++] = c + 1; full[p++] = a; full[p++] = c + 1; full[p++] = a + 1; }
     for (let j = j0; j <= j0 + GC; j++) for (let i = i0; i <= i0 + GC; i++) { const h = hgt[at(i, j)]; lo = Math.min(lo, h); hi = Math.max(hi, h); }
     for (let j = j0; j < j0 + GC; j += 2) for (let i = i0; i < i0 + GC; i += 2) {
       const A = at(i, j), B = at(i + 2, j), C = at(i, j + 2), D = at(i + 2, j + 2), M = at(i + 1, j + 1), L = i === i0, R = i + 2 === i0 + GC, T = j === j0, U = j + 2 === j0 + GC;
-      err = Math.max(err, Math.abs(hgt[M] - (hgt[A] + hgt[D]) / 2), Math.abs(hgt[at(i + 1, j)] - (hgt[A] + hgt[B]) / 2), Math.abs(hgt[at(i, j + 1)] - (hgt[A] + hgt[C]) / 2));
+      err = Math.max(err, off(M, A, D), off(at(i + 1, j), A, B), off(at(i, j + 1), A, C));
       if (!L && !R && !T && !U) { half.push(A, C, D, A, D, B); continue; }
       const rim = [A]; if (L) rim.push(at(i, j + 1)); rim.push(C); if (U) rim.push(at(i + 1, j + 2)); rim.push(D); if (R) rim.push(at(i + 2, j + 1)); rim.push(B); if (T) rim.push(at(i + 1, j)); // a fan round the middle that uses every corner on the rim
       for (let k = 0; k < rim.length; k++) half.push(M, rim[k], rim[(k + 1) % rim.length]);
@@ -179,13 +182,13 @@ function pick(mesh, heightAt, lo, hi) {
 }
 /** wy: 0 = the camera's own view, else the water level (what the mirror image shows). lod: beyond this distance even squares go to half detail; px: pixels per metre at 1 m. */
 function cullGround(mesh, state, wy, lod, px) {
-  const G = ground, f = wy === null ? 1 : -1; let ch = G.dirty;
-  for (let b = 0; b < state.length; b++) {
-    const y = f > 0 ? G.y[b] : 2 * wy - G.y[b]; let v = 0;
-    if (sees(G.x[b], y, G.z[b], G.r[b])) { const d = Math.hypot(G.x[b] - eye.x, G.y[b] - eye.y, G.z[b] - eye.z); v = d > lod * (state[b] === 2 ? .95 : 1.05) && G.err[b] * px / d < (state[b] === 2 ? 1.6 : 1.3) ? 2 : 1; }
-    if (v !== state[b]) { state[b] = v; ch = true; }
-  }
-  if (!ch) return;
+  const G = ground; let ch = G.dirty, v;
+  const need = (b, slack) => {
+    if (!sees(G.x[b], wy === null ? G.y[b] : 2 * wy - G.y[b], G.z[b], G.r[b] + slack)) return 0;
+    const d = Math.sqrt((G.x[b] - eye.x) ** 2 + (G.y[b] - eye.y) ** 2 + (G.z[b] - eye.z) ** 2), k = state[b] === 2 ? .92 : 1.08; return d > lod * k && G.err[b] * px / d < 1.45 / k ? 2 : 1;
+  };
+  for (let b = 0; b < state.length && !ch; b++) if ((v = need(b, 0)) && v !== state[b]) ch = true;
+  if (!ch) return; for (let b = 0; b < state.length; b++) state[b] = need(b, SLACK);
   const ix = mesh.geometry.index, A = ix.array; let k = 0;
   for (let b = 0; b < state.length; b++) if (state[b]) { const s = state[b] === 1 ? G.full : G.half, c = state[b] === 1 ? G.F : G.HF, o = b * c; for (let i = 0; i < c; i++) A[k++] = s[o + i]; }
   ix.clearUpdateRanges(); ix.addUpdateRange(0, k); ix.needsUpdate = true; mesh.geometry.setDrawRange(0, k);
@@ -199,18 +202,22 @@ function look(camera) {
 /** Can the camera see a ball of radius r here? */
 export function sees(x, y, z, r) { for (let i = 0; i < 24; i += 4) if (P[i] * x + P[i + 1] * y + P[i + 2] * z + P[i + 3] < -r) return false; return true; }
 
+let away = 0;
+/** Which model square c needs: 0 none (off screen or too far), 1 full, 2 lighter, 3 lightest. */
+function tier(K, c, lim, l1, l2, slack) {
+  const x = X[c], y = K.y[c], z = Z[c], d = away = Math.sqrt((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2), was = K.view[c];
+  if (d - K.r[c] > lim + slack || !sees(x, y, z, K.r[c] + slack)) return 0;
+  return d > l2 * (was === 3 ? .95 : 1.05) ? 3 : d > l1 * (was > 1 ? .95 : 1.05) ? 2 : 1; // (a square on the border does not flip to and fro)
+}
 /** What the camera sees. far: how far low things (rocks, ferns, bushes) are drawn, grass: how far grass is; lod: distance at which trees switch to the lighter model; px: pixels per metre at 1 m. */
 export function cullScenery(camera, far, grass, lod, px) {
   look(camera);
   for (const K of KINDS) {
-    if (!K.sets.length) continue; const lim = K === KIND.grass ? grass : K === KIND.low ? far : 1e9, l1 = lod * (K.lod || 1e6), l2 = lod * (K.lod2 || 1e6); let ch = K.dirty, n = 0;
-    for (let c = 0; c < NC; c++) {
-      if (!K.any[c]) continue; const was = K.view[c], y = K.y[c], d = Math.sqrt((X[c] - eye.x) ** 2 + (y - eye.y) ** 2 + (Z[c] - eye.z) ** 2);
-      const v = d - K.r[c] > lim || !sees(X[c], y, Z[c], K.r[c]) ? 0 : d > l2 * (was === 3 ? .96 : 1.04) ? 3 : d > l1 * (was > 1 ? .95 : 1.05) ? 2 : 1; // (a little slack, so a square on the border does not flip to and fro)
-      if (v !== was) { K.view[c] = v; ch = true; }
-      if (v) keys[n++] = (d < 1000 ? d | 0 : 1000) * 4096 + c;
-    }
-    if (!ch) continue; K.dirty = false; keys.subarray(0, n).sort(); K.n[0] = K.n[1] = K.n[2] = 0; // nearest first: what stands in front hides the rest before it is painted
+    if (!K.sets.length) continue; const lim = K === KIND.grass ? grass : K === KIND.low ? far : 1e9, l1 = lod * (K.lod || 1e6), l2 = lod * (K.lod2 || 1e6); let ch = K.dirty, n = 0, v;
+    for (let c = 0; c < NC && !ch; c++) if (K.any[c] && (v = tier(K, c, lim, l1, l2, 0)) && v !== K.view[c]) ch = true;
+    if (!ch) continue; K.dirty = false;
+    for (let c = 0; c < NC; c++) if (K.any[c] && (K.view[c] = tier(K, c, lim, l1, l2, SLACK))) keys[n++] = (away < 1000 ? away | 0 : 1000) * 4096 + c;
+    keys.subarray(0, n).sort(); K.n[0] = K.n[1] = K.n[2] = 0; // nearest first: what stands in front hides the rest before it is painted
     for (let i = 0; i < n; i++) { const c = keys[i] & 4095, v = K.view[c] - 1; K.lists[v][K.n[v]++] = c; }
     for (const S of K.sets) {
       if (S.far) { S.pack(S.near, K.lists[0], K.n[0]); if (S.far2) { S.pack(S.far, K.lists[1], K.n[1]); S.pack(S.far2, K.lists[2], K.n[2]); } else S.pack(S.far, K.both(1), K.nb); }
@@ -232,7 +239,7 @@ export function aimSun(sun, x, z, dir, px) {
   b.t.set(x, 0, z).addScaledVector(b.r, Math.round(p / px) * px - p).addScaledVector(b.u, Math.round(q / px) * px - q);
   sun.target.position.copy(b.t); sun.position.copy(b.t).addScaledVector(dir, b.back);
 }
-const EDGE = 5; // the shadow picture may be a frame old: a little more than the camera sees
+const EDGE = 4; // the shadow picture may be a frame old: a little more than the camera sees
 /** Can something this big throw a shadow into the box, onto anything the camera sees? */
 export function shades(x, y, z, r) {
   const b = BOX, dx = x - b.t.x, dy = y - b.t.y, dz = z - b.t.z, c = dx * b.d.x + dy * b.d.y + dz * b.d.z, w = b.B + r;
@@ -244,9 +251,11 @@ export function shades(x, y, z, r) {
 /** Which squares cast a shadow (after `cullScenery`, on frames that redraw the shadows). */
 export function shadeScenery() {
   for (const K of KINDS) {
-    let ch = K.shadeDirty, n = 0; if (!K.sets.length || K === KIND.grass) continue;
-    for (let c = 0; c < NC; c++) { if (!K.any[c]) continue; const v = shades(X[c], K.y[c], Z[c], K.r[c]) ? 1 : 0; if (v !== K.shade[c]) { K.shade[c] = v; ch = true; } if (v) both[n++] = c; }
-    if (!ch) continue; K.shadeDirty = false; for (const S of K.sets) S.pack(S.shade, both, n);
+    if (!K.sets.length || K === KIND.grass) continue; let ch = K.shadeDirty, n = 0;
+    for (let c = 0; c < NC && !ch; c++) if (K.any[c] && !K.shade[c] && shades(X[c], K.y[c], Z[c], K.r[c])) ch = true;
+    if (!ch) continue; K.shadeDirty = false;
+    for (let c = 0; c < NC; c++) if (K.any[c] && (K.shade[c] = shades(X[c], K.y[c], Z[c], K.r[c] + SLACK) ? 1 : 0)) both[n++] = c;
+    for (const S of K.sets) S.pack(S.shade, both, n);
   }
 }
 /** Shadow-only meshes are switched on just while three.js draws the shadow picture. */
@@ -265,9 +274,12 @@ export function waterInView() {
 /** Get the lighter models of everything that is mirrored ready (the mirror shows a point where its twin below the water would be). */
 export function mirrorScenery(px) {
   for (const K of KINDS) {
-    let ch = K.mirrorDirty, n = 0; if (!K.sets.length || K === KIND.grass) continue;
-    for (let c = 0; c < NC; c++) { if (!K.any[c]) continue; const v = sees(X[c], 2 * WL - K.y[c], Z[c], K.r[c]) && Math.hypot(X[c] - eye.x, Z[c] - eye.z) < 170 ? 1 : 0; if (v !== K.mirror[c]) { K.mirror[c] = v; ch = true; } if (v) both[n++] = c; }
-    if (!ch) continue; K.mirrorDirty = false; for (const S of K.sets) S.pack(S.mirror, both, n);
+    if (!K.sets.length || K === KIND.grass) continue; let ch = K.mirrorDirty, n = 0;
+    const need = (c, slack) => (X[c] - eye.x) ** 2 + (Z[c] - eye.z) ** 2 < (170 + slack) ** 2 && sees(X[c], 2 * WL - K.y[c], Z[c], K.r[c] + slack);
+    for (let c = 0; c < NC && !ch; c++) if (K.any[c] && !K.mirror[c] && need(c, 0)) ch = true;
+    if (!ch) continue; K.mirrorDirty = false;
+    for (let c = 0; c < NC; c++) if (K.any[c] && (K.mirror[c] = need(c, SLACK) ? 1 : 0)) both[n++] = c;
+    for (const S of K.sets) S.pack(S.mirror, both, n);
   }
   cullGround(ground.mirror, ground.mstate, WL, 0, px * .5);
 }

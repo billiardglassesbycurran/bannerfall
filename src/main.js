@@ -1,7 +1,7 @@
 // Bannerfall — entry point: renderer, lighting, menus, game modes, input routing and the main loop.
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
-import { cullTiles, setShadowReach, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
+import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Tutorial } from './tutorial.js';
@@ -26,6 +26,7 @@ import { loadModels, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
+import { initScenery, initGround, plant, simplify, hookShadows, cullScenery, shadeScenery, aimSun, waterInView, mirrorScenery, showMirror } from './scenery.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -53,7 +54,6 @@ const QUALITY = {
 let qLevel = 'med'; try { qLevel = localStorage.getItem('bf.quality') || (isTouch ? 'med' : 'high'); } catch { /* storage blocked */ }
 if (!QUALITY[qLevel]) qLevel = 'med';
 const Q = QUALITY[qLevel], HI = qLevel === 'high' || qLevel === 'ultra';
-setShadowReach((QUALITY[qLevel].box || 45) + 35); // trees further than this from the sharp-shadow box can't cast into it
 
 // ---------------- renderer / scene ----------------
 const canvas = $('gl');
@@ -85,7 +85,9 @@ scene.add(sun, sun.target);
 
 const painted = groundTextures(qLevel === 'low' ? 256 : 512, renderer.capabilities.getMaxAnisotropy());
 U.detail.value = painted.rock;
+initScenery(scene, SIZE, hgt, WL, !!Q.reflect); // trees, rocks, grass and the ground are drawn square by square, only where the camera looks
 const terrain = buildTerrain(Q, A.ok ? { grass: A.grass, dirt: A.dirt, rock: A.rock, sand: A.sand, grassN: A.grassN, dirtN: A.dirtN, rockN: A.rockN, sandN: A.sandN, leaves: A.leaves, photo: true } : painted);
+initGround(terrain, hgt, heightAt); hookShadows(renderer);
 const water = buildWater(Q);
 scene.add(buildSky(), terrain, water);
 buildResources(scene, Q);
@@ -93,11 +95,12 @@ buildResources(scene, Q);
   for (let v = 0; v < 3; v++) {
     const m = GM['rune' + v], spots = RUNESTONES.filter(s => s[3] === v); if (!m || !spots.length) continue;
     const h = m.box.max.y - m.box.min.y || 1, k = (2.2 + v * .25) / h, mt = new THREE.Matrix4(), q = new THREE.Quaternion();
-    for (const p of m.parts) {
-      const im = new THREE.InstancedMesh(p.geo, p.mat, spots.length); im.castShadow = Q.shadow > 0; im.receiveShadow = true;
+    const ms = m.parts.map(p => {
+      const im = new THREE.InstancedMesh(p.geo, p.mat, spots.length); im.castShadow = Q.shadow > 0; im.receiveShadow = true; im.name = 'runes';
       spots.forEach(([x, z, yaw], i) => im.setMatrixAt(i, mt.compose(new THREE.Vector3(x, heightAt(x, z) - .1, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(k, k, k))));
-      scene.add(im);
-    }
+      return im;
+    });
+    plant(ms, 'low', { far: ms.map(o => simplify(o.geometry, .4, true)), shade: ms.map(o => simplify(o.geometry, .2)) });
   }
 }
 if (MAP.bridge) buildBridge(scene, Q.shadow > 0);
@@ -894,6 +897,25 @@ function updateViewOffset() {
 }
 addEventListener('resize', resize); resize();
 
+// ---------------- what to draw of the land ----------------
+// Hero view looks across the whole map from the ground: there grass is drawn only near the camera, and low things (rocks, ferns) out
+// to `far`; beyond it they are tiny and deep in haze. lod: how far away trees and rocks get by with their lighter models.
+const LAND = Q.ultra ? { far: 240, grass: 110, lod: [160, 130] } : HI ? { far: 170, grass: 80, lod: [85, 62] } : { far: 130, grass: 55, lod: [48, 32] };
+app.land = LAND;
+const seenPos = new THREE.Vector3(1e9, 0, 0), seenDir = new THREE.Vector3(), nowDir = new THREE.Vector3(); let shadeT = 0;
+function drawLand(f) {
+  const pov = app.mode === 'pov', px = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
+  U.grassFar.value = pov ? LAND.grass : 1e5;
+  cullScenery(camera, pov ? LAND.far : 1e9, pov ? LAND.grass : 1e9, LAND.lod[pov ? 1 : 0], px);
+  if (water.userData.reflect && waterInView()) { mirrorScenery(px); showMirror(true); water.userData.reflect(renderer, scene, camera, FOW.cam); showMirror(false); } // mirror image for the water (High quality)
+  if (!Q.shadow) { aimSun(sun, f.x, f.z, SUN_DIR, 1); return; }
+  // Medium draws the shadow picture every second frame, and at once when the view jumps or turns quickly
+  camera.getWorldDirection(nowDir); const jump = seenPos.distanceToSquared(camera.position) > 9 || seenDir.dot(nowDir) < .998;
+  if (!HI && !jump && ++shadeT % 2) return;
+  shadeT = 0; seenPos.copy(camera.position); seenDir.copy(nowDir);
+  aimSun(sun, f.x, f.z, SUN_DIR, 2 * (Q.box || 45) / Q.shadow); shadeScenery(); renderer.shadowMap.needsUpdate = true;
+}
+
 // ---------------- loop ----------------
 const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
 let menuYaw = 0;
@@ -936,10 +958,8 @@ renderer.setAnimationLoop(() => {
   if (g) emitEffects(dt);
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
-  if (app.mode === 'pov') cullTiles(camera.position.x, camera.position.z, Q.ultra ? 240 : HI ? 170 : 130, Q.ultra ? 110 : HI ? 80 : 55, f.x, f.z); else cullTiles(0, 0, 0, 0, f.x, f.z);
   { const k = g && g.time - (app.lastFight ?? -99) < 9 ? 1 : 0; if (k !== app.musicK) { app.musicK = k; sound.setIntensity?.(k); } sound.setScene?.(g && app.mode !== 'menu' ? 'game' : 'menu'); }
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
-  sun.target.position.set(f.x, 0, f.z); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 110);
   if (marker.visible) {
     markerT += real; const life = markerOn ? 1.1 : .8, k = markerT / life;
     if (markerOn) { marker.position.set(markerOn.x, (markerOn.kind === 'res' || markerOn.y === undefined ? Math.max(heightAt(markerOn.x, markerOn.z), markerOn.fish ? WL : -99) : markerOn.y) + .08, markerOn.z); marker.scale.setScalar(markerR * (1 + .1 * Math.sin(markerT * 15))); }
@@ -949,9 +969,8 @@ renderer.setAnimationLoop(() => {
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);
   hud.update(real);
-  water.userData.reflect?.(renderer, scene, camera); // mirror image for the water (High quality)
-  renderer.shadowMap.needsUpdate = true;
-  camera.updateMatrixWorld(); FOW.cam.value.copy(camera.matrixWorld);
+  camera.updateMatrixWorld(); drawLand(f);
+  FOW.cam.value.copy(camera.matrixWorld);
   if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff);
 });
