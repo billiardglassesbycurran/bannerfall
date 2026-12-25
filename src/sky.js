@@ -7,15 +7,15 @@ import { U } from './geo.js';
 import { GLASS } from './gltfmodels.js';
 
 export const DAY = 600; // seconds for a full day (dawn → day → dusk → night)
-const K = (h, o) => ({ top: new THREE.Color(h[0]), mid: new THREE.Color(h[1]), bot: new THREE.Color(h[2]), fog: new THREE.Color(h[3]), sun: new THREE.Color(h[4]), glow: new THREE.Color(h[5]), veil: new THREE.Color(h[6]), ...o }); // veil: the mist over land nobody has seen yet, as it should look on the screen (an old map's faded parchment by day, moonlit slate by night)
-const DAWN = K(['#5a6e9c', '#e8b08a', '#dcc0a8', '#cdbfb2', '#ffbe80', '#ffb070', '#877c70'], { sunK: .72, hemiK: .95, env: .8, exp: 1.08 });
-const NOON = K(['#3d78c4', '#9cc3e6', '#dfe6e3', '#d5e0e2', '#ffecd0', '#fff0d8', '#938c7a'], { sunK: 1, hemiK: 1, env: .9, exp: 1.04 });
-const DUSK = K(['#3a4676', '#e88f62', '#cc9e86', '#bca596', '#ffa060', '#ff9a50', '#7f7265'], { sunK: .72, hemiK: .95, env: .8, exp: 1.1 });
-const NIGHT = K(['#081129', '#1a2846', '#222d46', '#1b2438', '#9ab0e0', '#b8ccff', '#3e4658'], { sunK: .52, hemiK: 1.15, env: .42, exp: 1.2 });
+const K = (h, o) => ({ top: new THREE.Color(h[0]), mid: new THREE.Color(h[1]), bot: new THREE.Color(h[2]), fog: new THREE.Color(h[3]), sun: new THREE.Color(h[4]), glow: new THREE.Color(h[5]), veil: new THREE.Color(h[6]), ...o }); // veil: the old map over land nobody has seen yet, as its paper should look on the screen
+const DAWN = K(['#5a6e9c', '#e8b08a', '#dcc0a8', '#cdbfb2', '#ffbe80', '#ffb070', '#917c5b'], { sunK: .72, hemiK: .95, env: .8, exp: 1.08 });
+const NOON = K(['#3d78c4', '#9cc3e6', '#dfe6e3', '#d5e0e2', '#ffecd0', '#fff0d8', '#a68f66'], { sunK: 1, hemiK: 1, env: .9, exp: 1.04 });
+const DUSK = K(['#3a4676', '#e88f62', '#cc9e86', '#bca596', '#ffa060', '#ff9a50', '#8b7150'], { sunK: .72, hemiK: .95, env: .8, exp: 1.1 });
+const NIGHT = K(['#081129', '#1a2846', '#222d46', '#1b2438', '#9ab0e0', '#b8ccff', '#424757'], { sunK: .52, hemiK: 1.15, env: .42, exp: 1.2 });
 // time of day 0..1 → [key, key, mix]
 const TRACK = [[0, DAWN], [.07, NOON], [.6, NOON], [.68, DUSK], [.75, NIGHT], [.95, NIGHT], [1, DAWN]];
 const tmp = {}; const c1 = new THREE.Color(), c2 = new THREE.Color();
-const VEIL_WET = new THREE.Color('#6c7074');
+const VEIL_WET = new THREE.Color('#84796a');
 function sample(p) {
   let i = 0; while (i < TRACK.length - 2 && p > TRACK[i + 1][0]) i++;
   const [p0, a] = TRACK[i], [p1, b] = TRACK[i + 1], k = p1 > p0 ? (p - p0) / (p1 - p0) : 0;

@@ -417,7 +417,7 @@ export function buildTerrain(Q, tex) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const mat = M.pbr ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
-  mat.defines = { ...mat.defines, FOW_LAND: '', FOW_RELIEF: '', FOW_RIM: 'fowRim(vFowW)' }; // unexplored: veiled spot by spot, with a hint of the hills (fow.js)
+  mat.defines = { ...mat.defines, FOW_LAND: '', FOW_RELIEF: '', FOW_RIM: 'fowRim(vFowW)' }; // unexplored: an old map lies over it, spot by spot; in hero view its cliffs are pale shapes (fow.js)
   const bump = !!(tex.photo && tex.grassN && M.pbr); // ground normal maps (Medium/High): pebbles, cracks and tufts catch the sun
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tG: { value: tex.grass }, tD: { value: tex.dirt }, tR: { value: tex.rock }, tS: { value: tex.sand }, tCloud: CLOUDS, uTime: U.time });
@@ -587,7 +587,7 @@ export function buildWater(Q) {
         col = mix(col, vec3(0.78, 0.8, 0.78) * mix(0.3, 1.0, day), clamp(foam, 0.0, 1.0) * 0.75);
         float alpha = mix(0.32, 0.97, smoothstep(0.0, 0.3, depth));
         alpha = max(alpha, fres * 0.95); alpha = max(alpha, foam * 0.8); alpha = max(alpha, wake * 0.9);
-        // the edge of the world lies in mist (fow.js): at once where hills stand along the border, little by little where a river runs out
+        // round the edge of the world there is only the old map (fow.js): at once where hills stand along the border, little by little where a river runs out
         float rim = inside < 16.0 ? (1.0 - fowK.y) * max((1.0 - smoothstep(0.0, 0.012, bank)) * smoothstep(16.0, 14.0, inside), smoothstep(-5.0, 15.0, -inside)) : 0.0;
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>

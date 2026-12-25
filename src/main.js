@@ -1,7 +1,7 @@
 // Bannerfall — entry point: renderer, lighting, menus, game modes, input routing and the main loop.
 import { START, setHash } from './start.js'; // must come first: it says which map the world is built for
 import * as THREE from 'three';
-import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
+import { FOW, FogOfWar, PAPER, inkMap } from './fow.js'; // must load before any material is made
 import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, SKY, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES, waveSize } from './data.js';
 import { FX, BloodPools } from './effects.js';
@@ -192,8 +192,8 @@ let composer = null, bloomPass = null, aoPass = null, fxaaPass = null;
 function setAO(on) {
   if (!composer || !HI) return;
   if (on && !aoPass) try { aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight); aoPass.blendIntensity = .8;
-    const far = 'vec3 viewNormal = getViewNormal(vUv);'; aoPass.gtaoMaterial.uniforms.aoFar = { value: 90 };
-    aoPass.gtaoMaterial.fragmentShader = 'uniform float aoFar;\n' + aoPass.gtaoMaterial.fragmentShader.replace(far, 'if (viewPos.z < -aoFar) { discard; return; }\n' + far).replace('ao = pow(ao, scale);', 'ao = mix(pow(ao, scale), 1.0, smoothstep(aoFar * 0.5, aoFar, -viewPos.z));'); // far away the depth is too coarse: it drew a dotted pattern on the mountains (in hero view already on a cliff 40 m off)
+    const far = 'vec3 viewNormal = getViewNormal(vUv);'; Object.assign(aoPass.gtaoMaterial.uniforms, PAPER.uniforms, { aoFar: { value: 90 } });
+    aoPass.gtaoMaterial.fragmentShader = 'uniform float aoFar;\n' + PAPER.glsl + aoPass.gtaoMaterial.fragmentShader.replace(far, 'float paper = fowPaper(viewPos); if (viewPos.z < -aoFar || paper > 0.99) { discard; return; }\n' + far).replace('ao = pow(ao, scale);', 'ao = mix(pow(ao, scale), 1.0, max(paper, smoothstep(aoFar * 0.5, aoFar, -viewPos.z)));'); // far away the depth is too coarse: it drew a dotted pattern on the mountains (in hero view already on a cliff 40 m off)
     aoPass.updateGtaoMaterial?.({ radius: .5, distanceExponent: 1.5, thickness: 1, scale: 1 });
     // it reads the depth of the picture just drawn (instead of drawing the whole scene a second time, which cost half the frame and put animated figures in the wrong pose), at half size
     const draw = aoPass.render, size = aoPass.setSize; aoPass.normalRenderTarget.dispose(); aoPass.setGBuffer(composer.renderTarget1.depthTexture);
@@ -631,7 +631,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.recount();
   app.ai = new AI(g, 1); app.end.begin(g);
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
-  g.fow = new FogOfWar(g, mode !== 'battle' && (!!app.multi || app.settings.fog !== false), resources); // (online both players have fog, whatever their settings)
+  inkMap(true); g.fow = new FogOfWar(g, mode !== 'battle' && (!!app.multi || app.settings.fog !== false), resources); // (online both players have fog, whatever their settings)
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); } // (its story and goals: goals.js)
   rts.yaw = rts.home = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
@@ -1111,7 +1111,7 @@ function warmUp(more) {
   const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (cast.length && !more) cast.push(app.rooms.shade()); if (!more) { if (!rally.g) rally.build(); rally.g.visible = false; seen.push(atmo.rain, ...rally.g.children); } dark.children = [hemi, sun]; // (the shadow picture knows no haze)
   return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, ...(more ? [] : [{ list: app.rooms.list(), scene: app.rooms.scene, camera, target }]), { list: cast, scene: dark, camera, target }]);
 }
-const shaders = warmUp(false);
+const shaders = warmUp(false); setTimeout(inkMap, 1500);
 if (!app.game && !app.bootSetup) { // the castle town behind the title: built bit by bit while the menu is already there, and shown once it is complete
   const s = stage = new Stage({ figures, shadows: Q.shadow > 0, civ: app.cfg.civ }), it = s.raise(), t0 = performance.now(), home = $('home'); home.classList.add('dark');
   const next = () => {

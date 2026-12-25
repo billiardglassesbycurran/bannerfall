@@ -1,8 +1,9 @@
-// Fog of war: land you've never seen lies under a drifting mist in the muted tone of an old map, land you've seen but
+// Fog of war: land you've never seen is a sheet of old map (oldmap.js: parchment with drawings in ink), land you've seen but
 // can't see right now is faded, and enemy troops only show where your units or buildings can see. In hero view the
 // unexplored land simply fades into haze. Works by changing every lit/fogged material by world position (patched into
 // three.js's fog shader code), so terrain, trees, buildings and soldiers all match.
 import * as THREE from 'three';
+import { inkDrawings } from './oldmap.js';
 
 const S = 256; // must match SIZE in world.js (not imported: this file has to load before world.js)
 // what is known of each square metre: red = explored, green = in sight right now, blue and alpha = the same at the look before, a fifth
@@ -10,7 +11,7 @@ const S = 256; // must match SIZE in world.js (not imported: this file has to lo
 const data = new Uint8Array(S * S * 4).fill(255);
 const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
 tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-/** Billows for the mist: two different clouds (red, green) of smooth noise that repeat without a seam. */
+/** Stains and fibres for the paper: two different clouds (red, green) of smooth noise that repeat without a seam. */
 function billows(n = 128) {
   const px = new Uint8Array(n * n * 2);
   const hash = (x, y, m, k) => { let h = Math.imul(x % m, 374761393) + Math.imul(y % m, 668265263) + Math.imul(k, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
@@ -23,18 +24,42 @@ function billows(n = 128) {
   const t = new THREE.DataTexture(px, n, n, THREE.RGFormat, THREE.UnsignedByteType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
-/** k = (glide between the two looks 0..1, hero view 0..1, seconds, brightness of remembered land); veil = the mist's colour and how strongly it billows (sky.js sets both by time of day). */
-export const FOW = { map: { value: tex }, puff: { value: billows() }, on: { value: 0 }, cam: { value: new THREE.Matrix4() }, mist: { value: 0 }, mistTop: { value: 1.6 }, k: { value: new THREE.Vector4(1, 0, 0, .5) }, veil: { value: new THREE.Vector4(.3, .28, .23, .45) }, cut: { value: new THREE.Vector4(0, 0, 0, 0) } }; // cut: hero view, where you stand and how wide a gap is thinned in the leaves between you and the camera
+/** k = (glide between the two looks 0..1, hero view 0..1, seconds, brightness of remembered land); veil = the paper's colour and how strong its stains are (sky.js sets both by time of day). */
+export const FOW = { map: { value: tex }, puff: { value: billows() }, ink: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RedFormat) }, on: { value: 0 }, cam: { value: new THREE.Matrix4() }, mist: { value: 0 }, mistTop: { value: 1.6 }, k: { value: new THREE.Vector4(1, 0, 0, .5) }, veil: { value: new THREE.Vector4(.3, .28, .23, .45) }, cut: { value: new THREE.Vector4(0, 0, 0, 0) } }; // cut: hero view, where you stand and how wide a gap is thinned in the leaves between you and the camera
+
+let pen = null;
+/** Have the map's drawings done: one at a time while the title is up, or all that are left at once (now) when a match begins. */
+export function inkMap(now) {
+  if (pen === true) return; pen ||= inkDrawings();
+  do { const r = pen.next(); if (r.done) { r.value.needsUpdate = true; FOW.ink.value = r.value; pen = true; return; } } while (now === true);
+  setTimeout(inkMap, 60);
+}
 
 // --- shader patch: every material that uses scene fog also gets fog of war ---
 // FOW_LAND marks the big sheets (terrain, water, far mountains): they are veiled spot by spot. Everything else is veiled as a whole, by
 // where it stands, and from above not drawn at all while that spot was never seen (so no shape gives away a mine, a wood or a camp).
-// FOW_FADE marks see-through puffs (smoke, sparks): they fade out instead of taking the mist's colour.
-// FOW_RIM (ground, water, crags) = how far a spot is lost in the mist round the edge of the world, seen from above. Behind the hills along the
-// border there is nothing; and hills that stand between you and the land are cut away, so on your side of the map the mist begins where the cut is.
+// FOW_FADE marks see-through puffs (smoke, sparks): they fade out instead of taking the paper's colour.
+// FOW_RIM (ground, water, crags) = how far a spot has given way to the old map, which goes on round the edge of the world, seen from above. Behind the hills along the
+// border there is nothing; and hills that stand between you and the land are cut away, so on your side the paper begins where the cut is.
 const SHOW = .3; // how well known (0..1, softened edge) a spot must be before the things standing on it are drawn and can be tapped
 const C = THREE.ShaderChunk, LOOK = at => `clamp(${at} / ${S}.0, ${(.5 / S).toFixed(5)}, ${(1 - .5 / S).toFixed(5)})`;
 C.fog_pars_vertex += '\n#ifdef USE_FOG\n varying vec2 vFowW, vFowO; varying float vFowY; uniform mat4 fowCam; uniform sampler2D fowMap; uniform float fowOn; uniform vec4 fowK;\n#endif\n';
+C.fog_pars_fragment += `
+#if defined(USE_FOG) && defined(FOW_LAND)
+ uniform sampler2D fowInk;
+ vec4 fowDice(vec2 p) { vec4 q = fract(p.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
+ // what is drawn at this spot of the sheet (s, in metres; px = metres to a pixel): strewn drawings that stand upright as you first see the land, and a chart's long thin lines
+ float fowDraw(vec2 s, float px) {
+  vec2 m = vec2(s.x + s.y, s.x - s.y) * vec2(0.0786, 0.0673); m.y += 7.0 * fract(sin(floor(m.x) * 12.9898) * 43758.5453); vec2 c = floor(m); vec4 h = fowDice(c + 40.0), r = fowDice(c + 171.0); float ink = 0.0; // (squares of 9 x 10.5 m, which from above look about as wide as high, in columns that begin anywhere)
+  if (h.x < 0.64) {
+   float k = r.x < 0.05 ? 13.0 + floor(r.x * 60.0) : floor(h.x * 20.3), z = 0.78 + 0.2 * h.y; vec2 q = (m - c - 0.5 - (h.zw - 0.5) * (1.0 - z)) / z + 0.5;
+   if (min(q.x, q.y) > 0.0 && max(q.x, q.y) < 1.0) ink = textureLod(fowInk, (vec2(mod(k, 4.0), floor(k * 0.25)) + vec2(q.x, 1.0 - q.y)) * 0.25, clamp(log2(px * 28.0 / z), 0.0, 4.5)).r;
+  }
+  vec4 l = abs(fract(vec4(s.x, s.y, s.x + s.y, s.x - s.y) / 72.0 + 0.5) - 0.5) * vec4(72.0, 72.0, 50.9, 50.9); float w = max(0.05, px);
+  return max(ink, 0.3 * (1.0 - smoothstep(w * 0.5, w * 1.5, min(min(l.x, l.y), min(l.z, l.w)))));
+ }
+#endif
+`;
 C.fog_vertex += `
 #ifdef USE_FOG
   vec4 fowWP = fowCam * vec4(mvPosition.xyz, 1.0); vFowW = fowWP.xz; vFowY = fowWP.y; vFowO = vec2(-1.0);
@@ -48,7 +73,7 @@ C.fog_vertex += `
     if (fowP.x != 0.0 || fowP.y != 0.0) { // (what was built in world coordinates stands at 0, 0: spot by spot as well)
       vec4 fowT = textureLod(fowMap, ${LOOK('fowP')}, 0.0); vFowO = mix(fowT.ba, fowT.rg, fowK.x);
       vFowO.x = smoothstep(${SHOW - .1}, ${SHOW + .15}, vFowO.x); float fowG = max(vFowO.x, step(0.5, fowK.y));
-      if (fowG < 1.0) { // half known: it rises out of the ground as the mist clears; unknown: not drawn
+      if (fowG < 1.0) { // half known: it rises out of the ground as the land is uncovered; unknown: not drawn
         #ifdef USE_INSTANCING
         vec4 fowB = projectionMatrix * viewMatrix * modelMatrix * vec4(instanceMatrix[3].xyz, 1.0);
         #else
@@ -65,15 +90,24 @@ C.fog_vertex += `
 #endif
 `;
 C.fog_pars_fragment += '\n#ifdef USE_FOG\n varying vec2 vFowW, vFowO; varying float vFowY; uniform sampler2D fowMap, fowPuff; uniform float fowOn, fowMist, fowMistTop; uniform vec4 fowK, fowVeil, fowCut;\n#endif\n';
-const RIM = `
-#if defined(USE_FOG) && defined(FOW_RIM)
- float fowRim(vec2 w) {
+const RIM_FN = `
+ float fowRimSeen(vec2 w, vec2 eye) {
   vec2 e = min(w, ${S}.0 - w); if (min(e.x, e.y) > 14.0) return 0.0;
-  vec2 c = smoothstep(-0.1, 0.5, sign(w - ${S / 2}.0) * normalize(cameraPosition.xz - w + 1e-3)), f = 1.0 - smoothstep(mix(vec2(-1.0), vec2(8.0), c), mix(vec2(5.0), vec2(13.5), c), e); // (c: the camera looks in over this side)
+  vec2 c = smoothstep(-0.1, 0.5, sign(w - ${S / 2}.0) * normalize(eye - w + 1e-3)), f = 1.0 - smoothstep(mix(vec2(-1.0), vec2(8.0), c), mix(vec2(5.0), vec2(13.5), c), e); // (c: the camera looks in over this side)
   return max(f.x, f.y) * (1.0 - fowK.y);
  }
+`, RIM = `
+#if defined(USE_FOG) && defined(FOW_RIM)
+${RIM_FN}
+ float fowRim(vec2 w) { return fowRimSeen(w, cameraPosition.xz); }
 #endif
 `;
+/** For passes that only know the finished picture's depth (contact shadows, main.js): how much of the spot v (as the camera sees it) is paper, 0..1. */
+export const PAPER = { glsl: `
+ uniform sampler2D fowMap; uniform mat4 fowCam; uniform float fowOn; uniform vec4 fowK;
+${RIM_FN}
+ float fowPaper(vec3 v) { vec2 w = (fowCam * vec4(v, 1.0)).xz; float paper = fowRimSeen(w, fowCam[3].xz); if (fowOn > 0.5) { vec4 t = texture2D(fowMap, ${LOOK('w')}); paper = max(paper, (1.0 - smoothstep(0.02, 1.0, mix(t.b, t.r, fowK.x))) * (1.0 - fowK.y)); } return paper; }
+`, uniforms: { fowMap: FOW.map, fowCam: FOW.cam, fowOn: FOW.on, fowK: FOW.k } };
 C.fog_pars_vertex += RIM; C.fog_pars_fragment += RIM;
 C.fog_fragment += `
 #ifdef USE_FOG
@@ -89,7 +123,7 @@ C.fog_fragment += `
   if (fowOn > 0.5) {
     fowV = vFowO; // past the edge of the map its edge counts
     if (fowV.x < 0.0) { vec4 fowT = texture2D(fowMap, ${LOOK('vFowW')}); fowV = mix(fowT.ba, fowT.rg, fowK.x); fowV.x = smoothstep(0.02, 1.0, fowV.x); }
-    else fowV.x = min(1.0, fowV.x * 2.2); // (things half out of the mist: small, but soon in their own colours, not grey ghosts)
+    else fowV.x = min(1.0, fowV.x * 2.2); // (things that have only half risen: small, but soon in their own colours, not grey ghosts)
     fowV.y = smoothstep(0.02, 1.0, fowV.y);
     #ifdef FOW_FADE
     gl_FragColor.a *= fowV.x * mix(1.0, fowV.y, 0.5);
@@ -104,20 +138,26 @@ C.fog_fragment += `
     #ifdef FOW_RIM
     fowV.x = min(fowV.x, 1.0 - FOW_RIM);
     #endif
+    // the old map is one flat sheet, whatever the land under it does: the spot where your look through this point meets it
+    vec2 fowQ = cameraPosition.xz + (vFowW - cameraPosition.xz) * clamp(cameraPosition.y / max(cameraPosition.y - vFowY, 0.01), 0.3, 4.0);
+    #ifdef FOW_LAND
+    float fowPx = max(length(dFdx(fowQ)), length(dFdy(fowQ))); // (metres to a pixel; asked for out here, where every pixel comes by)
+    if (fowV.x > 0.0 && fowV.x < 1.0) fowV.x = mix(smoothstep(0.12, 0.88, fowV.x + (texture2D(fowPuff, fowQ * 0.083).r - 0.5) * 1.5 * fowV.x * (1.0 - fowV.x) * 2.0), fowV.x, fowK.y); // a ragged edge, as if the land were painted in
+    #endif
     if (fowV.x < 0.999) { // never seen
-      vec2 fowQ = vFowW + vFowY * vec2(0.9, 0.5); // (the height keeps the billows from smearing down steep slopes)
-      float puff = texture2D(fowPuff, fowQ * 0.011 + fowK.z * vec2(0.0017, 0.0011)).r * 0.62 + texture2D(fowPuff, fowQ * 0.019 + fowK.z * vec2(-0.0013, 0.0021)).g * 0.38;
-      vec3 veil = fowVeil.rgb * (1.0 + fowVeil.w * (puff - 0.5)); float haze = mix(0.3, 0.95, smoothstep(8.0, 70.0, vFogDepth));
+      float stain = (texture2D(fowPuff, fowQ * 0.0113).r - 0.5) * 0.5 + (texture2D(fowPuff, fowQ * 0.047).g - 0.5) * 0.3 + (texture2D(fowPuff, fowQ * vec2(0.71, 0.19)).g - 0.5) * 0.16;
+      vec3 veil = fowVeil.rgb * (1.0 + fowVeil.w * stain) * (1.0 - 0.34 * smoothstep(0.0, 0.7, fowV.x)); float haze = mix(0.3, 0.95, smoothstep(8.0, 70.0, vFogDepth)); // (darker towards the edge, like singed paper)
+      #ifdef FOW_LAND
+      if (fowK.y < 0.999) veil *= mix(vec3(1.0), fowVeil.w > 0.6 ? vec3(0.3, 0.235, 0.18) : vec3(0.58, 0.52, 0.46), 0.78 * fowDraw(fowQ, fowPx));
+      #endif
       #ifdef FOW_RELIEF
-      { vec3 fowN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz); // hill shading, lit from the top left as on a map
-        veil *= 1.0 + fowVeil.w * clamp(dot(fowN, vec3(-0.45, 0.82, -0.35)) - 0.82, -0.32, 0.18);
-        haze = max(haze, 0.92 - 0.92 * smoothstep(0.35, 0.8, fowN.y)); } // (a cliff whose crags aren't drawn yet is no more than a pale shape)
+      haze = max(haze, 0.92 - 0.92 * smoothstep(0.35, 0.8, dot(normalize(vNormal), viewMatrix[1].xyz))); // (hero view: a cliff whose crags aren't drawn yet is no more than a pale shape)
       #endif
       veil = mix(veil, fogColor, 0.5 * smoothstep(80.0, 260.0, vFogDepth));
       if (fowK.y > 0.001) veil = mix(veil, mix(gl_FragColor.rgb, fogColor, haze), fowK.y); // hero view: haze, thicker with distance
       gl_FragColor.rgb = mix(veil, gl_FragColor.rgb, fowV.x);
       #ifdef FOW_LAND
-      gl_FragColor.a = mix(1.0, gl_FragColor.a, max(fowV.x, fowK.y)); // the mist hides the river bed too
+      gl_FragColor.a = mix(1.0, gl_FragColor.a, max(fowV.x, fowK.y)); // the paper hides the river bed too
       #endif
     }
   #endif
@@ -128,7 +168,7 @@ C.fog_fragment += `
 const P = THREE.Material.prototype;
 Object.defineProperty(P, 'onBeforeCompile', {
   configurable: true,
-  get() { return this._fowObc || (this._fowObc = (sh, r) => { sh.uniforms.fowMap = FOW.map; sh.uniforms.fowOn = FOW.on; sh.uniforms.fowCam = FOW.cam; sh.uniforms.fowMist = FOW.mist; sh.uniforms.fowMistTop = FOW.mistTop; sh.uniforms.fowK = FOW.k; sh.uniforms.fowVeil = FOW.veil; sh.uniforms.fowPuff = FOW.puff; sh.uniforms.fowCut = FOW.cut; this._userObc?.(sh, r); }); },
+  get() { return this._fowObc || (this._fowObc = (sh, r) => { sh.uniforms.fowMap = FOW.map; sh.uniforms.fowOn = FOW.on; sh.uniforms.fowCam = FOW.cam; sh.uniforms.fowMist = FOW.mist; sh.uniforms.fowMistTop = FOW.mistTop; sh.uniforms.fowK = FOW.k; sh.uniforms.fowVeil = FOW.veil; sh.uniforms.fowPuff = FOW.puff; sh.uniforms.fowInk = FOW.ink; sh.uniforms.fowCut = FOW.cut; this._userObc?.(sh, r); }); },
   set(fn) { this._userObc = fn; },
 });
 P.customProgramCacheKey = function () { return this._userObc ? this._userObc.toString() : ''; };
@@ -183,13 +223,13 @@ export class FogOfWar {
     for (const r of this.fresh ? this.things : this.beasts) r.fowHidden = data[((r.z | 0) * S + (r.x | 0)) * 4] < SHOW * 255; // (as drawn: see SHOW)
     this.fresh = false;
   }
-  /** Fill the minimap's cover (RGBA per cell): the same mist over unknown land, remembered land a little darker. */
+  /** Fill the minimap's cover (RGBA per cell): the same old paper over unknown land, remembered land a little darker. */
   mini(d) {
     const puff = FOW.puff.value.image.data;
     for (let z = 0, j = 0; z < S; z++) for (let x = 0; x < S; x++, j += 4) {
       const hid = 1 - Math.min(1, data[j] / 130), dim = .42 * (1 - data[j + 1] / 255) * (1 - hid), a = hid + dim;
       if (a <= 0) { d[j + 3] = 0; continue; }
-      const m = hid ? hid / a * (.84 + puff[((z >> 1 & 127) * 128 + (x >> 1 & 127)) * 2] / 800) : 0; d[j] = 147 * m; d[j + 1] = 140 * m; d[j + 2] = 122 * m; d[j + 3] = a * 255;
+      const m = hid ? hid / a * (.8 + puff[((z >> 1 & 127) * 128 + (x >> 1 & 127)) * 2] / 640) : 0; d[j] = 172 * m; d[j + 1] = 150 * m; d[j + 2] = 110 * m; d[j + 3] = a * 255;
     }
   }
   update(dt) { if (!this.on) return; if ((this.t -= dt) <= 0) { this.t = .2; this.refresh(); } FOW.k.value.x = 1 - Math.max(0, this.t) / .2; }

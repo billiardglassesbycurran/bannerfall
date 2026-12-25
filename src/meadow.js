@@ -37,6 +37,7 @@ const VERT = HN => `
   float thick = textureLod(tCloud, bw * 0.047, 0.0).r; // taller and shorter patches
   float keep = (1.0 - smoothstep(far * 0.72, far, bd)) * smoothstep(rnd * 0.85, rnd * 0.85 + 0.15, grow.a);
   float bloom = smoothstep(0.52, 0.62, textureLod(tCloud, bw.yx * 0.031 + 0.6, 0.0).r); keep *= mix(1.0, bloom, isF);
+  if (fowOn > 0.5) { vec4 seen = textureLod(fowMap, (bw + 0.5) / 256.0, 0.0); keep *= max(fowK.y, smoothstep(0.5, 0.95, mix(seen.b, seen.r, fowK.x))); } // (none on land nobody has seen yet: that is a drawing on a map, see fow.js)
   keep *= uGrow; float bh = aB.z * mix(0.6, 1.5, smoothstep(0.25, 0.8, thick)) * keep;
   vec2 wind = vec2(0.83, 0.56); float gust = smoothstep(0.38, 0.78, textureLod(tCloud, bw * 0.017 - wind * uTime * 0.045, 0.0).r);
   float an = rnd * 40.0; vec2 bend = vec2(cos(an), sin(an)) * (0.1 + 0.42 * r2) + wind * (0.1 + 0.75 * gust) + vec2(sin(uTime * 2.7 + an), cos(uTime * 2.3 + an)) * (0.04 + 0.06 * gust);
