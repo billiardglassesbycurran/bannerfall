@@ -151,7 +151,11 @@ export class Online {
   }
   resume(quiet) { const a = this.a; if (!a.hold) return; a.hold = false; show('wait', false); if (this.role === 'host' && a.multi?.sync) a.multi.sync.full = true; if (!quiet) a.toast('Your friend is back. The match goes on!', 3); }
   /** Host: the friend is not coming back, the computer plays their side from here. */
-  playOn() { const a = this.a; a.multi?.sync.stop(); a.multi = null; a.game.pvp = false; mem.del(); this.link?.close(); this.link = null; this.phase = 'idle'; a.hold = false; show('wait', false); this.h.begun('online'); a.toast('The computer takes over your friend\'s side.', 4); } // (from now on it is a game like any other: kept, and there under Continue)
+  playOn() {
+    const a = this.a, L = this.link; a.multi?.sync.stop(); a.multi = null; a.game.pvp = false; mem.del(); this.link = null;
+    if (L) { const c = L.conn; L.conn = null; L.h = { hello: (m, c) => L.refuse(c, 'You were away for too long: the computer has taken your place.') }; try { c?.close(); } catch { /* already gone */ } setTimeout(() => L.close(), 180000); } // (a friend who comes back a little later hears why he can't go on)
+    this.phase = 'idle'; a.hold = false; show('wait', false); this.h.begun('online'); a.toast('The computer takes over your friend\'s side.', 4); // (from now on it is a game like any other: kept, and there under Continue)
+  }
   /** The friend chose "Leave match": the day is ours. */
   friendLeft() {
     if (this.phase !== 'play') return; const g = this.a.game; this.left = true; if (!g || g.over) { this.again(); return; } mem.del(); this.resume(true); this.a.setPause(false); g.over = 'win'; this.a.feel?.ended('win'); this.h.showEnd('win'); $('endS').textContent = 'Your friend left the match. The day is yours, Commander.'; this.again();
