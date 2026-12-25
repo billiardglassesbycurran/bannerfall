@@ -5,6 +5,7 @@ import { Builder, P, M, U, bake, jitter, shadeAO } from './geo.js';
 import { tileFbm, cloudTexture } from './textures.js';
 import { GM } from './gltfmodels.js';
 import { NAT } from './nature.js';
+import { FOW } from './fow.js';
 export const CLOUDS = { value: null };
 
 // The maps are laid out on a 128-wide "design" grid and stretched by K to the real size (256 = four times the land).
@@ -596,6 +597,7 @@ export function buildWater(Q) {
       cam.layers.set(0); cam.updateMatrixWorld();
       uniforms.uTexMat.value.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
       const prevT = renderer.getRenderTarget(), prevC = renderer.clippingPlanes;
+      FOW.cam.value.copy(cam.matrixWorld); // (the fog of war finds its place on the map through the camera that draws)
       m.visible = false; renderer.clippingPlanes = [clip]; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
       renderer.setRenderTarget(prevT); renderer.clippingPlanes = prevC; m.visible = true;
     };

@@ -291,6 +291,7 @@ app.cancelPending = () => { clearLineGhosts(); app.pending = null; if (ghost) { 
 
 let ghost = null;
 const ghostMats = [new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .65, color: 0xb0ffb0, depthWrite: false }), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: .65, color: 0xff7a6a, depthWrite: false })];
+for (const m of [marker.material, ...ghostMats]) m.fog = false; // orders and building previews must also show over land nobody has seen (the fog of war hides what has scene fog)
 app.startPlace = type => {
   app.setPending({ type: 'place', btype: type });
   ghost = ghostObject(type, app.game.look(0), ghostMats[0]); scene.add(ghost);
