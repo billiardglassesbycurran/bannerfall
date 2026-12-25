@@ -45,7 +45,7 @@ const ageTo = (g, t, age) => { if (age >= 1) g.applyTech(t, 'feudal'); if (age >
 
 export const MISSIONS = [
   {
-    name: 'I. The Muster', map: 'riverlands', aiOff: true,
+    name: 'I. The Muster', learn: 'Farms, a Barracks and your first soldiers', map: 'riverlands', aiOff: true,
     brief: 'Bandits have built a camp across the river and raid our farms. Gather food, build a Barracks and advance to the Bronze Age. Then raise an army, cross the bridge and burn their camp.',
     won: 'The bandit camp is burnt, and the farms are safe.', star: ['Won within 12 minutes', g => g.time <= 720],
     tip: 'Build the Barracks in the first minutes and always keep a few soldiers at home: the bandits come back, and more of them every time.',
@@ -69,7 +69,7 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'II. Hold the Ford', map: 'riverlands', aiOff: true,
+    name: 'II. Hold the Ford', learn: 'Towers and walls against raiders', map: 'riverlands', aiOff: true,
     brief: 'The Warlord\'s raiders cross the river in waves. The gold arrow shows the way they come: put Watchtowers and a wall there, with your soldiers behind it. Keep your Town Hall standing until the relief army arrives in 8 minutes.',
     won: 'The relief army is here. The ford is held!', star: ['Town Hall hardly touched', g => hall(g, 0)?.hp >= hall(g, 0)?.maxHp * .75],
     tip: 'Put two Watchtowers where the gold arrow points and a Barracks behind them. Train Spearmen and Archers without a break, and send your men at the catapults first.',
@@ -101,7 +101,7 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'III. The Commander\'s Road', map: 'forest', aiOff: true,
+    name: 'III. The Commander\'s Road', learn: 'Fight in person, in hero view', map: 'forest', aiOff: true,
     brief: 'A bandit chief camps deep in the woods, and his men watch the road. This time you fight in person: press the Play as button with the crown to step into your hero, call your troops with Orders, clear the road, use your special attacks, and cut the chief down.',
     won: 'The bandit chief is beaten, and the road is open.', star: ['Won within 6 minutes', g => g.time <= 360],
     tip: 'Don\'t wait too long: bands of bandits come to your town now and then. Take all your men along, press Orders and Follow, and strike first.',
@@ -134,7 +134,7 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'IV. The Pirate Isle', map: 'sea', aiOff: true,
+    name: 'IV. The Pirate Isle', learn: 'A Dock, warships and a landing', map: 'sea', aiOff: true,
     brief: 'Pirates hold the island in the middle of the sea and their galleys sink our fishermen. Build a Dock on the shore and a fleet of Warships, sink the pirates, then land soldiers with a Transport Ship (or shoot from the water) and tear down their lookout.',
     won: 'The pirates are at the bottom of the sea, and our boats can fish again.', star: ['Won within 10 minutes', g => g.time <= 600],
     tip: 'The pirates land on your shore now and then. Keep some Archers and a Watchtower at home while your ships are out.',
@@ -171,7 +171,7 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'V. The Highland Pass', map: 'highland',
+    name: 'V. The Highland Pass', learn: 'Catapults against towers', map: 'highland',
     brief: 'Watchtowers guard the mountain passes. Build catapults at your Siege Workshop, smash the towers from range, then march on the Warlord\'s Town Hall.',
     won: 'The pass is open, and the Warlord has lost his town.', star: ['Won within 16 minutes', g => g.time <= 960],
     tip: 'Build two or three Catapults first: they break towers from further away than the towers can shoot. Keep your soldiers in front of them, and buy the upgrades of the Blacksmith before you march.',
@@ -193,7 +193,7 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'VI. The King\'s Castle', map: 'riverlands', aiOff: true,
+    name: 'VI. The King\'s Castle', learn: 'The Castle Age and Royal Guards', map: 'riverlands', aiOff: true,
     brief: 'The Warlord marches on the capital. Advance to the Castle Age, raise a Castle and train Royal Guards, then hold the Castle against his assault until he gives up.',
     won: 'The Castle stands. The Warlord gives up the siege!', star: ['Castle hardly touched', g => { const b = g.blds.find(o => o.alive && o.team === 0 && o.type === 'castle'); return b?.hp >= b?.maxHp * .75; }],
     tip: 'Walls and towers win you time while you save for the Castle. Send your men out against the catapults: nothing else can break your walls so fast.',
@@ -227,7 +227,7 @@ export const MISSIONS = [
     },
   },
   {
-    name: 'VII. Bannerfall', map: 'forest',
+    name: 'VII. Bannerfall', learn: 'Everything you have learned', map: 'forest',
     brief: 'The final battle. The Warlord waits beyond the forest, and everybody who came through the war with you stands at your side. Defeat him in battle and burn his Town Hall, and the valley is free.',
     won: 'The Warlord is beaten, and the valley is free!', star: ['Won within 25 minutes', g => g.time <= 1500],
     tip: 'Don\'t march with less than 25 soldiers, and buy the upgrades of the Blacksmith first. Catapults bring down his Town Hall, your men keep them safe.',
