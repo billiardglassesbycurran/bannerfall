@@ -978,7 +978,7 @@ function drawLand(f, real) {
 }
 
 // The rooms you can step into in hero view: a small world of their own (rooms.js). land: draws the view out of their door.
-app.rooms = new Rooms(app, { shadow: Q.shadow, hi: HI, low: qLevel === 'low', sun, sky: hemi, sunFull: sun.intensity, skyFull: hemi.intensity, sunDir: SUN_DIR, land: (rd, rt) => { drawLand(pov.unit, 0); rd.setRenderTarget(rt); rd.clear(); rd.render(scene, camera); } });
+app.rooms = new Rooms(app, { shadow: Q.shadow, hi: HI, low: qLevel === 'low', sun, sky: hemi, sunFull: sun.intensity, skyFull: hemi.intensity, sunDir: SUN_DIR, target: () => (composer ? composer.readBuffer : null), land: (rd, rt) => { drawLand(pov.unit, 0); rd.setRenderTarget(rt); rd.clear(); rd.render(scene, camera); } });
 
 // ---------------- loop ----------------
 const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
@@ -1047,9 +1047,9 @@ function frame() {
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);
   try { hud.update(real); } catch (e) { oops(e); }
-  camera.updateMatrixWorld(); const inRoom = app.mode === 'pov' && pov.room?.ready; if (!inRoom) { if (!app.rooms.tried) app.rooms.first(composer ? composer.readBuffer : null); drawLand(f, real); }
+  camera.updateMatrixWorld(); const room = app.mode === 'pov' ? pov.room : null, inRoom = room?.ready, dark = room && !inRoom && room.dark; app.rooms.first(); if (!inRoom && !dark) drawLand(f, real); // (dark: on the threshold the picture is black for a blink, while the room is being put together)
   FOW.cam.value.copy(camera.matrixWorld); { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
-  if (inRoom) app.rooms.draw(composer, real); else if (composer) composer.render(real); else renderer.render(scene, camera);
+  if (inRoom) app.rooms.draw(composer, real); else if (dark) ; else if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff); drawn = true;
 }
 
@@ -1095,7 +1095,7 @@ session.notes();
 $('loading').remove();
 /** Have the shaders for everything that is not on screen yet built in the background (warm.js). more: only for the models that came after the start. */
 function warmUp(more) {
-  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
+  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (cast.length && !more) cast.push(app.rooms.shade()); dark.children = [hemi, sun]; // (the shadow picture knows no haze)
   return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, ...(more ? [] : [{ list: app.rooms.list(), scene: app.rooms.scene, camera, target }]), { list: cast, scene: dark, camera, target }]);
 }
 const shaders = warmUp(false);

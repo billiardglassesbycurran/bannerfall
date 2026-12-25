@@ -276,10 +276,15 @@ export class Rooms {
   /** Stand-ins so that the shaders are ready before the first visit (warm.js). */
   list(geo) { const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['aC', 3], ['aT', 1], ['aQ', 2], ['aS', 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n)); return [this.walls, this.glow].map(m => { const o = new THREE.Mesh(g, m); o.receiveShadow = true; return o; }); }
 
+  /** What the furniture casts its shadow with. */
+  shade() { const o = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)), new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.FrontSide })); return o; }
+
   /** Drawn once out of sight as soon as the shaders are built (mostly while the title is up): the graphics chip does the last of its work only when something is really drawn. */
-  first(target) {
-    if (this.tried || this.now) return; const rd = this.a.renderer, of = m => rd.properties.get(m).currentProgram; if (![this.walls, this.glow].every(m => of(m)?.isReady())) return;
-    this.tried = true; const l = this.list(), was = rd.getRenderTarget(); for (const o of l) o.frustumCulled = false; this.scene.add(...l); try { rd.setRenderTarget(target); rd.render(this.scene, this.a.camera); } finally { rd.setRenderTarget(was); for (const o of l) o.removeFromParent(); }
+  first(now) {
+    if (this.tried) return true; const rd = this.a.renderer, P = m => rd.properties.get(m).currentProgram, was = rd.getRenderTarget(); let l = null;
+    const lend = f => { l = this.list(); for (const o of l) o.frustumCulled = false; this.scene.add(...l); try { rd.setRenderTarget(this.target()); f(); } finally { rd.setRenderTarget(was); for (const o of l) o.removeFromParent(); } };
+    if (!P(this.walls) || !P(this.glow)) { if (now) lend(() => rd.compile(this.scene, this.a.camera)); return false; } // (now: somebody is at a door already, before warm.js came round to it)
+    if (!P(this.walls).isReady() || !P(this.glow).isReady()) return false; this.tried = true; lend(() => rd.render(this.scene, this.a.camera)); return true;
   }
 
   // ---------- building ----------
@@ -293,7 +298,8 @@ export class Rooms {
     const sun = this.sunDir, c = Math.cos(room.ry), s = Math.sin(room.ry), sx = sun.x * c - sun.z * s >= 0 ? 1 : -1, l = Math.hypot(.64, .56, .52), sd = set.sd = [sx * .64 / l, .56 / l, .52 / l]; set.suns = K.suns.filter(o => (o.front || o.side === sx)).slice(0, NW);
     const dust = []; for (let i = 0; i < 70; i++) dust.push([[(K.rnd() - .5) * it.W * .9, .3 + K.rnd() * 2.4, (K.rnd() - .5) * it.D * .9], .012 + K.rnd() * .012, .012 + K.rnd() * .012, 3, K.rnd(), .16, .1, .05]);
     const o = add(cards([...K.cards, ...dust], set.suns.flatMap(o => beamsOf(o, sd, it))), this.glow, false); o.receiveShadow = false; o.renderOrder = 3; yield;
-    if (ANIM.on) for (const p of set.people) { if (!ANIM.rigs[ANIM.kinds[p.kind]?.model]) continue; let e = set.batches.get(p.kind); if (!e) { set.batches.set(p.kind, e = new AnimBatch(set.folk, b.team, p.kind, 4, this.shadow > 0, tc)); yield; } p.slot = e.alloc(); p.batch = e; p.pose = { x: 0, y: 0, z: 0, yaw: 0, scale: p.scale || 1, hidden: false, dt: 0, spd: 0, swT: 9 }; }
+    if (ANIM.on) for (const p of set.people) { if (!ANIM.rigs[ANIM.kinds[p.kind]?.model]) continue; let e = set.batches.get(p.kind); if (!e) { set.batches.set(p.kind, e = new AnimBatch(set.folk, b.team, p.kind, 4, this.shadow > 0, tc)); yield; const m = e.meshes[0].material; for (const t of [m.map, m.normalMap, e.rig.uBones.value]) if (t?.isTexture) { this.a.renderer.initTexture(t); yield; } } // (their pictures go to the graphics chip one at a time)
+      p.slot = e.alloc(); p.batch = e; p.pose = { x: 0, y: 0, z: 0, yaw: 0, scale: p.scale || 1, hidden: false, dt: 0, spd: 0, swT: 9 }; }
     this.sets.set(room.key, set); if (this.sets.size > 3) for (const [k, old] of this.sets) if (k !== room.key && old !== this.now?.set) { this.drop(old); break; } return set;
   }
   drop(set) { this.sets.delete(set.key); set.group.removeFromParent(); set.folk.removeFromParent(); set.occ.dispose(); set.group.traverse(o => o.geometry?.dispose()); for (const e of set.batches.values()) for (const m of e.meshes) { m.geometry.dispose(); m.material.dispose(); m.dispose(); } }
@@ -313,7 +319,8 @@ export class Rooms {
   // ---------- every frame ----------
   /** Before the hero moves: go on building; once all is there (and the picture has gone dark), open the door. Returns true while he is in a finished room. */
   step(p, dt) {
-    const r = this.now; if (!r) { this.work(this.job ? 2.2 : 0); return false; } if (r.ready) return true; r.t += dt; this.work(7); const set = this.sets.get(r.key); if (!set || r.t < .13) return false;
+    const r = this.now; if (!r) { this.work(this.job ? 2.2 : 0); return false; } if (r.ready) return true; r.t += dt; r.dark = r.t > .16; if (!this.first(true) && r.t < 6) { this.work(5); return false; }
+    this.work(r.dark ? 12 : 6); const set = this.sets.get(r.key); if (!set || !r.dark) return false; if (!r.seen) { r.seen = true; this.outside(r); return false; }
     r.set = set; this.show(r); r.ready = true; p.unit.indoors = true; r.put(p.unit); // (nobody out there can see or strike him now)
      p.unit.yaw = p.yaw = r.ry + Math.PI; p.pitch = -.1; this.veil.style.transitionDuration = '.3s'; this.veil.style.opacity = 0; return true;
   }
@@ -322,7 +329,7 @@ export class Rooms {
     u.uBox.value.set(it.W / 2, it.H, it.D / 2); u.uRound.value = it.round ? 1 : 0; u.tOcc.value = set.occ; _c.set(set.tc); u.uTeam.value.set(_c.r, _c.g, _c.b); _c.set(set.trim); u.uTrim.value.set(_c.r, _c.g, _c.b); u.uSd.value.fromArray(set.sd);
     for (let i = 0; i < NW; i++) { const o = set.suns[i]; u.uSk.value[i] = o ? (o.front ? 1 : 0) + (o.kind || 0) / 4 + .01 : -1; if (o) u.uSw.value[i].set(o.a, o.y, o.w / 2, o.h / 2); }
     for (let i = 0; i < NL; i++) { const l = set.lights[i]; if (l) u.uLp.value[i].set(l.p[0], l.p[1], l.p[2], l.range); else { u.uLp.value[i].set(0, -9, 0, .1); u.uLc.value[i].set(0, 0, 0); } }
-    const k = it.key || [-.6, .74, .3], l = Math.hypot(...k); u.uKd.value.set(k[0] / l, k[1] / l, k[2] / l); r.at(k[0] / l * 18, k[1] / l * 18, k[2] / l * 18, this.key.position); r.at(0, 0, 0, this.key.target.position); this.key.updateMatrixWorld(); this.key.target.updateMatrixWorld(); this.outside(r);
+    const k = it.key || [-.6, .74, .3], l = Math.hypot(...k); u.uKd.value.set(k[0] / l, k[1] / l, k[2] / l); r.at(k[0] / l * 18, k[1] / l * 18, k[2] / l * 18, this.key.position); r.at(0, 0, 0, this.key.target.position); this.key.updateMatrixWorld(); this.key.target.updateMatrixWorld();
   }
   /** One look out of the door, taken with the world's own camera and kept as a picture (Medium and up: on Low it would need shaders of its own). */
   outside(r) {
