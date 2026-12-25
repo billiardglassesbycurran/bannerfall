@@ -232,17 +232,23 @@ class Room {
     }
     this.x = x; this.z = z; return true;
   }
+  /** How loud the nearest fire crackles from here. */
+  fire() { let v = 0; for (const l of this.set.lights) if (l.flick > .08 && l.power > 1.9) v = Math.max(v, Math.min(1, l.power / 4) * Math.max(0, 1 - Math.hypot(l.p[0] - this.x, l.p[2] - this.z) / 9) ** 2); return v * 1.3; }
+  /** A place for the camera within the walls: sets qx, qz. */
+  within(x, z) { const it = this.it; if (it.round) { const R = it.W / 2 - .8, l = Math.hypot(x, z), k = l > R ? R / l : 1; this.qx = x * k; this.qz = z * k; } else { this.qx = clamp(x, .32 - it.W / 2, it.W / 2 - .32); this.qz = clamp(z, .32 - it.D / 2, it.D / 2 - .32); } }
+  /** The same, far behind him and swung round by t. Returns how much distance is left there. */
+  swing(t, x, z, fx, fz, far) { const c = Math.cos(t), s = Math.sin(t); this.within(x - (fx * c + fz * s) * far, z - (fz * c - fx * s) * far); return Math.hypot(this.qx - x, this.qz - z); }
   /** The camera: high in the corner behind him, never through a wall, looking at what lies ahead of him rather than at his back. */
   look(p, dt) {
     const cam = p.a.camera, u = p.unit, it = this.it, sc = u.scale, cp = Math.cos(p.pitch); _d.set(Math.sin(p.yaw) * cp, Math.sin(p.pitch), Math.cos(p.yaw) * cp); this.at(this.x, 1.62 * sc, this.z, _v); p.snap = false; FOW.cut.value.w = 0;
     if (this.fresh) p.piv.copy(_v); else p.piv.lerp(_v, 1 - Math.exp(-dt * (p.first ? 45 : 14))); p.a.setFov?.(p.first ? 68 : 60);
     if (p.first) { p.bob = (p.bob || 0) + (u.speedNow || 0) * dt * 2.1; _w.copy(p.piv).addScaledVector(_d, .22); _w.y -= Math.abs(Math.cos(p.bob)) * .03 * Math.min(1, (u.speedNow || 0) / 4); cam.position.copy(_w); cam.lookAt(_w.add(_d)); this.fresh = true; return; }
-    const a = p.yaw - this.ry, fx = Math.sin(a), fz = Math.cos(a), far = clamp(p.camDist * .7, 1.8, 5), near = Math.min(far, 2.6), X = it.W / 2 - .32, Z = it.D / 2 - .32, R = it.W / 2 - .8; // (room directions)
-    const c = Math.cos(this.ry), s = Math.sin(this.ry), wx = p.piv.x - this.b.x, wz = p.piv.z - this.b.z, hx = wx * c - wz * s, hz = wx * s + wz * c, inside = (x, z) => (it.round ? (() => { const l = Math.hypot(x, z); return l > R ? [x * R / l, z * R / l] : [x, z]; })() : [clamp(x, -X, X), clamp(z, -Z, Z)]);
+    const a = p.yaw - this.ry, fx = Math.sin(a), fz = Math.cos(a), far = clamp(p.camDist * .7, 1.8, 5), near = Math.min(far, 2.6); // (room directions)
+    const c = Math.cos(this.ry), s = Math.sin(this.ry), wx = p.piv.x - this.b.x, wz = p.piv.z - this.b.z, hx = wx * c - wz * s, hz = wx * s + wz * c;
     // try the place straight behind him first, then swing round to whichever side has more room, until there is distance enough
-    const tryAt = t => { const ca = Math.cos(t), sa = Math.sin(t), bx = -(fx * ca + fz * sa), bz = -(fz * ca - fx * sa), [x, z] = inside(hx + bx * far, hz + bz * far); return [x, z, Math.hypot(x - hx, z - hz)]; }; let best = tryAt(.22 * this.side), bd = best[2];
-    if (bd < near) { let pick = null; for (const sd of [this.side, -this.side]) for (let t = .4; t < 1.35; t += .19) { const q = tryAt(t * sd), v = Math.min(q[2], near) - t * .55 - (sd === this.side ? 0 : .35); if (!pick || v > pick[1]) pick = [q, v, sd]; } best = pick[0]; this.side = pick[2]; bd = best[2]; }
-    let y = 1.62 * sc + .5 + far * .1 + Math.max(0, near - bd) * .55 - Math.sin(p.pitch) * bd * .9; let [x, z] = best; for (const h of this.set.hits) if (h.tall) { const qx = x - h.x, qz = z - h.z, px = qx * h.c - qz * h.s, pz = qx * h.s + qz * h.c, m = .34, ox = h.w + m - Math.abs(px), oz = h.d + m - Math.abs(pz); if (ox > 0 && oz > 0) { let mx = 0, mz = 0; if (ox < oz) mx = Math.sign(px || 1) * ox; else mz = Math.sign(pz || 1) * oz; [x, z] = inside(x + mx * h.c + mz * h.s, z - mx * h.s + mz * h.c); } }
+    let bd = this.swing(.22 * this.side, hx, hz, fx, fz, far);
+    if (bd < near) { let top = -9, to = 0; for (let n = 0; n < 10; n++) { const t = .4 + (n % 5) * .19, sd = n < 5 ? this.side : -this.side, v = Math.min(this.swing(t * sd, hx, hz, fx, fz, far), near) - t * .55 - (n < 5 ? 0 : .35); if (v > top) { top = v; to = t * sd; } } this.side = Math.sign(to); bd = this.swing(to, hx, hz, fx, fz, far); }
+    let y = 1.62 * sc + .5 + far * .1 + Math.max(0, near - bd) * .55 - Math.sin(p.pitch) * bd * .9; for (const h of this.set.hits) if (h.tall) { const x = this.qx, z = this.qz, qx = x - h.x, qz = z - h.z, px = qx * h.c - qz * h.s, pz = qx * h.s + qz * h.c, m = .34, ox = h.w + m - Math.abs(px), oz = h.d + m - Math.abs(pz); if (ox > 0 && oz > 0) { let mx = 0, mz = 0; if (ox < oz) mx = Math.sign(px || 1) * ox; else mz = Math.sign(pz || 1) * oz; this.within(x + mx * h.c + mz * h.s, z - mx * h.s + mz * h.c); } } const x = this.qx, z = this.qz;
     y = clamp(y, .7, it.round ? it.H + (it.W / 2 - Math.hypot(x, z)) * it.slope - .3 : it.eye); if (this.fresh) this.cam.set(x, y, z); else this.cam.lerp(_w.set(x, y, z), 1 - Math.exp(-dt * 7)); this.fresh = false; this.at(this.cam.x, this.cam.y, this.cam.z, cam.position);
     this.at(hx + fx * 3.2, 1.25 * sc + Math.sin(p.pitch + .1) * 3.2, hz + fz * 3.2, _w); cam.lookAt(_w);
   }
@@ -308,7 +314,8 @@ export class Rooms {
   /** Before the hero moves: go on building; once all is there (and the picture has gone dark), open the door. Returns true while he is in a finished room. */
   step(p, dt) {
     const r = this.now; if (!r) { this.work(this.job ? 2.2 : 0); return false; } if (r.ready) return true; r.t += dt; this.work(7); const set = this.sets.get(r.key); if (!set || r.t < .13) return false;
-    r.set = set; this.show(r); r.ready = true; r.put(p.unit); p.unit.yaw = p.yaw = r.ry + Math.PI; p.pitch = -.1; this.veil.style.transitionDuration = '.3s'; this.veil.style.opacity = 0; return true;
+    r.set = set; this.show(r); r.ready = true; p.unit.indoors = true; r.put(p.unit); // (nobody out there can see or strike him now)
+     p.unit.yaw = p.yaw = r.ry + Math.PI; p.pitch = -.1; this.veil.style.transitionDuration = '.3s'; this.veil.style.opacity = 0; return true;
   }
   show(r) {
     const { set, it } = r, u = this.u, g = set.group; g.position.set(r.b.x, r.y, r.b.z); g.rotation.y = r.ry; g.updateMatrixWorld(true); this.scene.add(g, set.folk); // (figures are posed in the coordinates of the map)
@@ -330,9 +337,9 @@ export class Rooms {
     const sk = SKY.mid.value, bo = SKY.bot.value; u.uSkyA.value.set(SKY.top.value.r, SKY.top.value.g, SKY.top.value.b).multiplyScalar(1.5 * ex); u.uSkyB.value.set(bo.r, bo.g, bo.b).multiplyScalar(1.7 * ex); const day = clamp((this.sky.intensity / this.skyFull) * .25 + k * .9, .03, 1.1); u.uGnd.value.set(.16, .2, .07).multiplyScalar(day * 1.6);
     this.day.setRGB(sk.r * .5 + .55 * this.sun.color.r, sk.g * .5 + .52 * this.sun.color.g, sk.b * .5 + .46 * this.sun.color.b).multiplyScalar(day); u.uDay.value.set(this.day.r, this.day.g, this.day.b).multiplyScalar(1.15);
     const night = U.glow.value; u.uSun.value.set(this.sun.color.r, this.sun.color.g, this.sun.color.b).multiplyScalar(4.6 * k * dim * (night > .5 ? .5 : 1)); if (u.uOut.value) u.uOut.value = 1.55 * ex * clamp((this.sun.intensity + this.sky.intensity) / this.shot, .1, 3);
-    const it = r.it, amb = it.amb || 1; u.uHi.value.set(.112, .096, .08).addScaledVector(u.uDay.value, .06).multiplyScalar(amb); u.uLo.value.set(.098, .074, .053).addScaledVector(u.uDay.value, .035).multiplyScalar(amb);
-    let hr = 0, hg = 0, hb = 0; set.lights.forEach((l, i) => { const f = l.day ? 1 : 1 - l.flick + l.flick * (Math.sin(T * 9.1 + l.s) * Math.sin(T * 5.3 + l.s * 2.1) + .5 * Math.sin(T * 21 + l.s * 3)), w = l.power * f, c = l.day ? u.uDay.value : null, R = (c ? c.x : l.c[0]) * w, G = (c ? c.y : l.c[1]) * w, B = (c ? c.z : l.c[2]) * w; u.uLc.value[i].set(R, G, B); const d2 = (l.p[0] - r.x) ** 2 + (l.p[1] - 1.2) ** 2 + (l.p[2] - r.z) ** 2, q = Math.max(0, 1 - d2 / (l.range * l.range)) ** 2 / (.8 + d2); hr += R * q; hg += G * q; hb += B * q; });
-    const kp = (it.kp || 1) * (this.low ? .55 : .8); this.key.color.set(it.kc || 0xffd0a0); u.uKc.value.set(this.key.color.r, this.key.color.g, this.key.color.b).multiplyScalar(kp); this.key.intensity = kp * Math.PI * .8;
+    const it = r.it, amb = (it.amb || 1) * (1 - .3 * night); u.uHi.value.set(.112, .096, .08).addScaledVector(u.uDay.value, .06).multiplyScalar(amb); u.uLo.value.set(.098, .074, .053).addScaledVector(u.uDay.value, .035).multiplyScalar(amb);
+    let hr = 0, hg = 0, hb = 0; for (let i = 0; i < set.lights.length; i++) { const l = set.lights[i], f = l.day ? 1 : 1 - l.flick + l.flick * (Math.sin(T * 9.1 + l.s) * Math.sin(T * 5.3 + l.s * 2.1) + .5 * Math.sin(T * 21 + l.s * 3)), w = l.power * f, c = l.day ? u.uDay.value : null, R = (c ? c.x : l.c[0]) * w, G = (c ? c.y : l.c[1]) * w, B = (c ? c.z : l.c[2]) * w; u.uLc.value[i].set(R, G, B); const d2 = (l.p[0] - r.x) ** 2 + (l.p[1] - 1.2) ** 2 + (l.p[2] - r.z) ** 2, q = Math.max(0, 1 - d2 / (l.range * l.range)) ** 2 / (.8 + d2); hr += R * q; hg += G * q; hb += B * q; }
+    const kp = (it.kp || 1) * (this.low ? .55 : .8) * (1 - .3 * night); this.key.color.set(it.kc || 0xffd0a0); u.uKc.value.set(this.key.color.r, this.key.color.g, this.key.color.b).multiplyScalar(kp); this.key.intensity = kp * Math.PI * .8;
     this.hemi.color.setRGB(.36 + hr * .55, .3 + hg * .55, .235 + hb * .55); this.hemi.groundColor.setRGB(.2 + hr * .25, .14 + hg * .25, .09 + hb * .25); this.hemi.intensity = this.low ? 2 : 1.5; // people take on the light of the place where the hero stands
     const e = this.a.camera.position, c = Math.cos(r.ry), s = Math.sin(r.ry), ex_ = e.x - r.b.x, ez = e.z - r.b.z; u.uEye.value.set(ex_ * c - ez * s, e.y - r.y, ex_ * s + ez * c);
     for (const m of set.people) { const o = m.pose; if (!o) continue; r.at(m.x, m.y, m.z, _v); o.x = _v.x; o.y = _v.y; o.z = _v.z; o.yaw = m.yaw + r.ry; o.dt = dt; if (m.lie) { o.dead = true; o.dT = 30; o.fell = m.lie; } if (m.shoot) o.swT = T % m.shoot; if (m.job) { o.job = m.job; o.work = true; o.beat = m.beat || 1.4; o.swT = T % o.beat; if (m.hit && o.swT < (m.was ?? 0)) this.a.sfx?.(m.hit, p.unit.x + 2, p.unit.z, .35); m.was = o.swT; } m.batch.set(m.slot, o); } for (const b of set.batches.values()) b.flush();

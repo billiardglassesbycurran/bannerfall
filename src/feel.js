@@ -113,10 +113,11 @@ export class Feel {
     if ((this.t -= real) > 0) return; this.t = .25;
     // night falls: one soft stroke of a bell, then crickets instead of birds
     const n = !!g.cycle && isNight(g.env); if (n !== this.night) { if (n && this.night === false) a.sfx('toll', undefined, undefined, .45); this.night = n; }
-    S.level('amb_night', n ? .25 * (1 - (g.env.rain || 0)) : 0); S.level('amb_forest', n ? .07 : .2);
+    const room = me && a.pov.room?.ready ? a.pov.room : null, far = room ? .2 : 1; // indoors the wind and the birds are far away, and you hear the hearth
+    S.level('amb_night', n ? .25 * far * (1 - (g.env.rain || 0)) : 0); S.level('amb_forest', (n ? .07 : .2) * far); S.level('amb_wind', .22 * far);
     // the crackle of the nearest building on fire (and of a camp fire you stand beside)
     let d = 30; for (const b of g.blds) if (b.alive && b.built && b.hp < b.maxHp * .35 && !b.d.wall && !this.unseen(b.x, b.z)) d = Math.min(d, Math.max(0, this.far(b.x, b.z) - b.size / 2)); if (me) for (const [x, , z] of a.clutter?.fires || []) d = Math.min(d, 9 + this.far(x, z) * 2.2);
-    S.level('amb_fire', 2.2 * (1 - d / 30) ** 2);
+    S.level('amb_fire', room ? room.fire() : 2.2 * (1 - d / 30) ** 2);
     // a villager has had nothing to do for two seconds
     let idle = 0; for (const u of g.units) if (u.alive && u.team === 0 && u.type === 'peasant' && u.task.type === 'idle' && !u.boarded && !u.possessed) idle++;
     if (idle <= this.idle || this.idle < 0) { this.idle = idle; this.idleT = 0; } else if ((this.idleT += .25) > 2) { this.idle = idle; if (a.mode === 'rts') a.sfx('knock', undefined, undefined, .5); }

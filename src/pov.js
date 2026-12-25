@@ -102,7 +102,7 @@ export class POVView {
   /** Out again, in front of the door. thrown: the house is coming down or no longer yours; he looks back at it. */
   exitRoom(walkOut, thrown) {
     const r = this.room; if (!r) return; const u = this.unit;
-    this.a.rooms.leave(this, thrown); this.room = null; if (u) u.yOver = null; this.noEnterT = this.g.time + 1.2;
+    this.a.rooms.leave(this, thrown); this.room = null; if (u) { u.yOver = null; u.indoors = false; } this.noEnterT = this.g.time + 1.2;
     if (u && walkOut !== false) { const s = r.b.size / 2 + (thrown ? 3.2 : .9), wx = r.b.x + Math.sin(r.ry) * s, wz = r.b.z + Math.cos(r.ry) * s, p = nearestWalkable(wx, wz, 6) || { x: wx, z: wz }; u.x = p.x; u.z = p.z; u.yaw = this.yaw = thrown ? Math.atan2(r.b.x - p.x, r.b.z - p.z) : r.ry; this.pitch = thrown ? .06 : -.12; this.vx = this.vz = 0; this.snap = true; }
   }
   toggleMount() {
