@@ -785,15 +785,17 @@ function rim(geo) {
 }
 function tuftGeo(blades, seed, flowers = 0) {
   const pos = [], col = [], r = mulberry32(seed), c0 = new THREE.Color(), c1 = new THREE.Color();
-  const FLOWER = [[.15, .85, .62], [0, 0, .92], [.75, .45, .62], [.08, .8, .55]]; // (triangles show from both sides: M.grass)
-  for (let f = 0; f < flowers; f++) { // little flower heads: a tiny cross of two coloured quads on a stalk
-    const ox = (r() - .5) * .22, oz = (r() - .5) * .22, h = .12 + r() * .16, s = .018 + r() * .012, [fh, fs, fl] = FLOWER[seed % FLOWER.length];
-    c0.setHSL(.24, .4, .2); c1.setHSL(fh, fs, fl);
-    pos.push(ox - .005, 0, oz, ox + .005, 0, oz, ox, h, oz); for (let k = 0; k < 3; k++) col.push(c0.r, c0.g, c0.b);
-    for (const [ax, az] of [[s, 0], [0, s]]) {
-      pos.push(ox - ax, h, oz - az, ox + ax, h, oz + az, ox + ax, h + s * 1.6, oz + az, ox - ax, h, oz - az, ox + ax, h + s * 1.6, oz + az, ox - ax, h + s * 1.6, oz - az);
-      for (let k = 0; k < 6; k++) col.push(c1.r, c1.g, c1.b);
+  const FLOWER = [[0xf0c21c, 0x9a6a10, 5], [0xefece0, 0xe0a81c, 7], [0x7d5bc4, 0xe8d27a, 5], [0xc8281e, 0x1c1210, 4]]; // buttercup, daisy, bellflower, poppy: petals, heart, how many petals (triangles show from both sides: M.grass)
+  for (let f = 0; f < flowers; f++) { // a stalk and an open flower that looks up and a little to one side
+    const ox = (r() - .5) * .24, oz = (r() - .5) * .24, h = .12 + r() * .17, [hp, hh, n] = FLOWER[seed % FLOWER.length], s = (n === 4 ? .042 : .031) * (.8 + r() * .5), way = r() * TAU, tilt = .25 + r() * .5, spin = r() * TAU;
+    const ux = Math.cos(way), uz = Math.sin(way), ct = Math.cos(tilt), st = Math.sin(tilt), at = (a, d, up = 0) => { const p = Math.cos(a) * d, q = Math.sin(a) * d; return [ox + ux * (p * ct + up * st) - uz * q, h - p * st + up * ct, oz + uz * (p * ct + up * st) + ux * q]; };
+    c0.setHSL(.24, .4, .2); pos.push(ox - .005, 0, oz, ox + .005, 0, oz, ox, h, oz); for (let k = 0; k < 3; k++) col.push(c0.r, c0.g, c0.b);
+    c0.setHex(hh); c1.setHex(hp); const cup = s * (n === 4 ? .5 : .25); // (the tips of the petals stand up a little)
+    for (let k = 0; k < n; k++) {
+      const a = spin + k / n * TAU, w = Math.PI / n * (n === 4 ? 1.15 : .92), l = at(a - w * .8, s * .72, cup * .7), m = at(a + w * .8, s * .72, cup * .7); pos.push(...at(0, 0), ...l, ...m, ...l, ...at(a, s * 1.12, cup), ...m);
+      for (const q of [.35, .92, .92, .92, 1.06, .92]) col.push(c1.r * q, c1.g * q, c1.b * q);
     }
+    pos.push(...at(spin, s * .34, s * .2), ...at(spin + 2.1, s * .34, s * .2), ...at(spin + 4.2, s * .34, s * .2)); for (let k = 0; k < 3; k++) col.push(c0.r, c0.g, c0.b);
   }
   for (let i = 0; i < blades; i++) {
     const a = r() * TAU, d = Math.sqrt(r()) * .17, w = .014 + r() * .014, h = (.2 + r() * .3) * (1.15 - d * 2), ox = Math.cos(a) * d, oz = Math.sin(a) * d, turn = r() * Math.PI; // short and leaning outward at the rim, upright in the middle
@@ -892,7 +894,12 @@ function cardBush() {
   }
   const lg = crownNormals(shadeAO(leaves.build(), 0, .7, .5), 0, .2, 0, .5);
   const berries = new Builder(), few = new Builder();
-  for (let i = 0; i < 22; i++) { const a = r() * TAU, y = .15 + r() * .45, d = .25 + r() * .25, col = r() < .7 ? 0xb01e30 : 0x5a1a50, at = [Math.cos(a) * d, y, Math.sin(a) * d]; berries.add(P.ball(.045, 6, 4), col, ...at); if (i % 3) few.add(new THREE.OctahedronGeometry(.062, 0), col, ...at); }
+  const RIPE = [0xb01e30, 0xc42a38, 0x961628], DARK = [0x3c1236, 0x2f0e30, 0x4a173e]; // berries hang in small bunches, one colour each
+  for (let i = 0; i < 17; i++) {
+    const a = i * 2.4 + r() * .6, y = .2 + r() * .36, d = .26 + r() * .16, kind = r() < .7 ? RIPE : DARK, x = Math.cos(a) * d, z = Math.sin(a) * d, n = 3 + (r() * 3 | 0);
+    for (let k = 0; k < n; k++) { const q = k * 2.2 + a; berries.add(P.ball(.027 + r() * .009, 6, 4), kind[k % 3], x + Math.cos(q) * .03, y - k * .02, z + Math.sin(q) * .03); }
+    few.add(new THREE.OctahedronGeometry(.07, 0), kind[0], x, y - .03, z);
+  }
   return { bark: berries.build(), leaves: lg, lod: { far: [few.build(), thin(lg, .6, 1.25, 1.25, .5, .1)], shade: [null, thin(lg, .5, 1.35, 1.35, .5, .1)] } };
 }
 

@@ -21,7 +21,7 @@ function square(n, share, curved) {
     const far = k < LEVELS[2][0] ? .55 + .45 * q : k < LEVELS[1][0] ? L1 + .03 + (L2 - L1 - .03) * q : .1 + (L1 - .1) * q, rnd = r();
     if (k >= share) continue; // (every level draws the same numbers, so its blades stand where they stood)
     const put = (side, t) => { pos.push(side, t, rnd + (flower ? 1 : 0)); at.push(x, z, h, far); return pos.length / 3 - 1; };
-    if (flower) { const s = put(-.35, 0), e = put(.35, 0), m = put(0, .9); idx.push(s, e, m); const A = put(-1, 1), B = put(0, .93), C = put(1, 1), D = put(0, 1.07); idx.push(A, B, C, A, C, D); } // a stalk and a small head
+    if (flower) { const s = put(-.35, 0), e = put(.35, 0), m = put(0, .9); idx.push(s, e, m); if (curved) { const O = put(0, 1), R = Array.from({ length: 10 }, (_, k) => { const a = k * .6283, l = k & 1 ? .5 : 1.25; return put(Math.sin(a) * l, 1 + Math.cos(a) * l * .055); }); R.forEach((p, k) => idx.push(O, p, R[(k + 1) % 10])); } else { const A = put(-1, 1), B = put(0, .93), C = put(1, 1), D = put(0, 1.07); idx.push(A, B, C, A, C, D); } } // a stalk and a small head with five petals
     else if (curved) { const A = put(-1, 0), B = put(1, 0), C = put(-.8, .5), D = put(.8, .5), E = put(0, 1); idx.push(A, B, D, A, D, C, C, D, E); }
     else idx.push(put(-1, 0), put(1, 0), put(0, 1));
   }
@@ -54,7 +54,7 @@ const VERT = HN => `
   float near = 1.0 - smoothstep(0.2, 0.75, bd / uReach), glow = pow(max(dot(normalize(eye), uSun), 0.0), 3.0) * t; // sunlight shines through the tips when you look towards it
   vec3 tip = mix(soil * vec3(1.2, 1.3, 0.95), soil * vec3(1.9, 1.5, 0.8), step(0.9, r3) * 0.8) * (0.8 + 0.6 * r2) * (1.0 + 0.35 * gust);
   vBlade = mix(soil, mix(soil * 0.38, tip * 1.35, t), 0.35 + 0.65 * near) * (1.0 + 0.9 * glow);
-  if (isF > 0.5 && t > 0.92) { float w4 = fract(sin(dot(floor(bw * 0.11), vec2(12.99, 78.23))) * 43758.5) * 4.0; vBlade = (w4 < 1.0 ? vec3(0.62, 0.6, 0.5) : w4 < 2.0 ? vec3(0.62, 0.42, 0.03) : w4 < 3.0 ? vec3(0.26, 0.12, 0.42) : vec3(0.5, 0.1, 0.12)) * (0.8 + 0.4 * r2); }
+  if (isF > 0.5 && t > 0.92) { float w4 = fract(sin(dot(floor(bw * 0.11), vec2(12.99, 78.23))) * 43758.5) * 4.0; vBlade = (w4 < 1.0 ? vec3(0.62, 0.6, 0.5) : w4 < 2.0 ? vec3(0.62, 0.42, 0.03) : w4 < 3.0 ? vec3(0.26, 0.12, 0.42) : vec3(0.5, 0.1, 0.12)) * (0.8 + 0.4 * r2); if (abs(position.x) + abs(t - 1.0) < 0.001) vBlade = w4 < 1.0 || w4 >= 2.0 ? vec3(0.7, 0.42, 0.04) : vec3(0.42, 0.2, 0.02); }
   vec3 objectNormal = normalize(vec3(land.y, 1.0, land.z));`;
 
 export class Meadow {
