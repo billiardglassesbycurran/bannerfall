@@ -100,6 +100,12 @@ export function windify(mat, start, amp, key, twoSidedLight = false) {
     sh.vertexShader = 'uniform float uTime, uGrassFar;\n' + sh.vertexShader.replace('#include <begin_vertex>', WIND(start, amp) + (key === 'g' ? '\n  transformed *= 1.0 - smoothstep(uGrassFar * 0.7, uGrassFar, distance(wp.xz, cameraPosition.xz));' : ''));
     // leaf cards: light both sides the same (don't flip the normal on the back face)
     if (twoSidedLight) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/\*= faceDirection;/g, '*= 1.0;'));
+    // leaves hardly shine (seen edge-on they mirrored the sky, and far-away firs looked frosted), but the sun behind them glows through
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor *= 0.3; material.specularF90 = 0.05;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0 && defined(STANDARD)
+      { float thru = max(0.0, -dot(normalize(vViewPosition), directionalLights[0].direction)); reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.4, 0.42, 0.12) * thru * thru * thru; }
+      #endif`);
   };
   mat.customProgramCacheKey = () => 'wind' + key;
   return mat;

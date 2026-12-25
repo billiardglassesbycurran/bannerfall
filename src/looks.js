@@ -209,14 +209,17 @@ const MENHIR = 0x827f78, RUNE = 0x9c3a26, MOSS = 0x5d6f2e; TEXMAT.set(MENHIR, 2)
 /** An old runestone: a standing slab with a band of red-painted runes, moss at its foot and on its shoulders. v 0..2: broad, tall and leaning, with a corner broken off. */
 export function runestone(v) {
   const [w, h, lean, cut] = [[1.15, 2.3, .05, 0], [.82, 2.6, -.1, 0], [1.35, 1.95, .03, .5]][v], d = .4, out = [];
-  const top = x => h - h * .16 * (2 * x / w) ** 2 - cut * Math.max(0, x / w + .1), g = new THREE.BoxGeometry(w, 1, d, 6, 8, 2), p = g.attributes.position;
+  const top = x => h - h * .16 * (2 * x / w) ** 2 - cut * Math.max(0, x / w + .1), g = new THREE.BoxGeometry(w, 1, d, 12, 24, 5), p = g.attributes.position;
+  const rough = (x, y, z) => Math.sin(x * 7.3 + y * 4.1 + v * 2) * Math.sin(y * 6.2 - z * 9 + x * 3) * .5 + Math.sin(x * 17 - y * 13 + z * 21) * Math.sin(y * 19 + x * 8 + v) * .3 + Math.sin(x * 41 + y * 37 + z * 29) * .2; // big dents, small dents, grit
   for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) + .5, z = p.getZ(i), n = Math.sin(p.getX(i) * 31 + t * 47 + z * 53), x = p.getX(i) * (1.06 - .2 * t) + (Math.abs(p.getX(i)) > w * .4 ? n * .035 : 0);
-    p.setXYZ(i, x, -.4 + t * (top(x) + .4 + (t > .9 ? n * .04 : 0)), z > d * .4 ? z : z * (1 - .3 * t) + n * .03); // (the front stays flat for the carving)
+    const t = p.getY(i) + .5, a = p.getX(i) / (w / 2), b = p.getZ(i) / (d / 2), round = Math.max(0, Math.abs(a) - .75) * Math.max(0, Math.abs(b) - .3) * .55; // (rounded corners)
+    let x = p.getX(i) * (1.06 - .2 * t) * (1 - round * .5), z = p.getZ(i) * (1 - round * 1.6); const y = -.4 + t * (top(x) + .4), n = rough(x, y, z), face = b > .8 && Math.abs(a) < .85; // (the front stays flat for the carving)
+    if (Math.abs(a) > .9) x += Math.sign(a) * n * .055; z += face ? 0 : b < 0 ? n * .07 - (1 - a * a) * .06 : n * .04; p.setXYZ(i, x, y + (t > .85 ? n * .06 - Math.abs(b) * .07 : 0), z);
   }
-  g.computeVertexNormals(); const slab = bake(g, MENHIR), q = slab.attributes.position, c = slab.attributes.color, moss = new THREE.Color(MOSS), col = new THREE.Color(); out.push(slab);
-  for (let i = 0; i < q.count; i++) { // weather stains, and green creeping up from the grass and over the top
-    const x = q.getX(i), y = q.getY(i), n = Math.sin(x * 9 + y * 5 + v) * Math.sin(y * 7 - x * 4) * .5 + .5; col.fromBufferAttribute(c, i).multiplyScalar(.72 + n * .42).lerp(moss, Math.max(0, .55 - y * .9, (y - top(x) + .3) * 1.6) * (.4 + n * .6)); c.setXYZ(i, col.r, col.g, col.b);
+  g.computeVertexNormals(); const slab = bake(g, MENHIR), q = slab.attributes.position, c = slab.attributes.color, moss = new THREE.Color(MOSS), pale = new THREE.Color(0xb9b392), rust = new THREE.Color(0xa8763a), col = new THREE.Color(); out.push(slab);
+  for (let i = 0; i < q.count; i++) { // weather stains, spots of lichen, and green creeping up from the grass and over the top
+    const x = q.getX(i), y = q.getY(i), z = q.getZ(i), n = Math.sin(x * 9 + y * 5 + v) * Math.sin(y * 7 - x * 4) * .5 + .5, s = Math.sin(x * 23 + y * 11 + z * 9) * Math.sin(y * 29 - x * 13 + v * 3), green = Math.max(0, .75 - y * .95, (y - top(x) + .34) * 2.6, z < -.1 ? .25 : 0) * (.3 + n * .8);
+    col.fromBufferAttribute(c, i).multiplyScalar(.66 + n * .4 + rough(x, y, z) * .22); if (s > .72) col.lerp(s > .9 ? rust : pale, .55); col.lerp(moss, Math.min(.92, green)); c.setXYZ(i, col.r, col.g, col.b);
   }
   const line = (x0, y0, x1, y1, wd = .028) => { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2; if (Math.max(y0, y1) > top(mx) - .1) return; out.push(bake(new THREE.PlaneGeometry(1, 1), RUNE, mx, my, d / 2 + .012, 0, 0, Math.atan2(y1 - y0, x1 - x0), Math.hypot(x1 - x0, y1 - y0) + wd * .5, wd)); };
   // the band runs up one side, over the top and down the other
@@ -224,7 +227,6 @@ export function runestone(v) {
   for (const o of [-.075, .075]) for (let i = 0, n = 22; i < n; i++) line(...at(L * i / n, o), ...at(L * (i + 1) / n, o));
   for (let s = .09, i = v * 3; s < L - .06; s += .125, i++) { line(...at(s, -.055), ...at(s, .055), .024); const k = i * 7 % 5; if (k & 1) line(...at(s, .05), ...at(s + .05, .01), .02); if (k > 1) line(...at(s, .005), ...at(s + (k > 3 ? -.05 : .05), -.035), .02); }
   const cy = h * .47, r = a * .5; for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6, e = q + Math.PI / 6; line(Math.cos(q) * r, cy + Math.sin(q) * r, Math.cos(e) * r, cy + Math.sin(e) * r); } line(-r * 1.5, cy, r * 1.5, cy); line(0, cy - r * 1.9, 0, cy + r * 1.5); // a wheel cross in the middle
-  for (let i = 0; i < 7; i++) { const q = i * .9 + v, x = Math.cos(q) * w * .55, z = Math.sin(q) * d * .85; out.push(bake(P.ball(.2, 6, 4), i % 3 ? MOSS : MENHIR, x, .02, z, 0, q, 0, 1 + (i % 2) * .5, .5, .8)); }
-  for (const x of [-.36, -.08, .22]) out.push(bake(P.ball(.16, 6, 4), MOSS, x * w, top(x * w) - .03, -.03, 0, 0, -x * .8, 1.3, .32, 1));
+  for (let i = 0; i < 7; i++) { const q = i * .9 + v, x = Math.cos(q) * w * .55, z = Math.sin(q) * d * .85; out.push(bake(i % 3 ? P.ball(.2, 10, 7) : P.ball(.17, 6, 4), i % 3 ? MOSS : MENHIR, x, i % 3 ? -.03 : .02, z, 0, q, 0, 1 + (i % 2) * .5, i % 3 ? .42 : .6, .8)); }
   const all = mergeGeometries(out); out.forEach(o => o.dispose()); return all.rotateZ(lean).rotateX(-.05);
 }
