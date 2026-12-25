@@ -1,11 +1,12 @@
-// Battle mode battlefield: three banners to capture. Every banner you hold brings reinforcements from your reserves;
-// hold all three long enough and the enemy army breaks. So it's not just "whoever has more wins": positioning matters.
+// Battle mode battlefield: three banners to capture. Every banner you hold brings an extra man with each wave; hold all three long
+// enough and the enemy army breaks. Lost ranks are filled up from the reserve, so the first clash doesn't decide the day: positioning does.
 import * as THREE from 'three';
 import { groundY, cellWalk, MAP, FIELD } from './world.js';
 import { nearestWalkable } from './path.js';
 import { TEAM } from './models.js';
 
-const R = 5.5, CAPTURE = 9, WAVE = 25, BREAK = 45;
+const R = 5.5, CAPTURE = 9, WAVE = 15, BREAK = 45, LINE = 36; // banner circle (m), seconds one man needs to take it, seconds between waves, seconds all three must be held, men each side tries to keep in the field
+const cut = (v, max) => Math.max(0, Math.min(max, v | 0));
 const NAMES = ['Left Hill', MAP.bridge ? 'Bridge' : 'Centre', 'Right Hill'];
 const POOL = [['sword', 4], ['spear', 4], ['archer', 3], ['crossbow', 2], ['lightcav', 2], ['knight', 1], ['horsearcher', 1], ['unique', 2]];
 
@@ -47,7 +48,10 @@ export class Field {
       u.cloth.rotation.y = Math.sin(this.t * 2 + f.i) * .25;
     }
     // reinforcements
-    if ((this.waveT -= dt) <= 0) { this.waveT = WAVE; for (const t of [0, 1]) this.reinforce(t, 1 + this.held(t) * 2); }
+    if ((this.waveT -= dt) <= 0) { // two men each, one more per banner; a side that has lost more, or whose line has grown thin, is filled up from its reserve
+      this.waveT = WAVE; const n = [0, 0]; for (const u of g.units) if (u.alive && u.d.acq) n[u.team]++;
+      for (const t of [0, 1]) this.reinforce(t, Math.round((2 + cut(n[1 - t] - n[t], 16) + cut((LINE - n[t]) / 2, 8)) * (t ? [.6, 1, 1.2][g.diff] : 1)), this.held(t));
+    }
     // holding every banner breaks the other army
     for (const t of [0, 1]) {
       if (this.held(t) === 3) { this.hold[t] += dt; if (Math.round(this.hold[t]) === BREAK - 15 && Math.round(this.hold[t] - dt) !== BREAK - 15) g.toast(t === 0 ? 'Hold all three banners 15 more seconds and the enemy breaks!' : 'The enemy holds every banner! Retake one or your army breaks in 15 s!', 4); }
@@ -57,20 +61,21 @@ export class Field {
   }
   capture(f, side) {
     f.own = side; f.prog = side === 0 ? 1 : -1; this.paint(f);
-    this.g.toast(side === 0 ? `You captured the ${f.name} banner! +2 reinforcements every ${WAVE}s.` : `The enemy captured the ${f.name} banner!`, 3);
+    this.g.toast(side === 0 ? `You captured the ${f.name} banner! It brings you an extra man every ${WAVE} s.` : `The enemy captured the ${f.name} banner!`, 3);
     this.g.onAlert?.(f.x, f.z); this.g.onCapture?.(f, side);
   }
   paint(f) { const u = f.mesh.userData; u.cloth.material.color.setHex(f.own < 0 ? 0xdedad0 : TEAM[f.own]); u.ring.material.color.setHex(f.own < 0 ? 0xffffff : TEAM[f.own]); }
-  reinforce(team, n) {
-    n = Math.min(n, this.reserves[team]); if (n <= 0) return;
+  /** n men from the reserve, and some extra ones (from the land round the banners). */
+  reinforce(team, n, extra = 0) {
+    const r = Math.min(n, this.reserves[team]); n = r + extra; if (n <= 0) return;
     const g = this.g, bag = POOL.flatMap(([t, w]) => Array(w).fill(t === 'unique' ? g.civ[team].unique.type : t)), sp = this.spawn[team], made = [];
     for (let i = 0; i < n; i++) made.push(g.spawnUnit(team, bag[Math.random() * bag.length | 0], sp.x + (i % 4) - 1.5, sp.z + (i / 4 | 0)));
-    this.reserves[team] -= n; g.recount();
-    if (team === 0) { g.toast(`${n} reinforcement${n > 1 ? 's' : ''} arrived (${this.reserves[0]} left in reserve).`, 3); g.onAlert?.(sp.x, sp.z); }
+    this.reserves[team] -= r; g.recount();
+    if (team === 0 && n > 5) { g.toast(`${n} fresh men join your line (${this.reserves[0]} left in reserve).`, 3); g.onAlert?.(sp.x, sp.z); }
     g.onReinforce?.(team, made);
   }
   lastStand(team) {
-    const n = Math.min(12, this.reserves[team]); this.g.toast(team === 0 ? `Your last ${n} reserves rush onto the field!` : `The enemy throws in its last ${n} reserves!`, 3);
+    const n = Math.min(20, this.reserves[team]); this.g.toast(team === 0 ? `Your last ${n} reserves rush onto the field!` : `The enemy throws in its last ${n} reserves!`, 3);
     this.reinforce(team, n);
   }
   hudText() {

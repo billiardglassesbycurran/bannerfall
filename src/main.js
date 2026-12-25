@@ -505,7 +505,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     army(0, cx + 46, cz + 82, 1); army(1, cx + 82, cz + 46, [.75, 1, 1.3][diff]);
     g.hero = g.spawnUnit(0, g.heroType(0), cx + 40, cz + 88); g.spawnUnit(1, g.heroType(1), cx + 88, cz + 40);
     for (const u of g.units) u.yaw = u.team === 0 ? Math.PI * .75 : -Math.PI * .25;
-    g.field = new Field(g, scene, [30, [20, 28, 36][diff]]);
+    g.field = new Field(g, scene, [130, [90, 130, 150][diff]]);
     rts.lookAt(cx + 52, cz + 78); rts.dist = rts.distT = 34;
   } else {
     const HS = BD.hall.size, hh = HS >> 1, ho = HS / 2 + 1.5; // the Town Hall sits centred on the town's spot; the first people stand just outside it
