@@ -73,7 +73,7 @@ export class Town {
       const glass = !!e.parts[0].o.userData.solid; if (glass !== e.glass) { e.glass = glass; if (glass) this.scene.add(m); else m.removeFromParent(); }
       const v = m.visible && !glass && (sees(e.x, e.y, e.z, e.r) || (wl !== undefined && sees(e.x, 2 * wl - e.y, e.z, e.r))); if (v !== e.view) { e.view = v; ch = true; }
     }
-    if (n !== this.of.size) for (const [m, e] of this.of) if (e.tick !== t) { this.release(e.parts); this.release(e.shade); m.removeFromParent(); this.of.delete(m); ch = true; } // torn down
+    if (n !== this.of.size) for (const [m, e] of this.of) if (e.tick !== t) { this.release(e.parts); this.release(e.shade); if (!m.userData.falls) m.removeFromParent(); this.of.delete(m); ch = true; } // torn down (while it comes crashing down, ruins.js draws it)
     if (ch) { this.stale = true; this.pack('parts', 'view'); }
   }
   /** The buildings that throw a shadow into the picture (on frames that redraw the shadows, after `update`). */

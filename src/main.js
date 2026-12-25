@@ -5,6 +5,7 @@ import { FOW, FogOfWar } from './fow.js'; // must load before any material is ma
 import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, SKY, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES } from './data.js';
 import { FX, BloodPools } from './effects.js';
+import { Ruins } from './ruins.js';
 import { Tutorial } from './tutorial.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
@@ -216,7 +217,7 @@ for (const el of document.querySelectorAll('#home [data-sym], #title [data-sym]'
 { const e = document.querySelector('#home .embers'); if (e) for (let i = 0; i < 26; i++) { const s = document.createElement('i'); s.style.left = (Math.random() * 100).toFixed(1) + '%'; s.style.animationDelay = (-Math.random() * 14).toFixed(1) + 's'; s.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + 's'; s.style.setProperty('--dx', ((Math.random() - .5) * 120).toFixed(0) + 'px'); s.style.setProperty('--sz', (2 + Math.random() * 3).toFixed(1) + 'px'); e.appendChild(s); } } // rising embers
 for (const [id, k] of [['bAll', 'helmet'], ['bIdle', 'zzz'], ['bBox', 'box'], ['bLead', 'crown']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k) + el.innerHTML.replace(/^(&#\d+;|[\u2500-\u2bff\u{1F300}-\u{1FAFF}])\s*/u, ''); }
 for (const [id, k] of [['bMap', 'map'], ['bPause', 'pause'], ['bGod', 'bolt'], ['bRotL', 'rotl'], ['bRotR', 'rotr']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k); } // (drawn, so that every phone shows the same)
-const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene); fx.hAt = heightAt;
+const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene); fx.hAt = heightAt; fx.ruins = new Ruins(scene, fx, Q.shadow > 0);
 const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low'); // barrels, crates, camp fires, gate doors, farm fields, cobbled yards (props.js)
 const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity, hemi: hemi.intensity }, low: qLevel === 'low', sound });
 // ---------------- player settings (saved on this device) ----------------
@@ -487,8 +488,8 @@ app.infoText = () => {
 };
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');
 app.hint = () => {
-  const g = app.game;
-  if (g.mode === 'battle') return isTouch ? 'Tap <b>Army</b>, then an enemy or the ground. <b>Play as Commander</b> puts you in the fight.' : 'Ctrl+A selects your army; right-click enemies to attack. H = play as your Commander.';
+  const g = app.game, hero = UD[g.heroType(0)].name;
+  if (g.mode === 'battle') return isTouch ? `Tap <b>Army</b>, then an enemy or the ground. <b>Play as ${hero}</b> puts you in the fight.` : `Ctrl+A selects your army; right-click enemies to attack. H = play as your ${hero}.`;
   return isTouch ? 'Tap a villager, then a tree, bush or gold mine. Tap a building to train people.' : 'Click a villager to gather and build, or a building to train people. Right-click gives orders.';
 };
 
@@ -543,7 +544,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   };
   g.onTrail = (kind, p) => fx.trail(p.x, p.y, p.z, kind === 'fireball');
   g.onSplash = (x, z, kind) => { app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
-  g.onDestroyed = b => { fx.dust(b.x, b.y, b.z, 30, b.size * .9, [.42, .38, .34]); for (let i = 0; i < 8; i++) fx.smoke(b.x, b.y + 1, b.z, .25, 1.5); feel.down(b); app.shake(.5, b.x, b.z); };
+  g.onDestroyed = b => { fx.ruins.fall(b, g.time - (b.hitT ?? -99) < 8, g.look(b.team)); feel.down(b); app.shake(b.d.walk ? 0 : .12 + b.size * .05, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
   g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) { if (b.d.wall && !b.d.gate) app.sfx('knock', b.x, b.z); else app.sfx('chime'); } };
   g.onWork = (u, kind) => { if (kind && kind !== 'dig' && !feel.unseen(u.x, u.z)) app.sfx(kind, u.x, u.z, .45); };
@@ -629,6 +630,13 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (!tut && !mis && !app.multi) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
+/** One sentence on why the game is over: the armies may still be on the field. */
+function endWhy(g, won) {
+  if (g.mode === 'castle') return g.castleHold?.[won ? 0 : 1] >= 300 ? (won ? 'Your Castle stood for five minutes. The realm is yours!' : 'The enemy Castle stood for five minutes. The realm is theirs.') : won ? 'The enemy is wiped out. The realm is yours!' : 'Your people have been wiped out.';
+  if (g.mode === 'battle') return g.field?.broken >= 0 ? (won ? 'You held all three banners, and the enemy army broke and fled!' : 'The enemy held all three banners, and your army broke.') : won ? 'The enemy army is beaten. The day is yours!' : 'Your army is beaten.';
+  if (g.mode === 'survival') return won ? 'You withstood all ten waves!' : `Your Town Hall fell in wave ${app.ai?.wave || 1} of 10.`;
+  return won ? 'The enemy Town Hall has fallen. The day is yours!' : 'Your Town Hall has fallen.';
+}
 function showEnd(res) {
   session.ended(); // (an online match leaves the game behind "Continue" alone)
   if (app.mode === 'pov') exitPOV();
@@ -637,8 +645,7 @@ function showEnd(res) {
   $('endT').textContent = res === 'win' ? (cm ? 'MISSION COMPLETE' : 'VICTORY') : 'DEFEAT';
   if (cm && res === 'win' && cm.id === MISSIONS.length - 1) { $('endS').textContent = 'The Warlord is beaten and the valley is free. Campaign complete!'; $('end').classList.remove('hide'); return; }
   const s = app.game.time | 0;
-  $('endS').textContent = (res === 'win' ? 'The day is yours, Commander.' : 'Your banner has fallen.') + ` (${s / 60 | 0}m ${s % 60}s)`;
-  if (app.game.mode === 'castle') $('endS').textContent = res === 'win' ? (app.game.castleHold?.[0] >= 300 ? 'Your Castle stood for five minutes. The realm is yours!' : 'The enemy is wiped out. The realm is yours!') + ` (${s / 60 | 0}m ${s % 60}s)` : (app.game.castleHold?.[1] >= 300 ? 'The enemy Castle stood for five minutes. The realm is theirs.' : 'Your people have been wiped out.');
+  $('endS').textContent = (cm ? res === 'win' ? 'The day is yours, Commander.' : 'Your banner has fallen.' : endWhy(app.game, res === 'win')) + ` (${s / 60 | 0}m ${s % 60}s)`;
   $('end').classList.remove('hide');
 }
 const reloadTo = hash => session.go(hash);

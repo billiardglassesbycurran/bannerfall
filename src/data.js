@@ -9,17 +9,17 @@ export const UD = {
   knight:    { age: 2, name: 'Knight', plural: 'Knights', cls: 'cav', hp: 230, spd: 5.0, dmg: 16, rng: 1.75, cd: 1.15, arm: 3, cost: { f: 60, g: 75 }, time: 20, rad: .7, acq: 10, horse: 1, melee: 1, desc: 'Fast heavy cavalry' },
   lightcav:  { age: 1, name: 'Light Cavalry', plural: 'Light Cavalry', cls: 'cav', hp: 120, spd: 5.8, dmg: 8, rng: 1.6, cd: 1.0, arm: 1, cost: { f: 80 }, time: 14, rad: .7, acq: 11, horse: 1, melee: 1, vsArch: 2.2, desc: 'Cheap, very fast raiders. 2× damage vs archers' },
   horsearcher: { age: 2, name: 'Horse Archer', plural: 'Horse Archers', cls: 'cav', hp: 130, spd: 5.0, dmg: 12, rng: 7.5, cd: 1.7, arm: 1, pierce: 1, cost: { f: 40, g: 55 }, time: 18, rad: .7, acq: 10, horse: 1, ranged: 1, desc: 'Mounted archer: shoot and run' },
-  catapult:  { age: 2, name: 'Catapult', plural: 'Catapults', cls: 'siege', hp: 170, spd: 1.6, dmg: 45, rng: 15, cd: 5.5, arm: 4, cost: { w: 160, g: 120 }, time: 28, rad: .95, acq: 15, ranged: 1, stone: 1, vsBld: 3, splash: 1.8, desc: 'Hurls rocks: wrecks buildings and packed troops' },
+  catapult:  { age: 2, name: 'Catapult', plural: 'Catapults', cls: 'siege', hp: 170, spd: 1.6, dmg: 60, rng: 15, cd: 5.5, arm: 4, cost: { w: 160, g: 120 }, time: 28, rad: .95, acq: 15, ranged: 1, stone: 1, vsBld: 2.25, splash: 2.4, desc: 'Hurls rocks: wrecks buildings and packed troops' },
   // elite troops (Castle Age, trained at the Castle) and the gunpowder bombard (Siege Workshop)
-  guard:     { age: 3, name: 'Royal Guard', plural: 'Royal Guards', cls: 'inf', hp: 360, spd: 3.0, dmg: 27, rng: 1.6, cd: 1.15, arm: 5, cost: { f: 80, g: 75 }, time: 22, rad: .45, acq: 10, melee: 1, scale: 1.06, desc: 'Elite: polished steel and a great sword. Hits very hard, shrugs off blows' },
+  guard:     { age: 3, name: 'Royal Guard', plural: 'Royal Guards', cls: 'inf', hp: 360, spd: 3.0, dmg: 27, rng: 1.6, cd: 1.15, arm: 5, cost: { f: 80, g: 95 }, time: 22, rad: .45, acq: 10, melee: 1, scale: 1.06, desc: 'Elite: polished steel and a great sword. Hits very hard, shrugs off blows' },
   halberd:   { age: 3, name: 'Halberdier', plural: 'Halberdiers', cls: 'inf', hp: 240, spd: 3.0, dmg: 21, rng: 2.0, cd: 1.1, arm: 3, cost: { f: 60, w: 30, g: 25 }, time: 18, rad: .42, acq: 10, melee: 1, vsHorse: 1, desc: 'Elite: a long axe-spear. Long reach; ×3 damage vs cavalry' },
-  bombard:   { age: 3, name: 'Bombard', plural: 'Bombards', cls: 'siege', hp: 200, spd: 1.3, dmg: 70, rng: 17, cd: 7, arm: 4, cost: { w: 180, g: 220 }, time: 32, rad: 1.0, acq: 17, ranged: 1, cannon: 1, vsBld: 3, splash: 1.5, desc: 'Gunpowder cannon: smashes walls and castles from long range. Slow to reload' },
+  bombard:   { age: 3, name: 'Bombard', plural: 'Bombards', cls: 'siege', hp: 200, spd: 1.3, dmg: 100, rng: 17, cd: 7, arm: 4, cost: { w: 180, g: 220 }, time: 32, rad: 1.0, acq: 17, ranged: 1, cannon: 1, vsBld: 3, splash: 2.2, desc: 'Gunpowder cannon: smashes walls and castles from long range. Slow to reload' },
   // unique units (one per civilization)
-  legion:    { age: 2, name: 'Legionary', plural: 'Legionaries', cls: 'inf', hp: 170, spd: 2.8, dmg: 14, rng: 1.35, cd: 1.0, arm: 3, cost: { f: 60, g: 35 }, time: 15, rad: .42, acq: 9, melee: 1, desc: 'Roman unique: heavily armoured shield wall infantry' },
-  repeater:  { age: 2, name: 'Repeater', plural: 'Repeaters', cls: 'arch', hp: 60, spd: 2.9, dmg: 7, rng: 8, cd: .7, arm: 0, pierce: 1, cost: { w: 35, g: 45 }, time: 14, rad: .4, acq: 10, ranged: 1, bolt: 1, desc: 'Chinese unique: repeating crossbow, a hail of bolts' },
-  berserker: { age: 2, name: 'Berserker', plural: 'Berserkers', cls: 'inf', hp: 145, spd: 3.6, dmg: 15, rng: 1.3, cd: .9, arm: 1, regen: 1.5, cost: { f: 65, g: 25 }, time: 14, rad: .42, acq: 10, melee: 1, desc: 'Norse unique: fast axe fighter that heals over time' },
+  legion:    { age: 2, name: 'Legionary', plural: 'Legionaries', cls: 'inf', hp: 170, spd: 2.8, dmg: 14, rng: 1.35, cd: 1.0, arm: 3, cost: { f: 60, g: 40 }, time: 15, rad: .42, acq: 9, melee: 1, desc: 'Roman unique: heavily armoured shield wall infantry' },
+  repeater:  { age: 2, name: 'Repeater', plural: 'Repeaters', cls: 'arch', hp: 60, spd: 2.9, dmg: 7, rng: 8, cd: .7, arm: 0, pierce: 1, cost: { w: 35, g: 45 }, time: 14, rad: .4, acq: 10, ranged: 1, bolt: 1, desc: 'Chinese unique: repeating crossbow, a hail of light bolts (Fletching and Bodkin Arrows add half as much attack)' },
+  berserker: { age: 2, name: 'Berserker', plural: 'Berserkers', cls: 'inf', hp: 145, spd: 3.6, dmg: 15, rng: 1.3, cd: .9, arm: 1, regen: 1.5, cost: { f: 65, g: 30 }, time: 14, rad: .42, acq: 10, melee: 1, desc: 'Norse unique: fast axe fighter that heals over time' },
   khanguard: { age: 2, name: "Khan's Guard", plural: "Khan's Guard", cls: 'cav', hp: 165, spd: 5.0, dmg: 14, rng: 8, cd: 1.5, arm: 2, pierce: 1, cost: { f: 55, g: 70 }, time: 20, rad: .7, acq: 10, horse: 1, ranged: 1, desc: 'Mongol unique: armoured horse archer' },
-  crusader:  { age: 2, name: 'Crusader', plural: 'Crusaders', cls: 'cav', hp: 222, spd: 4.8, dmg: 17, rng: 1.8, cd: 1.1, arm: 4, cost: { f: 70, g: 85 }, time: 22, rad: .7, acq: 10, horse: 1, melee: 1, desc: 'Frankish unique: elite armoured knight' },
+  crusader:  { age: 2, name: 'Crusader', plural: 'Crusaders', cls: 'cav', hp: 235, spd: 4.8, dmg: 17, rng: 1.8, cd: 1.1, arm: 4, cost: { f: 70, g: 85 }, time: 22, rad: .7, acq: 10, horse: 1, melee: 1, desc: 'Frankish unique: elite armoured knight' },
   // ships (v0.6)
   fishboat:  { name: 'Fishing Boat', plural: 'Fishing Boats', cls: 'ship', hp: 80, spd: 3.3, dmg: 0, rng: 0, cd: 1, arm: 0, cost: { w: 60 }, time: 12, rad: 1.15, scale: 1.25, acq: 0, ship: 1, fisher: 1, desc: 'Catches fish and brings it to a Dock' },
   transport: { name: 'Transport Ship', plural: 'Transport Ships', cls: 'ship', hp: 160, spd: 3.5, dmg: 0, rng: 0, cd: 1, arm: 1, cost: { w: 100 }, time: 16, rad: 1.7, scale: 1.35, acq: 0, ship: 1, carry: 10, desc: 'Carries up to 10 units across water' },
@@ -93,8 +93,8 @@ export const TECH = {
   careening: { name: 'Careening', at: 'dock', cost: { f: 150, g: 100 }, time: 30, age: 2, eff: { cls: { ship: { arm: 1, hpMul: 1.2 } } }, desc: 'Ships +1 armour and +20% hit points' },
   forging:   { name: 'Forging', at: 'smith', cost: { f: 150 }, time: 25, age: 1, eff: { melee: 2 }, desc: 'Infantry and cavalry +2 attack' },
   ironcast:  { name: 'Iron Casting', at: 'smith', req: 'forging', cost: { f: 220, g: 120 }, time: 35, age: 2, eff: { melee: 2 }, desc: 'Infantry and cavalry +2 more attack' },
-  fletching: { name: 'Fletching', at: 'smith', cost: { f: 100, g: 50 }, time: 25, age: 1, eff: { ranged: 2, rangedRng: 1 }, desc: 'Archers, crossbows, towers and ships +2 attack and +1 range' },
-  bodkin:    { name: 'Bodkin Arrows', at: 'smith', req: 'fletching', cost: { f: 200, g: 100 }, time: 35, age: 2, eff: { ranged: 2, rangedRng: 1, pierce: 1 }, desc: 'Armour-piercing arrows: +2 more attack, +1 range' },
+  fletching: { name: 'Fletching', at: 'smith', cost: { f: 100, g: 50 }, time: 25, age: 1, eff: { ranged: 2, rangedRng: 1, unit: { repeater: { dmg: -1 } } }, desc: 'Archers, crossbows, towers and ships +2 attack and +1 range' },
+  bodkin:    { name: 'Bodkin Arrows', at: 'smith', req: 'fletching', cost: { f: 200, g: 100 }, time: 35, age: 2, eff: { ranged: 2, rangedRng: 1, pierce: 1, unit: { repeater: { dmg: -1 } } }, desc: 'Armour-piercing arrows: +2 more attack, +1 range' },
   chainmail: { name: 'Chain Mail', at: 'smith', cost: { f: 100, g: 40 }, time: 25, age: 1, eff: { armor: 1 }, desc: 'Infantry and cavalry +1 armour' },
   plate:     { name: 'Plate Armour', at: 'smith', req: 'chainmail', cost: { f: 200, g: 120 }, time: 40, age: 2, eff: { armor: 2 }, desc: 'Infantry and cavalry +2 more armour' },
   veterans:  { name: 'Veteran Infantry', at: 'barracks', cost: { f: 120, g: 60 }, time: 30, age: 1, eff: { unit: { sword: { hp: 1.2, dmg: 2 }, spear: { hp: 1.2, dmg: 1 } } }, desc: 'Swordsmen and spearmen +20% hit points and more attack' },
@@ -102,9 +102,9 @@ export const TECH = {
   marksmen:  { name: 'Marksmen', at: 'range', cost: { w: 120, g: 90 }, time: 30, age: 1, eff: { unit: { archer: { hp: 1.2, dmg: 2 }, crossbow: { hp: 1.2, dmg: 3 }, horsearcher: { hp: 1.2, dmg: 2 } } }, desc: 'Archers, horse archers and crossbowmen +20% hit points and more attack' },
   chivalry:  { name: 'Chivalry', at: 'stable', cost: { f: 200, g: 150 }, time: 40, age: 2, eff: { unit: { knight: { hp: 1.2 }, lightcav: { hp: 1.25, dmg: 2 } } }, desc: 'Knights and light cavalry tougher and stronger' },
   elite:     { name: 'Elite Guard', at: 'unique', cost: { f: 300, g: 250 }, time: 45, age: 2, eff: { elite: 1 }, desc: 'Your unique unit +25% hit points and attack' },
-  champions: { name: 'Champions', at: 'barracks', req: 'pikemen', cost: { f: 300, g: 200 }, time: 45, age: 3, eff: { unit: { sword: { hp: 1.3, dmg: 4 }, spear: { hp: 1.1, dmg: 1 } } }, desc: 'Swordsmen +30% hit points and +4 attack; spearmen a little stronger too' },
-  paladins:  { name: 'Paladins', at: 'stable', req: 'chivalry', cost: { f: 350, g: 250 }, time: 50, age: 3, eff: { unit: { knight: { hp: 1.3, dmg: 4 }, lightcav: { hp: 1.2, dmg: 2 } } }, desc: 'Knights +30% hit points and +4 attack; light cavalry tougher' },
-  royalbows: { name: 'Royal Bowmen', at: 'range', req: 'marksmen', cost: { w: 250, g: 200 }, time: 45, age: 3, eff: { unit: { archer: { hp: 1.25, dmg: 3 }, crossbow: { hp: 1.25, dmg: 4 }, horsearcher: { hp: 1.25, dmg: 3 } } }, desc: 'Archers, horse archers and crossbowmen +25% hit points and much more attack' },
+  champions: { name: 'Champions', at: 'barracks', req: 'pikemen', cost: { f: 300, g: 200 }, time: 45, age: 3, eff: { unit: { sword: { hp: 1.2, dmg: 3 }, spear: { hp: 1.1, dmg: 1 } } }, desc: 'Swordsmen +20% hit points and +3 attack; spearmen a little stronger too' },
+  paladins:  { name: 'Paladins', at: 'stable', req: 'chivalry', cost: { f: 350, g: 250 }, time: 50, age: 3, eff: { unit: { knight: { hp: 1.3, dmg: 4 }, lightcav: { hp: 1.2, dmg: 2 }, crusader: { hp: 1.2, dmg: 4 } } }, desc: 'Knights +30% hit points and +4 attack; light cavalry and Crusaders stronger too' },
+  royalbows: { name: 'Royal Bowmen', at: 'range', req: 'marksmen', cost: { w: 250, g: 200 }, time: 45, age: 3, eff: { unit: { archer: { hp: 1.25, dmg: 3 }, crossbow: { hp: 1.25, dmg: 4 }, horsearcher: { hp: 1.25, dmg: 3 }, repeater: { hp: 1.2, dmg: 1 } } }, desc: 'Archers, horse archers and crossbowmen +25% hit points and much more attack; Repeaters a little stronger too' },
   blastfurnace: { name: 'Blast Furnace', at: 'smith', req: 'ironcast', cost: { f: 300, g: 220 }, time: 45, age: 3, eff: { melee: 2, armor: 1 }, desc: 'Infantry and cavalry +2 attack and +1 armour' },
   guardtower:{ name: 'Guard Towers', at: 'tower', cost: { s: 150, g: 80 }, time: 35, age: 2, eff: { towerUp: 1 }, desc: 'Watchtowers become stone Guard Towers: +60% hit points, +4 attack, +2 range' },
 };
@@ -121,8 +121,8 @@ export const CIVS = {
   },
   romans: {
     name: 'Romans', motto: 'Disciplined legions and stone walls.', unique: { type: 'legion', at: 'barracks' },
-    pros: ['Infantry +5% hit points', 'Buildings +25% hit points', 'Peasants build 25% faster'], cons: ['Cavalry cost +10%', 'Archers −1 range'],
-    mods: { inf: { hp: 1.05 }, cav: { cost: 1.1 }, arch: { rng: -1 } }, bld: 1.25, build: 1.25, style: 'romans',
+    pros: ['Infantry +8% hit points', 'Buildings +25% hit points', 'Peasants build 25% faster'], cons: ['Cavalry cost +10%', 'Archers −1 range'],
+    mods: { inf: { hp: 1.08 }, cav: { cost: 1.1 }, arch: { rng: -1 } }, bld: 1.25, build: 1.25, style: 'romans',
   },
   chinese: {
     name: 'Chinese', motto: 'Masters of the crossbow and the rice field.', unique: { type: 'repeater', at: 'range' },
@@ -131,13 +131,13 @@ export const CIVS = {
   },
   norse: {
     name: 'Norse', motto: 'Raiders of river and sea.', unique: { type: 'berserker', at: 'barracks' },
-    pros: ['Infantry move 15% faster and hit 8% harder', 'Ships +20% hit points, −20% cost', 'Wood chopping +15%'], cons: ['Archers −5% damage', 'Cavalry cost +10%'],
-    mods: { inf: { spd: 1.15, dmg: 1.08 }, ship: { hp: 1.2, cost: .8 }, arch: { dmg: .95 }, cav: { cost: 1.1 } }, gather: { w: 1.15 }, style: 'norse',
+    pros: ['Infantry move 15% faster and hit 10% harder', 'Ships +20% hit points, −20% cost', 'Wood chopping +15%'], cons: ['Cavalry cost +10%'],
+    mods: { inf: { spd: 1.15, dmg: 1.1 }, ship: { hp: 1.2, cost: .8 }, cav: { cost: 1.1 } }, gather: { w: 1.15 }, style: 'norse',
   },
   mongols: {
     name: 'Mongols', motto: 'Lords of the steppe, born in the saddle.', unique: { type: 'khanguard', at: 'stable' },
     pros: ['Cavalry 15% faster', 'Horse archers −10% cost', 'Food gathered 20% faster'], cons: ['Buildings −20% hit points', 'Peasants build 10% slower'],
-    mods: { cav: { spd: 1.15 } }, unitCost: { horsearcher: .9, khanguard: .9 }, bld: .8, build: .9, gather: { f: 1.2 }, style: 'mongols',
+    mods: { cav: { spd: 1.15 } }, unitCost: { horsearcher: .9 }, bld: .8, build: .9, gather: { f: 1.2 }, style: 'mongols',
   },
 };
 export const CIV_LIST = Object.keys(CIVS);
@@ -159,6 +159,6 @@ export const MODES = {
   campaign: { name: 'Campaign', desc: 'Four missions: muster an army, hold the ford, storm the highland pass, and face the Warlord.' },
   online: { name: 'Online', desc: 'Play against a friend over the internet: one of you hosts and gets a code, the other joins with it. Skirmish rules.' },
   skirmish: { name: 'Skirmish', desc: 'Build a town, gather food, wood and gold, raise an army and burn down the enemy Town Hall.' },
-  battle:   { name: 'Battle', desc: 'No building: two armies meet in the field. Hold all three banners and the enemy breaks. Command from above or ride in with your Commander.' },
+  battle:   { name: 'Battle', desc: 'No building: two armies meet in the field. Hold all three banners and the enemy breaks. Command from above or ride in with your hero.' },
   survival: { name: 'Survival', desc: 'Build up and hold your town against 10 ever-larger raiding waves.' },
 };

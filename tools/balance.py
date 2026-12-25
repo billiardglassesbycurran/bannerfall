@@ -9,6 +9,7 @@ A unit that wins (or loses) nearly everything for its cost needs a look. Counter
         Bronze Age and the Iron Age. Every people should stay between 42 and 58 %.
 --mixed: are ranged units worth their cost behind a sword line? Archers should score about +.1 against swords, +.4 against spears, -.3 against knights.
 --up: with every upgrade researched on both sides.
+Luck: with 40 battles a pair a people's share is only good to about 6 points either way; use 200 before changing a number.
 """
 import json, sys, threading, http.server, socketserver, functools
 from pathlib import Path
@@ -27,7 +28,8 @@ JS = r"""async ([civs, mixed, up, N]) => {
   const val = (team, t) => { const c = g.stat(team, t).cost || {}; return (c.f || 0) + (c.w || 0) + (c.g || 0) * 1.5; };
   const army = (team, mix, budget) => { const us = [], tot = mix.reduce((s, m) => s + m[1], 0); let i = 0; for (const [t, share] of mix) { const n = Math.max(1, Math.round(budget * share / tot / val(team, t))); for (let k = 0; k < n; k++, i++) us.push(g.spawnUnit(team, t, cx + (team ? 9 : -9) + (team ? 1 : -1) * Math.floor(i / 12) * 1.2, cz + ((i % 12) - 5.5) * 1.2)); } return us; };
   const worth = us => us.reduce((s, u) => s + (u.alive ? val(u.team, u.type) * Math.max(0, u.hp) / u.maxHp : 0), 0);
-  const fight = (A, B, budget = 1500) => { wipe(); g.time = 100; const X = army(0, A, budget), Y = army(1, B, budget), x0 = worth(X), y0 = worth(Y);
+  const special = D.CIV_LIST.map(p => D.CIVS[p].unique.type), elite = (A, B) => { if (g.civKeys[0] !== 'none') return; g.civ = [A, B].map(m => ({ name: 'no people', mods: {}, unique: { type: special.find(t => m.some(x => x[0] === t)) } })); g.statCache.clear(); }; // (the Elite Guard upgrade is for a people's own special soldier: each side gets it for the one it brought)
+  const fight = (A, B, budget = 1500) => { elite(A, B); wipe(); g.time = 100; const X = army(0, A, budget), Y = army(1, B, budget), x0 = worth(X), y0 = worth(Y);
     for (const u of X) g.amove(u, cx + 9, cz); for (const u of Y) g.amove(u, cx - 9, cz);
     let t = 0; for (; t < 150 && X.some(u => u.alive) && Y.some(u => u.alive); t += .05) g.update(.05);
     return (worth(X) / x0) - (worth(Y) / y0); };

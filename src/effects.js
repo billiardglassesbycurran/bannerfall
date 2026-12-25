@@ -180,9 +180,9 @@ export class FX {
     }
   }
   dropZone(e) { for (const m of [e.mesh, e.spikes]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } }
-  clearZones() { for (const e of this.zones || []) this.dropZone(e); this.zones = []; }
+  clearZones() { for (const e of this.zones || []) this.dropZone(e); this.zones = []; this.ruins?.clear(); }
   update(dt) {
-    this.soft.update(dt, this.wind); this.glow.update(dt, this.wind); this.flame.update(dt, this.wind); this.pools?.update(dt);
+    this.soft.update(dt, this.wind); this.glow.update(dt, this.wind); this.flame.update(dt, this.wind); this.pools?.update(dt); this.ruins?.update(dt);
     if (this.zones) for (let i = this.zones.length - 1; i >= 0; i--) {
       const e = this.zones[i]; e.t += dt; if (e.t >= e.life) { this.dropZone(e); this.zones.splice(i, 1); continue; }
       e.mesh.material.opacity = e.op * Math.min(1, e.t * 4, (e.life - e.t) / (e.kind === 'ice' ? 1.5 : 8));

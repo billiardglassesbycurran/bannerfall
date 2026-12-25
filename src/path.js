@@ -199,6 +199,12 @@ export function overWater(walk, x, z) {
   if (pc) for (let c = N * 3; c < NN - N * 3; c++) if (P[c] === pc) { n++; if (water[c + 3] || water[c - 3] || water[c + N * 3] || water[c - N * 3]) shore++; }
   return n > 60 && shore > 8;
 }
+/** Could one walk there if `free` cells were all there is to it? (Asked only for a message: with the walls taken away.) */
+export function freeWay(free, sx, sz, tx, tz) {
+  const seen = new Uint8Array(NN), q = [cellOf(sx, sz)], t = cellOf(tx, tz); seen[q[0]] = 1;
+  while (q.length) { const c = q.pop(); if (Math.abs(c % N - t % N) < 3 && Math.abs((c / N | 0) - (t / N | 0)) < 3) return true; for (const n of [c + 1, c - 1, c + N, c - N]) if (n >= 0 && n < NN && !seen[n] && free(n % N, n / N | 0)) { seen[n] = 1; q.push(n); } }
+  return false;
+}
 /** Can somebody standing at (sx,sz) walk to within `reach` metres of (tx,tz)? Only compares the pieces of land, so it costs next to nothing. */
 export function canReach(walk, sx, sz, tx, tz, reach = 0) {
   const G = gridOf(walk), r = Math.max(reach, .75), x0 = Math.max(1, tx - r | 0), x1 = Math.min(N - 2, tx + r | 0), z1 = Math.min(N - 2, tz + r | 0); let s = cellOf(sx, sz);
