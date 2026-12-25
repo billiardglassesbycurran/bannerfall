@@ -629,7 +629,8 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   app.mode = 'rts'; app.select([]); groups.clear();
   pace.fresh(); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
-  if (!tut && !mis && !app.multi) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
+  for (const k of 'fwgs') $('r' + k).parentElement.classList.toggle('hide', mode === 'battle'); // (nothing to pay for in a battle)
+  if (!tut && !mis && !app.multi) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'hold all three banners or wipe out the enemy army!' : 'survive 10 waves!'), 5);
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
 /** One sentence on why the game is over: the armies may still be on the field. */
