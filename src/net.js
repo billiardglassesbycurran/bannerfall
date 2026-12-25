@@ -133,6 +133,7 @@ const at = list => Object.fromEntries(list.map((k, i) => [k, i])), UI = at(UT), 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), num = v => typeof v === 'number' && Number.isFinite(v), int = v => Number.isInteger(v);
 const spot = (x, z) => num(x) && num(z) && x > 0 && z > 0 && x < SIZE && z < SIZE;
 const cm = v => Math.round(v * 100), ang = a => Math.round(((a % TAU) + TAU) % TAU * 100), rad = v => v % 629 / 100, TICK = 50; // TICK: clock steps per second
+const SLACK = Int32Array.from({ length: 18 }, (_, f) => (f > 1 && f < 5 || f > 14 && f < 17 ? 2 : 0)), WALKS = 0b10011100, CROWD = 200; // (a unit's numbers that may be off by 2: place, facing, timers; the ones that change with every step; a crowd)
 const START = resources.map(r => Math.round(r.amt)), RES = new Map(resources.map(r => [r.id, r])); // both players' maps are built from the same recipe, so only changes need sending
 const refOf = x => (!x ? 0 : x.kind === 'res' ? -x.id : x.id | 0); // units and buildings share one counter; resources are minus their own number
 const UF = 18, BF = 11, ALL_U = (1 << UF) - 1, ALL_B = (1 << BF) - 1; // how many numbers describe a unit / a building
@@ -249,8 +250,8 @@ export class HostSync {
     const g = this.g, T = g.time, u = int(m.i) && g.units.find(u => u.id === m.i); if (!u || u.team !== 1 || !u.alive || u.boarded || !num(m.x) || !num(m.z)) return;
     const x = m.x / 100, z = m.z / 100, off = m.off === 1; if (!spot(x, z)) return;
     if (this.me && this.me.u !== u) this.release(); if (!this.me && off) return;
-    let p = this.me; if (!p) { p = this.me = { u, x: u.x, z: u.z, yaw: u.yaw, spd: 0, t: T, bank: 1, sh: null }; u.possessed = true; g.setTask(u, { type: 'idle' }); }
-    const dt = clamp(T - p.t, 0, .6), S = Array.isArray(m.s) && m.s.length === 4 && m.s.every(num) && !off ? m.s : null, sh = S && g.units.find(s => s.id === S[0] && s.alive && s.team === 1 && s.d.ship); p.t = T; if (num(m.y)) p.yaw = rad(m.y);
+    let p = this.me; if (!p) { p = this.me = { u, x: u.x, z: u.z, vx: 0, vz: 0, yaw: u.yaw, spd: 0, t: T, bank: 1, sh: null }; u.possessed = true; g.setTask(u, { type: 'idle' }); }
+    const dt = clamp(T - p.t, 0, .6), S = Array.isArray(m.s) && m.s.length === 4 && m.s.every(num) && !off ? m.s : null, sh = S && g.units.find(s => s.id === S[0] && s.alive && s.team === 1 && s.d.ship); p.t = T; p.vx = p.vz = 0; if (num(m.y)) p.yaw = rad(m.y);
     if (sh && (p.sh === sh || Math.hypot(sh.x - p.x, sh.z - p.z) < 10)) { // on the deck of their own ship, at the wheel
       if (p.sh !== sh) { this.ashore(); p.sh = sh; p.sx = sh.x; p.sz = sh.z; p.sbank = 1; p.syaw = sh.yaw; sh.possessed = true; sh.path = null; u.onShip = sh; g.setTask(sh, { type: 'idle' }); }
       const max = sh.d.spd * 1.5; p.sbank = Math.min(max * .6 + .6, p.sbank + max * dt); const dx = S[1] / 100 - p.sx, dz = S[2] / 100 - p.sz, d = Math.hypot(dx, dz), k = d > p.sbank ? p.sbank / d : 1, nx = p.sx + dx * k, nz = p.sz + dz * k; p.sbank -= d * k;
@@ -262,7 +263,7 @@ export class HostSync {
       const max = Math.max(u.d.spd * 1.6, u.dodgeT > T - .2 ? 10 : u.blow?.m === 'leap' || (u.lastMove === 'leap' && T - (u.blowT ?? -9) < .4) ? 12 : u.blow ? 8 : 0); // (a dodge, a leap or a lunge is quicker than running)
       p.bank = Math.min(max * .6 + .6, p.bank + max * dt); const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), k = d > p.bank ? p.bank / d : 1, nx = p.x + dx * k, nz = p.z + dz * k;
       const ok = u.d.fly || g.walkFor(u)(nx | 0, nz | 0) || g.blds.some(b => b.alive && b.team === 1 && g.edgeDist({ x: nx, z: nz }, b) < .6); // (they may walk about inside their own buildings)
-      if (ok && !(u.stunT > T)) { p.bank -= d * k; p.x = nx; p.z = nz; p.spd = dt > 0 ? Math.min(max, d * k / Math.max(.08, dt)) : 0; } else p.spd = 0;
+      if (ok && !(u.stunT > T)) { p.bank -= d * k; p.x = nx; p.z = nz; p.spd = dt > 0 ? Math.min(max, d * k / Math.max(.08, dt)) : 0; if (p.spd > .3 && p.spd < u.d.spd * 1.7) { p.vx = dx / d * p.spd; p.vz = dz / d * p.spd; } } else p.spd = 0;
     }
     u.yOver = int(m.h) && m.h > 0 && m.h < 4000 ? (m.h - 1000) / 100 : null; setBlock(g, u, m.b === 1 && !p.sh); if (off) this.release();
   }
@@ -277,7 +278,8 @@ export class HostSync {
   glide(dt) {
     const p = this.me, g = this.g; if (!p) return; const { u, sh } = p; if (!u.alive || g.time - p.t > 1.5) return this.release();
     if (sh && !sh.alive) { this.ashore(); p.x = u.x; p.z = u.z; return; } // sunk under him: Game.kill has put him on the nearest shore
-    const k = Math.min(1, dt * 14); u.x += (p.x - u.x) * k; u.z += (p.z - u.z) * k; u.yaw += angDiff(u.yaw, p.yaw) * k; u.speedNow = p.spd;
+    const k = Math.min(1, dt * 14), q = Math.min(.15, g.time - p.t); let x = p.x + p.vx * q, z = p.z + p.vz * q; if (!u.d.fly && !g.walkFor(u)(x | 0, z | 0)) { x = p.x; z = p.z; } // (he walks on evenly until the next message)
+    u.x += (x - u.x) * k; u.z += (z - u.z) * k; u.yaw += angDiff(u.yaw, p.yaw) * k; u.speedNow = p.spd;
     if (sh) { sh.x += (p.sx - sh.x) * k; sh.z += (p.sz - sh.z) * k; sh.yaw += angDiff(sh.yaw, p.syaw) * k; sh.speedNow = p.sspd || 0; }
     const L = this.late; if (L) { if (g.time > L.till || !L.a[0].alive) this.late = null; else if (L.a[0].cd < .03 && !L.a[0].blow) { L.a[0].cd = Math.min(L.a[0].cd, 0); if (g.povStrike(...L.a)) this.late = null; } }
   }
@@ -293,11 +295,12 @@ export class HostSync {
     if (all || g.T[1].techs.size !== this.techs[0] || g.T[0].techs.size !== this.techs[1]) { this.techs = [g.T[1].techs.size, g.T[0].techs.size]; m.K = [1, 0].map(t => [...g.T[t].techs].map(k => TI[k])); }
     if (all || this.n % 10 === 0) { const e = g.env; m.e = [Math.round(e.tod * 10), SKIES.indexOf(e.weather), ...[e.cloud, e.rain, e.mist].map(v => Math.round(v * 100))]; }
     const pack = (list, seen, cur, F, fill) => { // only the numbers that changed since the last picture, with a mask that says which ones
-      const rows = [], gone = [];
+      const rows = [], gone = [], men = F === UF, busy = men && !whole && list.length > CROWD;
       for (const o of list) {
         let r = seen.get(o.id); const neu = !r; if (neu) seen.set(o.id, r = { n: 0, v: new Int32Array(F) }); r.n = this.n; fill(o, cur, r.v, neu);
-        let mask = 0; for (let f = 0; f < F; f++) if (neu || whole || (F === UF && f > 14 && f < 17 ? Math.abs(cur[f] - r.v[f]) > 2 : cur[f] !== r.v[f])) mask |= 1 << f;
-        if (!mask) continue; const row = [o.id, mask]; for (let f = 0; f < F; f++) if (mask >> f & 1) row.push(r.v[f] = cur[f]); rows.push(row);
+        let mask = 0; for (let f = 0; f < F; f++) if (neu || whole || (men ? Math.abs(cur[f] - r.v[f]) > SLACK[f] : cur[f] !== r.v[f])) mask |= 1 << f;
+        if (!mask || (busy && !(mask & ~WALKS) && cur[7] > 0 && r.v[7] > 0 && o.id + this.n & 1)) continue; // (in a very big battle those who just walk on are sent every other time)
+        const row = [o.id, mask]; for (let f = 0; f < F; f++) if (mask >> f & 1) row.push(r.v[f] = cur[f]); rows.push(row);
       }
       for (const [id, r] of seen) if (r.n !== this.n) { seen.delete(id); gone.push(id); } return [rows, gone];
     };
@@ -385,11 +388,11 @@ export class GuestSync {
     if ((this.povT += dt) >= .1) { this.povT = 0; if (me || this.me) this.tell(); }
     for (const u of g.units) {
       if (u.nx === undefined) continue; const f = u.fl;
-      if (!u.possessed) { u.x += (u.nx - u.x) * k; u.z += (u.nz - u.z) * k; u.yaw += angDiff(u.yaw, u.nyaw) * k; }
+      if (!u.possessed) { const q = Math.min(.25, Math.max(0, T - u.nt)); u.x += (u.nx + u.nvx * q - u.x) * k; u.z += (u.nz + u.nvz * q - u.z) * k; u.yaw += angDiff(u.yaw, u.nyaw) * k; } // (between two pictures they walk on at their pace)
       if (f & FIGHTING) u.engT = T; if (f & STUNNED) u.stunT = T + .25; if (f & FROZEN) u.frozenT = T + .25; if (f & CHILLED) u.chillT = T + .25; if (u.cast && T >= u.cast.at) u.cast = null; // (landing the blow is the host's business)
     }
     { const v = me?.onShip || me, far = v && v.nx !== undefined && Math.hypot(v.nx - v.x, v.nz - v.z) > 5 + v.d.spd * .3; this.lagT = far ? this.lagT + dt : 0; if (this.lagT > .8) { v.x = v.nx; v.z = v.nz; this.lagT = 0; } } // the host won't have me where I think I am
-    for (const a of animals) if (a.nx !== undefined) { const q = Math.min(1, dt * 5); a.x += (a.nx - a.x) * q; a.z += (a.nz - a.z) * q; a.yaw += angDiff(a.yaw, a.nyaw) * q; a.y = heightAt(a.x, a.z); }
+    for (const a of animals) if (a.nx !== undefined) { const q = Math.min(1, dt * 5), w = Math.min(.4, Math.max(0, T - a.nT)); a.x += (a.nx + a.nvx * w - a.x) * q; a.z += (a.nz + a.nvz * w - a.z) * q; a.yaw += angDiff(a.yaw, a.nyaw) * q; a.y = heightAt(a.x, a.z); }
     for (const b of g.blds) {
       let q = b.team === 0 && b.queue[0]; if (!q) continue;
       if (!q.tech && q.t >= 1 && g.full(0)) { // no room for him: he waits, and research queued behind him goes ahead
@@ -410,7 +413,7 @@ export class GuestSync {
   // ----- a picture from the host -----
   apply(m) {
     const g = this.g, all = m.all === 1; if (!num(m.t) || m.t < 0 || m.t > 1e8 || !int(m.n)) return; if (!all && (!this.started || m.n !== this.n + 1)) { this.again(); if (!this.started) return; } this.n = m.n;
-    const T = m.t / TICK, gap = T - g.time; g.time = !this.started || Math.abs(gap) > .4 ? T : g.time + gap * .15; const known = all ? new Set() : null; // (known: who is still there)
+    const T = this.at = m.t / TICK, gap = T - g.time; g.time = !this.started || Math.abs(gap) > .4 ? T : g.time + gap * .15; const known = all ? new Set() : null; // (known: who is still there)
     if (row(m.T, 20) && m.T.length === 16) this.purseRow(m.T); if (Array.isArray(m.K)) this.techs(m.K);
     if (row(m.e, 5) && m.e.length === 5) { const e = this.env = { tod: clamp(m.e[0] / 10, 0, 1e5), cloud: clamp(m.e[2] / 100, 0, 1), rain: clamp(m.e[3] / 100, 0, 1), mist: clamp(m.e[4] / 100, 0, 1) }; g.env.weather = SKIES[m.e[1]] || 'clear'; if (!this.started) Object.assign(g.env, e); }
     // buildings: first the ones that are gone (a gate may stand where a piece of wall was), then the rest
@@ -468,7 +471,9 @@ export class GuestSync {
     } else if (u.kind !== 'unit') return;
     const v = u.nv; for (let f = 0; f < UF; f++) if (mask >> f & 1 && k < r.length) v[f] = r[k++];
     const type = UT[v[0]], own = u.team === 0, fl = u.fl = v[8]; if (type && type !== u.type) { u.batch.release(u.slot); u.type = type; u.d = g.stat(u.team, type); u.batch = g.figures.get(u.team, type); u.slot = u.batch.alloc(); u.scale = u.d.scale || 1; } // (mounted or got down)
-    u.nx = clamp(v[2] / 100, 0, SIZE); u.nz = clamp(v[3] / 100, 0, SIZE); u.nyaw = rad(v[4]); if (neu || (!u.possessed && Math.hypot(u.nx - u.x, u.nz - u.z) > 9)) { u.x = u.nx; u.z = u.nz; u.yaw = u.nyaw; }
+    const x0 = u.nx, z0 = u.nz; u.nx = clamp(v[2] / 100, 0, SIZE); u.nz = clamp(v[3] / 100, 0, SIZE); u.nyaw = rad(v[4]);
+    { const d = neu ? 0 : Math.hypot(u.nx - x0, u.nz - z0), w = d > .03 && d < 4 && !(fl & DEAD) ? clamp(v[7] / 10, 0, 40) / d : 0; u.nvx = w && (u.nx - x0) * w; u.nvz = w && (u.nz - z0) * w; u.nt = this.at; } // where to, and how fast
+    if (neu || (!u.possessed && Math.hypot(u.nx - u.x, u.nz - u.z) > 9)) { u.x = u.nx; u.z = u.nz; u.yaw = u.nyaw; }
     u.hp = v[5]; u.maxHp = Math.max(1, v[6]); if (!u.possessed) { u.speedNow = clamp(v[7] / 10, 0, 40); u.blocking = !!(fl & BLOCKING); u.yOver = v[17] > 0 ? (v[17] - 1000) / 100 : null; }
     if (fl & ROUTED && !u.routed && own && this.started) { if (this.once('rout', 8)) g.onAlert?.(u.nx, u.nz, 'danger', `Your ${u.d.plural} are fleeing! Bring your ${UD[g.heroType(0)].name} close to rally them.`, 2); } u.routed = fl & ROUTED ? T + 1 : 0; u.inspired = !!(fl & INSPIRED); u.morale = clamp(v[13] * 5, 0, 100); if (mask & 256) u.stance = STANCES[fl >> 9 & 3];
     if (fl & BOARDED) { if (!u.boarded) { u.boarded = NOBODY; u.selected = false; if (own && this.a.sel?.includes(u)) this.a.select(this.a.sel.filter(o => o !== u)); } } else u.boarded = null;
@@ -486,7 +491,7 @@ export class GuestSync {
   }
   beast([id, x, z, yaw, hp, f]) {
     const a = RES.get(id), T = this.g.time; if (!a?.animal) return; if (hp < a.hp && this.started) { a.hurtAt = T; if (hp <= 0) a.deadAt = T; } a.hp = Math.max(0, hp); const nx = clamp(x / 100, 0, SIZE), nz = clamp(z / 100, 0, SIZE);
-    a.moving = !!(f & 1) && hp > 0; if (a.nx !== undefined) a.spd = clamp(Math.hypot(nx - a.nx, nz - a.nz) / Math.max(.2, T - a.nT), 0, 12); if (a.nx === undefined || !this.started) { a.x = nx; a.z = nz; a.yaw = rad(yaw); } a.nx = nx; a.nz = nz; a.nyaw = rad(yaw); a.nT = T; if (f & 2) a.biteAt = T; a.angry = f & 4 ? NOBODY : null;
+    a.moving = !!(f & 1) && hp > 0; const neu = a.nx === undefined || !this.started, s = Math.max(.2, T - a.nT); a.nvx = neu ? 0 : (nx - a.nx) / s; a.nvz = neu ? 0 : (nz - a.nz) / s; a.spd = clamp(Math.hypot(a.nvx, a.nvz), 0, 12); if (!a.moving || a.spd > 11) a.nvx = a.nvz = 0; if (neu) { a.x = nx; a.z = nz; a.yaw = rad(yaw); } a.nx = nx; a.nz = nz; a.nyaw = rad(yaw); a.nT = T; if (f & 2) a.biteAt = T; a.angry = f & 4 ? NOBODY : null;
   }
   fall(u) {
     const g = this.g, T = g.time; let foe = T - (u.foeT ?? -9) < 1.5 ? u.foe : null; if (!foe) { let fd = 9; for (const o of g.units) if (o.alive && o.team !== u.team) { const d = dist(o, u); if (d < fd) { fd = d; foe = o; } } }
