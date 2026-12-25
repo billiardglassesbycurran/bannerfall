@@ -238,9 +238,9 @@ def main():
           a.clutter.sync(g); a.pov.unit || document.getElementById('bLead').click(); a.pov.enterRoom(hall); out.room = !!a.pov.room && a.pov.room.it.W; a.pov.exitRoom(true);
           h.x += 14; h.z -= 14; h.hp = h.maxHp = 99999; h.yaw = a.pov.yaw = Math.PI / 2; const foes = [0, 1, 2].map(i => g.spawnUnit(1, 'sword', h.x + 6 + i, h.z)), ally = g.spawnUnit(0, 'sword', h.x + 7, h.z + .6);
           for (const e of foes) { e.hp = e.maxHp = 5000; e.stunT = 1e9; } ally.hp = ally.maxHp = 5000; g.setTask(ally, { type: 'idle' }); for (let i = 0; i < 3; i++) g.update(.05); ally.x = h.x + 7; ally.z = h.z + .6;
-          out.cast = g.useAbility(h, 'fireball'); let n = 0; while (g.shots.length && n++ < 200) g.update(.05); const after = foes.map(e => e.hp); out.fire = (g.zones || []).map(z => z.kind).join();
+          out.cast = g.useAbility(h, 'fireball'); let n = 0; while ((h.cast || g.shots.length) && n++ < 200) g.update(.05); const after = foes.map(e => e.hp); out.fire = (g.zones || []).map(z => z.kind).join();
           for (let i = 0; i < 40; i++) { g.update(.05); a.fx.update(.05); ally.x = h.x + 7; ally.z = h.z + .6; } out.burned = foes.some((e, i) => e.hp < after[i]); out.allyLost = 5000 - ally.hp; out.marks = a.fx.zones.length;
-          h.x += 5; g.useAbility(h, 'frost'); for (let i = 0; i < 14; i++) { g.update(.05); a.fx.update(.05); } out.ice = g.zones.some(z => z.kind === 'ice'); out.slowed = foes.some(e => e.chillT > g.time); return out; }""")
+          h.x += 5; g.useAbility(h, 'frost'); for (let i = 0; i < 26; i++) { g.update(.05); a.fx.update(.05); } out.ice = g.zones.some(z => z.kind === 'ice'); out.slowed = foes.some(e => e.chillT > g.time); return out; }""")
         print('   ', r)
         check(r['hall'] == 8 and len(r['built']) == 3 and r['houseH'] > 3 and r['houseW'] > 4 and r['room'] > 5, 'buildings tower over people: a House is over 3 m tall and 4 m wide, the Town Hall room is roomy')
         check(r['cast'] and r['fire'] == 'fire' and r['burned'] and r['allyLost'] == 0 and r['marks'] >= 1, 'Fireball leaves the ground burning: enemies keep burning, allies are unharmed')

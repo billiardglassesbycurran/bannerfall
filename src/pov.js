@@ -7,6 +7,7 @@ import { NAT } from './nature.js';
 import { M } from './geo.js';
 import { ANIM, gearGeo } from './anim.js';
 import { clamp, angDiff, dist } from './util.js';
+import { setBlock, DODGE } from './duel.js';
 
 const JOY_R = 55;
 // The weapon you see in 1st person: where the hand holds it in the camera's space (x right, y up, z toward you) and how it rests
@@ -182,23 +183,19 @@ export class POVView {
     if (!best) for (const b of g.blds) if (b.alive && b.team !== u.team && g.edgeDist(u, b) < maxD) { const dx = b.x - u.x, dz = b.z - u.z; if ((dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1) > .5) best = b; }
     return best;
   }
-  strike() {
-    const u = this.unit; if (!u || !u.alive || u.cd > 0 || u.blocking) return;
-    const g = this.g, t = this.target, beast = t?.animal ? t : null, body = t && t.kind !== 'bld' ? t : null, rad = o => o.d?.rad ?? o.r ?? .5;
-    u.cd = u.d.cd * .75; u.swingT = 0; this.faceT = .6;
-    if (u.d.ranged) { if (beast) g.povHunt(u, beast); else if (t) g.shoot(u, t, u.d.dmg * 1.2); else this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); return; }
-    if (body) { // lunge toward the target (in 1st person the view stays where you aim it)
-      const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz) || 1, gap = d - rad(t) - u.d.rng * .8;
-      if (gap > 0) { const st = Math.min(gap, .9); g.step(u, dx / d * st, dz / d * st); }
-      if (!this.first) this.yaw += angDiff(this.yaw, Math.atan2(dx, dz)) * .5;
-    }
-    const reach = u.d.rng + .8, near = (o, arc) => { const dx = o.x - u.x, dz = o.z - u.z; return Math.hypot(dx, dz) - rad(o) <= reach && (!arc || Math.abs(angDiff(this.yaw, Math.atan2(dx, dz))) < arc); }; let hit = 0;
-    if (beast) { if (near(t) && g.povHunt(u, t)) hit++; } else if (body && near(t)) { g.damage(t, u.d.dmg * 1.25, u); hit++; }
-    if (u.d.hero) { // the Commander's sweep hits up to 3 (soldiers first, then animals in the way)
-      for (const e of g.units) if (hit < 3 && e.alive && e !== t && e.team !== u.team && near(e, 1.1)) { g.damage(e, u.d.dmg, u); hit++; }
-      for (const a of animals) if (hit < 3 && a !== t && a.alive && a.hp > 0 && near(a, 1.1) && g.povHunt(u, a)) hit++;
-    }
-    if (!hit && t && t.kind === 'bld' && g.edgeDist(u, t) < reach) g.damage(t, u.d.dmg, u);
+  /** A blow: the next one of the combo, a leap when running at an enemy, a kick out of the block. A tap that comes a little early is remembered. */
+  strike(kind) {
+    const u = this.unit, g = this.g, t = this.target; if (!u || !u.alive || u.onShip || this.room) return; this.queued = 0;
+    if (u.d.ranged && !t) { if (g.time - (this.noAimT ?? -9) > 3) { this.noAimT = g.time; this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); } return; }
+    const far = t && t.kind !== 'bld' ? dist(t, u) - (t.d?.rad ?? t.r ?? .5) : 99;
+    if (!kind) kind = u.blocking ? 'kick' : this.running && far > u.d.rng + .9 && far < 5.5 ? 'leap' : null;
+    const m = g.povStrike(u, kind, t); if (!m) { this.queued = performance.now(); return; }
+    this.faceT = .7; const wind = u.blow ? u.blow.at - g.time : .2;
+    if (t && t.kind !== 'bld' && m !== 'shot' && m !== 'heal') { // step into the blow, and turn to face the one aimed at (in 1st person the view stays where you aim it)
+      const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz) || 1, gap = Math.min(far - u.d.rng * .75, m === 'leap' ? 4.2 : 1);
+      if (gap > .05) this.lunge = { x: dx / d * gap / wind, z: dz / d * gap / wind, t: wind };
+      if (!this.first) this.turnTo = { yaw: Math.atan2(dx, dz), t: .3 }; else u.yaw = this.yaw;
+    } else if (!this.first) u.yaw += angDiff(u.yaw, this.yaw) * .6;
   }
   /** Your side's fighting troops for an order. who: 'near' (within 30 m) | 'all' | 'arch' | 'foot' | 'cav' (those three: within 70 m). */
   troops(who) {
@@ -259,9 +256,12 @@ export class POVView {
     const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -fz, rz = fx;
     const sprint = keys.ShiftLeft || keys.ShiftRight || Math.hypot(this.stick.x, this.stick.y) > .95;
-    u.blocking = !!(this.blockHeld || keys.KeyB || keys.ControlLeft) && !u.d.ranged && !u.onShip && !this.room && u.alive; // guard up: blows from the front mostly glance off, but you walk slowly and can't strike
-    const sp = u.d.spd * (u.blocking ? .45 : sprint ? 1.45 : 1) * Math.min(1, Math.hypot(mx, my));
-    let moved = false, mdx = 0, mdz = 0;
+    setBlock(this.g, u, (this.blockHeld || keys.KeyB || keys.ControlLeft) && !u.onShip && !this.room); // guard up: blows from the front mostly glance off, but you walk slowly and can't strike
+    const sp = u.d.spd * (u.blocking ? .45 : u.blow || u.cast ? .55 : sprint ? 1.45 : 1) * Math.min(1, Math.hypot(mx, my));
+    let moved = false, mdx = 0, mdz = 0; this.running = sprint && my > .3;
+    if (this.lunge) { this.g.step(u, this.lunge.x * dt, this.lunge.z * dt); if ((this.lunge.t -= dt) <= 0) this.lunge = null; } // stepping into a blow
+    if (u.dodgeT > this.g.time) this.g.step(u, u.dashX * DODGE.speed * dt, u.dashZ * DODGE.speed * dt);
+    if (this.turnTo) { const k = Math.min(1, dt * 9); this.yaw += angDiff(this.yaw, this.turnTo.yaw) * k * .6; u.yaw += angDiff(u.yaw, this.turnTo.yaw) * Math.min(1, k * 2); if ((this.turnTo.t -= dt) <= 0) this.turnTo = null; }
     if (u.onShip && u.onShip.alive) { // steering a ship from its deck
       const sh = u.onShip, L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4);
       sh.yaw += turn; this.yaw += turn;
@@ -286,7 +286,7 @@ export class POVView {
     // in 3rd person the Commander turns to face where he walks (so you can turn around and run toward the camera);
     // while fighting, in 1st person, or standing still he faces where you look
     this.faceT = Math.max(0, (this.faceT || 0) - dt);
-    if (u.alive) { const want = this.first || this.faceT > 0 || u.onShip ? this.yaw : moved ? Math.atan2(mdx, mdz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * 10); }
+    if (u.alive && !this.turnTo) { const want = this.first || u.blocking || this.faceT > 0 || u.onShip ? this.yaw : moved ? Math.atan2(mdx, mdz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * 10); }
     if (u.onShip) u.speedNow = 0;
     const cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), cp = Math.cos(this.pitch);
     const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
@@ -317,7 +317,7 @@ export class POVView {
         if (t) { document.getElementById('pvtn').textContent = t.animal ? NAME(t) : t.d.name; document.getElementById('pvth').style.width = hp * 5 + '%'; } }
     }
     this.heldWeapon(dt);
-    if (this.holding && u.cd <= 0) this.strike();
+    if (u.cd <= 0 && !u.blow && (this.holding || (this.queued && performance.now() - this.queued < 350))) this.strike();
     if (this.room && !this.room.b.alive) this.exitRoom(true);
     // context buttons
     const act = this.action(), key = act ? act.label + act.sub : '';

@@ -3,7 +3,8 @@
 // The host sends the guest a picture of the battlefield ten times a second; the guest's orders travel back
 // and are carried out on the host. On the guest's screen the teams are swapped, so they always play as "team 0".
 import { resources, takeRes, animals, SIZE } from './world.js';
-import { ABIL } from './game.js';
+import { ABIL, sideOf } from './game.js';
+import { stepBlow, setBlock } from './duel.js';
 
 const PEERJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -96,11 +97,9 @@ function deref(g, x, depth = 0) {
   const o = {}; for (const k of Object.keys(x)) if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') o[k] = deref(g, x[k], depth + 1); return o;
 }
 // methods the guest's buttons and orders call; they run on the host instead (team-number arguments get swapped)
-const RPC = ['cheat', 'cheatAge', 'cheatSpawn', 'trade', 'setTask', 'gather', 'damage', 'shoot', 'useAbility', 'setMount', 'sendPeasants', 'startBuilding', 'unloadAt', 'train', 'research', 'ringBell',
-  'formation', 'farm', 'command', 'cancelTrain', 'build', 'amove', 'moveTo', 'attack', 'ungarrison', 'hunt', 'povHunt'];
+const RPC = ['cheat', 'cheatAge', 'cheatSpawn', 'trade', 'setTask', 'gather', 'povStrike', 'povDodge', 'useAbility', 'setMount', 'sendPeasants', 'startBuilding', 'unloadAt', 'train', 'research', 'ringBell',
+  'formation', 'farm', 'command', 'cancelTrain', 'build', 'amove', 'moveTo', 'attack', 'ungarrison', 'hunt'];
 const TEAM_ARG = { sendPeasants: 0, startBuilding: 0, ringBell: 0, trade: 0, cheat: 0, cheatAge: 0, cheatSpawn: 0 };
-// which argument is "the thing doing it" (must belong to the guest)
-const SUBJ = { damage: 2, shoot: 0 };
 
 /** A task the guest may give its own unit (pov.js, hud.js, main.js), rebuilt from scratch so no odd fields slip through. */
 function safeTask(t, mine) {
@@ -126,6 +125,7 @@ export class HostSync {
     const shoot = g.shoot.bind(g); g.shoot = (src, t, dmg, from, as) => { shoot(src, t, dmg, from, as); if (src && t) this.fx.push(['s', src.id, t.kind === 'unit' ? t.id : -t.id, as === 'fireball' ? 1 : 0]); };
     // the heroes' special attacks: the guest plays the clip and the effects too (Chain Lightning sends the path it took)
     const oz = g.onZone; g.onZone = z => { oz?.(z); this.fx.push(['z', z.kind, +z.x.toFixed(1), +z.z.toFixed(1), z.r, z.life]); };
+    const oc = g.onCast; g.onCast = (u, k, w) => { oc?.(u, k, w); this.fx.push(['c', u.id, k]); }; // the swing or gesture before it lands
     g.onAbility = (u, k) => { oa?.(u, k); this.fx.push(['a', u.id, k, k === 'chain' && u.boltPts ? u.boltPts.flat().map(v => +v.toFixed(1)) : 0]); };
     link.on('rpc', m => this.rpc(m)).on('pov', m => this.pov(m));
   }
@@ -135,7 +135,8 @@ export class HostSync {
     const g = this.a.game, fn = m?.fn; if (!RPC.includes(fn) || g.over || !Array.isArray(m.args) || m.args.length > 6) return;
     let args = deref(g, m.args); if (fn in TEAM_ARG) args[TEAM_ARG[fn]] = 1;
     const ent = v => ENTS.has(v), mine = v => ent(v) && v.team === 1, foe = v => ent(v) && v.kind !== 'res' && v.team !== 1 && v.alive;
-    const s = args[SUBJ[fn] ?? 0], own = v => !v || (Array.isArray(v) ? v.every(own) : mine(v) || (ent(v) && v.kind === 'res'));
+    const s = args[0], // (what does it: must belong to the guest)
+      own = v => !v || (Array.isArray(v) ? v.every(own) : mine(v) || (ent(v) && v.kind === 'res'));
     if (!(fn in TEAM_ARG) && !own(s)) return; // only the guest's own troops and buildings
     if (fn === 'setTask') { args[1] = safeTask(args[1], mine); if (!args[1]) return; }
     const okArg = v => v == null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5) ||
@@ -143,18 +144,14 @@ export class HostSync {
     if (!args.every(okArg)) return;
     const inMap = (x, z) => x > -2 && z > -2 && x < SIZE + 2 && z < SIZE + 2;
     switch (fn) {
-      case 'damage': { // a 1st/3rd-person strike: the guest's possessed unit, in reach, at its real strength, no faster than it can swing
-        const [t, , src] = args; if (!src.alive || !src.possessed || !foe(t)) return;
-        const reach = (src.d.rng || 1.5) + 2.5 + (t.d?.rad || 0); if ((t.kind === 'bld' ? g.edgeDist(src, t) : Math.hypot(t.x - src.x, t.z - src.z)) > reach) return;
-        if (!this.swing(src, 3)) return; args[1] = Math.min(+args[1] || 0, src.d.dmg * 1.25 * (1 + .1 * (src.vet || 0))); break;
-      }
-      case 'shoot': { const [src, t] = args; if (!src.alive || !src.possessed || !src.d.ranged || !foe(t) || Math.hypot(t.x - src.x, t.z - src.z) > src.d.rng + 5 || !this.swing(src, 1)) return;
-        args = [src, t, Math.min(+args[2] || 0, src.d.dmg * 1.2 * (1 + .1 * (src.vet || 0)))]; break; } // the shot starts at the unit, never where the guest says
+      case 'povStrike': { // a blow in hero view: duel.js decides when it lands and what it hits (its clock may run a blink behind the guest's)
+        const [u, kind, mark] = args; if (!u?.possessed || (kind != null && kind !== 'leap' && kind !== 'kick') || (mark && !(foe(mark) || (ent(mark) && mark.animal)))) return; if (u.cd < .1) u.cd = 0; if (u.blow && u.blow.at - g.time < .05) stepBlow(g, Object.assign(u, { blow: { ...u.blow, at: g.time } })); break; }
+      case 'povDodge': if (!args[0]?.possessed || !Number.isFinite(args[1]) || !Number.isFinite(args[2])) return; break;
+      case 'useAbility': if (args[2] && !foe(args[2])) args[2] = null; break;
       case 'trade': if (!['f', 'w', 's'].includes(args[1])) return; args[2] = !!args[2]; break;
       case 'cheatSpawn': args[4] = Math.max(1, Math.min(20, args[4] | 0)); if (!inMap(args[2], args[3])) return; break;
       case 'sendPeasants': if (!ent(args[1]) || args[1].kind !== 'res') return; args[2] = Math.max(1, Math.min(50, args[2] | 0)); break;
       case 'startBuilding': args[4] = (args[4] || []).filter(u => mine(u) && u.kind === 'unit' && u.type === 'peasant'); break; // only the guest's own villagers build
-      case 'povHunt': if (!ent(args[1]) || args[1].kind !== 'res') return; break; // game.povHunt checks reach and swing speed itself
       case 'gather': case 'hunt': if (!ent(args[1]) || args[1].kind !== 'res') return; break;
       case 'farm': case 'build': if (!mine(args[1]) || args[1].kind !== 'bld') return; break;
       case 'moveTo': case 'amove': case 'unloadAt': if (!inMap(args[1], args[2])) return; break;
@@ -163,22 +160,17 @@ export class HostSync {
     }
     try { g[fn](...args); } catch (e) { console.warn('rpc', fn, e); }
   }
-  /** Attack-speed limit for the guest's own strikes: up to `per` hits (the Commander's sweep) per swing of the weapon. */
-  swing(u, per) {
-    const T = this.a.game.time; if (T - (u.netSwing ?? -9) >= u.d.cd * .7) { u.netSwing = T; u.netHits = 0; }
-    return ++u.netHits <= per;
-  }
   pov({ id, on, x, z, yaw, blk }) {
     const g = this.a.game, u = g.units.find(u => u.id === id && u.team === 1 && u.alive); if (!u) return;
     if (on && ![x, z, yaw].every(Number.isFinite)) return;
     if (on && u.possessed) { // no teleporting: at most a little faster than the unit can run since the last update, and only where it could stand
-      const T = g.time, max = u.d.spd * 1.6 * Math.max(.1, Math.min(1, T - (u.povT ?? T))) + .6, d = Math.hypot(x - u.x, z - u.z);
+      const T = g.time, max = (u.dodgeT > T - .15 ? 9 : u.d.spd * 1.6) * Math.max(.1, Math.min(1, T - (u.povT ?? T))) + .6, d = Math.hypot(x - u.x, z - u.z);
       if (d > max) { x = u.x + (x - u.x) / d * max; z = u.z + (z - u.z) / d * max; }
       const ok = g.walkFor(u)(x | 0, z | 0) || g.blds.some(b => b.alive && b.team === 1 && g.edgeDist({ x, z }, b) < .6) || g.units.some(s => s.alive && s.team === 1 && s.d.ship && Math.hypot(s.x - x, s.z - z) < 7); // inside own buildings, on own ships' decks
       if (!ok) { x = u.x; z = u.z; }
       u.povT = T;
     } else if (on) u.povT = g.time;
-    u.possessed = !!on; u.blocking = !!on && blk === 1 && !u.d.ranged; if (on) { u.x = x; u.z = z; u.yaw = yaw; u.speedNow = Math.min(u.d.spd, Math.hypot(x - (u.lx ?? x), z - (u.lz ?? z)) * 10); u.lx = x; u.lz = z; this.a.game.setTask(u, { type: 'idle' }); }
+    u.possessed = !!on; setBlock(g, u, on && blk === 1); if (on) { u.x = x; u.z = z; u.yaw = yaw; u.speedNow = Math.min(u.d.spd, Math.hypot(x - (u.lx ?? x), z - (u.lz ?? z)) * 10); u.lx = x; u.lz = z; this.a.game.setTask(u, { type: 'idle' }); }
   }
   update(dt) {
     if ((this.t += dt) < .1) return; this.t = 0;
@@ -186,7 +178,7 @@ export class HostSync {
     const T = [g.T[1], g.T[0]].map(T => ({ ...T, techs: [...T.techs] }));
     const u = g.units.map(u => [u.id, u.type, sw(u.team), +u.x.toFixed(2), +u.z.toFixed(2), +u.yaw.toFixed(2), Math.round(u.hp), Math.round(u.maxHp), +u.speedNow.toFixed(1), +Math.min(u.swingT, 9).toFixed(2),
       (u.dead ? 1 : 0) | (u.routed ? 2 : 0) | (u.boarded ? 4 : 0) | (u.inspired ? 8 : 0), +(u.aimK || 0).toFixed(2), +(u.drawK || 0).toFixed(2), Math.round(u.morale ?? 100), u.vet || 0, u.kills || 0,
-      u.task.type, u.task.res?.id ?? (u.task.b?.id ?? 0), u.carry ? [u.carry.rt, Math.round(u.carry.amt)] : 0, u.cargo?.length || 0]);
+      u.task.type, u.task.res?.id ?? (u.task.b?.id ?? 0), u.carry ? [u.carry.rt, Math.round(u.carry.amt)] : 0, u.cargo?.length || 0, u.engT > g.time - .06 && !u.d.ranged ? +u.cd.toFixed(2) : 0]); // (last: time to the next blow of a soldier in a fight, so the guest sees the weapon go up)
     const b = g.blds.filter(b => b.alive).map(b => [b.id, b.type, sw(b.team), b.cx, b.cz, b.built ? 1 : 0, +b.progress.toFixed(3), Math.round(b.hp), Math.round(b.maxHp), b.queue.map(q => [q.type || '', q.tech || '', +q.t.toFixed(2)]), b.cargo?.length || 0]);
     const r = []; for (const x of resources) { const a = x.alive ? Math.round(x.amt) : 0; if (this.resSent.get(x.id) !== a) { this.resSent.set(x.id, a); r.push([x.id, a]); } }
     const an = animals.filter(a => a.alive).map(a => [a.id, +a.x.toFixed(2), +a.z.toFixed(2), +a.yaw.toFixed(2), a.hp, a.moving ? 1 : 0]);
@@ -201,7 +193,8 @@ export class GuestSync {
     const g = app.game; g.puppet = true; g.checkEnd = () => {}; g._shoot = g.shoot.bind(g);
     // start from an empty field: everything arrives from the host
     for (const u of g.units) u.batch.release(u.slot); g.units.length = 0; for (const b of g.blds) g.unplace(b); g.blds.length = 0; g.hero = { alive: false };
-    for (const fn of RPC) g[fn] = (...args) => this.call(fn, args);
+    const own = { povStrike: g.povStrike.bind(g), povDodge: g.povDodge.bind(g) }; // my own blows start at once on my screen; the host decides what they hit
+    for (const fn of RPC) g[fn] = (...args) => { if (own[fn]) { const r = own[fn](...args); if (r) this.call(fn, args); return r; } return this.call(fn, args); };
     link.on('snap', m => this.apply(m));
   }
   call(fn, args) {
@@ -241,28 +234,33 @@ export class GuestSync {
     // units
     const seenU = new Set();
     for (const row of m.u) {
-      const [id, type, team, x, z, yaw, hp, maxHp, spd, swingT, fl, aim, draw, morale, vet, kills, tt, tid, carry, cargo] = row; seenU.add(id);
+      const [id, type, team, x, z, yaw, hp, maxHp, spd, swingT, fl, aim, draw, morale, vet, kills, tt, tid, carry, cargo, wind] = row; seenU.add(id);
       let u = g.units.find(v => v.id === id);
       if (!u) { u = g.spawnUnit(team, type, x, z); u.id = id; u.x = x; u.z = z; u.yaw = yaw; if (team === 0 && u.d.hero) g.hero = u; }
       if (u.type !== type) { u.batch.release(u.slot); u.type = type; u.d = g.stat(team, type); u.batch = g.figures.get(team, type); u.slot = u.batch.alloc(); if (team === 0 && u.d.hero) g.hero = u; }
       if (!u.possessed) { u.nx = x; u.nz = z; u.nyaw = yaw; }
       const lost = team === 0 && hp < u.hp - 2; if (lost && performance.now() - (this.alertT || 0) > 6000) { this.alertT = performance.now(); g.onAlert?.(x, z); }
+      if (hp < u.hp - 2) { u.hitT = g.time; if (u.hp - hp > maxHp * .03 && g.time - (u.flinchAt ?? -9) > 1.1) { u.flinchAt = g.time; u.flinchN = Math.random() * 8 | 0; } } if (wind > 0) { u.cd = wind; u.engT = g.time; }
       Object.assign(u, { hp, maxHp, speedNow: spd, morale, vet, kills, routed: fl & 2 ? 1 : 0, inspired: !!(fl & 8), aimK: aim, drawK: draw, boarded: fl & 4 ? u.boarded || {} : null });
-      if (swingT < u.swingT) u.swingT = swingT; else if (swingT > u.swingT + .3) u.swingT = swingT;
+      if (!u.possessed) { if (swingT < u.swingT) u.swingT = swingT; else if (swingT > u.swingT + .3) u.swingT = swingT; } // (the one I play as swings when I say so)
       u.carry = carry ? { rt: carry[0], amt: carry[1] } : null; if (u.cargo) u.cargo = Array(cargo).fill(null);
       const res = tt === 'gather' ? resources.find(r => r.id === tid) : null, bt = tid ? g.blds.find(b => b.id === tid) : null;
       if (u.task.type !== tt || (res && u.task.res !== res)) u.task = { type: tt, res, b: bt, t: bt };
-      if (fl & 1 && u.alive) { u.alive = false; u.dead = true; u.deathT = 0; u.selected = false; g.onUnitDeath?.(u); }
+      if (fl & 1 && u.alive) { let foe = null, fd = 9; for (const v of g.units) if (v.alive && v.team !== u.team) { const d = Math.hypot(v.x - u.x, v.z - u.z); if (d < fd) { fd = d; foe = v; } } u.fell = sideOf(u, foe); u.alive = false; u.dead = true; u.deathT = 0; u.selected = false; g.onUnitDeath?.(u); }
     }
     for (let i = g.units.length - 1; i >= 0; i--) { const u = g.units[i]; if (!seenU.has(u.id)) { u.batch.release(u.slot); g.units.splice(i, 1); } }
     // arrows and hits for show
     for (const f of m.fx) {
       if (f[0] === 's') { const s = g.units.find(u => u.id === f[1]), t = f[2] > 0 ? g.units.find(u => u.id === f[2]) : g.blds.find(b => b.id === -f[2]); if (s && t) g.shootVisual(s, t, f[3] === 1 ? 'fireball' : undefined); }
       else if (f[0] === 'z') { const [, kind, x, z, r, life] = f; if (['fire', 'ice', 'scorch'].includes(kind) && [x, z, r, life].every(Number.isFinite) && r > 0 && r < 8 && life >= 0 && life < 20) g.onZone?.({ kind, x, z, r, life }); } // a spell's mark on the ground, for show
+      else if (f[0] === 'c') { // a hero begins a special attack: the wind-up
+        const u = g.units.find(v => v.id === f[1]), k = f[2];
+        if (u && Object.prototype.hasOwnProperty.call(ABIL, k)) { const w = ABIL[k].wind || 0; u.spec = k === 'spear' ? null : k; u.specAt = g.time + w; if (k === 'spear') u.swingT = -w; g.onCast?.(u, k, w); }
+      }
       else if (f[0] === 'a') { // a hero's special attack: the clip and the effects (checked: a known ability, a unit we have, a short list of numbers)
         const u = g.units.find(v => v.id === f[1]), k = f[2];
         if (u && Object.prototype.hasOwnProperty.call(ABIL, k)) {
-          u.spec = k === 'spear' ? null : k; u.specAt = g.time; u.swingT = 0;
+          u.spec = k === 'spear' ? null : k; if (Math.abs((u.specAt ?? -9) - g.time) > .3) u.specAt = g.time; u.swingT = 0;
           const n = Array.isArray(f[3]) && f[3].length <= 18 && f[3].every(Number.isFinite) ? f[3] : null; u.boltPts = n ? Array.from({ length: n.length / 3 | 0 }, (_, i) => n.slice(i * 3, i * 3 + 3)) : null;
           if (k === 'frost') for (const o of g.units) if (o.team !== u.team && Math.hypot(o.x - u.x, o.z - u.z) < 5.5) o.frozenT = g.time + 3;
           g.onAbility?.(u, k);

@@ -7,6 +7,7 @@ import { buildingMesh, buildingGeo, arrowGeo, boltGeo, stoneGeo, ringGeo, wakeMa
 import { M } from './geo.js';
 import { stepEnv, isNight } from './sky.js';
 import { angDiff, clamp, dist } from './util.js';
+import { strike, stepBlow, dodge, guard } from './duel.js';
 
 const CARRY = 10, RATE = { f: .9, w: .75, g: .65, s: .6 };
 const ringMats = [0x8dff7a, 0xff6a5a].map(c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
@@ -14,20 +15,23 @@ export const bldAt = new Array(N * N).fill(null);
 const wakeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 let nextId = 1;
-/** Commander abilities: name, cooldown (s), what it does. */
+/** Commander abilities: name, cooldown (s), what it does. wind = seconds from the order to the moment it lands (the swing or the casting gesture before it). */
 export const ABIL = {
-  spin: { who: 'hero', name: 'Whirlwind', key: 'R', cd: 16, desc: 'A spinning great-sword sweep: hits every enemy within 3 m hard and throws them back' },
-  slam: { who: 'hero', name: 'Earthshaker', key: 'T', cd: 20, desc: 'A crushing overhead blow: four times the damage to the enemy in front; everyone close by is hurt and stunned for 2 s' },
-  spear: { who: 'hero', name: 'Spear Throw', key: 'Y', cd: 9, desc: 'Hurl a spear at an enemy up to 16 m away for heavy damage' },
+  spin: { who: 'hero', name: 'Whirlwind', key: 'R', cd: 16, wind: 0.2, desc: 'A spinning great-sword sweep: hits every enemy within 3 m hard and throws them back' },
+  slam: { who: 'hero', name: 'Earthshaker', key: 'T', cd: 20, wind: 0.6, desc: 'A crushing overhead blow: four times the damage to the enemy in front; everyone close by is hurt and stunned for 2 s' },
+  spear: { who: 'hero', name: 'Spear Throw', key: 'Y', cd: 9, wind: 0.2, desc: 'Hurl a spear at an enemy up to 16 m away for heavy damage' },
   // the Wizard's spells
-  fireball: { who: 'wizard', name: 'Fireball', key: 'R', cd: 12, desc: 'Hurl a ball of fire at an enemy up to 18 m away: it bursts and burns everyone within 3 m' },
-  frost: { who: 'wizard', name: 'Frost Nova', key: 'T', cd: 18, desc: 'A blast of ice around the Wizard: enemies within 5 m are hurt and frozen solid for 3 s' },
-  chain: { who: 'wizard', name: 'Chain Lightning', key: 'Y', cd: 14, desc: 'Lightning strikes an enemy up to 16 m away and leaps to up to 4 more close by' },
+  fireball: { who: 'wizard', name: 'Fireball', key: 'R', cd: 12, wind: 0.4, desc: 'Hurl a ball of fire at an enemy up to 18 m away: it bursts and burns everyone within 3 m' },
+  frost: { who: 'wizard', name: 'Frost Nova', key: 'T', cd: 18, wind: 0.5, desc: 'A blast of ice around the Wizard: enemies within 5 m are hurt and frozen solid for 3 s' },
+  chain: { who: 'wizard', name: 'Chain Lightning', key: 'Y', cd: 14, wind: 0.38, desc: 'Lightning strikes an enemy up to 16 m away and leaps to up to 4 more close by' },
 };
 /** The special attacks a hero has: the Commander's (Whirlwind, Earthshaker, Spear Throw) or the Wizard's spells. */
 export const abilsOf = u => Object.keys(ABIL).filter(k => ABIL[k].who === (u?.d?.magic ? 'wizard' : 'hero'));
 /** Which hero a side plays with: 'hero' (the Commander) or 'wizard'. */
 export const HERO_KINDS = ['hero', 'wizard'];
+/** Working villagers: seconds from one stroke of the axe, pick, hammer or hoe to the next (sound, chips and the animation all follow it). */
+export const WORK_BEAT = 1.15;
+const WINDUP = .28, WINDUP_BOW = .45; // a soldier who has just come into reach needs this long to raise his weapon / draw before the first blow
 export const RANKS = ['', 'Veteran', 'Elite', 'Champion'];
 const MAX_POP = 200;
 const CASTLE_HOLD = 300; // seconds a Castle must stand to win Castle mode
@@ -45,6 +49,9 @@ function counterMul(a, t) {
   if (a.cannon && t.ship) m *= 1.4;                                                // cannonballs hole hulls
   return m;
 }
+/** Which side of t the other one is on: 'f' in front, 'b' behind, 'l' or 'r'. */
+export function sideOf(t, s) { if (!s || s === t || s.x === undefined) return ''; const a = angDiff(t.yaw, Math.atan2(s.x - t.x, s.z - t.z)); return Math.abs(a) < .8 ? 'f' : Math.abs(a) > 2.35 ? 'b' : a > 0 ? 'l' : 'r'; }
+const POSE = {}, JOB = { w: 'chop', g: 'mine', s: 'mine', f: 'berries' }; // (one pose object, reused: syncVisuals runs for every unit every frame)
 export class Game {
   constructor({ scene, figures, Q, mode, diff, civs = ['franks', 'franks'] }) {
     this.landWalk = [];
@@ -457,7 +464,7 @@ export class Game {
     let m = 1; if (src?.d?.vsHorse && t.d.horse) m = 3;
     if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || .3;
     if (t.kind === 'unit' && src?.d?.vsBld) m = .7; // catapults are clumsy against single soldiers
-    if (t.blocking && t.possessed && src && src !== t && Math.abs(angDiff(t.yaw, Math.atan2(src.x - t.x, src.z - t.z))) < 1.25) { m *= .3; this.onBlock?.(t, src); } // a blow caught on the guard (1st/3rd person Block)
+    if (t.possessed && src && src !== t) { const k = guard(this, t, src); if (!k) return; m *= k; } // hero view: dodged, parried or caught on the guard
     let rear = false;
     if (t.kind === 'unit' && src?.kind === 'unit') {
       if (!src.possessed) m *= PACE; // fights last longer, so manoeuvre matters
@@ -474,6 +481,7 @@ export class Game {
     const amt = Math.max(1, dmg * m - arm);
     if (t.kind === 'unit' && t.morale !== undefined) this.shake(t, amt / t.maxHp * 55 + (rear ? 6 : 0));
     t.hp -= amt; t.hitT = this.time; this.onHit?.(t, src, amt);
+    if (t.kind === 'unit') { t.fell = sideOf(t, src); if (amt > t.maxHp * .03 && this.time - (t.flinchAt ?? -9) > 1.1) { t.flinchAt = this.time; t.flinchN = Math.random() * 8 | 0; } } // reel from a real blow now and then; fall away from the last one
     if (t.team === 0 && t.kind === 'unit' && t.type !== 'peasant' && this.time - (this.lastArmyPing || 0) > 6) { this.lastArmyPing = this.time; this.onAlert?.(t.x, t.z); }
     if (t.kind === 'unit' && src && src.alive && !t.possessed) {
       const busy = t.task.type === 'attack' && t.task.t.alive && t.task.t.kind === 'unit';
@@ -492,26 +500,38 @@ export class Game {
   /** The hero type a side plays with ('hero' or 'wizard'). */
   heroType(team) { return HERO_KINDS.includes(this.heroKind?.[team]) ? this.heroKind[team] : 'hero'; }
   abilityLeft(u, k) { return Math.max(0, (u.abil?.[k] || 0) - this.time); }
-  /** The Commander's special attacks (ABIL). Returns false when recharging, or (Spear Throw) when no enemy is in range. */
-  useAbility(u, k) {
-    if (!u?.alive || !u.d.hero || !ABIL[k] || !abilsOf(u).includes(k) || this.abilityLeft(u, k) > 0 || u.stunT > this.time) return false;
-    const T = this.time, fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), dmg = u.d.dmg * (1 + .1 * (u.vet || 0)), foe = o => o.alive && o.team !== u.team && !o.d.ship && !o.boarded && !o.d.fly;
-    const beasts = (x, z, r, k) => { for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - x, a.z - z) - (a.r || .5) <= r && hurtAnimal(a, dmg * k, u, T)) this.onHunt?.(a); }; // the blows that hit all round catch animals too
-    let spear = null;
-    const RANGE = { spear: 16, fireball: 18, chain: 16 };
-    if (RANGE[k]) { // the enemy most nearly in front (or the one being fought), within range
-      const R = RANGE[k], cur = u.task?.type === 'attack' && u.task.t?.kind === 'unit' && foe(u.task.t) && dist(u, u.task.t) <= R ? u.task.t : null;
-      let bs = -1e9; if (cur) spear = cur; else this.unitsNear(u.x, u.z, R, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz); if (d > R) return; const s = (dx * fx + dz * fz) / (d || 1) * 10 - d; if (s > bs) { bs = s; spear = o; } });
-      if (!spear) return false;
+  /** Can a hero's special attack hit this one? */
+  foeOf(u, o) { return o.alive && o.team !== u.team && !o.d.ship && !o.boarded && !o.d.fly; }
+  /** The Commander's special attacks (ABIL). Starts the swing (or the casting gesture); landAbility() does the rest when it lands.
+   *  mark = the enemy the player is aiming at. Returns false when recharging, or (thrown things) when no enemy is in range. */
+  useAbility(u, k, mark) {
+    if (!u?.alive || !u.d.hero || !Object.prototype.hasOwnProperty.call(ABIL, k) || !abilsOf(u).includes(k) || this.abilityLeft(u, k) > 0 || u.stunT > this.time || u.cast) return false;
+    const T = this.time, fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), R = { spear: 16, fireball: 18, chain: 16 }[k], foe = o => this.foeOf(u, o); let t = null;
+    if (R) { // the one aimed at, or being fought, or else the enemy most nearly in front
+      const cur = u.task?.type === 'attack' && u.task.t?.kind === 'unit' ? u.task.t : null, ok = o => o?.kind === 'unit' && foe(o) && dist(u, o) <= R;
+      if (ok(mark)) t = mark; else if (ok(cur)) t = cur;
+      else { let bs = -1e9; this.unitsNear(u.x, u.z, R, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz), cos = (dx * fx + dz * fz) / (d || 1); if (d > R || (u.possessed && cos < .6 && d > 2.5)) return; const s = cos * 10 - d; if (s > bs) { bs = s; t = o; } }); }
+      if (!t) return false;
     }
     (u.abil || (u.abil = {}))[k] = T + ABIL[k].cd;
+    const wind = ABIL[k].wind || 0; u.cast = { k, t, at: T + wind }; u.spec = k === 'spear' ? null : k; u.specAt = T + wind; u.cd = Math.max(u.cd, wind + .55); u.path = null;
+    if (k === 'spear') u.swingT = -wind; // (an ordinary overhand blow)
+    this.onCast?.(u, k, wind); return true;
+  }
+  /** Counts down a hero's special attack; it lands even if he is walking, but a stun breaks it off. */
+  stepCast(u, dt) {
+    const c = u.cast; if (u.stunT > this.time) { u.cast = null; u.spec = null; return; }
+    if (c.t) this.face(u, Math.atan2(c.t.x - u.x, c.t.z - u.z), dt * 1.5);
+    if (this.time >= c.at) { u.cast = null; this.landAbility(u, c.k, c.t); }
+  }
+  landAbility(u, k, spear) {
+    const T = this.time, fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), dmg = u.d.dmg * (1 + .1 * (u.vet || 0)), foe = o => this.foeOf(u, o); u.swingT = 0;
+    const beasts = (x, z, r, k) => { for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - x, a.z - z) - (a.r || .5) <= r && hurtAnimal(a, dmg * k, u, T)) this.onHunt?.(a); }; // the blows that hit all round catch animals too
     if (k === 'spin') { // Whirlwind: everyone within 3 m is hit and thrown back
-      u.swingT = 0; u.spec = 'spin'; u.specAt = T;
       this.unitsNear(u.x, u.z, 4.5, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz) || 1; if (d - (o.d.rad || .4) > 3) return; this.damage(o, dmg * 2.2, u); if (o.alive && !o.d.horse) this.step(o, dx / d * 1.4, dz / d * 1.4); });
       beasts(u.x, u.z, 3, 2.2);
     }
     if (k === 'slam') { // Earthshaker: triple damage in front, splash and a 2 s stun around the blow
-      u.swingT = 0; u.spec = 'slam'; u.specAt = T;
       const cx = u.x + fx * 1.6, cz = u.z + fz * 1.6; let main = null, md = 2.6, hit = 0;
       this.unitsNear(cx, cz, 4, o => { if (!foe(o)) return; const d = Math.hypot(o.x - cx, o.z - cz); if (d < md) { md = d; main = o; } });
       this.unitsNear(cx, cz, 4, o => { if (!foe(o) || Math.hypot(o.x - cx, o.z - cz) - (o.d.rad || .4) > 2.8) return; this.damage(o, o === main ? dmg * 4 : dmg * 1.5, u); hit++; if (o.alive) { o.stunT = T + 2; o.path = null; } });
@@ -520,17 +540,15 @@ export class Game {
       u.slamAt = { x: cx, z: cz };
     }
     if (k === 'fireball') { // a slow ball of fire that bursts where it lands
-      u.swingT = 0; u.spec = 'fireball'; u.specAt = T; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1);
       this.shoot(u, spear, dmg * 3.2, null, 'fireball');
     }
     if (k === 'frost') { // Frost Nova: everyone within 5 m is hurt and frozen
-      u.swingT = 0; u.spec = 'frost'; u.specAt = T;
       this.unitsNear(u.x, u.z, 6.5, o => { if (!foe(o)) return; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d - (o.d.rad || .4) > 5) return; this.damage(o, dmg * 1.6, u); if (o.alive) { o.stunT = T + 3; o.frozenT = T + 3; o.path = null; } });
       this.addZone('ice', u.x, u.z, 5, 8, u); // the ground stays frozen: enemies crossing it are slowed
       beasts(u.x, u.z, 5, 1.6);
     }
     if (k === 'chain') { // Chain Lightning: strikes the target, then leaps to the nearest enemy not yet hit (up to 5 in all)
-      u.swingT = 0; u.spec = 'chain'; u.specAt = T; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1);
+      if (!spear.alive) this.unitsNear(spear.x, spear.z, 6, o => { if (foe(o) && (!spear.alive || dist(o, u) < dist(spear, u))) spear = o; }); // the target fell first: the next one takes it
       const hit = [spear], pts = [[u.x, u.y + 1.7 * (u.scale || 1), u.z]]; let cur = spear, d = dmg * 2.6;
       while (cur) {
         pts.push([cur.x, cur.y + 1, cur.z]); this.damage(cur, d, u); d *= .8;
@@ -540,20 +558,12 @@ export class Game {
       }
       u.boltPts = pts; for (const o of hit) this.addZone('scorch', o.x, o.z, .9, 0, u);
     }
-    if (k === 'spear') { u.swingT = 0; u.spec = null; this.face?.(u, Math.atan2(spear.x - u.x, spear.z - u.z), 1); this.shoot(u, spear, dmg * 3); const s = this.shots[this.shots.length - 1]; if (s) { s.mesh.scale.set(1.4, 1.4, 2.6); s.spear = true; } }
-    this.onAbility?.(u, k); return true;
+    if (k === 'spear') { this.shoot(u, spear, dmg * 3); const s = this.shots[this.shots.length - 1]; if (s) { s.mesh.scale.set(1.4, 1.4, 2.6); s.spear = true; } }
+    this.onAbility?.(u, k);
   }
-  /** A blow or shot at an animal from 1st/3rd person (pov.js). Online guests call it too, so it checks everything itself:
-   *  a possessed unit, a living animal within reach, and no more blows than one swing of the weapon can land. */
-  povHunt(u, a) {
-    if (!u?.alive || !u.possessed || !u.d.dmg || !a?.animal || !a.alive || !(a.hp > 0)) return false;
-    const T = this.time; if (T - (u.huntAt ?? -9) >= (u.d.cd || 1) * .7) { u.huntAt = T; u.huntN = 0; }
-    if (++u.huntN > (u.d.ranged ? 1 : 3) || Math.hypot(a.x - u.x, a.z - u.z) - (a.r || .5) > (u.d.rng || 1.5) + (u.d.ranged ? 5 : 2.5)) return false;
-    const dmg = u.d.dmg * (1 + .1 * (u.vet || 0));
-    if (u.d.ranged) { this.shoot(u, a, dmg * 1.2); const s = this.shots[this.shots.length - 1]; if (s) s.hunt = a; }
-    else if (hurtAnimal(a, dmg * 1.25, u, T)) this.onHunt?.(a);
-    return true;
-  }
+  // ---------- fighting by hand (hero view: duel.js) ----------
+  povStrike(u, kind, mark) { return strike(this, u, kind, mark); }
+  povDodge(u, x, z) { return dodge(this, u, x, z); }
   kill(t) {
     t.alive = false; t.hp = 0;
     if (t.kind === 'unit') {
@@ -660,7 +670,7 @@ export class Game {
     const dx = wp.x - u.x, dz = wp.z - u.z, d = Math.hypot(dx, dz), sp = u.d.spd * dt;
     if (d <= sp + .05) { u.x = wp.x; u.z = wp.z; u.pi++; if (u.pi >= u.path.length) { u.path = null; return true; } }
     else this.step(u, dx / d * sp, dz / d * sp);
-    u.speedNow = u.d.spd; this.face(u, Math.atan2(dx, dz), dt);
+    u.speedNow = u.d.spd * (u.chillT > this.time ? .5 : 1); this.face(u, Math.atan2(dx, dz), dt);
     return false;
   }
   step(u, dx, dz) {
@@ -671,12 +681,16 @@ export class Game {
     if (ok(u.x, nz)) { u.z = nz; return true; }
     u.repath = Math.min(u.repath || 0, .2); return false;
   }
+  /** In reach of the enemy: the first blow of a fight needs a moment to be raised (after that, blows follow at the weapon's own pace, even while chasing). */
+  engage(u) { if (this.time - (u.engT ?? -9) > 1.5) u.cd = Math.max(u.cd, u.d.ranged ? WINDUP_BOW : WINDUP); u.engT = this.time; u.spec = u.cast ? u.spec : null; }
   face(u, a, dt) { u.yaw += angDiff(u.yaw, a) * Math.min(1, dt * 10); }
 
   // ---------------- per-unit AI ----------------
   updateUnit(u, dt) {
     u.cd -= dt; u.swingT += dt; u.speedNow = 0; u.think -= dt;
     { const mv = Math.hypot(u.x - u.px, u.z - u.pz); u.px = u.x; u.pz = u.z; u.run = mv > u.d.spd * dt * .55 ? Math.min(20, u.run + mv) : Math.max(0, u.run - dt * 5); }
+    if (u.blow) stepBlow(this, u);
+    if (u.cast) { this.stepCast(u, dt); if (u.cast && !u.possessed) return; } // in the middle of a special attack
     if (u.stunT > this.time && !u.possessed) { u.path = null; return; } // stunned (Earthshaker): reeling, can't move or fight
     u.braced = u.d.vsHorse && u.task.type !== 'move' && u.run < .5;
     if (u.d.regen && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + u.d.regen * dt);
@@ -684,7 +698,7 @@ export class Game {
       if ((u.healT = (u.healT || 0) - dt) <= 0) {
         u.healT = 1; let n = 0, far = null, fd = 14;
         this.unitsNear(u.x, u.z, 14, o => { if (!o.alive || o.team !== u.team || o === u || o.hp >= o.maxHp || o.d.ship) return; const d = Math.hypot(o.x - u.x, o.z - u.z); if (d < 4.5 && n < 4) { o.hp = Math.min(o.maxHp, o.hp + u.d.heal); n++; } else if (d < fd) { fd = d; far = o; } });
-        if (n) { u.swingT = 0; this.onHeal?.(u); } else if (far && u.task.type === 'idle') this.moveTo(u, far.x, far.z);
+        if (n) { if (u.swingT > 1.9) u.swingT = 0; this.onHeal?.(u); } else if (far && u.task.type === 'idle') this.moveTo(u, far.x, far.z);
       }
     }
     if (u.possessed) return;
@@ -713,7 +727,7 @@ export class Game {
         if (e.animal && e.kind === 'res') { // hunting an animal (any troop)
           if (!e.alive || e.hp <= 0) { this.setTask(u, { type: 'idle' }); break; }
           if (this.reachDist(u, e) <= u.d.rng + (u.d.ranged ? 0 : .3)) {
-            u.path = null; this.face(u, Math.atan2(e.x - u.x, e.z - u.z), dt);
+            this.engage(u); u.path = null; this.face(u, Math.atan2(e.x - u.x, e.z - u.z), dt);
             if (u.cd <= 0) { u.cd = u.d.cd; u.swingT = 0; if (u.d.ranged) { this.shoot(u, e, u.d.dmg); this.shots[this.shots.length - 1].hunt = e; } else if (hurtAnimal(e, u.d.dmg, u, this.time)) this.onHunt?.(e); }
           } else { u.repath = Math.min(u.repath || 0, .6); this.goTo(u, e.x, e.z, Math.max(u.d.rng * .8, .9), dt); }
           break;
@@ -723,7 +737,7 @@ export class Game {
         if (u.stance === 'hold' && this.reachDist(u, e) > rng) { this.setTask(u, { type: 'idle' }); break; } // hold ground: never chase
         if (u.stance === 'defensive' && t.auto && t.home && Math.hypot(u.x - t.home.x, u.z - t.home.z) > 9) { this.moveTo(u, t.home.x, t.home.z); break; }
         if (this.reachDist(u, e) <= rng) {
-          u.path = null; this.face(u, Math.atan2(e.x - u.x, e.z - u.z), dt);
+          this.engage(u); u.path = null; this.face(u, Math.atan2(e.x - u.x, e.z - u.z), dt);
           if (u.cd <= 0) {
             u.cd = u.d.cd; u.swingT = 0;
             if (u.d.ranged) { this.shoot(u, e, u.d.dmg); if (e.kind === 'unit' && !e.d.ranged && dist(u, e) < 2.2 && !u.d.horse) u.cd *= 1.7; } // archers are clumsy up close
@@ -756,7 +770,7 @@ export class Game {
         const b = t.b, T = this.T[u.team];
         if (!b.alive || b.hp >= b.maxHp) { this.setTask(u, { type: 'idle' }); break; }
         if (this.edgeDist(u, b) <= (b.d.dock ? 2.4 : 1.0) || (u.near === b && this.edgeDist(u, b) < 3.2)) {
-          u.path = null; this.face(u, Math.atan2(b.x - u.x, b.z - u.z), dt); if (u.swingT > .6) u.swingT = 0;
+          u.path = null; this.face(u, Math.atan2(b.x - u.x, b.z - u.z), dt); if (u.swingT > WORK_BEAT) { u.swingT = 0; this.onWork?.(u, 'knock'); }
           const add = Math.min(b.maxHp - b.hp, b.maxHp / (b.d.time * 3) * dt), cost = add * .08;
           if (T.w < cost) { if (u.team === 0 && this.time - (this.lastRepWarn || 0) > 8) { this.lastRepWarn = this.time; this.toast('Not enough wood to repair.', 2); } this.setTask(u, { type: 'idle' }); break; }
           T.w -= cost; b.hp += add; b.nbNow = (b.nbNow || 0) + 1;
@@ -781,7 +795,7 @@ export class Game {
         if (u.carry && (u.carry.rt !== r.rt || u.carry.amt >= this.T[u.team].carry)) { this.setTask(u, { type: 'return', back: t }); break; }
         if (r.animal && r.hp > 0) { // hunting: walk up and strike with the peasant's own weapon and stats (big animals fight back: see bears())
           const reach = (u.d.rng || 1.2) + (r.r || .5);
-          if (Math.hypot(u.x - r.x, u.z - r.z) <= reach) { u.path = null; this.face(u, Math.atan2(r.x - u.x, r.z - u.z), dt); if (u.cd <= 0) { u.cd = u.d.cd || 1.3; u.swingT = 0; if (hurtAnimal(r, u.d.dmg, u, this.time)) this.onHunt?.(r); } }
+          if (Math.hypot(u.x - r.x, u.z - r.z) <= reach) { this.engage(u); u.path = null; this.face(u, Math.atan2(r.x - u.x, r.z - u.z), dt); if (u.cd <= 0) { u.cd = u.d.cd || 1.3; u.swingT = 0; if (hurtAnimal(r, u.d.dmg, u, this.time)) this.onHunt?.(r); } }
           else { u.repath = Math.min(u.repath || 0, .6); this.goTo(u, r.x, r.z, reach * .8, dt); }
           break;
         }
@@ -789,7 +803,7 @@ export class Game {
           u.path = null; this.face(u, Math.atan2(r.x - u.x, r.z - u.z), dt);
           const got = takeRes(r, RATE[r.rt] * (r.animal ? 1.4 : 1) * dt * this.gatherMul(u.team) * (this.civ[u.team].gather?.[r.rt] || 1) * this.T[u.team].gm[r.rt] * (r.fish ? this.T[u.team].fish : 1));
           u.carry = u.carry || { rt: r.rt, amt: 0 }; u.carry.amt += got; u.work = true;
-          if (u.swingT > .7) { u.swingT = 0; this.onWork?.(u, r.rt === 'w' ? 'chop' : r.rt === 'g' || r.rt === 's' ? 'stone' : null); }
+          if (u.swingT > WORK_BEAT) { u.swingT = 0; this.onWork?.(u, r.rt === 'w' ? 'chop' : r.rt === 'g' || r.rt === 's' ? 'stone' : null); }
         } else if (this.goTo(u, r.x, r.z, r.r + (u.d.ship ? 1.6 : .8), dt)) { // the path ended just short (a carcass or bush off the cell grid): walk straight in
           const dx = r.x - u.x, dz = r.z - u.z, l = Math.hypot(dx, dz) || 1, sp = Math.min(u.d.spd * dt, l); this.step(u, dx / l * sp, dz / l * sp); this.face(u, Math.atan2(dx, dz), dt);
         }
@@ -800,7 +814,7 @@ export class Game {
         if (u.carry && (u.carry.rt !== 'f' || u.carry.amt >= this.T[u.team].carry)) { this.setTask(u, { type: 'return', back: t }); break; }
         if (Math.hypot(u.x - b.x, u.z - b.z) < 1.3) {
           const got = Math.min(b.food, RATE.f * .85 * dt * this.gatherMul(u.team)); b.food -= got;
-          u.carry = u.carry || { rt: 'f', amt: 0 }; u.carry.amt += got; if (u.swingT > .9) u.swingT = 0;
+          u.carry = u.carry || { rt: 'f', amt: 0 }; u.carry.amt += got; if (u.swingT > WORK_BEAT) { u.swingT = 0; this.onWork?.(u, 'dig'); }
           if (b.food <= 0) { this.kill(b); if (u.team === 0) this.toast('A farm is exhausted. Build a new one.'); }
         } else this.goTo(u, b.x + .3, b.z + .3, .4, dt);
         break;
@@ -826,7 +840,7 @@ export class Game {
           break;
         }
         if (this.edgeDist(u, b) <= (b.d.dock ? 2.4 : 1.0) || (u.near === b && this.edgeDist(u, b) < 3.2)) {
-          u.path = null; this.face(u, Math.atan2(b.x - u.x, b.z - u.z), dt); if (u.swingT > .6) { u.swingT = 0; this.onWork?.(u, 'knock'); }
+          u.path = null; this.face(u, Math.atan2(b.x - u.x, b.z - u.z), dt); if (u.swingT > WORK_BEAT) { u.swingT = 0; this.onWork?.(u, 'knock'); }
           b.nbNow = (b.nbNow || 0) + 1; // every builder adds their share, so more builders finish faster
           const add = dt / b.d.time * (this.civ[u.team].build || 1) * (this.cheatOn(u.team, 'build') ? 40 : 1); b.progress = Math.min(1, b.progress + add); b.hp = Math.min(b.maxHp, b.hp + add * b.maxHp);
           if (b.progress >= 1) { b.built = true; if (b.mesh.isMesh) b.mesh.geometry = buildingGeo(b.type, b.team, { ...this.look(b.team), conn: this.wallConn(b) }); this.onBuilt?.(b); this.recount(); if (b.team === 0 && (!b.d.wall || b.d.gate)) this.toast(`${b.d.name} complete.`); }
@@ -950,7 +964,7 @@ export class Game {
   puppetUpdate(dt) {
     this.time += dt; this.rebuildHash(); this.fow?.update(dt); this.updateShots(dt);
     if ((this.moraleT = (this.moraleT || 0) + dt) >= 1) { this.moraleT = 0; this.envNews(); }
-    for (const u of this.units) { u.swingT += dt; if (u.dead) u.deathT += dt; }
+    for (const u of this.units) { u.swingT += dt; u.cd -= dt; if (u.blow) stepBlow(this, u); if (u.dead) u.deathT += dt; }
     this.blds = this.blds.filter(b => b.alive);
   }
   /** An arrow/bolt/stone for show only (online guest): flies, but hurts nobody. */
@@ -972,7 +986,12 @@ export class Game {
         u.aimK = (u.aimK || 0) + ((engaged ? 1 : 0) - (u.aimK || 0)) * Math.min(1, dt * 6);
         u.drawK = clamp(1 - u.cd / u.d.cd, 0, 1);
       }
-      u.batch.set(u.slot, { x: u.x, y, z: u.z, yaw: u.yaw, scale: u.scale, s: Math.sin(u.phase) * .7 * k, swing: sw, tilt, hidden: u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.fow.see(u.x, u.z)), aim: u.aimK || 0, draw: u.drawK || 0, fl: u.d.fly ? this.time * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0, dt: u.frozenT > this.time ? 0 : dt /* frozen by Frost Nova: held still */, spd: u.frozenT > this.time ? 0 : u.speedNow, swT: u.swingT, spec: u.spec && Math.abs(u.swingT - (this.time - u.specAt)) < .1 ? u.spec : null, dead: u.dead, dT: u.deathT, work: u.task.type === 'gather' || u.task.type === 'build' || u.task.type === 'farm' || u.task.type === 'repair' });
+      const T = this.time, held = u.frozenT > T, tk = u.task, o = POSE, job = u.type !== 'peasant' ? null : tk.type === 'gather' ? (tk.res?.animal ? (tk.res.hp > 0 ? 'hunt' : 'butcher') : JOB[tk.res?.rt]) : tk.type === 'farm' ? 'farm' : tk.type === 'build' || tk.type === 'repair' ? 'build' : null;
+      o.x = u.x; o.y = y; o.z = u.z; o.yaw = u.yaw; o.scale = u.scale; o.s = Math.sin(u.phase) * .7 * k; o.swing = sw; o.tilt = tilt; o.hidden = u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.fow.see(u.x, u.z));
+      o.aim = u.aimK || 0; o.draw = u.drawK || 0; o.fl = u.d.fly ? T * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0; o.dt = held ? 0 : dt; o.spd = held ? 0 : u.speedNow; // frozen by Frost Nova: held still
+      o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && !u.d.ranged ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
+      o.fight = T - (u.engT ?? -99) < 2.5 || T - (u.hitT ?? -99) < 3; o.job = job; o.work = !!job && job !== 'hunt' && u.speedNow === 0; o.beat = WORK_BEAT; o.load = tk.type === 'return' ? u.carry?.rt : null;
+      u.batch.set(u.slot, o);
       if (u.d.ship) {
         if (!u.wake && u.alive) { u.wake = new THREE.Mesh(wakeGeo, wakeMaterial().clone()); this.scene.add(u.wake); }
         if (u.wake) {

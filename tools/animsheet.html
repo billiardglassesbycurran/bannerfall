@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Bannerfall clip contact sheet (dev tool)</title>
+<style>html,body{margin:0;background:#8fa3b0;font:12px sans-serif}canvas{display:block}.l{position:absolute;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000;left:4px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+// Rows of still frames of any clips on any unit type, with its real gear.  ?kind=hero&c=gs_slash,gs_kick&n=10&yaw=.6 [&t=.3-.9 = only that stretch] [&tool=1 = a villager's tool] [&lo = the light model]
+import * as THREE from 'three';
+import { ANIM, AnimBatch, loadAnim, loadLazy } from '../src/anim.js?anim=1';
+const q = new URLSearchParams(location.search), kind = q.get('kind') || 'hero', names = q.get('c').split(','), N = +(q.get('n') || 10), yaw = +(q.get('yaw') || .6), [t0, t1] = (q.get('t') || '0-0').split('-').map(Number);
+const K = ANIM.kinds[kind]; for (const [i, n] of names.entries()) K.clips['x' + i] = n;
+await loadAnim(true); if (ANIM.kinds[kind] && !ANIM.rigs[K.model]) await loadLazy();
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); document.body.append(R.domElement);
+const S = new THREE.Scene(); S.background = new THREE.Color(0x8fa3b0); S.add(new THREE.HemisphereLight(0xffffff, 0x8a7a60, 2.4)); const s = new THREE.DirectionalLight(0xffffff, 3); s.position.set(-4, 8, 8); S.add(s);
+const rowH = 2.75, colW = +(q.get('w') || 2.1), W = colW * N, H = rowH * names.length, cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, -80, 80); cam.position.set(0, 0, 20);
+if (q.has('lo') && ANIM.rigs[K.model].lod) ANIM.rigs[K.model].parts = ANIM.rigs[K.model].lod; // &lo = the light model
+const b = new AnimBatch(S, 0, kind, N * names.length + 1, false, 0x2c50a8), rig = ANIM.rigs[K.model], m = new THREE.Matrix4(), Y = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion().setFromAxisAngle(Y, yaw), one = new THREE.Vector3(1, 1, 1); let k = 0;
+names.forEach((n, r) => {
+  const c = rig.table[n], y = H / 2 - (r + 1) * rowH + .35, d = document.createElement('div'); d.className = 'l'; d.style.top = (r / names.length * innerHeight + 2) + 'px'; d.textContent = n + (c ? ' ' + c.dur.toFixed(2) + 's' + (c.pace ? ' pace ' + c.pace.toFixed(2) : '') : ' MISSING'); document.body.append(d); if (!c) return;
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(W, .02), new THREE.MeshBasicMaterial({ color: 0x445533 })); g.position.set(0, y, -10); S.add(g);
+  for (let i = 0; i < N; i++) { const a = t0, e = t1 || c.dur, t = a + (e - a) * i / (N - 1); b.alloc(); b.raw(k, m.compose(new THREE.Vector3(-W / 2 + colW * (i + .5), y, 0), Q, one), c.start + Math.min(c.n - 1, Math.round(t * 30)), +(q.get('tool') || 0)); k++; }
+});
+b.flush(); R.render(S, cam); window.done = true;
+</script>

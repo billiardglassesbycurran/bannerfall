@@ -1,28 +1,26 @@
-// Animated soldiers: real skeleton animation (walk, run, attack, work, death...) for whole armies at once.
+// Animated soldiers: real skeleton animation (march, guard, cut, block, flinch, fall, work...) for whole armies at once.
 //
-// How it works: CC0 KayKit characters (assets/anim/, see tools/kaykit.py) are loaded once and every frame of every
-// clip is "baked" into one texture per character (a row of bone positions per frame). Each unit type is then a single
-// instanced mesh, and the graphics card poses every soldier itself by reading that soldier's current row.
-// So 200 animated swordsmen still cost one draw call.
+// How it works: characters (assets/anim/) are loaded once and every frame of every clip is "baked" into one texture per
+// character (a row of bone positions per frame; rig.js reads and mixes the clips). Each unit type is then a single instanced
+// mesh, and the graphics card poses every soldier itself by reading that soldier's current row, blended with a second row
+// (the next frame, or the move he is coming out of) so nothing snaps. So 200 animated swordsmen still cost one draw call.
+// Only units the camera can see are drawn; small ones, and every shadow, use the light model <file>_lo.glb (tools/blender/lod.py).
+// The unit you play as in hero view is posed bone by bone on the processor instead (live.js).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
 
-const FPS = 30;
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
-// Character files (they all share one skeleton, so the knight's clips play on every one of them).
-// team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
+// Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
 const MODELS = {
-  knight: { file: 'char_knight.glb', team: [[.83, 1.03, .35, 1, 1], [.022, .075, .3, .62, .8]] },   // red cape/plume/badge; copper belt and straps
-  rogue: { file: 'char_rogue.glb', team: [[.3, .53, .3, 1, 1]] },                                    // green tunic
-  hooded: { file: 'char_hooded.glb', team: [[.3, .53, .3, 1, 1]] },                                  // green hood, cape and tunic
   // realistic characters from Mixamo (Adobe; free for use inside games): realistic proportions, motion-captured clips (mx_clips.glb)
   paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.1, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
   mxarcher: { file: 'mx_archer.glb', mixamo: 1, bright: 1.6, team: [[0, 1, 0, .2, .9, .2]] },                 // dark leather, dyed
   mxpeasant: { file: 'mx_peasant.glb', mixamo: 1, team: [[.03, .1, .35, .62, .85]] },              // striped trousers
   // God mode only: loaded when a God-mode game starts (lazy), so ordinary players never download them
-  warrok: { file: 'mx_warrok.glb', mixamo: 1, lazy: 1, team: [] },        // troll
-  demon: { file: 'mx_demon.glb', mixamo: 1, lazy: 1, team: [] },          // demon
+  warrok: { file: 'mx_warrok.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },        // troll
+  demon: { file: 'mx_demon.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },          // demon
   skeleton: { file: 'mx_skeleton.glb', mixamo: 1, lazy: 1, team: [] },    // skeleton warriors
   dragon: { file: 'creature_dragon.glb', animal: 1, lazy: 1, height: 4.0 }, // "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY)
   brute: { file: 'mx_brute.glb', mixamo: 1, team: [[0, 1, 0, .2, .9, .17]] },                         // bare-chested, tattooed; trousers dyed
@@ -43,71 +41,75 @@ const MODELS = {
   fox: { file: '../paid/animal_fox.glb', animal: true, height: .55, optional: 1 },
   bear: { file: 'animal_bear.glb', animal: true, height: 1.5, bright: .82 }, // realistic brown bear (WildMesh 3D, Sketchfab, CC BY)
 };
-const CLIP_FILES = ['char_knight.glb', 'rig_tools.glb', 'rig_ranged.glb']; // where the KayKit characters' clips come from
-const MX_CLIPS = ['mx_clips.glb', 'mx_magic.glb']; // every Mixamo character shares one skeleton, so they share these clips (mx_magic: the Wizard's spell casting)
-// Unit types that use animated models: which character, which of its attachments show, extra gear, and which clip plays for what.
-// atk = how the attack clip is played: start `from` seconds in (the blow lands the moment the game strikes), at `rate`, for `len` seconds.
-const WALK = { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', death: 'Death_A' };
+// Every Mixamo character shares one skeleton, so they share these clips (mx_magic: spell casting; mx_combat: guards, blows, flinches, falls, sidesteps: tools/combat_clips.py)
+const MX_CLIPS = ['mx_clips.glb', 'mx_magic.glb', 'mx_combat.glb'];
+// Unit types: which character, which of its pieces show (parts / hide), extra gear, and which clip plays for what (clip names: see rig.js).
+// idle = at ease, guard = an enemy is close, jog = the marching pace of foot soldiers (about 3 m/s).
+// hits = blows taken in turn: [clip, the moment the weapon lands, end, speed] (seconds in the clip); hurts = flinches: [clip, from, to];
+// deaths = [clip, from, speed, which side the blow came from: f(ront) b(ack) l r]; spec = the heroes' special moves, like hits.
+const SH = '|ss_idle'; // the left arm keeps the shield up
+const CUT = ['gs_slash*gs_slash' + SH, .7, 1.16, 1.25], CHOP = ['gs_over*gs_over' + SH, .98, 1.52, 1.35], WHIRL = ['ss_atk2', .63, 1.2, 1.25], LOW = ['ss_atk3', .8, 1.38, 1.3];
+const G1 = ['gs_slash', .7, 1.18, 1.25], G2 = ['gs_slash2', .93, 1.36, 1.25], G3 = ['gs_slash2', 1.79, 2.24, 1.25], G4 = ['gs_slash2', 2.7, 3.15, 1.25], GO = ['gs_over', .98, 1.6, 1.3];
+const FALLS = [['d_back', 1.32, 1.15, 'f'], ['gs_death', .35, 1.25, 'f'], ['gs_death2', .3, 1.2, 'f'], ['ss_death', .1, 1.2, 'f'], ['d_fwd', 1.3, 1.15, 'b'], ['d_left', .95, 1.1, 'r'], ['d_right', 1.2, 1.1, 'l']];
+const SHURT = [['ss_guardup', .12, .6], ['gs_hit2*gs_hit2' + SH, .16, .72]], GHURT = [['gs_hit1', .14, .78], ['gs_hit2', .16, .8]];
+const JOG = 'ss_walk>ss_run@3';
+const SS = { idle: 'idle+ss_idle', guard: 'ss_idle', walk: 'ss_walk', jog: JOG, run: 'ss_run', block: 'ss_block' }, GS = { idle: 'idle+gs_idle', guard: 'gs_idle', walk: 'gs_walk', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' };
+const BOW = { idle: 'idle+bow_idle', guard: 'bow_idle', walk: 'bow_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'bow_draw', shoot: 'bow_draw' }, XB = { idle: 'idle+xb_idle', guard: 'xb_idle', walk: 'xb_walk', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'xb_fire', shoot: 'xb_fire' };
+const quick = (hits, r) => hits.map(h => [h[0], h[1], h[2], r]);
 const KINDS = {
-  sword: { model: 'knight', show: ['1H_Sword', 'Badge_Shield', 'Knight_Helmet', 'Knight_Cape'], clips: { ...WALK, attack: '1H_Melee_Attack_Slice_Diagonal' } },
-  spear: { model: 'knight', show: ['Round_Shield', 'Knight_Helmet'], gear: ['spear'], clips: { ...WALK, attack: '1H_Melee_Attack_Stab' }, atk: { from: .5, rate: 1.5, len: .6 } },
-  hero: { model: 'knight', look: 'gold', show: ['2H_Sword', 'Knight_Helmet', 'Knight_Cape'], clips: { ...WALK, idle: '2H_Melee_Idle', attack: '2H_Melee_Attack_Slice' }, atk: { from: .3, rate: 1.3, len: .6 } },
-  archer: { model: 'hooded', show: ['Rogue_Cape'], gear: ['bow', 'quiver'], ranged: 'bow', clips: { ...WALK, attack: '1H_Melee_Attack_Chop', aim: 'Ranged_Bow_Draw', shoot: 'Ranged_Bow_Release' } },
-  crossbow: { model: 'hooded', show: ['2H_Crossbow'], ranged: 'xbow', clips: { ...WALK, attack: '1H_Melee_Attack_Chop', aim: '2H_Ranged_Aiming', shoot: '2H_Ranged_Shoot' } },
-  peasant: { model: 'rogue', show: [], gear: ['axe'], clips: { ...WALK, attack: '1H_Melee_Attack_Chop', work: 'Chopping' }, atk: { from: .3, rate: 1.2, len: .6 } },
-};
-// Realistic Mixamo soldiers (replace the KayKit ones above). parts = which pieces of the character show.
-// standing still: legs and hips from a relaxed stance (feet side by side, 'idle' = Mixamo "Unarmed Idle"), arms and weapon from the weapon's own idle
-const SS = { idle: 'idle+ss_idle', walk: 'ss_walk', run: 'ss_run', death: 'ss_death' }, GS = { idle: 'idle+gs_idle', walk: 'gs_walk', run: 'ss_run*gs_run', death: 'gs_death' }; // gs_run's own strides are short: at marching speed its legs scurried
-const BOW = { idle: 'idle+bow_idle', walk: 'bow_walk', run: 'ss_run*bow_run', death: 'ss_death' }, XB = { idle: 'idle+xb_idle', walk: 'xb_walk', run: 'ss_run*bow_run', death: 'ss_death', attack: 'ss_atk4', aim: 'xb_fire', shoot: 'xb_fire' };
-Object.assign(KINDS, {
-  sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
-  spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], show: [], gear: ['spear'], clips: { ...SS, attack: 'ss_atk4' }, atk: { from: .3, rate: 1.4, len: .6 } },
-  legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...SS, attack: 'ss_atk3' }, atk: { from: .45, rate: 1.4, len: .7 } },
+  sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword'], clips: SS, hits: [CUT, WHIRL, CHOP, LOW], hurts: SHURT },
+  spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
+  legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
-  hero: { model: 'uriel', look: 'regal', show: [], gear: ['greatsword'], clips: { idle: 'idle*ss_idle|idle', walk: 'ss_walk*bow_walk|idle', run: 'ss_run*gs_run', death: 'gs_death', attack: 'gs_slash', spin: 'gs_spin', slam: 'gs_slash2' }, atk: { from: .38, rate: 1.25, len: .62 },
-    // a four-blow combo: the single slash, then the three cuts of the great-sword combo clip (clip, from, to in seconds; blade fastest at .6 / .78 / 1.7 / 2.62)
-    combo: { rate: 1.25, hits: [['gs_slash', .38, 1.15], ['gs_slash2', .56, 1.32], ['gs_slash2', 1.48, 2.25], ['gs_slash2', 2.4, 3.15]] } },
-  wizard: { model: 'ganfaul', show: [], gear: ['staff'], clips: { idle: 'm_idle*idle', walk: 'm_walk*ss_walk|idle', run: 'm_run*ss_run|idle', death: 'm_death', attack: 'm_bolt', fireball: 'm_fire', frost: 'm_nova', chain: 'm_chain' }, atk: { from: .45, rate: 1.5, len: .9 }, size: 1.02 },
-  guard: { model: 'cguard1', look: 'steel', show: [], gear: ['greatsword', 'crest'], clips: { ...GS, attack: 'gs_slash' }, atk: { from: .3, rate: 1.25, len: .7 }, size: 1.06 },
-  halberd: { model: 'cguard2', look: 'black', show: [], gear: ['halberd', 'crest'], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.3, len: .7 } },
-  berserker: { model: 'brute', show: [], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.4, len: .6 } },
-  archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], show: [], ranged: 'bow', clips: { ...BOW, attack: 'ss_atk4', aim: 'bow_draw', shoot: 'bow_draw' } },
-  crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], show: [], gear: ['xbow'], ranged: 'xbow', clips: XB },
-  repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], show: [], gear: ['xbow'], ranged: 'xbow', clips: XB },
-  peasant: { model: 'brute', hide: ['Weapon'], show: [], gear: ['axe'], clips: { idle: 'idle+xb_idle', walk: 'xb_walk', run: 'ss_run*bow_run', death: 'ss_death', attack: 'gs_attack', work: 'gs_attack' }, atk: { from: .3, rate: 1.3, len: .6 } },
-});
+  hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: { idle: 'idle*ss_idle|idle', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
+    // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
+    hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
+  wizard: { model: 'ganfaul', gear: ['staff'], clips: { idle: 'm_idle*idle', guard: 'm_idle', walk: 'm_walk*ss_walk|idle', jog: JOG + '*ss_run|idle', run: 'm_run*ss_run|idle', block: 'm_guard_idle' },
+    hits: [['m_bolt', .93, 1.7, 1.45], ['m_bolt2', .85, 1.6, 1.45], ['m_bolt3', .95, 1.75, 1.45]], inTurn: 1, hurts: [['h_front', .05, .7], ['h_left', .05, .7]], spec: { fireball: ['m_fire', .9, 2, 1.5], frost: ['m_nova', .9, 2, 1.5], chain: ['m_chain', .9, 2, 1.5] }, size: 1.02 },
+  guard: { model: 'cguard1', look: 'steel', gear: ['greatsword', 'crest'], clips: GS, hits: [G1, G2, GO, G3], hurts: GHURT, size: 1.06 },
+  halberd: { model: 'cguard2', look: 'black', gear: ['halberd', 'crest'], clips: GS, hits: [GO, G1, G2], hurts: GHURT },
+  berserker: { model: 'brute', clips: GS, hits: quick([G2, G3, G4, G1, GO], 1.45), hurts: GHURT },
+  archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: BOW, hurts: GHURT },
+  crossbow: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
+  repeater: { model: 'mxarcher', look: 'lacquer', parts: ['Body', 'Helmet', 'Extra'], gear: ['xbow'], ranged: 'xbow', clips: XB, hurts: GHURT },
+  healer: { model: 'mxpeasant', gear: ['staff'], clips: { idle: 'm_idle*idle', walk: 'm_walk*ss_walk|idle', jog: JOG + '*ss_run|idle' }, hits: [['m_bolt2', .85, 1.5, 1.2]], hurts: [['h_front', .05, .7]] },
+  // villagers: a tool and a move for every job (tools = pieces shown only while they are in use: see TOOL)
+  peasant: { model: 'brute', hide: ['Weapon'], tools: ['axe', 'pick', 'hammer', 'hoe', 'logs', 'sack', 'basket'],
+    clips: { idle: 'idle', guard: 'gs_idle', walk: 'ss_walk*idle', jog: JOG + '*f_carry', run: 'ss_run', carry: JOG + '*xb_walk', berries: 'f_pull', butcher: 'f_dig' },
+    // stroke jobs: [clip, the moment the tool lands, from, to]: one stroke per work beat of the game, so sound, chips and tool agree
+    work: { chop: ['gs_slash', .72, .2, 1.24], mine: ['gs_over', .98, .32, 1.62], build: ['idle+ss_atk4', .52, .1, .98], farm: ['gs_over', .98, .32, 1.62] }, hits: [G1, GO], hurts: GHURT },
+};
 // God mode monsters
 Object.assign(KINDS, {
-  troll: { model: 'warrok', show: [], gear: ['bigaxe'], clips: { ...GS, attack: 'gs_slash' }, atk: { from: .3, rate: 1.1, len: .8 } },
-  demon: { model: 'demon', show: [], clips: { ...GS, attack: 'gs_attack' }, atk: { from: .3, rate: 1.2, len: .7 } },
-  skeleton: { model: 'skeleton', show: [], gear: ['axe'], clips: { ...SS, attack: 'ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
-  dragon: { model: 'dragon', show: [], clips: { idle: 'Flying', walk: 'Flying', run: 'Flying', death: 'Flying' }, noAttack: 1, pace: { walk: 2.6, run: 99, runAt: 99 } },
+  troll: { model: 'warrok', gear: ['bigaxe'], clips: GS, hits: quick([GO, G1, G2], 1.05) },
+  demon: { model: 'demon', clips: GS, hits: quick([G2, G3, G1, GO], 1.15) },
+  skeleton: { model: 'skeleton', gear: ['axe'], clips: { ...SS, guard: 'gs_idle' }, hits: [G1, WHIRL, GO], hurts: GHURT },
+  dragon: { model: 'dragon', clips: { idle: 'Flying', walk: 'Flying', run: 'Flying', death: 'Flying' }, pace: { walk: 2.6, run: 99, runAt: 99 } },
 });
 // animals: pace = ground speed each clip was made for, runAt = speed where walking turns into a gallop
 const BEAST = { idle: 'Idle', walk: 'Walk', run: 'Gallop', death: 'Death' };
-const HORSE = { model: 'horse', show: [], clips: BEAST, noAttack: 1, pace: { walk: 1.9, run: 6.2, runAt: 3.2 }, cloth: 1 };
+const HORSE = { model: 'horse', clips: BEAST, pace: { walk: 1.9, run: 6.2, runAt: 3.2 }, cloth: 1 };
 Object.assign(KINDS, {
-  deer: { model: 'deer', show: [], clips: { idle: 'Eat', walk: 'Walk', run: 'Run', death: 'Death' }, noAttack: 1, pace: { walk: 1.3, run: 5.5, runAt: 2.4 }, minRate: .6 }, // grazes when standing
-  bear: { model: 'bear', show: [], clips: { idle: 'Eat', walk: 'Walk', run: 'Run', attack: 'Attack', death: 'Death' }, atk: { from: .2, rate: 1.2, len: 1.1 }, pace: { walk: 1.1, run: 5, runAt: 1.8 }, minRate: .6 },
-  cow: { model: 'cow', show: [], clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, noAttack: 1, pace: { walk: 1.2, run: 4.5, runAt: 1.8 } },
-  sheep: { model: 'sheep', show: [], clips: { idle: 'Eat', walk: 'Walk', run: 'Run', death: 'Death' }, noAttack: 1, pace: { walk: .9, run: 3.5, runAt: 1.6 } }, // grazes when standing
-  eagle: { model: 'eagle', show: [], clips: { idle: 'Fly', walk: 'Fly', run: 'Fly', death: 'Fly' }, noAttack: 1, pace: { walk: 1, run: 99, runAt: 99 } },
-  wolf: { model: 'wolf', show: [], clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Attack', death: 'Death' }, atk: { from: .15, rate: 1.4, len: .6 }, pace: { walk: 1.3, run: 6, runAt: 2.6 }, minRate: .6 },
-  boar: { model: 'boar', show: [], clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Attack', death: 'Death' }, atk: { from: .15, rate: 1.3, len: .8 }, pace: { walk: .9, run: 5, runAt: 2 }, minRate: .6 },
-  fox: { model: 'fox', show: [], clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, noAttack: 1, pace: { walk: 1, run: 6.5, runAt: 2.4 }, minRate: .6 },
+  deer: { model: 'deer', clips: { idle: 'Eat', walk: 'Walk', run: 'Run', death: 'Death' }, pace: { walk: 1.3, run: 5.5, runAt: 2.4 }, minRate: .6 }, // grazes when standing
+  bear: { model: 'bear', clips: { idle: 'Eat', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Attack', .2, 1.52, 1.2]], pace: { walk: 1.1, run: 5, runAt: 1.8 }, minRate: .6 },
+  cow: { model: 'cow', clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, pace: { walk: 1.2, run: 4.5, runAt: 1.8 } },
+  sheep: { model: 'sheep', clips: { idle: 'Eat', walk: 'Walk', run: 'Run', death: 'Death' }, pace: { walk: .9, run: 3.5, runAt: 1.6 } }, // grazes when standing
+  eagle: { model: 'eagle', clips: { idle: 'Fly', walk: 'Fly', run: 'Fly', death: 'Fly' }, pace: { walk: 1, run: 99, runAt: 99 } },
+  wolf: { model: 'wolf', clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Attack', .15, .99, 1.4]], pace: { walk: 1.3, run: 6, runAt: 2.6 }, minRate: .6 },
+  boar: { model: 'boar', clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Attack', .15, 1.19, 1.3]], pace: { walk: .9, run: 5, runAt: 2 }, minRate: .6 },
+  fox: { model: 'fox', clips: { idle: 'Idle', walk: 'Walk', run: 'Run', death: 'Death' }, pace: { walk: 1, run: 6.5, runAt: 2.4 }, minRate: .6 },
   h_bay: { ...HORSE },
   h_light: { ...HORSE, coat: { Main: 0x7a4a26, Main_Dark: 0x4a2a14, Main_Light: 0xa8743e, Hair: 0x2a1a10 } },
   h_dark: { ...HORSE, coat: { Main: 0x2a1c14, Main_Dark: 0x17100c, Main_Light: 0x3c2a1e, Hair: 0x0c0a08 } },
-  h_white: { ...HORSE, coat: { Main: 0xd9d4c8, Main_Dark: 0xa8a294, Main_Light: 0xf2efe6, Hair: 0xe8e2d2, Muzzle: 0x8a7f74 } },
+  h_white: { ...HORSE, coat: { Main: 0xaea89c, Main_Dark: 0x6e6a64, Main_Light: 0xc4bfb3, Hair: 0x8f8a80, Muzzle: 0x5a524b } },
 });
 // riders: seated lower body, with the fighting clips played on the upper body only ("seat+clip")
-const SIT = 'sit', RIDE = { idle: SIT, walk: SIT, run: SIT, death: 'ss_death' };
+const SIT = 'sit', RIDE = { idle: SIT, walk: SIT, run: SIT }, RFALL = [['d_left', 1.5, 1.2, ''], ['ss_death', .6, 1.2, '']], ride = hits => hits.map(h => [SIT + '+' + h[0], h[1], h[2], h[3]]);
 Object.assign(KINDS, {
-  r_knight: { model: 'paladin', parts: ['Body', 'Helmet', 'Sword', 'Shield'], show: [], clips: { ...RIDE, attack: SIT + '+ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
-  r_hero: { model: 'uriel', look: 'regal', show: [], gear: ['greatsword'], clips: { ...RIDE, attack: SIT + '+ss_atk2' }, atk: { from: .35, rate: 1.3, len: .7 } },
-  r_light: { model: 'heraklios', show: [], gear: ['spear'], clips: { ...RIDE, attack: SIT + '+ss_atk4' }, atk: { from: .3, rate: 1.4, len: .6 } },
-  r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], show: [], ranged: 'bow', clips: { ...RIDE, attack: SIT + '+ss_atk4', aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' } },
+  r_knight: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword'], clips: RIDE, hits: ride([CUT, CHOP]), deaths: RFALL },
+  r_hero: { model: 'uriel', look: 'regal', gear: ['greatsword'], clips: RIDE, hits: ride([G1, G2, GO]), inTurn: 1, deaths: RFALL },
+  r_light: { model: 'heraklios', gear: ['spear'], clips: { ...RIDE, guard: SIT + '+~spear_idle' }, hits: ride([['~spear_thrust', .42, .95, 1.15]]), deaths: RFALL },
+  r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], ranged: 'bow', clips: { ...RIDE, aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' }, deaths: RFALL },
 });
 // mounted unit types: [horse, rider]
 const MOUNTS = { knight: ['h_bay', 'r_knight'], crusader: ['h_white', 'r_knight'], lightcav: ['h_light', 'r_light'], horsearcher: ['h_dark', 'r_archer'], khanguard: ['h_dark', 'r_archer'], herohorse: ['h_white', 'r_hero'] };
@@ -119,20 +121,29 @@ export function animWanted() {
   try { const v = JSON.parse(localStorage.getItem('bf.settings') || '{}').animOn; return v === undefined ? ANIM_DEFAULT : !!v; } catch { return ANIM_DEFAULT; }
 }
 
+
+const deathsOf = def => def.deaths || (MODELS[def.model].mixamo ? FALLS : def.clips.death ? [[def.clips.death, 0, 1, '']] : []);
+/** Every clip a unit type can play. */
+const clipsOf = def => [...Object.values(def.clips), ...[def.hits, def.hurts, deathsOf(def), Object.values(def.work || {}), Object.values(def.spec || {})].flatMap(l => (l || []).map(h => h[0]))];
+const namesFor = id => [...new Set(Object.values(KINDS).filter(k => k.model === id).flatMap(clipsOf))];
+/** The light model that goes with a character file (none = the detailed one is used everywhere). */
+const loOf = (get, id) => id === 'dragon' ? null : get(MODELS[id].file.replace('.glb', '_lo.glb')).catch(() => null);
 const LAZY = {};
 /** Load and bake the God-mode creatures (dragon, troll, demon, skeleton) the first time a God-mode game starts. */
 export function loadLazy() {
   if (!ANIM.on || !LAZY.get) return Promise.resolve(false);
   return LAZY.p || (LAZY.p = (async () => {
     const ids = Object.keys(MODELS).filter(id => MODELS[id].lazy);
-    const models = await Promise.all(ids.map(id => LAZY.get(MODELS[id].file).catch(e => { console.warn('God-mode model missing', id, e); return null; })));
-    ids.forEach((id, i) => {
-      if (!models[i]) return; const M = MODELS[id], names = [...new Set(Object.values(KINDS).filter(k => k.model === id).flatMap(k => Object.values(k.clips)))];
-      const own = {}; if (M.animal) for (const c of models[i].animations) own[c.name] = c;
-      try { ANIM.rigs[id] = bake(models[i], M.animal ? own : LAZY.mxAll, names, { ...M, clipHips: LAZY.mxHips }); ANIM.rigs[id].id = id; } catch (e) { console.warn('Could not prepare', id, e); }
-    });
+    const models = await Promise.all(ids.map(id => LAZY.get(MODELS[id].file).catch(e => { console.warn('God-mode model missing', id, e); return null; }))), lows = await Promise.all(ids.map(id => loOf(LAZY.get, id)));
+    ids.forEach((id, i) => { if (models[i]) try { makeRig(id, models[i], lows[i]); } catch (e) { console.warn('Could not prepare', id, e); } });
     return true;
   })());
+}
+function makeRig(id, model, lo) {
+  const M = MODELS[id], rig = M.animal ? bakeAnimal(model, namesFor(id), M) : bakeMixamo(model, LAZY.all, namesFor(id), M, LAZY.hips); rig.id = id;
+  if (!rig.map) { rig.parts = rounded(rig.parts); }
+  if (lo) try { rig.lod = lodParts(lo, rig); if (!rig.map) rig.lod = rounded(rig.lod); } catch (e) { console.warn('No light model for', id, e); }
+  ANIM.rigs[id] = rig;
 }
 /** Load the characters + clips and bake them. Safe to call when switched off (does nothing). */
 export async function loadAnim(pbr) {
@@ -140,145 +151,106 @@ export async function loadAnim(pbr) {
   try {
     const loader = new GLTFLoader(), v = window.BF_VERSION || '', base = new URL('../assets/anim/', import.meta.url).href.split('?')[0];
     const cache = {}, get = f => cache[f] || (cache[f] = fetch(`${base}${f}?v=${v}`).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); }).then(b => loader.parseAsync(b, base)));
-    const need = [...new Set(Object.values(KINDS).map(k => k.model))].filter(id => !MODELS[id].lazy), kk = need.some(id => !MODELS[id].mixamo && !MODELS[id].animal), mx = need.some(id => MODELS[id].mixamo);
-    const [clipFiles, mxFiles, models] = await Promise.all([kk ? Promise.all(CLIP_FILES.map(get)) : [], mx ? Promise.all(MX_CLIPS.map(get)) : [], Promise.all(need.map(id => get(MODELS[id].file).catch(e => { if (!MODELS[id].optional) throw e; console.info('Optional model not here:', id); return null; })))]);
-    const all = {}; for (const f of clipFiles) for (const c of f.animations) if (!all[c.name]) all[c.name] = c;
-    const hipsOf = f => f?.scene.getObjectByName('mixamorigHips')?.position.length() || 1, mxHips = hipsOf(mxFiles[0]); // hip height of the body the clips were made on
-    const mxAll = {}; for (const f of mxFiles) { const k = mxHips / hipsOf(f); for (const c of f.animations) { if (k !== 1) for (const tr of c.tracks) if (tr.name === 'mixamorigHips.position') for (let i = 0; i < tr.values.length; i++) tr.values[i] *= k; mxAll[c.name] = c; } } // clips made on another body: hip motion rescaled to the first file's
-    Object.assign(LAZY, { get, mxAll, mxHips });
-    need.forEach((id, i) => {
-      if (!models[i]) return; // an optional model that isn't on this server
-      const names = [...new Set(Object.values(KINDS).filter(k => k.model === id).flatMap(k => Object.values(k.clips)))], M = MODELS[id];
-      const own = {}; if (M.animal) for (const c of models[i].animations) own[c.name] = c;
-      ANIM.rigs[id] = bake(models[i], M.animal ? own : M.mixamo ? mxAll : all, names, { ...M, clipHips: mxHips }); ANIM.rigs[id].id = id;
-    });
+    const need = [...new Set(Object.values(KINDS).map(k => k.model))].filter(id => !MODELS[id].lazy);
+    const [clips, models, lows] = await Promise.all([Promise.all(MX_CLIPS.map(get)), Promise.all(need.map(id => get(MODELS[id].file).catch(e => { if (!MODELS[id].optional) throw e; console.info('Optional model not here:', id); return null; }))), Promise.all(need.map(id => loOf(get, id)))]);
+    const hipsOf = f => f?.scene.getObjectByName('mixamorigHips')?.position.length() || 1, hips = hipsOf(clips[0]), all = {}; // hip height of the body the clips were made on
+    for (const f of clips) { const k = hips / hipsOf(f); for (const c of f.animations) { if (Math.abs(k - 1) > 1e-4) for (const tr of c.tracks) if (tr.name === 'mixamorigHips.position') for (let i = 0; i < tr.values.length; i++) tr.values[i] *= k; all[c.name] = c; } } // clips made on another body: hip motion rescaled to the first file's
+    Object.assign(LAZY, { get, all, hips }); ANIM.clips = all;
+    need.forEach((id, i) => { if (models[i]) makeRig(id, models[i], lows[i]); }); // (an optional model may not be on this server)
     ANIM.on = ANIM.ready = true;
   } catch (e) { console.warn('Animated soldiers could not load; using the built-in figures.', e); ANIM.on = false; }
 }
 
-// KayKit figures have big heads and short legs. The game's other soldiers are realistically proportioned, so the
-// skeleton is re-proportioned while baking: head shrunk about the neck, legs lengthened (and the body lifted to match).
-const PROP = { head: .52, leg: [1.2, 1.9, 1.2], hand: .8, arm: [1, 1.16, 1], chest: [1, 1.1, 1] };
-
-const UPPER = /^(spine|chest|head|upperarm|lowerarm|wrist|hand)/; // bones a rider's fighting clip drives; the rest stay seated
-const MX_UPPER = /Spine|Neck|Head|Shoulder|Arm|Hand|Sword|Shield|arch|arrow/;
-const MX_ARMS = /Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // 'a*b' mixes: only the arms come from b (its back is often hunched over the weapon)
-const LOOP = /idle|walk|run|carry|^sit$/i; // clips played on the spot: their forward drift is taken out (and measured as the clip's pace)
-
-function bake(gltf, all, names, M = {}) {
-  const root = gltf.scene; root.updateMatrixWorld(true);
-  const parts = []; root.traverse(o => { if (o.isSkinnedMesh) parts.push(o); });
-  const skel = parts[0].skeleton, bones = skel.bones, nB = bones.length;
-  const boneIdx = {}; bones.forEach((b, i) => { boneIdx[b.name] = i; });
-  const bind = bones.map((b, i) => skel.boneInverses[i].clone().invert()); // where each bone sits in the bind pose
-  const restWorld = bones.map(b => b.matrixWorld.clone());
-  // attachments: plain meshes parented to a bone (sword in the hand slot, helmet on the head...)
-  const attach = [];
-  root.traverse(o => {
-    if (!o.isMesh || o.isSkinnedMesh) return; let p = o.parent; while (p && !p.isBone) p = p.parent; if (!p) return;
-    const bi = boneIdx[p.name]; if (bi === undefined) return;
-    const m = bind[bi].clone().multiply(restWorld[bi].clone().invert()).multiply(o.matrixWorld); // into bind space, riding that bone
-    attach.push({ name: o.name, bone: bi, geo: o.geometry.clone().applyMatrix4(m) });
-  });
-  // 'a+b' = still pose a (legs/hips, frame 0) under clip b's upper body; 'a*b' = clip a's moving legs under clip b's arms
-  // (b is stretched to a's cycle), e.g. the sword-and-shield run's long strides with the great-sword arms
-  const clipOf = n => all[n.includes('+') ? n.split('+')[1] : n.split('*')[0]], seatOf = n => (n.includes('+') ? all[n.split('+')[0]] : null);
-  // 'a*b|c': as 'a*b', but the left arm comes from c (the Wizard's staff hand stays steady while the other arm swings)
-  const armsOf = n => (n.includes('*') ? all[n.split('*')[1].split('|')[0]] : null), leftOf = n => (n.includes('|') ? all[n.split('|')[1]] : null);
-  names = names.filter(n => clipOf(n) && (!n.includes('+') || seatOf(n)) && (!n.includes('*') || armsOf(n)) && (!n.includes('|') || leftOf(n)));
-  const table = {}; let rows = 0;
-  for (const n of names) { const c = clipOf(n), k = Math.max(2, Math.round(c.duration * FPS) + 1); table[n] = { name: n, start: rows, n: k, dur: (k - 1) / FPS }; rows += k; }
-  // re-proportioning, applied on top of every animation frame
-  const rest = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
-  const B = n => bones[boneIdx[n]], legV = new THREE.Vector3(...PROP.leg), armV = new THREE.Vector3(...PROP.arm), chestV = new THREE.Vector3(...PROP.chest);
-  const shape = () => {
-    if (M.animal) return;
-    B('head')?.scale.multiplyScalar(PROP.head);
-    for (const n of ['upperlegl', 'upperlegr']) B(n)?.scale.multiply(legV);
-    for (const n of ['handl', 'handr']) B(n)?.scale.multiplyScalar(PROP.hand);
-    for (const n of ['upperarml', 'upperarmr']) B(n)?.scale.multiply(armV);
-    B('spine')?.scale.multiply(chestV); B('head')?.scale.divide(chestV);
-  };
-  const body = bones.filter(b => !/IK|control|^root$/.test(b.name)); // real body bones (not the rig's helper handles)
-  const lowest = () => { let y = 1e9; for (const b of body) y = Math.min(y, b.matrixWorld.elements[13]); return y; };
-  const hipsName = M.mixamo ? 'mixamorigHips' : 'hips', hips = B(hipsName), upper = M.mixamo ? MX_UPPER : UPPER;
-  const hipsK = M.mixamo && hips ? hips.position.length() / M.clipHips : 1; // the clips were made on another Mixamo body: scale the hip motion to this one
-  const hw = new THREE.Vector3(), h0 = new THREE.Vector3(), drift = {};
-  const W = nB * 4, data = new Float32Array(W * rows * 4), mixer = new THREE.AnimationMixer(root), m = new THREE.Matrix4();
-  const toRest = () => bones.forEach((b, i) => { b.position.copy(rest[i][0]); b.quaternion.copy(rest[i][1]); b.scale.copy(rest[i][2]); });
-  for (const n of names) {
-    toRest();
-    let seat = null; // riders: the seated pose, kept on every bone the fighting clip doesn't drive
-    if (seatOf(n)) { const a = mixer.clipAction(seatOf(n)); a.play(); mixer.setTime(0); seat = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]); a.stop(); mixer.uncacheClip(seatOf(n)); toRest(); }
-    const c = clipOf(n), t = table[n], act = mixer.clipAction(c); act.play();
-    const arms = armsOf(n), armT = arms ? arms.tracks.map(k => { const [bn, prop] = k.name.split('.'), b = bones[boneIdx[bn]]; return b && prop === 'quaternion' && MX_ARMS.test(bn) ? [b, k.createInterpolant()] : null; }).filter(Boolean) : null;
-    const left = leftOf(n), leftT = left ? left.tracks.map(k => { const [bn, prop] = k.name.split('.'), b = bones[boneIdx[bn]]; return b && prop === 'quaternion' && MX_ARMS.test(bn) && /Left/.test(bn) ? [b, k.createInterpolant()] : null; }).filter(Boolean) : null;
-    const putArms = time => {
-      if (armT) for (const [b, ip] of armT) b.quaternion.fromArray(ip.evaluate(((time / c.duration) * arms.duration) % arms.duration));
-      if (leftT) for (const [b, ip] of leftT) b.quaternion.fromArray(ip.evaluate(((time / c.duration) * left.duration) % left.duration));
-    };
-    const loop = M.mixamo && LOOP.test(n);
-    // loop clips are played on the spot: take out only the steady travel (straight line from the first to the last frame),
-    // keeping the hips' natural sway and bob; pinning the hips on every frame made the feet slide sideways (a waddle)
-    const tEnd = Math.max(1e-3, Math.min((t.n - 1) / FPS, c.duration - 1e-4)), D = new THREE.Vector3();
-    if (loop && hips) {
-      const hipAt = (time, out) => { mixer.setTime(time); bones.forEach((b, i) => { if (b !== hips) { b.position.copy(rest[i][0]); b.scale.copy(rest[i][2]); } }); if (hipsK !== 1) hips.position.multiplyScalar(hipsK); root.position.set(0, 0, 0); root.updateMatrixWorld(true); return hips.getWorldPosition(out); };
-      hipAt(0, h0); hipAt(tEnd, hw); D.set(hw.x - h0.x, 0, hw.z - h0.z); drift[n] = D.length();
-    }
-    for (let f = 0; f < t.n; f++) {
-      mixer.setTime(Math.min(f / FPS, Math.max(0, c.duration - 1e-4))); putArms(Math.min(f / FPS, Math.max(0, c.duration - 1e-4)));
-      // the mixer only rewrites values that change, so put the animated pose back exactly after re-proportioning
-      const keep = bones.map(b => [b.position.clone(), b.scale.clone(), b.quaternion.clone()]);
-      if (seat) bones.forEach((b, i) => { if (!upper.test(b.name)) { b.position.copy(seat[i][0]); b.quaternion.copy(seat[i][1]); b.scale.copy(seat[i][2]); } });
-      if (M.mixamo) {
-        bones.forEach((b, i) => { if (b !== hips) { b.position.copy(rest[i][0]); b.scale.copy(rest[i][2]); } }); // keep this body's own bone lengths; only rotations come from the clip
-        if (hips && hipsK !== 1) hips.position.multiplyScalar(hipsK);
-        root.position.set(0, 0, 0); root.updateMatrixWorld(true);
-        if (loop && hips) root.position.copy(D).multiplyScalar(-Math.min(f / FPS, tEnd) / tEnd);
-        root.updateMatrixWorld(true);
-      } else {
-        root.updateMatrixWorld(true); const y0 = lowest();
-        shape(); root.updateMatrixWorld(true);
-        if (B('hips')) { B('hips').position.y += y0 - lowest(); root.updateMatrixWorld(true); } // longer legs: lift the body so the lowest point stays where the animator put it
-      }
-      for (let b = 0; b < nB; b++) { m.multiplyMatrices(bones[b].matrixWorld, skel.boneInverses[b]); data.set(m.elements, ((t.start + f) * W + b * 4) * 4); }
-      bones.forEach((b, i) => { b.position.copy(keep[i][0]); b.scale.copy(keep[i][1]); b.quaternion.copy(keep[i][2]); });
-    }
-    act.stop(); mixer.uncacheClip(c); root.position.set(0, 0, 0);
-  }
-  root.updateMatrixWorld(true);
-  if (M.rot) { const R = new THREE.Matrix4().makeBasis(...M.rot.map(a => new THREE.Vector3(...a))); for (let i = 0; i < data.length; i += 16) { m.fromArray(data, i).premultiply(R); data.set(m.elements, i); } } // models exported lying on their side: rot = where the model's x, y and z axes should point
-  // normalise: measure the figure standing idle, then scale to soldier height with the feet on the ground
-  const idle = table[names.find(n => /^Idle/.test(n)) || names.find(n => /idle/i.test(n) && !n.includes('+')) || names[0]], v = new THREE.Vector3(), acc = new THREE.Vector3(), bm = new THREE.Matrix4(); let lo = 1e9, hi = -1e9, back = -1e9, wide = 0;
+// ---------- baking ----------
+// Bone positions are stored as half-precision numbers (accurate to about a millimetre), 3 texels per bone.
+const HB = new Uint16Array(512), HS = new Uint8Array(512);
+for (let i = 0; i < 256; i++) { const e = i - 127, [b, s] = e < -27 ? [0, 24] : e < -14 ? [0x400 >> (-e - 14), -e - 1] : e <= 15 ? [(e + 15) << 10, 13] : [0x7c00, e < 128 ? 24 : 13]; HB[i] = b; HB[i | 256] = b | 0x8000; HS[i] = HS[i | 256] = s; }
+function toHalf(f32, out, o) { const u = new Uint32Array(f32.buffer, f32.byteOffset, f32.length); for (let i = 0; i < u.length; i++) { const f = u[i], e = f >>> 23; out[o + i] = HB[e] + ((f & 0x7fffff) >> HS[e]); } }
+const fromHalf = THREE.DataUtils.fromHalfFloat;
+/** What bakeMixamo and bakeAnimal have in common: the pieces of the figure, its texture, and the finished bone texture. */
+function rigOf(gltf, parts, skel, table, half, rows, more) {
+  const nB = skel.bones.length, W = nB * 3, boneIdx = {}; skel.bones.forEach((b, i) => { boneIdx[b.name] = i; });
+  const tex = new THREE.DataTexture(half, W, rows, THREE.RGBAFormat, THREE.HalfFloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  const mt = parts[0].material, bind = skel.boneInverses.map(m => m.clone().invert()); // where each bone sits in the rest pose
+  const rig = { parts, table, uBones: { value: tex }, boneIdx, bind, map: mt.map || null, alphaTest: mt.alphaTest || 0, double: mt.side === THREE.DoubleSide, nscale: mt.normalScale?.clone() || new THREE.Vector2(1, 1), teamMaps: {}, nB, W, rows, ...more };
+  /** The matrix of a bone in a baked row. */
+  rig.mat = (row, b, m) => { const o = (row * W + b * 3) * 4, v = i => fromHalf(half[o + i]); return m.set(v(0), v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9), v(10), v(11), 0, 0, 0, 1); };
+  /** Height of a bone's joint in a baked row (game units). */
+  rig.jointY = (bone, row) => { const b = boneIdx[bone]; if (b === undefined) return 0; const o = (row * W + b * 3) * 4 + 4, e = bind[b].elements; return fromHalf(half[o]) * e[12] + fromHalf(half[o + 1]) * e[13] + fromHalf(half[o + 2]) * e[14] + fromHalf(half[o + 3]); };
+  return rig;
+}
+const skinned = root => { const parts = []; root.traverse(o => { if (o.isSkinnedMesh) parts.push(o); }); return parts; };
+/** Walk over the posed vertices (every third is plenty to measure a figure). data = 12 numbers per bone. */
+function measure(parts, data, o, each, every = 3) {
+  const v = new THREE.Vector3();
   for (const mesh of parts) {
     const g = mesh.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
-    for (let i = 0; i < P.count; i += 3) { // every third vertex is plenty for a bounding height
-      acc.set(0, 0, 0);
-      for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (!w) continue; bm.fromArray(data, (idle.start * W + SI.getComponent(i, k) * 4) * 4); acc.addScaledVector(v.fromBufferAttribute(P, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(bm), w); }
-      lo = Math.min(lo, acc.y); hi = Math.max(hi, acc.y);
-      if (M.animal && acc.z > -.2 && acc.z < .6) { if (Math.abs(acc.x) < .3) back = Math.max(back, acc.y); wide = Math.max(wide, Math.abs(acc.x)); } // where a saddle sits
+    for (let i = 0; i < P.count; i += every) {
+      v.fromBufferAttribute(P, i).applyMatrix4(mesh.bindMatrix); let x = 0, y = 0, z = 0;
+      for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (!w) continue; const b = o + SI.getComponent(i, k) * 12; x += w * (data[b] * v.x + data[b + 1] * v.y + data[b + 2] * v.z + data[b + 3]); y += w * (data[b + 4] * v.x + data[b + 5] * v.y + data[b + 6] * v.z + data[b + 7]); z += w * (data[b + 8] * v.x + data[b + 9] * v.y + data[b + 10] * v.z + data[b + 11]); }
+      each(x, y, z);
     }
   }
-  const sc = (M.height || 1.74) / (hi - lo), N = new THREE.Matrix4().makeScale(sc, sc, sc).setPosition(0, -lo * sc, 0);
-  for (let i = 0; i < data.length; i += 16) { m.fromArray(data, i).premultiply(N); data.set(m.elements, i); }
-  if (M.animal) { // some animals' walk/run clips travel forward (then jump back when they loop): take the travel out, and measure the stride
-    const pb = Object.keys(boneIdx).find(n => /pelvis|hips/i.test(n)), bi = pb ? boneIdx[pb] : 0;
-    for (const n of names) {
-      const t = table[n]; if (!/walk|run|gallop|trot/i.test(n) || t.n < 3) continue;
-      const o0 = (t.start * W + bi * 4) * 4, o1 = ((t.start + t.n - 1) * W + bi * 4) * 4, Dx = data[o1 + 12] - data[o0 + 12], Dz = data[o1 + 14] - data[o0 + 14], D = Math.hypot(Dx, Dz);
-      if (D < .05 * (M.height || 1)) continue;
-      for (let f = 0; f < t.n; f++) { const k = f / (t.n - 1); for (let b = 0; b < nB; b++) { const o = ((t.start + f) * W + b * 4) * 4; data[o + 12] -= Dx * k; data[o + 14] -= Dz * k; } }
-      t.pace = D / t.dur; // the ground speed the legs were animated for
+}
+function bakeMixamo(gltf, all, names, M, clipHips) {
+  const root = gltf.scene; root.updateMatrixWorld(true); const parts = skinned(root), skel = parts[0].skeleton, sk = new Skel(skel.bones, skel.boneInverses, clipHips), nB = sk.n, buf = new Float32Array(nB * 12);
+  // measure the figure standing upright, then scale it to soldier height (everybody's neck at the same height, whatever they wear on their head) with the feet on the ground
+  const at = sample(sk, all, 'idle'); sk.solve(at.q, at.h); sk.write(buf, 0); let lo = 1e9, hi = -1e9;
+  const body = parts.filter(p => !/^(Sword|Shield|Bow|Arrow|Weapon)/.test(p.name)); measure(body, buf, 0, (x, y) => { lo = Math.min(lo, y); hi = Math.max(hi, y); });
+  const sc = sk.sc = M.height ? M.height / (hi - lo) : 1.52 / (sk.wp[sk.id.mixamorigHead * 3 + 1] - lo), lift = sk.lift = -lo * sc, S = sk.s * sc, hp = [0, 0, 0], table = {}; let rows = 0;
+  const clips = names.filter(n => hasClip(all, n) || console.warn('No clip', n)).map(n => sample(sk, all, n)); for (const c of clips) { table[c.name] = { name: c.name, start: rows, n: c.n, dur: c.dur, loop: c.loop, pace: c.pace, phase: c.phase }; rows += c.n; }
+  const half = new Uint16Array(rows * nB * 12); let r = 0;
+  for (const c of clips) {
+    const fall = /death|^d_|^f_dig/.test(c.name); let up = 0; // people lying or kneeling on the ground: lifted by whatever part of them would sink into it
+    for (let f = 0; f < c.n; f++, r++) {
+      for (let k = 0; k < 3; k++) hp[k] = c.h[f * 3 + k] * sc; hp[1] += lift + up; sk.solve(c.q.subarray(f * nB * 4), hp, S); sk.write(buf, 0, S);
+      if (fall && f % 3 === 0) { let low = 0; measure(body, buf, 0, (x, y) => { if (y < low) low = y; }, 9); if (low < -.01) { up -= low; for (let b = 0; b < nB; b++) buf[b * 12 + 7] -= low; } else up *= .97; }
+      toHalf(buf, half, r * nB * 12);
     }
   }
-  const tex = new THREE.DataTexture(data, W, rows, THREE.RGBAFormat, THREE.FloatType);
-  tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-  const rig = { parts, attach, table, uBones: { value: tex }, boneIdx, bind, map: parts[0].material.map || null, nmap: M.mixamo ? parts[0].material.normalMap || null : null, alphaTest: parts[0].material.alphaTest || 0, double: parts[0].material.side === THREE.DoubleSide, nscale: parts[0].material.normalScale?.clone() || new THREE.Vector2(1, 1), teamMaps: {}, nB, W, data, sc, lo, raw: { back, wide }, hips: hipsName, mixamo: !!M.mixamo };
-  for (const n in drift) if (drift[n] > .05) table[n].pace = drift[n] * sc / table[n].dur; // ground speed the clip was captured at (game units / s)
-  rig.seatY = (back - lo) * sc; // saddle height in game units (animals)
-  /** Height of a bone's joint in a given baked row (game units). */
-  rig.jointY = (bone, row) => { const b = boneIdx[bone]; if (b === undefined) return 0; const o = (row * W + b * 4) * 4, e = bind[b].elements; return data[o + 1] * e[12] + data[o + 5] * e[13] + data[o + 9] * e[14] + data[o + 13]; };
-  return rig;
+  return rigOf(gltf, parts, skel, table, half, rows, { sk, sc, mixamo: true, hips: 'mixamorigHips', nmap: parts[0].material.normalMap || null });
+}
+function bakeAnimal(gltf, names, M) {
+  const root = gltf.scene; root.updateMatrixWorld(true); const parts = skinned(root), skel = parts[0].skeleton, bones = skel.bones, nB = bones.length, B = nB * 12, all = {}; for (const c of gltf.animations) all[c.name] = c;
+  names = names.filter(n => all[n]); const table = {}; let rows = 0;
+  for (const n of names) { const k = Math.max(2, Math.round(all[n].duration * FPS) + 1); table[n] = { name: n, start: rows, n: k, dur: (k - 1) / FPS, loop: !/death|attack/i.test(n), pace: 0, phase: 0 }; rows += k; }
+  const data = new Float32Array(rows * B), mixer = new THREE.AnimationMixer(root), m = new THREE.Matrix4(), R = M.rot && new THREE.Matrix4().makeBasis(...M.rot.map(a => new THREE.Vector3(...a))); // models exported lying on their side: rot = where the model's x, y and z axes should point
+  const rest = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
+  for (const n of names) {
+    bones.forEach((b, i) => { b.position.copy(rest[i][0]); b.quaternion.copy(rest[i][1]); b.scale.copy(rest[i][2]); }); const c = all[n], t = table[n], act = mixer.clipAction(c); act.play();
+    for (let f = 0; f < t.n; f++) { mixer.setTime(Math.min(f / FPS, Math.max(0, c.duration - 1e-4))); root.updateMatrixWorld(true); for (let b = 0; b < nB; b++) { m.multiplyMatrices(bones[b].matrixWorld, skel.boneInverses[b]); if (R) m.premultiply(R); const e = m.elements, o = (t.start + f) * B + b * 12; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) data[o + r * 4 + k] = e[k * 4 + r]; } }
+    act.stop(); mixer.uncacheClip(c);
+  }
+  const idle = table[names.find(n => /^Idle/.test(n)) || names.find(n => /idle/i.test(n)) || names[0]]; let lo = 1e9, hi = -1e9, back = -1e9, wide = 0;
+  measure(parts, data, idle.start * B, (x, y, z) => { lo = Math.min(lo, y); hi = Math.max(hi, y); if (z > -.2 && z < .6) { if (Math.abs(x) < .3) back = Math.max(back, y); wide = Math.max(wide, Math.abs(x)); } }); // (and where a saddle sits)
+  const sc = (M.height || 1.74) / (hi - lo); for (let i = 0; i < data.length; i++) data[i] *= sc; for (let i = 7; i < data.length; i += 12) data[i] -= lo * sc;
+  // some walk/run clips travel forward (then jump back when they loop): take the travel out, and measure the stride
+  const pb = bones.findIndex(b => /pelvis|hips/i.test(b.name)), bi = Math.max(0, pb);
+  for (const n of names) {
+    const t = table[n]; if (!/walk|run|gallop|trot/i.test(n) || t.n < 3) continue;
+    const o0 = t.start * B + bi * 12, o1 = (t.start + t.n - 1) * B + bi * 12, dx = data[o1 + 3] - data[o0 + 3], dz = data[o1 + 11] - data[o0 + 11], D = Math.hypot(dx, dz); if (D < .05 * (M.height || 1)) continue;
+    for (let f = 0; f < t.n; f++) { const k = f / (t.n - 1); for (let b = 0; b < nB; b++) { const o = (t.start + f) * B + b * 12; data[o + 3] -= dx * k; data[o + 11] -= dz * k; } } t.pace = D / t.dur;
+  }
+  const half = new Uint16Array(data.length); toHalf(data, half, 0);
+  return rigOf(gltf, parts, skel, table, half, rows, { sc, raw: { back, wide }, seatY: (back - lo) * sc, nmap: null });
+}
+/** The pieces of a light model, fitted to the detailed one's skeleton: same bones in the same order, two influences per point at most. */
+function lodParts(gltf, rig) {
+  gltf.scene.updateMatrixWorld(true); const parts = skinned(gltf.scene), sk = parts[0].skeleton, to = sk.bones.map(b => rig.boneIdx[b.name]), fit = b => rig.bind[to[b]].clone().multiply(sk.boneInverses[b]);
+  if (to.some(b => b === undefined)) throw new Error('its skeleton is different');
+  const C = fit(0), C2 = fit(to.length - 1); if (C.elements.some((v, i) => Math.abs(v - C2.elements[i]) > .02 * (1 + Math.abs(v)))) throw new Error('its rest pose is different'); // where its rest space lies in the detailed file's
+  return parts.map(p => {
+    const g = p.geometry.clone().applyMatrix4(p.bindMatrix).applyMatrix4(C), SI = p.geometry.attributes.skinIndex, SW = p.geometry.attributes.skinWeight, n = SI.count, I = new Float32Array(n * 4), Wt = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { const w = [0, 1, 2, 3].map(k => [SW.getComponent(i, k), to[SI.getComponent(i, k)]]).sort((a, b) => b[0] - a[0]), s = w[0][0] + w[1][0] || 1; I.set([w[0][1], w[1][1], 0, 0], i * 4); Wt.set([w[0][0] / s, w[1][0] / s, 0, 0], i * 4); }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(Wt, 4)); return { name: p.name, geometry: g, material: p.material, bindMatrix: new THREE.Matrix4() };
+  });
+}
+
+/** Animals coloured by part (horses): one smooth skin over all the parts instead of flat facets. */
+function rounded(parts) {
+  const sum = new Map(), key = (P, i) => `${Math.round(P.getX(i) * 2e3)},${Math.round(P.getY(i) * 2e3)},${Math.round(P.getZ(i) * 2e3)}`, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const geos = parts.map(p => { const g = p.geometry.clone(), P = g.attributes.position, I = g.index; for (let i = 0; i < (I ? I.count : P.count); i += 3) { const t = [0, 1, 2].map(k => (I ? I.getX(i + k) : i + k)); a.fromBufferAttribute(P, t[0]); b.fromBufferAttribute(P, t[1]).sub(a); c.fromBufferAttribute(P, t[2]).sub(a); b.cross(c); for (const v of t) { const k = key(P, v), n = sum.get(k); if (n) n.add(b); else sum.set(k, b.clone()); } } return g; });
+  return parts.map((p, j) => { const g = geos[j], P = g.attributes.position, N = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) a.copy(sum.get(key(P, i)) || a.set(0, 1, 0)).normalize().toArray(N, i * 3); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return { name: p.name, geometry: g, material: p.material, bindMatrix: p.bindMatrix.clone() }; });
 }
 
 // ---------- team colours: repaint parts of the character's palette in the team colour ----------
@@ -310,19 +282,21 @@ function teamMap(rig, teamColor, look) {
   return (rig.teamMaps[key] = t);
 }
 
-// ---------- geometry: the body, the character's own attachments, and extra gear made here ----------
-function withAttrs(g, skinI, skinW, color) {
+// ---------- geometry: the body and the gear made here ----------
+/** tool = this piece is only drawn while the unit carries that tool (kept as a negative second bone weight). */
+function withAttrs(g, skinI, skinW, color, tool = 0) {
   const n = g.attributes.position.count, out = new THREE.BufferGeometry();
   out.setAttribute('position', g.attributes.position.clone());
   if (!g.attributes.normal) g.computeVertexNormals(); out.setAttribute('normal', g.attributes.normal.clone());
-  const uv = color == null && g.attributes.uv ? g.attributes.uv.clone() : new THREE.BufferAttribute(new Float32Array(n * 2).fill(2 / 256), 2); // gear: the white corner
+  const uv = color == null && g.attributes.uv ? g.attributes.uv.clone() : new THREE.BufferAttribute(new Float32Array(n * 2).fill(2 / 256), 2); // gear: the white corner (metal pieces: marked by a coordinate below the picture, see patch)
+  if (color === STEEL || color === BRASS) for (let i = 0; i < n; i++) uv.setY(i, -1);
   out.setAttribute('uv', uv);
   const col = new Float32Array(n * 3).fill(1); if (color != null) { const c = new THREE.Color(color); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3); }
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const I = new Float32Array(n * 4), Wt = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
     if (skinI?.isBufferAttribute) { let s = 0; for (let k = 0; k < 4; k++) { I[i * 4 + k] = skinI.getComponent(i, k); Wt[i * 4 + k] = skinW.getComponent(i, k); s += Wt[i * 4 + k]; } for (let k = 0; k < 4; k++) Wt[i * 4 + k] /= s || 1; }
-    else { I[i * 4] = skinI; Wt[i * 4] = 1; }
+    else { I[i * 4] = skinI; Wt[i * 4] = 1; Wt[i * 4 + 1] = -tool; }
   }
   out.setAttribute('aSkinI', new THREE.BufferAttribute(I, 4)); out.setAttribute('aSkinW', new THREE.BufferAttribute(Wt, 4));
   out.setIndex(g.index ? g.index.clone() : [...Array(n).keys()]);
@@ -331,11 +305,19 @@ function withAttrs(g, skinI, skinW, color) {
 const T = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
 // Extra gear the pack doesn't have, modelled in a bone's own space (hand slots: +Y is "up the weapon", +Z is away from the palm).
 // Each piece: [bone, geometry, colour, placement]
-const WOOD = 0x6b4a2c, STEEL = 0xc9ced4, DARK = 0x3a2c20;
+const WOOD = 0x6b4a2c, STEEL = 0xd6dbe1, BRASS = 0xb08a4a, DARK = 0x3a2c20;
+/** A tapered blade with a ridge down the middle (so its facets catch the light): from y up to y + len, w wide, th thick. */
+function blade(y, len, w, th, tip = .16) {
+  const at = [[0, 1], [.6, .9], [1 - tip, .72], [1, .04]], pos = [], idx = []; at.forEach(([k, s]) => { const Y = y + len * k, a = w / 2 * s, b = th / 2 * Math.max(.25, s); pos.push(a, Y, 0, 0, Y, b, -a, Y, 0, 0, Y, -b); });
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) { const a = r * 4 + i, b = r * 4 + (i + 1) % 4; idx.push(a, a + 4, b, b, a + 4, b + 4); }
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals(); g.setIndex([...Array(g.attributes.position.count).keys()]); return g;
+}
+/** A curved axe blade: a wedge that widens to its edge. */
+function axeHead(h, d, th) { const g = new THREE.BoxGeometry(th, h * .5, d, 1, 2, 1), P = g.attributes.position; for (let i = 0; i < P.count; i++) if (P.getZ(i) > 0) { P.setX(i, P.getX(i) * .15); P.setY(i, P.getY(i) * 2); if (Math.abs(P.getY(i)) < .01) P.setZ(i, d * .62); } g.computeVertexNormals(); return g; }
 const GEAR = {
   staff: () => [['stafl', new THREE.CylinderGeometry(.026, .034, 1.9, 6), WOOD, T(0, .35, 0)], ['stafl', new THREE.TorusGeometry(.07, .018, 4, 8), DARK, T(0, 1.32, 0)], ['stafl', new THREE.OctahedronGeometry(.085), 0x8fd6ff, T(0, 1.42, 0)]], // the Wizard's staff with a glowing crystal
-  spear: () => [['handslotr', new THREE.CylinderGeometry(.028, .032, 2.5, 6), WOOD, T(0, .55, 0)], ['handslotr', new THREE.ConeGeometry(.07, .34, 6), STEEL, T(0, 1.96, 0)], ['handslotr', new THREE.CylinderGeometry(.045, .045, .08, 6), STEEL, T(0, 1.78, 0)]],
-  axe: () => [['handslotr', new THREE.CylinderGeometry(.03, .035, .95, 6), WOOD, T(0, .32, 0)], ['handslotr', new THREE.BoxGeometry(.05, .26, .3), STEEL, T(0, .68, .14)], ['handslotr', new THREE.BoxGeometry(.07, .12, .1), DARK, T(0, .68, -.02)]],
+  spear: () => [['handslotr', new THREE.CylinderGeometry(.026, .03, 2.2, 6), WOOD, T(0, .1, 0)], ['handslotr', blade(1.2, .36, .1, .035, .5), STEEL, T(0, 0, 0)], ['handslotr', new THREE.CylinderGeometry(.034, .04, .14, 6), STEEL, T(0, 1.15, 0)], ['handslotr', new THREE.ConeGeometry(.032, .12, 6).rotateX(Math.PI), STEEL, T(0, -1.05, 0)]],
+  axe: () => [['handslotr', new THREE.CylinderGeometry(.03, .035, .95, 6), WOOD, T(0, .32, 0)], ['handslotr', axeHead(.3, .24, .05), STEEL, T(0, .68, .13)], ['handslotr', new THREE.BoxGeometry(.07, .13, .1), DARK, T(0, .68, -.01)]],
   bow: () => {
     const R = .62, arc = 2.0, limb = new THREE.TorusGeometry(R, .026, 5, 14, arc); limb.rotateZ(-arc / 2); limb.rotateY(-Math.PI / 2); limb.translate(0, 0, -R);
     const zs = R * Math.cos(arc / 2) - R, len = 2 * R * Math.sin(arc / 2);
@@ -343,10 +325,18 @@ const GEAR = {
   },
   bigaxe: () => [['handslotr', new THREE.CylinderGeometry(.03, .036, 1.25, 6), WOOD, T(0, .35, 0)], ['handslotr', new THREE.CylinderGeometry(.24, .24, .035, 10, 1, false, 0, 2.2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), STEEL, T(0, .82, .05)], ['handslotr', new THREE.BoxGeometry(.06, .14, .1), DARK, T(0, .86, -.03)]],
   xbow: () => [['gripr', new THREE.BoxGeometry(.06, .7, .07), WOOD, T(0, .18, .05)], ['gripr', new THREE.TorusGeometry(.32, .02, 4, 10, 2.2).rotateZ(-1.1 + Math.PI / 2).rotateX(Math.PI / 2).rotateY(Math.PI / 2), DARK, T(0, .48, 0)], ['gripr', new THREE.BoxGeometry(.08, .12, .05), STEEL, T(0, .08, .08)]],
+  // villagers' tools and loads (each shown only while it is in use)
+  pick: () => [['handslotr', new THREE.CylinderGeometry(.026, .03, .95, 6), WOOD, T(0, .32, 0)], ['handslotr', new THREE.ConeGeometry(.034, .36, 5).rotateX(Math.PI / 2 + .28), STEEL, T(0, .74, .2)], ['handslotr', new THREE.ConeGeometry(.034, .3, 5).rotateX(-Math.PI / 2 - .28), STEEL, T(0, .75, -.17)], ['handslotr', new THREE.BoxGeometry(.06, .09, .1), DARK, T(0, .77, .01)]],
+  hammer: () => [['handslotr', new THREE.CylinderGeometry(.02, .024, .5, 6), WOOD, T(0, .12, 0)], ['handslotr', new THREE.BoxGeometry(.075, .08, .2), STEEL, T(0, .37, .01)]],
+  hoe: () => [['handslotr', new THREE.CylinderGeometry(.022, .026, 1.35, 6), WOOD, T(0, .42, 0)], ['handslotr', new THREE.BoxGeometry(.17, .03, .2), STEEL, T(0, 1.06, .11, .35, 0, 0)], ['handslotr', new THREE.BoxGeometry(.04, .09, .05), DARK, T(0, 1.08, 0)]],
+  logs: () => [[-.08, .28], [-.06, .45], [.07, .36]].map(([y, z], i) => ['chest', new THREE.CylinderGeometry(.078, .086, .82 - i * .07, 8).rotateZ(Math.PI / 2), i === 2 ? 0x7a5836 : 0x5d4128, T(i * .03 - .03, y - .24, z)]),
+  sack: () => [['chest', new THREE.SphereGeometry(.22, 9, 7).scale(1.1, .95, .85), 0x9a7f55, T(0, -.16, .36)], ['chest', new THREE.ConeGeometry(.09, .16, 7), 0x8a7048, T(0, .07, .36)]],
+  basket: () => [['chest', new THREE.CylinderGeometry(.24, .18, .24, 10, 1, true), 0x8a6a3c, T(0, -.2, .38)], ['chest', new THREE.CylinderGeometry(.17, .17, .02, 10), 0x6b4a2c, T(0, -.31, .38)], ['chest', new THREE.SphereGeometry(.22, 9, 5, 0, 6.3, 0, 1.4).scale(1, .5, 1), 0xb03a2a, T(0, -.12, .38)]],
   // elite weapons and trim
-  greatsword: () => [['handslotr', new THREE.CylinderGeometry(.026, .03, .3, 6), DARK, T(0, .02, 0)], ['handslotr', new THREE.SphereGeometry(.045, 6, 4), STEEL, T(0, -.15, 0)],
-    ['handslotr', new THREE.BoxGeometry(.4, .045, .05), STEEL, T(0, .19, 0)], ['handslotr', new THREE.BoxGeometry(.075, 1.05, .016), STEEL, T(0, .73, 0)],
-    ['handslotr', new THREE.ConeGeometry(.053, .16, 4).scale(1, 1, .3), STEEL, T(0, 1.33, 0)]],
+  greatsword: () => [['handslotr', new THREE.CylinderGeometry(.026, .03, .3, 6), DARK, T(0, .02, 0)], ['handslotr', new THREE.SphereGeometry(.045, 6, 4), BRASS, T(0, -.15, 0)],
+    ['handslotr', new THREE.BoxGeometry(.4, .045, .05), BRASS, T(0, .19, 0)], ['handslotr', blade(.2, 1.22, .088, .026), STEEL, T(0, 0, 0)]],
+  longsword: () => [['handslotr', new THREE.CylinderGeometry(.02, .022, .16, 6), DARK, T(0, .03, 0)], ['handslotr', new THREE.SphereGeometry(.034, 6, 4), BRASS, T(0, -.07, 0)], ['handslotr', new THREE.BoxGeometry(.24, .035, .04), BRASS, T(0, .12, 0)], ['handslotr', blade(.13, .86, .07, .022), STEEL, T(0, 0, 0)]],
+  gladius: () => [['handslotr', new THREE.CylinderGeometry(.02, .022, .14, 6), WOOD, T(0, .03, 0)], ['handslotr', new THREE.SphereGeometry(.04, 6, 4), BRASS, T(0, -.06, 0)], ['handslotr', new THREE.SphereGeometry(.05, 6, 3).scale(1.3, .5, .8), BRASS, T(0, .12, 0)], ['handslotr', blade(.13, .62, .085, .024, .28), STEEL, T(0, 0, 0)]],
   halberd: () => [['handslotr', new THREE.CylinderGeometry(.027, .032, 2.4, 6), WOOD, T(0, .5, 0)], ['handslotr', new THREE.ConeGeometry(.045, .38, 6), STEEL, T(0, 1.88, 0)],
     ['handslotr', new THREE.CylinderGeometry(.21, .21, .028, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), STEEL, T(0, 1.5, .03)],
     ['handslotr', new THREE.BoxGeometry(.03, .05, .2), STEEL, T(0, 1.56, -.12, -.35, 0, 0)], ['handslotr', new THREE.BoxGeometry(.05, .34, .05), DARK, T(0, 1.42, 0)]],
@@ -375,34 +365,37 @@ const MXG = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE
 // a staff held loosely in the left hand: it runs along the fingers, the top past the wrist (so it rises overhead when the arm is raised)
 const MXS = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1)).setPosition(0, .07, .045);
 const MX_SLOT = { stafl: ['mixamorigLeftHand', MXS], handslotr: ['mixamorigRightHand', MXR], handslotl: ['mixamorigLeftHand', MXL], gripr: ['mixamorigRightHand', MXG], chest: ['mixamorigSpine2', new THREE.Matrix4()], head: ['mixamorigHead', new THREE.Matrix4()] };
-function unitGeo(rig, def, teamColor = 0x888888) {
-  const list = [];
-  for (const m of rig.parts) {
-    if (def.parts && !def.parts.includes(m.name)) continue;
-    if (def.hide && def.hide.some(h => m.name.startsWith(h))) continue;
+export function unitGeo(rig, def, teamColor = 0x888888, light = false) {
+  const list = [], is = (m, names) => names.some(n => m.name.startsWith(n));
+  for (const m of light ? rig.lod : rig.parts) {
+    if ((def.parts && !is(m, def.parts)) || (def.hide && is(m, def.hide))) continue;
     const g = m.geometry.clone(); g.applyMatrix4(m.bindMatrix);
     const flat = rig.map ? null : (def.coat?.[m.material.name] !== undefined ? new THREE.Color(def.coat[m.material.name]) : m.material.color.clone()); // animals: one flat colour per part
-    list.push(withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, flat));
+    const at = withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, flat); if (flat) dapple(at); list.push(at);
   }
   if (def.cloth) { // horses: a saddle and a saddle cloth in the team colour, shaped to the horse's back (modelled in the rest pose, riding the torso bone)
     const bi = rig.boneIdx.Torso2 ?? rig.boneIdx.Torso ?? 0, top = rig.raw.back, w = rig.raw.wide;
     const piece = (sx, sy, sz, x, y, z, col) => list.push(withAttrs(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z), bi, 1, col));
     piece(w * 2 + .1, .07, 1.5, 0, top + .03, .2, teamColor);
-    for (const s of [-1, 1]) { piece(.06, 1.0, 1.5, s * (w + .03), top - .45, .2, teamColor); piece(.07, .12, 1.5, s * (w + .035), top - .95, .2, 0xd8b85a); }
+    for (const s of [-1, 1]) { piece(.06, .72, 1.5, s * (w + .03), top - .31, .2, teamColor); piece(.07, .1, 1.5, s * (w + .035), top - .68, .2, 0xd8b85a); }
     piece(w * 1.3, .16, .8, 0, top + .13, .15, 0x3a2618); piece(w * 1.3, .22, .12, 0, top + .2, -.25, 0x3a2618);
   }
-  for (const a of rig.attach) if (def.show.includes(a.name)) list.push(withAttrs(a.geo, a.bone, 1));
-  for (const name of def.gear || []) for (const [bone, geo, color, mat] of GEAR[name]()) {
-    let bi = rig.boneIdx[bone], slot = null;
-    if (rig.mixamo && MX_SLOT[bone]) { bi = rig.boneIdx[MX_SLOT[bone][0]]; slot = MX_SLOT[bone][1]; }
-    if (bi === undefined) continue;
-    geo.applyMatrix4(mat);
-    if (slot) { const s = new THREE.Vector3().setFromMatrixScale(rig.bind[bi]).x; geo.applyMatrix4(slot).applyMatrix4(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s)); }
-    list.push(withAttrs(geo.applyMatrix4(rig.bind[bi]), bi, 1, color === 'team' ? teamColor : color));
-  }
+  const add = (name, tool) => {
+    for (const [bone, geo, color, mat] of GEAR[name]()) {
+      const slot = rig.mixamo && MX_SLOT[bone], bi = rig.boneIdx[slot ? slot[0] : bone]; if (bi === undefined) continue; geo.applyMatrix4(mat);
+      if (slot) { const s = new THREE.Vector3().setFromMatrixScale(rig.bind[bi]).x; geo.applyMatrix4(slot[1]).applyMatrix4(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s)); }
+      list.push(withAttrs(geo.applyMatrix4(rig.bind[bi]), bi, 1, color === 'team' ? teamColor : color, tool));
+    }
+  };
+  for (const name of def.gear || []) add(name, 0); (def.tools || []).forEach((name, i) => add(name, i + 1));
   return mergeGeometries(list, false);
 }
 
+/** A living coat: soft patches, and darker toward the hooves. */
+function dapple(g) {
+  const P = g.attributes.position, C = g.attributes.color; g.computeBoundingBox(); const { min, max } = g.boundingBox, H = max.y - min.y || 1, k = 3.2 / H;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i) * k, y = P.getY(i) * k, z = P.getZ(i) * k, n = Math.sin(x * 3.1 + z * 1.7) * Math.sin(y * 2.7 - z * 2.3) + .5 * Math.sin(x * 7.3 - y * 5.1) * Math.sin(z * 6.7 + y * 3), s = 1 + n * .1; C.setXYZ(i, C.getX(i) * s, C.getY(i) * s, C.getZ(i) * s); }
+}
 /** A still copy of an animated unit standing idle (for button portraits and the Unity export). */
 export function animFigure(kind, teamColor) {
   if (MOUNTS[kind]) { // horse + rider
@@ -410,11 +403,11 @@ export function animFigure(kind, teamColor) {
     r.position.set(0, hr.seatY - rr.jointY(rr.hips, rr.table[KINDS[rk].clips.idle].start) + .1, .05); grp.add(h, r); grp.name = kind; return grp;
   }
   const def = KINDS[kind], rig = ANIM.rigs[def.model], g = unitGeo(rig, def, teamColor), P = g.attributes.position, Nn = g.attributes.normal, I = g.attributes.aSkinI, Wt = g.attributes.aSkinW;
-  const data = rig.uBones.value.image.data, W = rig.nB * 4, row = (rig.table[def.clips.idle] || Object.values(rig.table)[0]).start;
+  const row = (rig.table[def.clips.portrait || def.clips.idle] || Object.values(rig.table)[0]).start, mats = Array.from({ length: rig.nB }, (_, b) => rig.mat(row, b, new THREE.Matrix4()));
   const m = new THREE.Matrix4(), e = m.elements, v = new THREE.Vector3(), n = new THREE.Vector3(), n3 = new THREE.Matrix3();
   for (let i = 0; i < P.count; i++) {
-    e.fill(0);
-    for (let k = 0; k < 4; k++) { const w = Wt.getComponent(i, k); if (!w) continue; const o = (row * W + I.getComponent(i, k) * 4) * 4; for (let j = 0; j < 16; j++) e[j] += data[o + j] * w; }
+    const tool = -Wt.getY(i); if (tool > .5) { if (tool > 1.5) { P.setXYZ(i, 0, 1, 0); continue; } } // villagers: the picture shows the axe
+    e.fill(0); for (let k = 0; k < 4; k++) { const w = Wt.getComponent(i, k); if (w > 0) { const M = mats[I.getComponent(i, k)].elements; for (let j = 0; j < 16; j++) e[j] += M[j] * w; } }
     v.fromBufferAttribute(P, i).applyMatrix4(m); P.setXYZ(i, v.x, v.y, v.z);
     n.fromBufferAttribute(Nn, i).applyMatrix3(n3.setFromMatrix4(m)).normalize(); Nn.setXYZ(i, n.x, n.y, n.z);
   }
@@ -422,101 +415,178 @@ export function animFigure(kind, teamColor) {
   const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: teamMap(rig, teamColor, def.look), vertexColors: true, roughness: .62, metalness: .08 })); mesh.name = kind; return mesh;
 }
 
-// ---------- shader: pose each instance from its row of the bone texture ----------
-const HEAD = `attribute vec4 aSkinI; attribute vec4 aSkinW; attribute float aRow; uniform highp sampler2D uBones; mat4 gSkin;
-mat4 boneM(float b, int r) { int x = int(b + .5) * 4; return mat4(texelFetch(uBones, ivec2(x, r), 0), texelFetch(uBones, ivec2(x + 1, r), 0), texelFetch(uBones, ivec2(x + 2, r), 0), texelFetch(uBones, ivec2(x + 3, r), 0)); }
-mat4 animM() { int r = int(aRow + .5); return aSkinW.x * boneM(aSkinI.x, r) + aSkinW.y * boneM(aSkinI.y, r) + aSkinW.z * boneM(aSkinI.z, r) + aSkinW.w * boneM(aSkinI.w, r); }
+// ---------- shader: pose each figure from its rows of the bone texture ----------
+// aPose = (row, second row, how much of the second, tool in hand). LIVE figures have a one-row texture of their own (live.js).
+const HEAD = `attribute vec4 aSkinI; attribute vec4 aSkinW; uniform highp sampler2D uBones; mat4 gSkin;
+#ifdef LIVE
+uniform float uTool;
+#define TOOL uTool
+#else
+attribute vec4 aPose;
+#define TOOL aPose.w
+#endif
+mat4 boneM(float b, int r) { int x = int(b + .5) * 3; vec4 a = texelFetch(uBones, ivec2(x, r), 0), c = texelFetch(uBones, ivec2(x + 1, r), 0), d = texelFetch(uBones, ivec2(x + 2, r), 0); return mat4(a.x, c.x, d.x, 0., a.y, c.y, d.y, 0., a.z, c.z, d.z, 0., a.w, c.w, d.w, 1.); }
+mat4 poseM(int r) { mat4 m = aSkinW.x * boneM(aSkinI.x, r); if (aSkinW.y > 0.) m += aSkinW.y * boneM(aSkinI.y, r); if (aSkinW.z > 0.) m += aSkinW.z * boneM(aSkinI.z, r); if (aSkinW.w > 0.) m += aSkinW.w * boneM(aSkinI.w, r); return m; }
+mat4 animM() {
+  if (aSkinW.y < 0. && abs(aSkinW.y + TOOL) > .5) return mat4(0.); // a tool that is not in use
+#ifdef LIVE
+  return poseM(0);
+#else
+  mat4 m = poseM(int(aPose.x + .5));
+#ifndef PLAIN
+  if (aPose.z > .004) m = m * (1. - aPose.z) + poseM(int(aPose.y + .5)) * aPose.z;
+#endif
+  return m;
+#endif
+}
 `;
-function patch(mat, depth, rig) {
+/** Teach a material to pose the figure. depth = the shadow version (no blending: nobody sees it in a shadow); live = { bones, tool } uniforms of a single figure. */
+export function patch(mat, depth, rig, live) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uBones = rig.uBones;
+    sh.uniforms.uBones = live ? live.bones : rig.uBones; if (live) sh.uniforms.uTool = live.tool;
     let v = sh.vertexShader;
     if (!depth) v = v.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n gSkin = animM(); objectNormal = mat3(gSkin) * objectNormal;');
     v = v.replace('#include <begin_vertex>', (depth ? 'gSkin = animM();\n' : '') + '#include <begin_vertex>\n transformed = (gSkin * vec4(transformed, 1.0)).xyz;');
-    sh.vertexShader = HEAD + v;
+    if (!depth) { // weapons are polished metal whatever the figure wears (marked in withAttrs)
+      v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMetal = step(uv.y, -.5);').replace('void main() {', 'varying float vMetal;\nvoid main() {');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vMetal;\nvoid main() {').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .3, vMetal); metalnessFactor = mix(metalnessFactor, .8, vMetal);');
+    }
+    sh.vertexShader = (live ? '#define LIVE\n' : depth ? '#define PLAIN\n' : '') + HEAD + v;
   };
-  mat.customProgramCacheKey = () => 'bfanim' + (depth ? 'D' : 'C') + rig.id;
+  mat.customProgramCacheKey = () => 'bfanim' + (depth ? 'D' : 'C') + (live ? 'L' : '');
   return mat;
 }
+/** The look of a unit type: the character's own texture in the team colour, with steel, bronze or cloth sheen. */
+export function unitMaterial(rig, def, teamColor, live) {
+  const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.42, .45], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || [.62, .08];
+  return patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: look[0], metalness: look[1], ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig, live);
+}
+export const shadowMaterial = (rig, live) => (live ? patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig, live) : rig.depthMat || (rig.depthMat = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig)));
 
-const _root = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
-const ATK = { from: .22, rate: 1.25, len: .62 }, PACE = { walk: 2.4, run: 4.6, runAt: 4.2 };
+// ---------- what the camera sees (main.js sets it once a frame) ----------
+export const VIEW = { on: false, near2: 1e9, mix2: 1e9, cam: new THREE.Vector3(), fr: new THREE.Frustum(),
+  sees(x, y, z, r) { for (const p of this.fr.planes) { const n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < -r) return false; } return true; } };
+const _pv = new THREE.Matrix4();
+/** px = how tall (in screen pixels) a soldier must be to get the detailed model; mix = how near (metres) moves are blended smoothly; h = picture height in pixels. */
+export function setView(camera, h, px, mix) {
+  camera.updateMatrixWorld(); VIEW.fr.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); VIEW.cam.setFromMatrixPosition(camera.matrixWorld);
+  VIEW.on = true; VIEW.near2 = (h / (2 * Math.tan(camera.fov * Math.PI / 360)) * 1.8 / px) ** 2; VIEW.mix2 = mix * mix;
+}
 
-/** One instanced, animated mesh per (team, unit type). Same interface as the built-in FigureBatch in models.js. */
+const WIND = .3; // a blow starts this long before it lands
+const TOOL = { chop: 1, mine: 2, build: 3, farm: 4, hunt: 1 }, LOAD = { w: 5, g: 6, s: 6, f: 7 }; // villagers: which of KINDS.peasant.tools is in use, by job and by what is being carried home
+const FADE = { blow: .1, hurt: .07, dead: .16, rest: .28, move: .17 }; // seconds to blend into each kind of move
+let _c = null, _t = 0, _f = .1; // pick()'s answer: the clip, the moment in it, how long to blend into it
+const smooth = k => k * k * (3 - 2 * k);
+
+/** All units of one kind on one side: one instanced, animated mesh (two with the light model). Same interface as the built-in FigureBatch in models.js. */
 export class AnimBatch {
   constructor(scene, team, kind, cap, shadows, teamColor) {
-    const def = KINDS[kind], rig = ANIM.rigs[def.model]; this.def = def; this.cap = cap; this.used = 0; this.free = []; this.metal = []; this.parts = []; this.anim = true; this.atk = def.atk || ATK;
-    const geo = unitGeo(rig, def, teamColor);
-    this.rows = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); this.rows.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aRow', this.rows);
-    const map = teamMap(rig, teamColor, def.look), look = def.look === 'gold' || def.look === 'regal' ? { roughness: .42, metalness: .45 } : { roughness: .62, metalness: .08 };
-    if (def.look === 'bronze') Object.assign(look, { roughness: .5, metalness: .35 });
-    if (def.look === 'steel') Object.assign(look, { roughness: .32, metalness: .6 }); if (def.look === 'black') Object.assign(look, { roughness: .45, metalness: .45 });
-    const mat = patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, ...look, ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig);
-    const m = this.mesh = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.frustumCulled = false; m.castShadow = shadows; m.receiveShadow = false;
-    if (shadows) { rig.depthMat = rig.depthMat || patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig); m.customDepthMaterial = rig.depthMat; }
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); this.meshes = [m];
-    const c = n => (def.clips[n] && rig.table[def.clips[n]]) || null, idle = c('idle') || Object.values(rig.table)[0];
-    this.C = { idle, walk: c('walk') || idle, run: c('run') || c('walk') || idle, attack: c('attack') || idle, death: c('death') || idle, work: c('work'), aim: c('aim'), shoot: c('shoot'), spin: c('spin'), slam: c('slam'), fireball: c('fireball'), frost: c('frost'), chain: c('chain') }; // the heroes' special attacks
-    this.t = new Float32Array(cap); this.cur = new Int16Array(cap).fill(-1);
-    const pw = this.C.walk.pace, pr = this.C.run.pace; // Mixamo clips: the speed they were captured at
-    this.P = pw ? { walk: pw, run: pr || pw * 2.2, runAt: Math.max(pw * 1.6, Math.min(4.2, (pw + (pr || pw * 2.2)) / 2)) } : PACE;
-    if (def.pace) this.P = { ...def.pace, walk: pw || def.pace.walk, run: pr || def.pace.run }; // animals: measured stride where the clip had one, else the hand-set pace
-    const hits = (def.combo?.hits || []).map(([n, from, to]) => ({ c: rig.table[n], from: Math.min(from, rig.table[n]?.dur || 0), to: Math.min(to, rig.table[n]?.dur || 0) })).filter(h => h.c && h.to > h.from);
-    if (hits.length) { this.combo = { rate: def.combo.rate, hits }; this.ci = new Int8Array(cap); this.lsw = new Float32Array(cap).fill(99); }
+    const def = this.def = KINDS[kind], rig = this.rig = ANIM.rigs[def.model]; this.kind = kind; this.cap = cap; this.used = 0; this.free = []; this.metal = []; this.parts = []; this.anim = true;
+    this.size = def.size || 1; this.R = Math.max(1.6, (MODELS[def.model].height || 0) * 1.5); const mat = unitMaterial(rig, def, teamColor);
+    const layer = (geo, sh) => {
+      const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = false; m.userData.noAO = true; if (sh) m.customDepthMaterial = shadowMaterial(rig);
+      this.room(m, cap); scene.add(m); return m;
+    };
+    this.near = layer(unitGeo(rig, def, teamColor), shadows && !rig.lod); this.far = rig.lod ? layer(unitGeo(rig, def, teamColor, true), shadows) : null; this.meshes = this.far ? [this.near, this.far] : [this.near];
+    if (this.far && shadows) { const f = this.far; f.onBeforeShadow = () => { f.count = f.all; }; f.onAfterShadow = () => { f.count = f.some; }; } // near units are at the end of the light mesh's list: they only cast their shadow there
+    // the clips by use
+    const T = rig.table, c = n => T[def.clips[n]] || null, idle = c('idle') || Object.values(T)[0], blow = ([n, at, end, rate = 1]) => T[n] && { c: T[n], at, end: Math.min(end, T[n].dur), rate, from: Math.max(0, at - WIND * rate) }, list = l => (l || []).map(blow).filter(Boolean);
+    this.C = { idle, guard: c('guard') || idle, walk: c('walk') || idle, jog: c('jog'), run: c('run') || c('jog') || c('walk') || idle, carry: c('carry'), block: c('block'), aim: c('aim'), shoot: c('shoot'), berries: c('berries'), butcher: c('butcher') };
+    this.H = list(def.hits); this.S = {}; for (const k in def.spec || {}) { const b = blow(def.spec[k]); if (b) this.S[k] = b; }
+    this.hurts = (def.hurts || []).filter(h => T[h[0]]).map(([n, from, to]) => ({ c: T[n], from, to })); this.W = {}; for (const k in def.work || {}) { const [n, at, from, to] = def.work[k]; if (T[n]) this.W[k] = { c: T[n], at, from, to: Math.min(to, T[n].dur) }; }
+    const D = deathsOf(def).filter(d => T[d[0]]).map(([n, from, rate, side]) => ({ c: T[n], from, rate, side })); this.D = {}; for (const s of ['f', 'b', 'l', 'r', '']) { const l = D.filter(d => d.side === s); this.D[s] = l.length ? l : D; }
+    // which gait for which speed: the one whose own pace is nearest (animals: walk below runAt, run above)
+    const P = def.pace; this.G = [this.C.walk, this.C.jog, this.C.run].filter((g, i, l) => g && l.indexOf(g) === i).map(g => ({ c: g, v: g.pace || (P ? (g === this.C.walk ? P.walk : P.run) : 2.4) }));
+    this.runAt = P?.runAt || 0;
+    const n = cap; this.S1 = { M: new Float32Array(n * 16), P: new Float32Array(n * 4), vis: new Uint8Array(n), cur: new Int32Array(n).fill(-1), t: new Float32Array(n), lt: new Float32Array(n), row: new Float32Array(n), fr: new Float32Array(n), ft: new Float32Array(n), fd: new Float32Array(n), ci: new Uint16Array(n), ph: new Uint8Array(n), lsw: new Float32Array(n), lh: new Float32Array(n) }; Object.assign(this, this.S1);
   }
-  /** The blow of the combo this unit is on: each new strike (swT starts again) moves to the next one; a pause starts the combo over. */
-  hit(i, swT) {
-    if (swT + .001 < this.lsw[i]) this.ci[i] = this.lsw[i] > 2.5 ? 0 : (this.ci[i] + 1) % this.combo.hits.length;
-    this.lsw[i] = swT; return this.combo.hits[this.ci[i]];
-  }
+  /** Buffers for n instances of a mesh. */
+  room(m, n) { m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16).setUsage(THREE.DynamicDrawUsage); m.pose = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); m.geometry.setAttribute('aPose', m.pose); }
+  /** More units than expected: twice the room. */
+  grow() { const n = this.cap * 2; for (const m of this.meshes) { m.dispose(); this.room(m, n); } for (const k in this.S1) { const a = this[k], b = new a.constructor(a.length * 2); b.set(a); this[k] = b; } this.cap = n; }
   setTint() { /* gear colours are part of the model */ }
-  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) throw new Error('too many units'); this.mesh.count = Math.max(this.mesh.count, i + 1); this.cur[i] = -1; if (this.combo) { this.ci[i] = 0; this.lsw[i] = 99; } return i; }
-  release(i) { this.mesh.setMatrixAt(i, ZERO); this.mesh.instanceMatrix.needsUpdate = true; this.free.push(i); }
-  /** pose: the same object the built-in figures get, plus dt, spd (ground speed), swT (time since the strike/shot), dead, dT, work */
-  set(i, o) {
-    if (o.hidden) { this.mesh.setMatrixAt(i, ZERO); return; }
-    _q.setFromEuler(_e.set(0, o.yaw, 0, 'YXZ'));
-    _root.compose(_v.set(o.x, o.y, o.z), _q, _s.setScalar(o.scale * (this.def.size || 1))); this.mesh.setMatrixAt(i, _root);
-    const C = this.C, A = this.atk, dt = o.dt || 0, spd = o.spd || 0, swT = o.swT ?? 9, bow = this.def.ranged === 'bow'; let c, t, h, held = false;
-    if (o.dead) { c = C.death; t = Math.min(c.dur, o.dT || 0); held = true; }
-    else if (C.aim && (o.aim || 0) > .35 && spd < .15) { // archers: draw in time with the reload, loose when the game shoots
-      if (C.shoot && swT < .32) { c = C.shoot; t = Math.min(c.dur, (bow ? .08 : .12) + swT * 1.2); }
-      else { c = C.aim; t = bow ? Math.min(c.dur, .15 + (o.draw || 0) * (c.dur - .2)) : (this.t[i] += dt) % c.dur; }
-      held = true;
+  alloc() { const i = this.free.length ? this.free.pop() : this.used++; if (i >= this.cap) this.grow(); this.vis[i] = 0; this.cur[i] = -1; this.ci[i] = (i * 7) % 11; this.ph[i] = 0; this.lsw[i] = this.lh[i] = 99; return i; }
+  release(i) { this.vis[i] = 0; this.free.push(i); }
+  /** The next blow: heroes go through their combo (a pause starts it over), soldiers take one at random, never the same twice in a row. */
+  next(i, o) { const n = this.H.length; if (n < 2) return; if (this.def.inTurn) this.ci[i] = o.swT > 2.2 ? 0 : (this.ci[i] + 1) % n; else this.ci[i] = (this.ci[i] + 1 + (Math.random() * (n - 1) | 0)) % n; }
+  /** What this unit is doing right now → _c (clip), _t (seconds into it), _f (blend time). Returns true for one-off moves, false for loops. */
+  pick(i, o) {
+    const C = this.C, swT = o.swT ?? 99, wind = o.wind ?? 99, spd = (o.spd || 0) / (o.scale * this.size), H = this.H; // (speed in the figure's own size: a big man covers more ground with every step)
+    if (o.dead) { const L = this.D[o.fell || ''], d = L[(i * 5 + this.ci[i]) % L.length]; _f = FADE.dead; if (!d) { _c = C.idle; _t = 0; return true; } _c = d.c; _t = Math.min(d.c.dur, d.from + (o.dT || 0) * d.rate); return true; }
+    const s = o.spec && this.S[o.spec]; if (s) { const t = s.at + (o.specT || 0) * s.rate; if (t < s.end) { _c = s.c; _t = Math.max(0, t); _f = FADE.blow; return true; } } // a special attack plays its own clip
+    if (C.aim && (o.aim || 0) > .35 && spd < .15) { // archers: draw in time with the reload, loose when the game shoots
+      const bow = this.def.ranged === 'bow'; _f = FADE.blow; if (C.shoot && swT < .32) { _c = C.shoot; _t = Math.min(_c.dur, (bow ? .08 : .12) + swT * 1.2); } else { _c = C.aim; _t = bow ? Math.min(_c.dur, .15 + (o.draw || 0) * (_c.dur - .2)) : (this.t[i] += o.dt || 0) % _c.dur; } return true;
     }
-    else if (o.spec && C[o.spec] && swT < C[o.spec].dur * .95) { c = C[o.spec]; t = Math.min(c.dur, swT * 1.15); held = true; } // a special attack plays its own clip
-    else if (this.combo && (h = this.hit(i, swT)) && swT < (h.to - h.from) / this.combo.rate) { c = h.c; t = Math.min(h.to, h.from + swT * this.combo.rate); held = true; }
-    else if (!this.combo && !C.aim && !this.def.noAttack && swT < A.len) { c = C.attack; t = Math.min(c.dur, A.from + swT * A.rate); held = true; }
-    else {
-      const P = this.P;
-      c = spd > .15 ? (spd > P.runAt ? C.run : C.walk) : (o.work && C.work ? C.work : C.idle);
-      if (this.cur[i] !== c.start) { this.cur[i] = c.start; this.t[i] = (i * .37) % c.dur; } // new clip: start out of step with the neighbours
-      this.t[i] += dt * (spd > .15 ? Math.max(this.def.minRate || 0, spd / (c === C.run ? P.run : P.walk)) : 1); t = this.t[i] % c.dur;
+    if (H.length && !o.work) { // blows: the weapon goes up just before the game says the blow lands, and follows through after it
+      if (wind < WIND && !o.block) { if (this.ph[i] !== 1) { this.next(i, o); this.ph[i] = 1; } const h = H[this.ci[i] % H.length]; this.lsw[i] = swT; _c = h.c; _t = Math.max(h.from, h.at - wind * h.rate); _f = FADE.blow; return true; }
+      if (swT + .001 < this.lsw[i]) { if (this.ph[i] !== 1) this.next(i, o); this.ph[i] = 2; } this.lsw[i] = swT;
+      if (this.ph[i]) { const h = H[this.ci[i] % H.length], t = h.at + swT * h.rate; if (t < h.end) { _c = h.c; _t = t; _f = FADE.blow; return true; } this.ph[i] = 0; }
     }
-    if (held) this.cur[i] = -2;
-    this.rows.array[i] = c.start + Math.min(c.n - 1, Math.floor(t * FPS));
+    if (o.block && C.block) return this.loop(i, C.block, 1, o, FADE.blow);
+    if (o.hurt < 1 && spd < .15 && this.hurts.length) { // a flinch
+      if (o.hurt < this.lh[i]) this.lt[i] = -9; const L = this.hurts, h = L[(o.hurtN || 0) % L.length], t = h.from + o.hurt * 1.15; this.lh[i] = o.hurt; if (t < h.to) { _c = h.c; _t = t; _f = FADE.hurt; return true; }
+    } else this.lh[i] = 99;
+    if (spd <= .15 && o.work) { // villagers at work
+      const w = this.W[o.job]; if (w) { const span = w.to - w.from; let t = w.at + Math.min(1, swT / (o.beat || 1)) * span; if (t > w.to) t -= span; _c = w.c; _t = t; _f = .12; return true; }
+      if (C[o.job]) return this.loop(i, C[o.job], 1, o, FADE.rest);
+    }
+    if (spd <= .15) return this.loop(i, o.fight ? C.guard : C.idle, 1, o, FADE.rest);
+    let g = this.G[0]; if (this.runAt) { if (spd > this.runAt) g = this.G[this.G.length - 1]; } else { let b = 9; for (const x of this.G) { const e = Math.abs(Math.log(spd / x.v)); if (e < b) { b = e; g = x; } } }
+    if (o.load && C.carry) return this.loop(i, C.carry, spd / (C.carry.pace || 3), o, FADE.move);
+    return this.loop(i, g.c, Math.max(this.def.minRate || 0, spd / g.v), o, FADE.move);
   }
-  flush() { this.mesh.instanceMatrix.needsUpdate = true; this.rows.needsUpdate = true; }
+  loop(i, c, rate, o, fade) {
+    const was = this.cur[i]; if (was !== c.start) { const p = this.was?.[i]; this.t[i] = p && p.pace && c.pace ? ((this.t[i] / p.dur - p.phase + c.phase) % 1 + 1) % 1 * c.dur : ((i * .37) % 1) * c.dur; } // from walk to run in step; else out of step with the neighbours
+    (this.was || (this.was = []))[i] = c; this.t[i] = (this.t[i] + (o.dt || 0) * rate) % c.dur; _c = c; _t = this.t[i]; _f = fade; return false;
+  }
+  /** pose: { x, y, z, yaw, scale, hidden, dt, spd (ground speed), swT (time since the last blow or shot), wind (time to the next one), spec + specT (special move, time since it landed),
+   *  dead, dT, fell (side the last blow came from), hurt (time since a flinch), hurtN, block, fight (enemy close), job (what a villager is on), work (at it right now), beat (time from stroke to stroke), load (what he carries home), aim, draw } */
+  set(i, o) {
+    const s = o.scale * this.size, near = !VIEW.on || !this.far;
+    if (o.hidden || (VIEW.on && !VIEW.sees(o.x, o.y + s, o.z, this.R * s + 2.5))) { this.vis[i] = 0; this.cur[i] = -1; this.ft[i] = 0; return; } // (2.5 m: its shadow may still be in the picture)
+    const d2 = VIEW.on ? (o.x - VIEW.cam.x) ** 2 + (o.y - VIEW.cam.y) ** 2 + (o.z - VIEW.cam.z) ** 2 : 0, blend = d2 < VIEW.mix2, dt = o.dt || 0;
+    this.vis[i] = near || d2 < VIEW.near2 * s * s ? 2 : 1;
+    const was = this.cur[i], held = this.pick(i, o), P = this.P, p = i * 4, f = Math.min(_c.n - 1, _t * FPS), jump = held && was === _c.start && (_t < this.lt[i] - .05 || _t > this.lt[i] + .35);
+    if (blend && was >= 0 && (was !== _c.start || jump)) { this.fr[i] = this.row[i]; this.ft[i] = this.fd[i] = _f; } else if (!blend) this.ft[i] = 0;
+    this.cur[i] = _c.start; this.lt[i] = _t;
+    if (this.ft[i] > 0) { const w = smooth(this.ft[i] / this.fd[i]); this.ft[i] -= dt; P[p] = _c.start + Math.round(f); P[p + 1] = this.fr[i]; P[p + 2] = w; this.row[i] = w > .5 ? this.fr[i] : P[p]; }
+    else if (blend) { const a = f | 0; P[p] = _c.start + a; P[p + 1] = _c.start + Math.min(a + 1, _c.n - 1); P[p + 2] = f - a; this.row[i] = P[p]; }
+    else { P[p] = this.row[i] = _c.start + Math.round(f); P[p + 2] = 0; }
+    P[p + 3] = this.def.tools ? LOAD[o.load] || (o.fight ? 1 : TOOL[o.job] || 0) : 0;
+    const M = this.M, m = i * 16, cy = Math.cos(o.yaw) * s, sy = Math.sin(o.yaw) * s; M[m] = cy; M[m + 1] = 0; M[m + 2] = -sy; M[m + 3] = 0; M[m + 4] = 0; M[m + 5] = s; M[m + 6] = 0; M[m + 7] = 0; M[m + 8] = sy; M[m + 9] = 0; M[m + 10] = cy; M[m + 11] = 0; M[m + 12] = o.x; M[m + 13] = o.y; M[m + 14] = o.z; M[m + 15] = 1;
+  }
+  /** Pack the units the camera sees into the meshes. */
+  flush() {
+    const { vis, near, far, used, M, P } = this, put = (mesh, k, i) => { const A = mesh.instanceMatrix.array, B = mesh.pose.array; for (let j = 0; j < 16; j++) A[k * 16 + j] = M[i * 16 + j]; for (let j = 0; j < 4; j++) B[k * 4 + j] = P[i * 4 + j]; };
+    const send = (mesh, n) => { mesh.visible = n > 0; for (const [a, k] of [[mesh.instanceMatrix, 16], [mesh.pose, 4]]) { a.clearUpdateRanges(); if (n) { a.addUpdateRange(0, n * k); a.needsUpdate = true; } } };
+    let a = 0, b = 0; if (far) for (let i = 0; i < used; i++) if (vis[i] === 1) put(far, b++, i); const some = b;
+    for (let i = 0; i < used; i++) if (vis[i] === 2) { put(near, a++, i); if (far?.castShadow) put(far, b++, i); }
+    near.count = a; send(near, a); if (far) { far.count = far.some = some; far.all = b; send(far, b); }
+  }
+  /** Dev tools (tools/animsheet.html): show slot i in an exact baked row. */
+  raw(i, mtx, row, tool = 0) { this.vis[i] = 2; this.M.set(mtx.elements, i * 16); this.P.set([row, row, 0, tool], i * 4); }
 }
 
 /** A rider on a horse: two animated meshes moved together. The rider sits at the saddle and rises and falls with the horse's back. */
 export class MountBatch {
   constructor(scene, team, kind, cap, shadows, teamColor) {
     const [hk, rk] = MOUNTS[kind]; this.h = new AnimBatch(scene, team, hk, cap, shadows, teamColor); this.r = new AnimBatch(scene, team, rk, cap, shadows, teamColor);
-    this.meshes = [...this.h.meshes, ...this.r.meshes]; this.cap = cap; this.metal = []; this.parts = []; this.anim = true;
+    this.meshes = [...this.h.meshes, ...this.r.meshes]; this.metal = []; this.parts = []; this.anim = true;
     const hr = ANIM.rigs.horse, rr = ANIM.rigs[KINDS[rk].model];
     this.hr = hr; this.back0 = hr.jointY('Torso2', hr.table.Idle.start);
     this.seat = hr.seatY - rr.jointY(rr.hips, rr.table[KINDS[rk].clips.idle].start) + .1; // lift the rider so the hips rest on the saddle
   }
-  get used() { return this.h.used; } get free() { return this.h.free; }
+  get used() { return this.h.used; } get free() { return this.h.free; } get cap() { return this.h.cap; }
   setTint() {}
   alloc() { this.r.alloc(); return this.h.alloc(); }
   release(i) { this.h.release(i); this.r.release(i); }
+  /** How high the horse's back carries the rider right now (above the ground, before scaling). */
+  saddle(i) { const P = this.h.P, k = i * 4, a = this.hr.jointY('Torso2', P[k]); return this.seat - this.back0 + (P[k + 2] > .004 ? a + (this.hr.jointY('Torso2', P[k + 1]) - a) * P[k + 2] : a); }
   set(i, o) {
-    this.h.set(i, o); if (o.hidden) { this.r.set(i, o); return; }
-    const r = { ...o }, s = o.scale;
+    this.h.set(i, o); const r = Object.assign(this.o || (this.o = {}), o), s = o.scale; if (o.hidden || !this.h.vis[i]) { r.hidden = true; this.r.set(i, r); return; }
     if (o.dead) { r.x = o.x + Math.cos(o.yaw) * .9 * s; r.z = o.z - Math.sin(o.yaw) * .9 * s; } // thrown clear as the horse falls
-    else { r.y = o.y + (this.seat + this.hr.jointY('Torso2', this.h.rows.array[i]) - this.back0) * s; r.x = o.x + Math.sin(o.yaw) * .05 * s; r.z = o.z + Math.cos(o.yaw) * .05 * s; r.spd = 0; }
+    else { r.y = o.y + this.saddle(i) * s; r.x = o.x + Math.sin(o.yaw) * .05 * s; r.z = o.z + Math.cos(o.yaw) * .05 * s; r.spd = 0; r.hidden = !!o.rider; }
     this.r.set(i, r);
   }
   flush() { this.h.flush(); this.r.flush(); }

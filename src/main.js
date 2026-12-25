@@ -22,7 +22,7 @@ import { initMaterials, U } from './geo.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
 import { loadModels, GM } from './gltfmodels.js';
-import { loadAnim, loadLazy, ANIM, AnimBatch } from './anim.js';
+import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
 import { cloudTexture } from './textures.js';
@@ -42,11 +42,12 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 
 // ---------------- quality ----------------
 const QUALITY = {
-  low:  { dpr: 1,   shadow: 0,    grass: 0,    aa: false },
-  med:  { dpr: 1.5, shadow: 1024, grass: 2500, aa: false },
-  high: { dpr: 2,   shadow: 2048, grass: 6500, aa: true, reflect: true },
+  // man: how tall a soldier must be on screen (pixels) to be drawn with the detailed model; mix: how near (metres) moves are blended smoothly (anim.js setView)
+  low:  { dpr: 1,   shadow: 0,    grass: 0,    aa: false, man: 110, mix: 0 },
+  med:  { dpr: 1.5, shadow: 1024, grass: 2500, aa: false, man: 80, mix: 45 },
+  high: { dpr: 2,   shadow: 2048, grass: 6500, aa: true, reflect: true, man: 55, mix: 80 },
   // Ultra (powerful phones and PCs): sharper shadows over a wider area, thicker grass, sharper reflections, longer view in hero view
-  ultra: { dpr: 2,  shadow: 4096, grass: 11000, aa: true, reflect: true, ultra: true, box: 62 },
+  ultra: { dpr: 2,  shadow: 4096, grass: 11000, aa: true, reflect: true, ultra: true, box: 62, man: 35, mix: 110 },
 };
 let qLevel = 'med'; try { qLevel = localStorage.getItem('bf.quality') || (isTouch ? 'med' : 'high'); } catch { /* storage blocked */ }
 if (!QUALITY[qLevel]) qLevel = 'med';
@@ -144,11 +145,16 @@ let composer = null, bloomPass = null, aoPass = null, fxaaPass = null;
 /** Contact shadows (screen-space ambient occlusion): soft darkening where things meet. High quality only; a Settings switch. */
 function setAO(on) {
   if (!composer || !HI) return;
-  if (on && !aoPass) try { aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight); aoPass.blendIntensity = .8; aoPass.updateGtaoMaterial?.({ radius: .5, distanceExponent: 1.5, thickness: 1, scale: 1 }); composer.insertPass(aoPass, 1); composer.setSize(innerWidth, innerHeight); } catch (e) { console.warn('AO unavailable', e); }
+  if (on && !aoPass) try { aoPass = new GTAOPass(scene, camera, innerWidth, innerHeight); aoPass.blendIntensity = .8; aoPass.updateGtaoMaterial?.({ radius: .5, distanceExponent: 1.5, thickness: 1, scale: 1 });
+    // it reads the depth of the picture just drawn (instead of drawing the whole scene a second time, which cost half the frame and put animated figures in the wrong pose), at half size
+    const draw = aoPass.render, size = aoPass.setSize; aoPass.normalRenderTarget.dispose(); aoPass.setGBuffer(composer.renderTarget1.depthTexture);
+    aoPass.render = function (r, write, read, ...more) { this.gtaoMaterial.uniforms.tDepth.value = this.pdMaterial.uniforms.tDepth.value = read.depthTexture; draw.call(this, r, write, read, ...more); };
+    aoPass.setSize = function (w, h) { size.call(this, w >> 1, h >> 1); };
+    composer.insertPass(aoPass, 1); composer.setSize(innerWidth, innerHeight); } catch (e) { console.warn('AO unavailable', e); }
   if (aoPass) aoPass.enabled = !!on;
 }
 if (qLevel !== 'low') {
-  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.aa ? 4 : 0 });
+  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.aa ? 4 : 0 }); if (HI) rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); // (contact shadows read it)
   composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), .18, .5, .92); composer.addPass(bloomPass);
@@ -450,7 +456,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onDestroyed = b => { fx.dust(b.x, b.y, b.z, 30, b.size * .9, [.42, .38, .34]); for (let i = 0; i < 8; i++) fx.smoke(b.x, b.y + 1, b.z, .25, 1.5); app.sfx('collapse', b.x, b.z); app.shake(.5, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
   g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) app.sfx('chime'); };
-  g.onWork = (u, kind) => { if (kind) app.sfx(kind, u.x, u.z, .45); };
+  g.onWork = (u, kind) => { if (kind && kind !== 'dig') app.sfx(kind, u.x, u.z, .45); };
   g.onTrained = (u, b) => { if (u.team === 0 && app.sel.includes(b)) app.sfx('chime', b.x, b.z, .5); };
   g.onTech = (team, key) => {
     const t = TECH[key];
@@ -894,7 +900,7 @@ function updateViewOffset() {
 addEventListener('resize', resize); resize();
 
 // ---------------- loop ----------------
-const clock = new THREE.Clock();
+const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
 let menuYaw = 0;
 const MENU_ENV = { tod: DAY * .625, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // late-afternoon gold with a little valley mist
 renderer.setAnimationLoop(() => {
@@ -908,17 +914,23 @@ renderer.setAnimationLoop(() => {
     menuYaw += real * .035; rts.yawGoal = null; rts.yaw = menuYaw + Math.PI * .25; rts.pitch = .6; rts.dist = rts.distT = 46;
     rts.lookAt(SIZE / 2 + Math.cos(menuYaw * .7) * 16, SIZE / 2 + Math.sin(menuYaw * .7) * 16); rts.update(real);
   }
+  setView(camera, innerHeight * renderer.getPixelRatio(), Q.man, Q.mix); // which figures the camera can see, and how closely
   if (g) g.syncVisuals(dt, pov.first && pov.unit ? pov.unit.id : -1);
   if (animalsAnimated) {
     // animals far from the camera are too small to see (and deep in haze) but cost the most triangles of anything: skip them
     const fo = app.mode === 'pov' ? camera.position : rts.focus, cx = fo.x, cz = fo.z, farA = ((app.mode === 'pov' ? 110 : 130) * (Q.ultra ? 1.4 : 1)) ** 2;
-    const gt = g ? g.time : t, pose = a => ({ x: a.x, y: a.y ?? heightAt(a.x, a.z), z: a.z, yaw: a.yaw, scale: 1, dt, spd: a.moving ? Math.max(.25, a.spd || .9) : 0, dead: a.hp <= 0, dT: a.hp <= 0 ? gt - (a.deadAt ?? gt - 9) : 0, hidden: !a.alive || a.fowHidden || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA, swT: a.bear ? gt - a.biteAt : 9 });
-    // only the animals in range are packed into the batch and drawn (a hidden one would still cost its full triangle count)
-    for (const s of SPECIES) { let n = 0; for (const a of s.list) { const p = pose(a); if (!p.hidden) s.batch.set(n++, p); } s.batch.mesh.count = n; s.batch.flush(); }
+    const gt = g ? g.time : t, o = ANIMAL;
+    for (const s of SPECIES) {
+      s.list.forEach((a, i) => {
+        o.hidden = !a.alive || a.fowHidden || (a.x - cx) ** 2 + (a.z - cz) ** 2 > farA; if (!o.hidden) { o.x = a.x; o.y = a.y ?? heightAt(a.x, a.z); o.z = a.z; o.yaw = a.yaw; o.dt = dt; o.spd = a.moving ? Math.max(.25, a.spd || .9) : 0; o.dead = a.hp <= 0; o.dT = o.dead ? gt - (a.deadAt ?? gt - 9) : 0; o.swT = a.bear ? gt - a.biteAt : 9; }
+        s.batch.set(i, o);
+      });
+      s.batch.flush();
+    }
   }
   animalCalls(real);
   if (eagleBatch) { const et = (app.eagleT = (app.eagleT || 0) + dt); EAGLES.forEach((e, i) => { const a = e.ph + et * e.w, s = Math.sign(e.w); eagleBatch.set(i, { x: e.cx + Math.cos(a) * e.R, y: e.h + Math.sin(a * 2.3) * 1.5, z: e.cz + Math.sin(a) * e.R, yaw: Math.atan2(-Math.sin(a) * s, Math.cos(a) * s), scale: 1.5, dt, spd: 1 }); }); eagleBatch.flush(); }
-  else syncAnimals(t);
+  if (!animalsAnimated) syncAnimals(t);
   { // boat wakes (the water shader draws up to 12, nearest the camera first), measured from each moving ship's stern
     const ws = app.wakes || (app.wakes = []); ws.length = 0;
     if (g) for (const u of g.units) if (u.alive && u.d.ship && u.speedNow > 0 && !u.fowHidden) { const L = SHIP_LEN[u.type] || 3.2, fx_ = Math.sin(u.yaw), fz_ = Math.cos(u.yaw); ws.push({ x: u.x - fx_ * L * .45, z: u.z - fz_ * L * .45, yaw: u.yaw, spd: u.speedNow, len: L, d: (u.x - camera.position.x) ** 2 + (u.z - camera.position.z) ** 2 }); }
