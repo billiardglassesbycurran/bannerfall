@@ -205,7 +205,7 @@ export class Game {
     };
     this.units.push(u); return u;
   }
-  canPlace(type, cx, cz) {
+  canPlace(type, cx, cz, team = 0) {
     const s = BD[type].size; let lo = 1e9, hi = -1e9;
     if (BD[type].dock) { // docks sit on the shoreline: part on the bank, part over the water, with boat-deep water alongside
       let w = 0, l = 0;
@@ -227,7 +227,7 @@ export class Game {
       const h = heightAt(x + .5, z + .5); lo = Math.min(lo, h); hi = Math.max(hi, h);
     }
     if (hi - lo > 1.3) return false;
-    for (const u of this.units) if (u.alive && !BD[type].walk && u.x > cx - .3 && u.x < cx + s + .3 && u.z > cz - .3 && u.z < cz + s + .3 && u.team !== 0) return false;
+    for (const u of this.units) if (u.alive && !BD[type].walk && u.x > cx - .3 && u.x < cx + s + .3 && u.z > cz - .3 && u.z < cz + s + .3 && u.team !== team) return false;
     return true;
   }
   placeBuilding(team, type, cx, cz, built = false) {
@@ -311,6 +311,12 @@ export class Game {
   moveTo(u, x, z) { this.setTask(u, { type: 'move', x, z }); }
   attack(u, t, resume) { this.setTask(u, { type: 'attack', t, resume }); }
   amove(u, x, z) { this.setTask(u, { type: 'amove', x, z }); }
+  /** Where a building sends its new units: a spot, or something to gather. (These three are methods so that an online guest's buttons can send them: net.js.) */
+  setRally(b, x, z, res) { b.rally = res ? { x, z, res } : { x, z }; }
+  /** How eagerly troops chase: 'aggressive', 'defensive' or 'hold'. */
+  setStance(units, s) { for (const u of units) u.stance = s; }
+  /** Pull down one of your own buildings (never the last Town Hall). */
+  demolish(b) { if (b.type === 'hall' && !this.blds.some(o => o !== b && o.alive && o.team === b.team && o.type === 'hall')) return false; this.kill(b); return true; }
   gather(u, res) { if (res.fish ? !u.d.fisher : u.type !== 'peasant') return this.moveTo(u, res.x, res.z); this.setTask(u, { type: 'gather', res }); }
   /** Game for a villager Hunt order: fallen animals with meat left come first, then deer, foxes and farm animals. Never a living bear, wolf or boar
    *  (tap one yourself to take it on). */
@@ -367,7 +373,7 @@ export class Game {
     }
     this.formation(sel, x, z); return 'move';
   }
-  formation(sel, x, z) {
+  formation(sel, x, z, fight) { // fight: attack whatever they meet on the way
     if (!sel.length) return;
     const cx = sel.reduce((s, u) => s + u.x, 0) / sel.length, cz = sel.reduce((s, u) => s + u.z, 0) / sel.length;
     const a = Math.atan2(x - cx, z - cz), fx = Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
@@ -386,7 +392,7 @@ export class Game {
       let tx = x + rx * c * csp - fx * r * sp, tz = z + rz * c * csp - fz * r * sp;
       const wk = this.walkFor(u); void walk0;
       if (!wk(tx | 0, tz | 0)) { const p = nearestWalkable(tx, tz, u.d.ship ? 12 : 4, wk) || { x, z }; tx = p.x; tz = p.z; }
-      this.moveTo(u, tx, tz); u.task.face = a;
+      this.moveTo(u, tx, tz); u.task.face = a; if (fight) u.task.type = 'amove';
     });
   }
   train(b, type) {
@@ -402,7 +408,7 @@ export class Game {
   startBuilding(team, type, cx, cz, builders) {
     const d = BD[type];
     if (d.one && this.blds.some(b => b.alive && b.team === team && b.type === type)) return null; // only one Castle each
-    if (type === 'gate' || type === 'walltower') { const w = this.gateSpot(team, cx, cz); if (w && this.afford(team, d.cost)) { this.unplace(w); this.blds.splice(this.blds.indexOf(w), 1); } } if (!this.afford(team, d.cost) || !this.canPlace(type, cx, cz) || !this.ageOK(team, d)) return null;
+    if (type === 'gate' || type === 'walltower') { const w = this.gateSpot(team, cx, cz); if (w && this.afford(team, d.cost)) { this.unplace(w); this.blds.splice(this.blds.indexOf(w), 1); } } if (!this.afford(team, d.cost) || !this.canPlace(type, cx, cz, team) || !this.ageOK(team, d)) return null;
     if (d.req && !this.has(team, d.req)) return null;
     this.pay(team, d.cost); const b = this.placeBuilding(team, type, cx, cz, false);
     for (const u of builders) if (u.type === 'peasant') this.build(u, b);
@@ -644,7 +650,7 @@ export class Game {
       const k2 = Math.min(1, k + .02); q.set(s.f.x + (s.tx - s.f.x) * k2, s.f.y + (s.ty - s.f.y) * k2 + Math.sin(k2 * Math.PI) * s.arc, s.f.z + (s.tz - s.f.z) * k2);
       s.mesh.position.copy(p); s.mesh.lookAt(q); if (s.kind === 'magic' || s.kind === 'fireball') this.onTrail?.(s.kind, p);
       if (s.k >= 1) {
-        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (s.kind === 'stone' || s.kind === 'fireball') this.onSplash?.(s.tx, s.tz, s.kind); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
+        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (!s.homing) this.onSplash?.(s.tx, s.tz, s.kind); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
         s.mesh.removeFromParent(); this.shots.splice(i, 1);
       }
     }
@@ -850,7 +856,7 @@ export class Game {
       }
     }
   }
-  gatherMul(team) { return team === 1 && (this.mode === 'skirmish' || this.mode === 'castle') ? this.diffD.gather : 1; }
+  gatherMul(team) { return team === 1 && !this.online && (this.mode === 'skirmish' || this.mode === 'castle') ? this.diffD.gather : 1; }
 
   updateBuilding(b, dt) {
     if (!b.built) return;
@@ -886,7 +892,7 @@ export class Game {
           if (b.rally) {
             if (b.rally.res && u.type === 'peasant' && b.rally.res.alive) this.gather(u, b.rally.res);
             else this.moveTo(u, b.rally.x, b.rally.z);
-          } else if (u.type === 'peasant' && b.team === 0) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }
+          } else if (u.type === 'peasant' && (b.team === 0 || this.online)) { const r = this.nearestRes(u.x, u.z, 'f', 14) || this.nearestRes(u.x, u.z, 'w', 20); if (r) this.gather(u, r); }
           this.onTrained?.(u, b); this.onTrained2?.(u, b);
         }
       }
@@ -939,11 +945,11 @@ export class Game {
       this.heroRespawn -= dt;
       if (this.heroRespawn <= 0) { const hall = this.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); if (hall) { this.hero = this.spawnUnit(0, this.heroType(0), hall.x + 3.5, hall.z + 3.5); this.recount(); this.toast(`Your ${this.hero.d.name} has returned.`); this.onHero?.(this.hero); } }
     }
-    // the enemy Commander returns too (45 s after falling), as long as their Town Hall stands
+    // the enemy Commander returns too (45 s after falling; online 30 s, like yours), as long as their Town Hall stands
     if (this.mode === 'skirmish' || this.mode === 'castle') { // (online, this brings back the friend's Commander)
       const eh = this.units.find(u => u.alive && u.team === 1 && u.d.hero);
       if (eh) { this.eHeroSeen = true; this.eHeroT = 0; }
-      else if (this.eHeroSeen && (this.eHeroT = (this.eHeroT || 0) + dt) > 45) { const h = this.blds.find(b => b.alive && b.team === 1 && b.type === 'hall'); if (h) { this.spawnUnit(1, this.heroType(1), h.x - 3.5, h.z - 3.5); this.recount(); if (this.time > 60) this.toast(`The enemy ${UD[this.heroType(1)].name} has returned.`, 2.5); } this.eHeroT = 0; }
+      else if (this.eHeroSeen && (this.eHeroT = (this.eHeroT || 0) + dt) > (this.online ? 30 : 45)) { const h = this.blds.find(b => b.alive && b.team === 1 && b.type === 'hall'); if (h) { this.spawnUnit(1, this.heroType(1), h.x - 3.5, h.z - 3.5); this.recount(); if (this.time > 60) this.toast(`The enemy ${UD[this.heroType(1)].name} has returned.`, 2.5); } this.eHeroT = 0; }
     }
     // Castle mode: each side's castle clock
     if (this.mode === 'castle' && !this.over) {
@@ -968,7 +974,7 @@ export class Game {
     this.blds = this.blds.filter(b => b.alive);
   }
   /** An arrow/bolt/stone for show only (online guest): flies, but hurts nobody. */
-  shootVisual(src, t, as) { (this._shoot || this.shoot.bind(this))(src, t, 0, undefined, as); this.shots[this.shots.length - 1].visual = true; }
+  shootVisual(src, t, as, from) { (this._shoot || this.shoot.bind(this))(src, t, 0, from, as); this.shots[this.shots.length - 1].visual = true; }
   /** Write every unit's pose into the instanced meshes. */
   syncVisuals(dt, hideId) {
     if (!this.rings && this.scene) this.rings = new TeamRings(this.scene);

@@ -8,8 +8,9 @@ export function hasSave() { try { return !!localStorage.getItem(KEY); } catch { 
 export function saveInfo() { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && { mode: d.mode, civs: d.civs, time: d.time, map: d.map, seed: d.seed, when: d.when }; } catch { return null; } }
 export function clearSave() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }
 
-export function saveGame(app) {
-  const g = app.game; if (!g || g.over || app.multi || app.campaign?.noSave || (app.tut && !app.tut.done)) return false;
+/** key: online matches are kept apart (online.js), so they never replace the game behind "Continue". */
+export function saveGame(app, key = KEY) {
+  const g = app.game; if (!g || g.over || (app.multi && key === KEY) || app.campaign?.noSave || (app.tut && !app.tut.done)) return false;
   const bi = new Map(g.blds.filter(b => b.alive).map((b, i) => [b, i])), ui = new Map(g.units.filter(u => u.alive).map((u, i) => [u, i]));
   const task = u => {
     const t = u.task;
@@ -27,10 +28,10 @@ export function saveGame(app) {
     ai: app.ai ? { style: app.ai.style, nextAttack: app.ai.nextAttack, wave: app.ai.wave, nextWave: app.ai.nextWave, noDock: app.ai.noDock || false, engaged: app.ai.engaged || false } : null,
     heroRespawn: g.heroRespawn || 0, heroKind: g.heroKind, field: g.field ? g.field.save() : null, fow: g.fow?.save() ?? null, env: g.env, cam: { x: round(app.rts.focus.x), z: round(app.rts.focus.z), yaw: round(app.rts.yaw), dist: round(app.rts.dist) },
   };
-  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; }
+  try { localStorage.setItem(key, JSON.stringify(data)); return true; } catch { return false; }
 }
 
-export function loadSave() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
+export function loadSave(key = KEY) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
 
 /** Rebuild a saved game into a freshly created Game (same map, same civs). */
 export function applySave(app, d) {
