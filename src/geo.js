@@ -162,7 +162,7 @@ export function twin(m) {
   if (Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey; return c;
 }
 export function initMaterials(pbr, A) {
-  const S = o => pbr ? new THREE.MeshStandardMaterial({ metalness: 0, ...o }) : new THREE.MeshLambertMaterial({ vertexColors: o.vertexColors, flatShading: o.flatShading, side: o.side, map: o.map, alphaTest: o.alphaTest });
+  const S = o => pbr ? new THREE.MeshStandardMaterial({ metalness: 0, ...o }) : new THREE.MeshLambertMaterial({ color: o.color ?? 0xffffff, vertexColors: o.vertexColors, flatShading: o.flatShading, side: o.side, map: o.map, alphaTest: o.alphaTest });
   M.photo = !!(A && A.ok);
   if (M.photo) { U.tWall.value = A.wall; U.tPlaster.value = A.plaster; U.tTiles.value = A.tiles; U.tThatch.value = A.thatch; U.tWood.value = A.bark; }
   M.vc = S({ vertexColors: true, roughness: .85 });
@@ -176,9 +176,10 @@ export function initMaterials(pbr, A) {
   M.grass = windify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, .35, 'g', true); // no gloss at all: on blades seen edge-on it was stronger than their colour and turned them pale grey
   if (M.photo) {
     M.bark = S({ vertexColors: true, roughness: .95, map: A.bark });
-    M.leaves = windify(S({ vertexColors: true, roughness: .8, envMapIntensity: .5, map: A.oakCard, alphaTest: .45, side: THREE.DoubleSide }), 1.0, .028, 'lo', true);
+    const LEAF = new THREE.Color(1.8, 1.33, 1.35), NEEDLE = new THREE.Color(3, 1.82, 2); // (the photos are a dark, glaring green: lighter and greyer looks like real woods)
+    M.leaves = windify(S({ color: LEAF, vertexColors: true, roughness: .8, envMapIntensity: .5, map: A.oakCard, alphaTest: .45, side: THREE.DoubleSide }), 1.0, .028, 'lo', true);
     if (A.fernCard) M.fern = windify(S({ vertexColors: true, roughness: .85, envMapIntensity: .4, map: A.fernCard, alphaTest: .45, side: THREE.DoubleSide }), 0, .07, 'fe', true);
-    M.needles = windify(S({ vertexColors: true, roughness: .85, envMapIntensity: .5, map: A.firCard, alphaTest: .4, side: THREE.DoubleSide }), 1.0, .022, 'ln', true);
+    M.needles = windify(S({ color: NEEDLE, vertexColors: true, roughness: .85, envMapIntensity: .5, map: A.firCard, alphaTest: .4, side: THREE.DoubleSide }), 1.0, .022, 'ln', true);
   }
   M.pbr = pbr; M.vcI = twin(M.vc); M.stoneI = twin(M.stone);
 }
