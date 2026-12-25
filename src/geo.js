@@ -158,7 +158,7 @@ export function initMaterials(pbr, A) {
   if (pbr) { detailed(M.cloth, detailTexture('cloth'), 9, .5, .3, 'c'); detailed(M.metal, detailTexture('metal'), 4, .35, 1.1, 'm'); }
   M.stone = building(S({ vertexColors: true, roughness: .95, flatShading: true }));
   M.foliage = windify(S({ vertexColors: true, roughness: .9 }), 1.2, .022, 'f');
-  M.grass = windify(S({ vertexColors: true, roughness: 1, envMapIntensity: .1 }), 0, .35, 'g');
+  M.grass = windify(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0, .35, 'g', true); // no gloss at all: on blades seen edge-on it was stronger than their colour and turned them pale grey
   if (M.photo) {
     M.bark = S({ vertexColors: true, roughness: .95, map: A.bark });
     M.leaves = windify(S({ vertexColors: true, roughness: .8, envMapIntensity: .5, map: A.oakCard, alphaTest: .45, side: THREE.DoubleSide }), 1.0, .028, 'lo', true);

@@ -422,7 +422,7 @@ export function buildTerrain(Q, tex) {
       ${tex.photo ? `
       vec2 r2 = vec2(vXZ.y, -vXZ.x);
       vec3 gN = texture2D(tG, vXZ * 0.13).rgb, dN = texture2D(tD, vXZ * 0.32).rgb, rN = texture2D(tR, vXZ * 0.085).rgb, sN = texture2D(tS, vXZ * 0.25).rgb;
-      vec3 cg = mix(gN, texture2D(tG, r2 * 0.047 + 0.37).rgb, 0.45) * vec3(0.78, 1.12, 0.48);
+      vec3 cg = mix(gN, texture2D(tG, r2 * 0.047 + 0.37).rgb, 0.45) * vec3(0.72, 0.96, 0.6);
       vec3 cd = mix(dN, texture2D(tD, r2 * 0.11 + 0.2).rgb, 0.35);
       vec3 cr = mix(rN, texture2D(tR, r2 * 0.031 + 0.5).rgb, 0.4) * vec3(0.78, 0.78, 0.84);
       vec3 cs = mix(sN, texture2D(tS, r2 * 0.09).rgb, 0.3);
@@ -756,24 +756,22 @@ function mineGeo(seed) {
 }
 function tuftGeo(blades, seed, flowers = 0) {
   const pos = [], col = [], r = mulberry32(seed), c0 = new THREE.Color(), c1 = new THREE.Color();
-  const FLOWER = [[.15, .85, .62], [0, 0, .92], [.75, .45, .62], [.08, .8, .55]];
+  const FLOWER = [[.15, .85, .62], [0, 0, .92], [.75, .45, .62], [.08, .8, .55]]; // (triangles show from both sides: M.grass)
   for (let f = 0; f < flowers; f++) { // little flower heads: a tiny cross of two coloured quads on a stalk
     const ox = (r() - .5) * .22, oz = (r() - .5) * .22, h = .12 + r() * .16, s = .018 + r() * .012, [fh, fs, fl] = FLOWER[seed % FLOWER.length];
     c0.setHSL(.24, .4, .2); c1.setHSL(fh, fs, fl);
-    pos.push(ox - .005, 0, oz, ox + .005, 0, oz, ox, h, oz, ox + .005, 0, oz, ox - .005, 0, oz, ox, h, oz);
-    col.push(c0.r, c0.g, c0.b, c0.r, c0.g, c0.b, c0.r, c0.g, c0.b, c0.r, c0.g, c0.b, c0.r, c0.g, c0.b, c0.r, c0.g, c0.b);
+    pos.push(ox - .005, 0, oz, ox + .005, 0, oz, ox, h, oz); for (let k = 0; k < 3; k++) col.push(c0.r, c0.g, c0.b);
     for (const [ax, az] of [[s, 0], [0, s]]) {
       pos.push(ox - ax, h, oz - az, ox + ax, h, oz + az, ox + ax, h + s * 1.6, oz + az, ox - ax, h, oz - az, ox + ax, h + s * 1.6, oz + az, ox - ax, h + s * 1.6, oz - az);
       for (let k = 0; k < 6; k++) col.push(c1.r, c1.g, c1.b);
     }
   }
   for (let i = 0; i < blades; i++) {
-    const a = r() * Math.PI, w = .025 + r() * .02, h = .22 + r() * .32, ox = (r() - .5) * .3, oz = (r() - .5) * .3, lean = (r() - .5) * .25;
-    const ca = Math.cos(a) * w, sa = Math.sin(a) * w, tx = ox + Math.cos(a + 1.57) * lean, tz = oz + Math.sin(a + 1.57) * lean;
-    const dry = r() < .18; // a few straw-coloured blades among the green
-    c0.setHSL(.19 + r() * .03, .5, .07); if (dry) c1.setHSL(.11 + r() * .03, .45 + r() * .1, .36 + r() * .1); else c1.setHSL(.15 + r() * .06, .5 + r() * .2, .2 + r() * .1);
-    const tri = [ox - ca, 0, oz - sa, ox + ca, 0, oz + sa, tx, h, tz], rev = [ox + ca, 0, oz + sa, ox - ca, 0, oz - sa, tx, h, tz];
-    pos.push(...tri, ...rev); for (let k = 0; k < 2; k++) col.push(c0.r, c0.g, c0.b, c0.r, c0.g, c0.b, c1.r, c1.g, c1.b);
+    const a = r() * TAU, d = Math.sqrt(r()) * .17, w = .014 + r() * .014, h = (.2 + r() * .3) * (1.15 - d * 2), ox = Math.cos(a) * d, oz = Math.sin(a) * d, turn = r() * Math.PI; // short and leaning outward at the rim, upright in the middle
+    const ca = Math.cos(turn) * w, sa = Math.sin(turn) * w, lean = .03 + d * 1.1 * r();
+    // the meadow's own green (as in buildTerrain): in shade at the foot, sunlit at the tip; a few blades are straw
+    c0.setRGB(.095, .125, .016); const l = 1.05 + r() * .6; if (r() < .1) c1.setRGB(.36 * l, .29 * l, .08 * l); else c1.setRGB((.15 + r() * .07) * l, .26 * l, .036 * l);
+    pos.push(ox - ca, 0, oz - sa, ox + ca, 0, oz + sa, ox + Math.cos(a) * lean, h, oz + Math.sin(a) * lean); col.push(c0.r, c0.g, c0.b, c0.r, c0.g, c0.b, c1.r, c1.g, c1.b);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const nrm = new Float32Array(pos.length); for (let i = 0; i < nrm.length; i += 3) nrm[i + 1] = 1; g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
@@ -1087,8 +1085,8 @@ export function buildResources(scene, Q) {
   }
   if (tufts.length) {
     // every 8th tuft is in flower (4 colours)
-    const nf = Math.ceil(tufts.length / 8), plain = new THREE.InstancedMesh(tuftGeo(Q.grass > 5000 ? 9 : 6, 7), M.grass, Math.max(1, tufts.length - nf));
-    const fl = [0, 1, 2, 3].map(k => new THREE.InstancedMesh(tuftGeo(5, 20 + k, 6), M.grass, Math.ceil(nf / 4)));
+    const nf = Math.ceil(tufts.length / 8), plain = new THREE.InstancedMesh(tuftGeo(Q.grass > 5000 ? 18 : 12, 7), M.grass, Math.max(1, tufts.length - nf));
+    const fl = [0, 1, 2, 3].map(k => new THREE.InstancedMesh(tuftGeo(10, 20 + k, 6), M.grass, Math.ceil(nf / 4)));
     for (const m of [plain, ...fl]) m.count = 0;
     tufts.forEach(([x, z], i) => {
       const m = i % 8 === 0 ? fl[(i >> 3) % 4] : plain, s = .6 + r() * .9;
