@@ -750,6 +750,10 @@ export class Figures {
   constructor(scene, shadows) { this.scene = scene; this.shadows = shadows; this.batches = new Map(); this.styles = ['franks', 'franks']; this.ages = [2, 2]; }
   /** Throw away every batch (e.g. the team colours changed): they are rebuilt on demand in the new colours. */
   reset() { for (const b of this.batches.values()) for (const m of [...(b.meshes || []), ...(b.parts || []).map(p => p.mesh || p).filter(o => o?.isObject3D)]) m.removeFromParent?.(); this.batches.clear(); }
+  /** A model has arrived after the start (ships, gltfmodels.js): those already afloat in the built-in shape change into it. */
+  renew(kind, units) {
+    for (const team of [0, 1]) { const b = this.batches.get(team + kind); if (!b) continue; for (const m of b.meshes) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); } this.batches.delete(team + kind); for (const u of units) if (u.batch === b) { u.batch = this.get(team, kind); u.slot = u.batch.alloc(); } }
+  }
   /** Each age changes how soldiers' metal gear looks. */
   setAge(team, age) { this.ages[team] = age; for (const [k, b] of this.batches) if (k.startsWith(String(team))) b.setTint(AGE_TINT[age] ?? 0xffffff); }
   get(team, kind) {

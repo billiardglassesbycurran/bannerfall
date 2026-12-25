@@ -6,9 +6,12 @@ performance.setResourceTimingBufferSize?.(1000);
 
 // ---------- the bar ----------
 // Counted in bytes of the files that have arrived (from the internet or from this device). How many there are in all is known from the last time.
-let got = 0, all = 48e6, step = 0, last = performance.now(); try { all = +localStorage.getItem('bf.bytes') || all; } catch { /* storage blocked */ }
+let got = 0, all = 40e6, step = 0, last = performance.now(), slow = 0; try { all = +localStorage.getItem('bf.bytes') || all; } catch { /* storage blocked */ }
 const draw = () => { const f = got / all, p = Math.min(.82, f < .9 ? f * .82 : .82 - .082 * Math.exp((.9 - f) * 8)), b = $('lbar'); if (b) b.firstElementChild.style.transform = `scaleX(${Math.max(p, step).toFixed(3)})`; };
-new PerformanceObserver(l => { for (const e of l.getEntries()) got += e.encodedBodySize || e.transferSize || 0; last = performance.now(); if (!up()) draw(); }).observe({ type: 'resource', buffered: true });
+new PerformanceObserver(l => {
+  const L = l.getEntries().filter(e => !e.name.includes('files.json?t=')); if (!L.length) return; // (not the question whether the internet is there)
+  for (const e of L) got += e.encodedBodySize || e.transferSize || 0; last = performance.now(); if (slow) { slow = 0; carryOn(); } if (!up()) draw();
+}).observe({ type: 'resource', buffered: true });
 /** main.js says what it is doing now, and how far along that is (0-1). */
 window.BF_STEP = (text, at) => { last = performance.now(); performance.mark(text); if (up()) return; $('ltext').textContent = text; step = at; draw(); };
 
@@ -21,9 +24,11 @@ function stuck(title, text, detail) {
 const carryOn = () => { if (up()) return; $('lfail').classList.add('hide'); $('ltext').classList.remove('hide'); $('lbar').classList.remove('hide'); };
 // nothing has arrived for a while: is it the connection, or just slow?
 const watch = setInterval(async () => {
-  if (up()) { clearInterval(watch); return; } if (performance.now() - last < 20000 || document.hidden) return; last = performance.now();
+  if (up()) { clearInterval(watch); return; } if (performance.now() - last < 20000 || document.hidden) return; last = performance.now(); slow++;
   const alive = await Promise.race([fetch('assets/files.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok, () => false), wait(10000).then(() => false)]); if (up()) return;
-  if (alive) { carryOn(); $('ltext').textContent = 'A slow connection: still loading…'; } else stuck('No connection', 'The game can\'t reach the internet. Check your signal or Wi-Fi.');
+  if (alive && slow < 3) { carryOn(); $('ltext').textContent = 'A slow connection: still loading…'; }
+  else if (alive) stuck('This takes longer than it should', 'Trying again usually helps: what has arrived is kept.'); // (one file never answers)
+  else stuck('No connection', 'The game can\'t reach the internet. Check your signal or Wi-Fi.');
 }, 2000);
 
 // ---------- the offline helper ----------
@@ -35,7 +40,7 @@ async function helper() {
 }
 /** The game is up: the helper keeps everything that was loaded, so the next start needs no internet. */
 async function keepAll() {
-  const list = performance.getEntriesByType('resource').map(e => e.name.split('#')[0]).filter(n => !/\/music\//.test(n)); try { localStorage.setItem('bf.bytes', got); } catch { /* storage blocked */ }
+  const list = performance.getEntriesByType('resource').map(e => e.name.split('#')[0]).filter(n => !/\/music\//.test(n));
   const r = await sw?.ready; r?.active?.postMessage({ keep: [...new Set(list)] });
 }
 
@@ -48,7 +53,8 @@ document.addEventListener('visibilitychange', async () => {
 
 await helper();
 try {
-  await import('./main.js'); clearInterval(watch); setTimeout(keepAll, 3000);
+  const game = await import('./main.js'); clearInterval(watch); try { localStorage.setItem('bf.bytes', got); } catch { /* storage blocked */ }
+  Promise.race([game.settled, wait(60000)]).then(() => wait(3000)).then(keepAll);
 } catch (e) {
   console.error(e); clearInterval(watch); const m = String(e?.message || e);
   if (/webgl/i.test(m)) stuck('This browser can\'t draw 3D', 'Update your browser (Chrome works best), or switch on "Use graphics acceleration" in its settings.', m);

@@ -9,7 +9,7 @@ import { Tutorial } from './tutorial.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Link, HostSync, GuestSync, newCode } from './net.js';
-import { initIcons, symbolHtml, portrait } from './icons.js';
+import { initIcons, symbolHtml, portrait, newPortrait } from './icons.js';
 import { MISSIONS, progress, saveProgress } from './campaign.js';
 import { initSession, cleanCfg, cleanSettings } from './session.js';
 import { Sound } from './audio.js';
@@ -23,7 +23,7 @@ import { HUD } from './hud.js';
 import { initMaterials, U } from './geo.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
-import { loadModels, GM } from './gltfmodels.js';
+import { loadModels, loadShips, LATE, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
@@ -1003,7 +1003,7 @@ $('ver').textContent = 'v' + VERSION;
 onBtn('bContinue', () => session.continueGame());
 { // what this page load is for (see start.js). The address is cleared first: a reload comes back to the running game instead of starting it over
   const h = location.hash, all = location.href, mh = /mission=(\d)(?:,(\w+))?/.exec(h), m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(h), hero = /[?&#]hero=(\w+)/.exec(all)?.[1];
-  setHash('');
+  setHash(''); if (START.resume || mh || m) await loadShips(); // (straight into a game: nothing may be missing)
   if (START.resume) session.open(START.resume, true); // paused: loading takes a while, and the tap on Resume also brings back full screen and sound
   else if (h === '#host' || h.startsWith('#join=')) { // came back after loading the right map
     app.bootSetup = true; showSetup('online'); if (h === '#host') $('bHost').click(); else { $('joinCode').value = h.slice(6); joinGame(h.slice(6)); }
@@ -1016,4 +1016,6 @@ onBtn('bContinue', () => session.continueGame());
 if (!app.game && !app.bootSetup) showHome(); // (never on top of a game)
 session.notes();
 $('loading').remove();
+/** The rest of the models, while the menu is up. (boot.js waits for it before it puts everything away for starts without a signal.) */
+export const settled = loadShips().then(() => { for (const k of LATE) if (GM[k]) { newPortrait('u:' + k); figures.renew(k, app.game?.units || []); } });
 app.eagles = EAGLES; window.bannerfall = app; // handy for debugging in the browser console
