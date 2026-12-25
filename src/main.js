@@ -500,12 +500,13 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     const HS = BD.hall.size, hh = HS >> 1, ho = HS / 2 + 1.5; // the Town Hall sits centred on the town's spot; the first people stand just outside it
     const hall = g.placeBuilding(0, 'hall', B0.x - hh, B0.z - hh, true);
     // every game starts with one villager standing by the Town Hall: what to do first (and how many more to train) is up to the player
-    g.spawnUnit(0, 'peasant', hall.x + ho, hall.z - 3.5);
-    g.hero = g.spawnUnit(0, g.heroType(0), hall.x + ho + .5, hall.z - 1);
+    // (on the side the first view shows, clear of the roof: see rts.yaw below)
+    g.spawnUnit(0, 'peasant', hall.x + ho + 1.7, hall.z - 1.2);
+    g.hero = g.spawnUnit(0, g.heroType(0), hall.x + ho + 2.1, hall.z + 1.6);
     if (mode === 'skirmish' || mode === 'castle') {
       const eh = g.placeBuilding(1, 'hall', SIZE - B0.x - HS + hh, SIZE - B0.z - HS + hh, true);
-      g.spawnUnit(1, 'peasant', eh.x - ho, eh.z + 3.5); // the enemy starts the same way
-      g.spawnUnit(1, g.heroType(1), eh.x - ho - .5, eh.z + 1);
+      g.spawnUnit(1, 'peasant', eh.x - ho - 1.7, eh.z + 1.2); // the enemy starts the same way
+      g.spawnUnit(1, g.heroType(1), eh.x - ho - 2.1, eh.z - 1.6);
       if (mode === 'castle') { // a head start: Bronze Age and more resources, so the race to the Castle is on
         for (const t of [0, 1]) { g.applyTech(t, 'feudal'); Object.assign(g.T[t], { f: 700, w: 700, g: 450, s: 450 }); }
       }
@@ -522,7 +523,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.fow = new FogOfWar(g, mode !== 'battle' && app.settings.fog !== false);
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0, noSave: true }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
-  rts.yaw = -Math.PI / 4;
+  rts.yaw = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
   app.mode = 'rts'; app.select([]);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
   if (!tut && !mis) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
