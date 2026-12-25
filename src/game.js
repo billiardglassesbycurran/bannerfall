@@ -551,7 +551,7 @@ export class Game {
       if (!t) return false;
     }
     (u.abil || (u.abil = {}))[k] = T + ABIL[k].cd;
-    const wind = ABIL[k].wind || 0; u.cast = { k, t, at: T + wind }; u.spec = k === 'spear' ? null : k; u.specAt = T + wind; u.cd = Math.max(u.cd, wind + .55); u.path = null;
+    const wind = ABIL[k].wind || 0; u.cast = { k, t, at: T + wind }; u.blowW = wind; u.spec = k === 'spear' ? null : k; u.specAt = T + wind; u.cd = Math.max(u.cd, wind + .55); u.path = null;
     if (k === 'spear') u.swingT = -wind; // (an ordinary overhand blow)
     this.onCast?.(u, k, wind); return true;
   }
@@ -1044,7 +1044,7 @@ export class Game {
       o.aim = u.aimK || 0; o.draw = u.drawK || 0; o.fl = u.d.fly ? T * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0; o.dt = held ? 0 : dt; o.spd = held ? 0 : u.speedNow; // frozen by Frost Nova: held still
       o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && !u.d.ranged ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
       o.fight = T - (u.engT ?? -99) < 2.5 || T - (u.hitT ?? -99) < 3; o.job = job; o.work = !!job && job !== 'hunt' && u.speedNow === 0; o.beat = WORK_BEAT; o.load = tk.type === 'return' ? u.carry?.rt : null;
-      u.batch.set(u.slot, o);
+      if (!u.possessed || !this.onPose?.(u, o, dt)) u.batch.set(u.slot, o); // (the unit you play as is posed bone by bone: live.js)
       if (u.d.ship) {
         if (!u.wake && u.alive) { u.wake = new THREE.Mesh(wakeGeo, wakeMaterial().clone()); this.scene.add(u.wake); }
         if (u.wake) {
