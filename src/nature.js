@@ -46,7 +46,7 @@ export async function loadNature(pbr) {
       g.scene.traverse(o => { if (o.isMesh) out.push({ geo: o.geometry.clone().applyMatrix4(o.matrixWorld), mat: mat(o.material) }); });
       return out;
     };
-    NAT.rocks = pieces(rocks); for (const m of new Set(NAT.rocks.map(p => p.mat))) m.onBeforeCompile = ore; NAT.stump = pieces(stump)[0]; NAT.log = pieces(log)[0];
+    NAT.rocks = pieces(rocks); for (const m of new Set(NAT.rocks.map(p => p.mat))) m.onBeforeCompile = ore; NAT.stump = pieces(stump)[0]; NAT.log = pieces(log)[0]; NAT.log?.mat.color.setScalar(1.9); // (photographed wet: in the shade of a wood it was a black hole)
     NAT.ok = NAT.rocks.length > 0 && !!NAT.stump && !!NAT.log;
     const named = async f => { // one entry per named object in the file
       const g = await get(f), out = {}; g.scene.updateMatrixWorld(true);

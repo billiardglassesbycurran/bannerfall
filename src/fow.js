@@ -41,7 +41,7 @@ export function inkMap(now) {
 // FOW_FADE marks see-through puffs (smoke, sparks): they fade out instead of taking the paper's colour.
 // FOW_RIM (ground, water, crags) = how far a spot has given way to the old map, which goes on round the edge of the world, seen from above. Behind the hills along the
 // border there is nothing; and hills that stand between you and the land are cut away, so on your side the paper begins where the cut is.
-const SHOW = .3; // how well known (0..1, softened edge) a spot must be before the things standing on it are drawn and can be tapped
+const SHOW = .5; // how well known (0..1, softened edge) a spot must be before the things standing on it are drawn and can be tapped
 const C = THREE.ShaderChunk, LOOK = at => `clamp(${at} / ${S}.0, ${(.5 / S).toFixed(5)}, ${(1 - .5 / S).toFixed(5)})`;
 C.fog_pars_vertex += '\n#ifdef USE_FOG\n varying vec2 vFowW, vFowO; varying float vFowY; uniform mat4 fowCam; uniform sampler2D fowMap; uniform float fowOn; uniform vec4 fowK;\n#endif\n';
 C.fog_pars_fragment += `

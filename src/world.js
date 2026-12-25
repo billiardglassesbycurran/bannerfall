@@ -1039,6 +1039,8 @@ export function buildResources(scene, Q) {
     list.forEach(([g, o], i) => { o.id = i; im.setMatrixAt(i, heapPiece(g, o, 1)); }); const set = plant([im], 'low', models([im])); for (const [g, o] of list) { o.set = set; g.heap.push(o); }
   }
   // decoration: rocks, grass, ferns, fallen logs and stumps (not obstacles)
+  const rimmed = (...mats) => { for (const m of mats) if (m && !m.defines?.FOW_RIM) { m.defines = { ...m.defines, FOW_RIM: 'fowRim(vFowW)' }; m.needsUpdate = true; } }; // not drawn where the land gives way to the old map at the edge of the world (fow.js)
+  rimmed(M.grass, M.fern, NAT.log?.mat, ...NAT.rocks.map(p => p.mat));
   const r = mulberry32(99), rocks = [], tufts = [];
   for (let k = 0; k < 320 * K * K; k++) {
     const x = 5 + r() * (SIZE - 10), z = 5 + r() * (SIZE - 10), h = heightAt(x, z);
@@ -1108,7 +1110,7 @@ export function buildResources(scene, Q) {
       if (rc() < .6 && lie < 1.3 && steep(bx, bz)) { // (not on a sheer cliff, where it would hang in the air)
         const s = 1.6 + rc() * rc() * 2.4; _q.setFromAxisAngle(UP, rc() * TAU); _m.compose(_v.set(bx, heightAt(bx, bz) - s * .14, bz), _q, _s.set(s, s * (.8 + rc() * .4), s)); boulder.setMatrixAt(boulder.count, _m); const t2 = .8 + rc() * .2; _c.setRGB(t2 * 1.04, t2, t2 * .88); boulder.setColorAt(boulder.count++, _c); }
     }
-    for (const m of [face.material, cliff.material, boulder.material, ...NAT.rocks.map(p => p.mat)]) if (!m.defines?.FOW_RIM) { m.defines = { ...m.defines, FOW_RIM: 'fowRim(vFowW)' }; m.needsUpdate = true; } // (they go into the mist with their hill)
+    rimmed(face.material, cliff.material, boulder.material); // (they go with their hill)
     for (const m of [face, cliff, boulder]) take('cliffs', [m], 'big', models([m]));
   }
   // ferns on the forest floor, round the foot of the trees
