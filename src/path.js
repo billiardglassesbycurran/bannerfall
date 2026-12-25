@@ -161,6 +161,7 @@ export function look(R, x, z, lane = .5) {
 /** Path from (sx,sz) to within `reach` metres of (tx,tz) as a list of points [{x,z},...] (as near as one can get if it can't be reached). */
 export function findPath(sx, sz, tx, tz, reach = 0, _ = 0, walk = cellWalk) {
   const keep = left, out = []; left = 1e9; const R = route(walk, sx, sz, tx, tz, reach); left = keep; if (!R) return out;
+  if (R.c === NONE) { const d = Math.hypot(tx - sx, tz - sz), k = (d - Math.max(0, reach - .05)) / d; return [{ x: sx + (tx - sx) * k, z: sz + (tz - sz) * k }]; } // in plain sight: one straight line up to it (its middle may be inside a building)
   for (let x = sx, z = sz, n = 0; n < 500 && look(R, x, z, -1); n++) { const same = Math.hypot(R.ax - x, R.az - z) < .01; if (!same) out.push({ x: x = R.ax, z: z = R.az }); if (R.j >= R.c.length || same) break; }
   return out;
 }
