@@ -79,7 +79,7 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 #tip .st { display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:7px; padding-top:6px; border-top:1px solid rgba(216,180,90,.35); color:#d9caa4; } #tip .st b { color:#fff; } #tip .vs { margin-top:4px; } #tip .good { color:#a9e58c; } #tip .bad { color:#ffb09a; } #tip .ft { color:#d9caa4; } #tip .no { color:#ff9f88; }
 
 /* ---- one line of help when nothing is selected; it fades away ---- */
-#hint { position:fixed; left:50%; bottom:calc(12px + var(--sb)); transform:translateX(-50%); max-width:min(620px, 72vw); padding:7px 16px; border-radius:18px; z-index:4; pointer-events:none; font-size:13.5px; line-height:1.25; text-align:center; color:#f6e9cc; background:rgba(20,13,7,.74); border:1px solid rgba(216,180,90,.55); text-shadow:0 1px 0 #000; transition:opacity .8s; } #hint.gone { opacity:0; } body:not(.nosel) #hint, body.povon #hint { display:none; } #hint b { color:var(--gold2); font-weight:600; }
+#hint { position:fixed; left:50%; bottom:calc(12px + var(--sb)); transform:translateX(-50%); width:max-content; max-width:min(620px, 72vw); padding:7px 16px; border-radius:18px; z-index:4; pointer-events:none; font-size:13.5px; line-height:1.25; text-align:center; color:#f6e9cc; background:rgba(20,13,7,.74); border:1px solid rgba(216,180,90,.55); text-shadow:0 1px 0 #000; transition:opacity .8s; } #hint.gone { opacity:0; } body:not(.nosel) #hint, body.povon #hint { display:none; } #hint b { color:var(--gold2); font-weight:600; }
 
 /* the map at the bottom (Settings) stands on the panels, whatever their size */
 #miniw.bottom { top:auto; bottom:calc((var(--bh) + 8px) * var(--bz) + var(--sb)); }
@@ -88,9 +88,15 @@ body.nosel #selp, body.nosel #card, body.placing #selp, body.placing #card, body
 @media (max-width:800px) { :root { --pic:28px; --nm:12.5px; --ct:12px; } #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } #selname { font-size:14px; letter-spacing:0; } #selp { min-width:160px; } #card .grp.back { display:none; } }
 @media (max-width:1000px) { body.bigui #card { --bp:0 5px 0 3px; --gp:5px; --gc:3px; } body.bigui #selp { min-width:160px; } body.bigui #card .grp.back { display:none; } } /* the ◀ under the portrait goes back too */
 
-/* phone held upright: what is selected on top, the buttons under it (slide them sideways) */
+/* phone held upright: first a picture that asks to turn it (turn.js); for those who play on: what is selected on top, the buttons under it (slide them sideways) */
+#turn { position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; text-align:center; color:var(--ink); background:radial-gradient(circle at 50% 38%, #3d2a17 0%, #1c1209 60%, #0c0703 100%); } #turn.hide { display:none; }
+#turn b { font:700 24px/1.2 'Cinzel',Georgia,serif; color:var(--gold2); } #turn p { max-width:300px; margin:0 0 8px; font-size:15.5px; line-height:1.4; } #turn .btn { min-width:210px; min-height:52px; font-size:17px; } #turn #bTurnNo { min-height:46px; font-size:15px; opacity:.85; }
+#turn .ph { transform-origin:80px 80px; animation:turnph 3.2s ease-in-out infinite; } @keyframes turnph { 0%, 18% { transform:rotate(0); } 48%, 88% { transform:rotate(-90deg); } 100% { transform:rotate(0); } } @media (prefers-reduced-motion:reduce) { #turn .ph { animation:none; } }
 @media (max-width:560px) {
-  :root { --bh:182px; } #bottom { flex-direction:column; gap:0; justify-content:flex-end; }
-  #selp { flex:0 0 66px; width:100%; border-right:none; border-radius:0; padding-top:4px; padding-bottom:4px; } #selside { flex-direction:row; width:auto; gap:6px; } #selside #bClose { order:-1; margin:0; } #seldesc { -webkit-line-clamp:2; } #selq { position:absolute; right:8px; top:8px; }
-  #card { flex:0 0 116px; border-left:none; border-top:none; border-radius:0; }
+  :root { --bh:188px; --capH:13px; --row:46px; --pic:34px; --nm:13.5px; --ct:12.5px; } #bottom { flex-direction:column; gap:0; justify-content:flex-end; }
+  #selp { flex:0 0 70px; width:100%; max-width:none; border-right:none; border-radius:0; padding:5px 10px; } #selside { flex-direction:row; width:auto; gap:8px; } #selside #bClose { order:-1; margin:0; height:46px; } #selpic { height:50px !important; } #seldesc { -webkit-line-clamp:1; } #selhp { max-width:none; }
+  #selq { position:absolute; right:8px; bottom:122px; } #seltxt { padding-right:4px; } #selp:has(.qi) #seltxt { padding-right:min(48%, 200px); } #selp:has(.qi) #selq { max-width:200px; overflow-x:auto; scrollbar-width:none; }
+  #card { flex:0 0 118px; width:100%; border-left:none; border-top:none; border-radius:0; --bp:0 7px 0 4px; --gp:7px; --gc:4px; padding-bottom:calc(5px + var(--sb)); } #card .grp:first-child { margin-left:auto; } #card .grp:last-child { margin-right:auto; }
+  #place { width:calc(100vw - 16px); justify-content:space-between; } #ptxt { flex:1; max-width:none; } #hint { max-width:88vw; } #tip { max-width:86vw; }
+  #goals { top:calc(230px + var(--st)); }
 }

@@ -27,7 +27,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -123,6 +123,7 @@
   <div id="povhelp"></div>
 </div>
 
+<div id="turn" class="hide"><div id="turnpic"></div><b>Turn your phone sideways</b><p id="turnsay">The battlefield is wide: held sideways you see all of it, and every button has its place.</p><button class="btn go" id="bTurn">Turn it for me</button><button class="btn" id="bTurnNo">Play upright</button></div>
 <div id="battlebar" class="hide"></div>
 <div id="goals" class="hide"></div>
 <div id="toasts"></div>

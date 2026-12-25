@@ -28,6 +28,7 @@ import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
 import { paintGhost, Footprint, spotOK, freeSpot, whyNot } from './place.js';
 import { Tips } from './tips.js';
+import { Turn } from './turn.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -671,6 +672,8 @@ function goFullscreen() {
   d.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
 }
 
+new Turn(app, () => { if (!document.fullscreenElement) goFullscreen(); else screen.orientation?.lock?.('landscape').catch(() => {}); });
+
 // title menu
 /** Small painted overview of each map for its setup button (128×128 like the design grid: your town bottom-left, the enemy's top-right). */
 const MAP_ART = (() => {
@@ -944,7 +947,7 @@ const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose obj
 let menuYaw = 0;
 const MENU_ENV = { tod: DAY * .625, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // late-afternoon gold with a little valley mist
 renderer.setAnimationLoop(() => {
-  const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused ? 0 : real * (slowT > 0 ? slowK : 1), t = clock.elapsedTime; if (slowT > 0 && !app.paused) slowT -= real;
+  const real = Math.min(clock.getDelta(), 1 / 20), dt = app.paused || app.turned ? 0 : real * (slowT > 0 ? slowK : 1), t = clock.elapsedTime; if (slowT > 0 && !app.paused) slowT -= real;
   const g = app.game;
   if (g) { g.update(dt); app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); }
   updateViewOffset();
