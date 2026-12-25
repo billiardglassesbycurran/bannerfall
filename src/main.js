@@ -1061,7 +1061,7 @@ function frame() {
   camera.position.add(shakeOff);
   try { hud.update(real); } catch (e) { oops(e); }
   camera.updateMatrixWorld(); const room = app.mode === 'pov' ? pov.room : null, inRoom = room?.ready, dark = room && !inRoom && room.dark; app.rooms.first(); if (!inRoom && !dark) drawLand(f, real); // (dark: on the threshold the picture is black for a blink, while the room is being put together)
-  FOW.cam.value.copy(camera.matrixWorld); { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
+  FOW.cam.value.copy(camera.matrixWorld); FOW.turn.value = Math.cos(rts.home + Math.PI / 4) < 0 ? -1 : 1; { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
   if (inRoom) app.rooms.draw(composer, real); else if (dark) ; else if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff); drawn = true;
 }

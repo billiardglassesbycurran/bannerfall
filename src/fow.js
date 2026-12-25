@@ -24,8 +24,9 @@ function billows(n = 128) {
   const t = new THREE.DataTexture(px, n, n, THREE.RGFormat, THREE.UnsignedByteType);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
-/** k = (glide between the two looks 0..1, hero view 0..1, seconds, brightness of remembered land); veil = the paper's colour and how strong its stains are (sky.js sets both by time of day). */
-export const FOW = { map: { value: tex }, puff: { value: billows() }, ink: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RedFormat) }, on: { value: 0 }, cam: { value: new THREE.Matrix4() }, mist: { value: 0 }, mistTop: { value: 1.6 }, k: { value: new THREE.Vector4(1, 0, 0, .5) }, veil: { value: new THREE.Vector4(.3, .28, .23, .45) }, cut: { value: new THREE.Vector4(0, 0, 0, 0) } }; // cut: hero view, where you stand and how wide a gap is thinned in the leaves between you and the camera
+/** turn = -1: this player looks at the land from the other side (an online guest), so the map lies the other way round for him.
+ * k = (glide between the two looks 0..1, hero view 0..1, seconds, brightness of remembered land); veil = the paper's colour and how strong its stains are (sky.js sets both by time of day). */
+export const FOW = { map: { value: tex }, turn: { value: 1 }, puff: { value: billows() }, ink: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RedFormat) }, on: { value: 0 }, cam: { value: new THREE.Matrix4() }, mist: { value: 0 }, mistTop: { value: 1.6 }, k: { value: new THREE.Vector4(1, 0, 0, .5) }, veil: { value: new THREE.Vector4(.3, .28, .23, .45) }, cut: { value: new THREE.Vector4(0, 0, 0, 0) } }; // cut: hero view, where you stand and how wide a gap is thinned in the leaves between you and the camera
 
 let pen = null;
 /** Have the map's drawings done: one at a time while the title is up, or all that are left at once (now) when a match begins. */
@@ -46,13 +47,13 @@ const C = THREE.ShaderChunk, LOOK = at => `clamp(${at} / ${S}.0, ${(.5 / S).toFi
 C.fog_pars_vertex += '\n#ifdef USE_FOG\n varying vec2 vFowW, vFowO; varying float vFowY; uniform mat4 fowCam; uniform sampler2D fowMap; uniform float fowOn; uniform vec4 fowK;\n#endif\n';
 C.fog_pars_fragment += `
 #if defined(USE_FOG) && defined(FOW_LAND)
- uniform sampler2D fowInk;
+ uniform sampler2D fowInk; uniform float fowTurn;
  vec4 fowDice(vec2 p) { vec4 q = fract(p.xyxy * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
  // what is drawn at this spot of the sheet (s, in metres; px = metres to a pixel): strewn drawings that stand upright as you first see the land, and a chart's long thin lines
  float fowDraw(vec2 s, float px) {
-  vec2 m = vec2(s.x + s.y, s.x - s.y) * vec2(0.0786, 0.0673); m.y += 7.0 * fract(sin(floor(m.x) * 12.9898) * 43758.5453); vec2 c = floor(m); vec4 h = fowDice(c + 40.0), r = fowDice(c + 171.0); float ink = 0.0; // (squares of 9 x 10.5 m, which from above look about as wide as high, in columns that begin anywhere)
+  vec2 m = vec2(s.x + s.y, s.x - s.y) * vec2(0.0786, 0.0673) * fowTurn; m.y += 7.0 * fract(sin(floor(m.x) * 12.9898) * 43758.5453); vec2 c = floor(m); vec4 h = fowDice(c + 40.0), r = fowDice(c + 171.0); float ink = 0.0; // (squares of 9 x 10.5 m, which from above look about as wide as high, in columns that begin anywhere)
   if (h.x < 0.64) {
-   float k = r.x < 0.05 ? 13.0 + floor(r.x * 60.0) : floor(h.x * 20.3), z = 0.78 + 0.2 * h.y; vec2 q = (m - c - 0.5 - (h.zw - 0.5) * (1.0 - z)) / z + 0.5;
+   float k = r.x < 0.05 ? 13.0 + floor(r.x * 60.0) : floor(h.x * 20.3), z = 0.78 + 0.2 * h.y; vec2 q = (m - c - 0.5 - (h.zw - 0.5) * (1.0 - z)) / z + 0.5; if (k == 14.0 && fowTurn < 0.0) q = 1.0 - q; // (the compass shows north, whichever way the map lies)
    if (min(q.x, q.y) > 0.0 && max(q.x, q.y) < 1.0) ink = textureLod(fowInk, (vec2(mod(k, 4.0), floor(k * 0.25)) + vec2(q.x, 1.0 - q.y)) * 0.25, clamp(log2(px * 28.0 / z), 0.0, 4.5)).r;
   }
   vec4 l = abs(fract(vec4(s.x, s.y, s.x + s.y, s.x - s.y) / 72.0 + 0.5) - 0.5) * vec4(72.0, 72.0, 50.9, 50.9); float w = max(0.05, px);
@@ -168,7 +169,7 @@ C.fog_fragment += `
 const P = THREE.Material.prototype;
 Object.defineProperty(P, 'onBeforeCompile', {
   configurable: true,
-  get() { return this._fowObc || (this._fowObc = (sh, r) => { sh.uniforms.fowMap = FOW.map; sh.uniforms.fowOn = FOW.on; sh.uniforms.fowCam = FOW.cam; sh.uniforms.fowMist = FOW.mist; sh.uniforms.fowMistTop = FOW.mistTop; sh.uniforms.fowK = FOW.k; sh.uniforms.fowVeil = FOW.veil; sh.uniforms.fowPuff = FOW.puff; sh.uniforms.fowInk = FOW.ink; sh.uniforms.fowCut = FOW.cut; this._userObc?.(sh, r); }); },
+  get() { return this._fowObc || (this._fowObc = (sh, r) => { sh.uniforms.fowMap = FOW.map; sh.uniforms.fowOn = FOW.on; sh.uniforms.fowCam = FOW.cam; sh.uniforms.fowMist = FOW.mist; sh.uniforms.fowMistTop = FOW.mistTop; sh.uniforms.fowK = FOW.k; sh.uniforms.fowVeil = FOW.veil; sh.uniforms.fowPuff = FOW.puff; sh.uniforms.fowInk = FOW.ink; sh.uniforms.fowTurn = FOW.turn; sh.uniforms.fowCut = FOW.cut; this._userObc?.(sh, r); }); },
   set(fn) { this._userObc = fn; },
 });
 P.customProgramCacheKey = function () { return this._userObc ? this._userObc.toString() : ''; };
