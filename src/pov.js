@@ -19,6 +19,9 @@ const NAME = a => { const n = a.farm || a.sp || 'elk'; return n[0].toUpperCase()
 const _d = new THREE.Vector3(), _w = new THREE.Vector3(), _h = new THREE.Vector3();
 let ghostMat = null;
 
+const deckY = sh => WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .82 }[sh.type] ?? .02) * sh.scale; // how high the deck is
+/** 1st person on a ship: amidships the sail would fill the view, so you stand at the bow. [how far forward (of her length), how much higher, metres to the right]. */
+const BOW = { transport: [.225, .35, .7], warship: [.24, .4, .5], fireship: [.18, .35, -.6], galleon: [.34, .6, 1.2], cog: [.24, .4, .5] };
 export class POVView {
   constructor(app) {
     this.a = app; this.unit = null; this.first = false; this.yaw = 0; this.pitch = -.2; this.camDist = 5;
@@ -252,7 +255,7 @@ export class POVView {
     if (sh?.alive) { // steering a ship, from its deck or as the ship itself
       const L = SHIP_LEN[sh.type] || 4, turn = -mx * dt * .9 * (my < 0 ? -1 : 1), v = sh.d.spd * (my > 0 ? my : my * .4); sh.yaw += turn; this.yaw += turn;
       const ok = v && g.step(sh, Math.sin(sh.yaw) * v * dt, Math.cos(sh.yaw) * v * dt); sh.speedNow = ok ? Math.abs(v) : 0; if (sh !== u) { u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14; u.speedNow = 0;
-      u.yOver = WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .82 }[sh.type] ?? .02) * sh.scale + Math.sin(T * 1.6 + sh.id) * .04; }
+      u.yOver = deckY(sh) + Math.sin(T * 1.6 + sh.id) * .04; }
     } else {
       // a body has weight: it takes a moment to get going and a shorter one to stop
       const ux = len > .01 ? wx / len * sp : 0, uz = len > .01 ? wz / len * sp : 0, k = 1 - Math.exp(-dt * (len > .01 ? 11 : 15)); this.vx += (ux - this.vx) * k; this.vz += (uz - this.vz) * k; let vx = this.vx, vz = this.vz;
@@ -287,6 +290,7 @@ export class POVView {
     if (!u.alive) { this.fell += dt; this.yaw += dt * .22; this.pitch += (-.5 - this.pitch) * Math.min(1, dt * 1.2); } // fallen: the camera draws back and circles slowly
     const cp = Math.cos(this.pitch); _d.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); const duck = u.dodgeT > this.g.time ? .22 : 0;
     _h.set(u.x, base + (u.alive ? 1.62 * sc - (first ? duck : 0) : .7), u.z); // the pivot follows him softly, the view turns at once
+    const at = first && sh && BOW[sh.type]; if (at) { const L = SHIP_LEN[sh.type] || 4, s = Math.sin(sh.yaw), c = Math.cos(sh.yaw); _h.set(sh.x + s * L * at[0] - c * at[2], (u.yOver ?? deckY(sh)) + 1.62 + at[1], sh.z + c * L * at[0] + s * at[2]); }
     if (this.snap) { this.piv.copy(_h); this.snap = false; } else { const k = 1 - Math.exp(-dt * (first ? 45 : 14)), ky = 1 - Math.exp(-dt * (first ? 22 : 9)); this.piv.x += (_h.x - this.piv.x) * k; this.piv.z += (_h.z - this.piv.z) * k; this.piv.y += (_h.y - this.piv.y) * ky; }
     this.fovK = (this.fovK || 0) + ((this.running && Math.hypot(this.vx, this.vz) > u.d.spd ? 1 : 0) - (this.fovK || 0)) * Math.min(1, dt * 4); this.a.setFov?.((first ? FOV.first : FOV.third) + this.fovK * 5);
     if (first) { this.bob = (this.bob || 0) + (u.speedNow || 0) * dt * 2.1; const b = Math.min(1, (u.speedNow || 0) / 5); _w.copy(this.piv).addScaledVector(_d, .22); _w.y += -Math.abs(Math.cos(this.bob)) * .035 * b; cam.position.copy(_w); cam.lookAt(_w.add(_d)); FOW.cut.value.w = 0; this.seeThrough(this.piv, cam.position); return; }
