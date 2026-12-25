@@ -49,7 +49,7 @@ export class HeldWeapon {
   build(u, k) {
     const pbr = !!M.pbr, mats = this.mats = [], S = (color, metalness = 0, roughness = .8, more) => { const m = pbr ? new THREE.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity: metalness ? 1.25 : .6, ...more }) : new THREE.MeshLambertMaterial({ color, ...more }); mats.push(m); return m; };
     const g = this.g = new THREE.Group(), w = this.w = new THREE.Group(), add = (to, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); to.add(m); return m; };
-    const steel = S(0xccd2da, 1, .3), brass = S(0xb58d3d, .9, .36), dark = S(0x33241a, 0, .75), wood = S(0x6d4b2d, 0, .7), team = S(TEAM[u.team] ?? 0x888888, 0, .8);
+    const steel = S(0xd6ccb8, .9, .34, { envMapIntensity: 1 }), brass = S(0xb58d3d, .9, .36), dark = S(0x33241a, 0, .75), wood = S(0x6d4b2d, 0, .7), team = S(TEAM[u.team] ?? 0x888888, 0, .8);
     const hero = u.d.hero && !u.d.magic, glove = k.arm === 'bare' ? S(0xb98a68, 0, .62) : k.arm === 'steel' ? S(hero ? 0x8a6c3c : 0x8d9299, .85, .42) : S(0x4a3221, 0, .78), leather = S(0x3e2a1c, 0, .8);
     const sw = SWORDS[k.w]; g.add(w);
     if (sw) { // sword: blade, guard with down-swept arms, bound grip, pommel
