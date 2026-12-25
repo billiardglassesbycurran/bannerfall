@@ -203,17 +203,19 @@ export class AI {
     for (const k of KINDS) { out[k].sort((a, b) => a.d - b.d); if (out[k].length > 60) out[k].length = 60; }
     return this.site = out;
   }
+  /** Enemy soldiers in the town, close to this place? */
+  unsafe(p) { if (this.g.diff && this.guests) for (const f of this.guests) if (f.alive && near2(f, p, 14)) return true; return false; }
   /** Send a villager to gather rt; false if there's nothing sensible. */
   sendTo(p, rt, hall, s) {
     const g = this.g, L = this.sites(hall, s)[rt], room = rt === 'w' ? 2 : rt === 'f' ? 3 : 7; let best = null, bs = 1e9;
-    for (const c of L) { if (!c.r.alive || c.n >= room || (rt === 'f' && c.d > 13)) continue; const v = c.d * 1.5 + dist(p, c.r) * .5 + c.n * 1.5; if (v < bs) { bs = v; best = c; } }
+    for (const c of L) { if (!c.r.alive || c.n >= room || (rt === 'f' && c.d > 13) || this.unsafe(c.r)) continue; const v = c.d * 1.5 + dist(p, c.r) * .5 + c.n * 1.5; if (v < bs) { bs = v; best = c; } }
     if (rt === 'f' && !best) {
-      const farm = s.blds.find(b => b.built && b.type === 'farm' && (!b.farmer || !b.farmer.alive || b.farmer.task.b !== b)); if (farm && g.farm(p, farm)) return true;
+      const farm = s.blds.find(b => b.built && b.type === 'farm' && (!b.farmer || !b.farmer.alive || b.farmer.task.b !== b) && !this.unsafe(b)); if (farm && g.farm(p, farm)) return true;
       if ((s.np.farm || 0) < 3 && g.afford(this.team, BD.farm.cost)) { // fields lie by the Town Hall or the Mill
         const at = s.blds.filter(b => b.built && (b.type === 'hall' || b.type === 'mill')).sort((a, b) => dist(a, p) - dist(b, p));
         for (const m of at) { const sp = this.findSpot('farm', m, m.size / 2 + 2.5, 13); if (sp && g.startBuilding(this.team, 'farm', sp[0], sp[1], [p])) { s.np.farm = (s.np.farm || 0) + 1; return true; } }
       }
-      best = L.find(c => c.r.alive && c.n < 3);
+      best = L.find(c => c.r.alive && c.n < 3 && !this.unsafe(c.r));
     }
     if (!best) return false; best.n++; g.gather(p, best.r); return true;
   }
@@ -224,7 +226,7 @@ export class AI {
     const ageKey = ['feudal', 'kingdom', 'castleage'][T.age] || null, queued = ageKey && g.queuedTech(this.team, ageKey);
     const ageAt = castleMode ? [0, 200, 480][T.age] * (1.6 - g.diff * .3) : [D.a1, D.a2, D.a3][T.age] * (g.diff || g.T[1 - this.team].age > T.age ? 1 : 1.7); // (nor is it ahead of you for long)
     const needCastle = T.age >= 3 && !nOf('castle') && (castleMode || time > D.a3 + 300);
-    const goal = needCastle ? BD.castle.cost : ageKey && !queued ? TECH[ageKey].cost : null, saving = !!goal && !danger && (needCastle || (time > ageAt && n >= [9, 15, 20][T.age]));
+    const goal = needCastle ? BD.castle.cost : ageKey && !queued ? TECH[ageKey].cost : null, saving = !!goal && !danger && !(g.diff && T.age && this.power(s.mil) < this.power(s.foes) * .7) && (needCastle || (time > ageAt && n >= [9, 15, 20][T.age])); // (soldiers first while the other side's army is far bigger)
     for (const k of KINDS) this.keep[k] = saving ? goal[k] || 0 : 0;
     if (saving && g.afford(this.team, goal)) { if (!needCastle) g.research(hall, ageKey); else { this.keep = { f: 0, w: 0, g: 0, s: 0 }; this.tryBuild('castle', hall, 5); } }
     // ---- villagers come first: until there are enough, soldiers may not eat up the food for the next one
@@ -377,11 +379,8 @@ export class AI {
   defend(hall, s) {
     const g = this.g, near = s.foes.filter(f => near2(f, hall, 30) || s.blds.some(b => !b.d.wall && near2(b, f, 13 + b.size / 2)));
     const guests = near.filter(f => near2(f, hall, 34) || f.task.type === 'attack' || f.possessed || near.length > 2);
-    if (!guests.length) {
-      if (this.belled && (this.calmT = (this.calmT || 0) + 1) > 5) { this.belled = false; for (const b of s.blds) if (b.cargo?.length) g.ungarrison(b); }
-      return this.danger = null;
-    }
-    this.calmT = 0; let lead = guests[0], bd = 1e9; for (const f of guests) { const d = dist(f, hall); if (d < bd) { bd = d; lead = f; } }
+    this.guests = guests; if (!guests.length) return this.danger = null;
+    let lead = guests[0], bd = 1e9; for (const f of guests) { const d = dist(f, hall); if (d < bd) { bd = d; lead = f; } }
     const home = s.mil.filter(u => !u.band && !u.raider && !u.scout && !u.routed), team = [...home, ...s.heroes.filter(h => !h.band && h.hp > h.maxHp * .25)];
     const pT = this.power(guests), pH = this.power(team), help = this.guns(this.team, lead.x, lead.z), bad = pT > pH + help;
     // too strong to meet in the open? Then fight by the Town Hall, under its arrows, instead of running at them one by one
@@ -392,10 +391,13 @@ export class AI {
       sent += might(u); if (sent > (g.diff ? pT * 2.2 + 2 : pT * 1.2 + .5)) break; // a lone rider doesn't draw out the whole army
     }
     if (bad) for (const b of this.bands) if (!(b.stage === 'fight' && b.target?.type === 'hall' && b.target.hp < b.target.maxHp * .5)) this.goHome(b); // the attack can wait: the town is in trouble
-    // villagers: hide in the Town Hall when it gets hot (a Squire doesn't think of it: only those who are hit run)
-    const hot = g.diff && bd < 22 && pT > 3 && (bad || pT > pH * .8);
-    if (hot && !this.belled && !hall.cargo?.length) { this.belled = true; g.ringBell(this.team); }
-    else if (g.diff >= 1 && !this.belled) for (const p of s.peas) if (!p.boarded && p.task.type !== 'move') { let c = 1e9; for (const f of guests) c = Math.min(c, dist(f, p)); if (c < 7) g.moveTo(p, hall.x + (p.x > hall.x ? 1 : -1) * (hall.size / 2 + 1.5), hall.z + (p.z > hall.z ? 1 : -1) * (hall.size / 2 + 1.5)); }
+    // villagers: whoever has an enemy at his elbow runs, into the Town Hall while there is room, else to its far side; when the hall itself is attacked, some
+    // more go in to shoot from the windows. Everybody else goes on working, where it is safe. (On Squire only those who are hit run: callHelp in game.js)
+    if (g.diff) {
+      const hot = bad && bd < 18 && pT > 4, run = []; let room = 15 - (hall.cargo?.length || 0);
+      for (const p of s.peas) { if (p.boarded) continue; if (p.task.type === 'garrison') { room--; continue; } let c = 1e9; for (const f of guests) { const d = (f.x - p.x) ** 2 + (f.z - p.z) ** 2; if (d < c) c = d; } if (c < 80 || (hot && near2(p, hall, 24))) run.push([p, c]); }
+      run.sort((a, b) => a[1] - b[1]); for (const [p, c] of run) if (room-- > 0) g.shelter(p, hall); else if (c < 80 && p.task.type !== 'move') { const k = (hall.size / 2 + 3) / (bd || 1); g.moveTo(p, hall.x + (hall.x - lead.x) * k + Math.random() * 3 - 1.5, hall.z + (hall.z - lead.z) * k + Math.random() * 3 - 1.5); }
+    }
     return this.danger = { x: lead.x, z: lead.z, d: bd, pT, pH, bad, n: guests.length };
   }
   goHome(b) { b.stage = 'home'; b.route = null; b.until = this.g.time + 40; }
