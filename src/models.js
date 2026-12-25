@@ -958,8 +958,9 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     base(2.9, .3);
     box(b, C.stone, 0, 1.0, -.6, 2.6, 1.6, 1.4); for (const x of [-1.2, 1.2]) box(b, C.timber, x, 1.0, .55, .16, 1.7, .16);
     roof(b, 2.9, 1.0, 2.6, roofC, 0, 1.8, 0);
-    box(b, C.stone, .8, 2.3, -.8, .6, 2.8, .6); box(b, 0x2a2018, .8, 3.72, -.8, .45, .05, .45);
-    box(b, 0xff7a20, -.3, .55, -.15, .8, .25, .4); box(b, C.dstone, -.3, .35, -.15, 1.0, .3, .6); // glowing hearth
+    box(b, C.stone, .8, 2.3, -.8, .6, 2.8, .6); box(b, 0x231a12, .8, 3.72, -.8, .45, .05, .45); // (not the colour of windows: those light up at night)
+    box(b, 0x231a12, -.05, .78, .11, .8, .96, .04); box(b, C.dstone, -.05, 1.32, .16, 1.08, .14, .16); for (const x of [-.52, .42]) box(b, C.dstone, x, .78, .16, .14, .96, .16); // the mouth of the forge
+    box(b, 0xff7a20, -.05, .42, .17, .76, .2, .12); for (const [x, h] of [[-.27, .16], [-.05, .24], [.16, .13]]) box(b, 0xff7a20, x, .52 + h / 2, .16, .13, h, .08, 0, 0, .3 - x); // embers (they glow after dark)
     b.m(P.box, C.dsteel, .55, .55, .7, 0, 0, 0, .45, .14, .18); b.add(P.cyl(.12, .16, .4, 8), C.dwood, .55, .25, .7);
     box(b, C.wood, -.9, .35, .95, .9, .35, .4); box(b, 0x2c4a5a, -.9, .5, .95, .8, .05, .3);
     for (let i = 0; i < 3; i++) b.m(P.box, C.steel, -1.2 + i * .15, 1.1, -1.27, 0, 0, .2, .03, .7, .03);
@@ -1064,8 +1065,9 @@ export function buildingMesh(kind, team, shadows, look) {
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;
     for (const p of custom) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = shadows; m.receiveShadow = true; g.add(m); }
-    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null; if (kind === 'house') { // (this house came without a chimney and with a blank front: a door with a step and a small roof, and a window in the gable)
-      const T = CIV_LOOK.franks; box(fb, C.stone, .7, 4.4, -.9, .5, 1.6, .5); box(fb, C.dstone, .7, 5.16, -.9, .62, .12, .62);
+    const fb = new Builder(), s = (BD[kind]?.size || 3) / 2; style = look?.civ || null; flag(fb, TEAM[team], s - .2, 0, s - .2, 2.2 + s * .3); style = null; if (kind === 'house') { box(fb, C.stone, .7, 4.4, -.9, .5, 1.6, .5); box(fb, C.dstone, .7, 5.16, -.9, .62, .12, .62); } // (both houses came without a chimney)
+    if (kind === 'house' && GM.house?.info.dir === 'assets/paid') { // (and the bought one with a blank front: a door with a step and a small roof, and a window in the gable)
+      const T = CIV_LOOK.franks;
       box(fb, T.timber, 0, 1.04, 1.93, 1.24, 2.08, .12); box(fb, C.wood, 0, .99, 1.98, .98, 1.94, .08); for (const x of [-.25, 0, .25]) box(fb, C.dwood, x, .99, 2.022, .02, 1.94, .01); for (const y of [.45, 1.5]) box(fb, IRON, -.12, y, 2.03, .7, .07, .02); box(fb, IRON, .36, .98, 2.04, .06, .12, .04);
       box(fb, C.stone, 0, .08, 2.2, 1.5, .16, .5); box(fb, T.tile, 0, 2.3, 2.2, 1.6, .07, .72, .42); for (const x of [-.66, .66]) box(fb, T.timber, x, 2.06, 2.1, .08, .08, .5, -.6);
       box(fb, T.timber, 0, 3.32, 1.97, .84, .9, .1); for (const x of [-.18, .18]) box(fb, WINDOW, x, 3.32, 2.0, .3, .7, .06);

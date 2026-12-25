@@ -15,6 +15,7 @@ export const CIV_LOOK = {
 };
 const FELT = 0xded2ba, MARBLE = 0xd6cfbf;
 export const WINDOW = 0x2a2018, LANTERN = 0xd23a22; // both glow after dark (geo.js)
+const RED = 0xc8371f; // cloth: does not glow
 for (const [k, L] of Object.entries(CIV_LOOK)) { TEXMAT.set(L.tile, 3); TEXMAT.set(L.thatch, 4); TEXMAT.set(L.plaster, k === 'norse' ? 5 : 2); TEXMAT.set(L.timber, 5); }
 TEXMAT.set(FELT, 2); TEXMAT.set(MARBLE, 2); TEXMAT.set(WINDOW, 6); TEXMAT.set(LANTERN, 7); TEXMAT.set(0xff7a20, 7); // (the smithy's hearth glows too)
 
@@ -87,7 +88,7 @@ export function banner(b, civ, tc, x, y, z, h) {
     b.add(P.cyl(.035, .045, h, 5), 0x6b4a2c, x, y + h / 2, z); box(b, 0xd6a533, x, y + h - .12, z, .78, .05, .05); box(b, tc, x, y + h - .45, z + .02, .66, .62, .02); box(b, 0xd6a533, x, y + h - .78, z + .02, .66, .06, .025);
     box(b, 0xd6a533, x, y + h + .1, z, .1, .2, .08); for (const s of [-1, 1]) box(b, 0xd6a533, x + s * .15, y + h + .16, z, .24, .07, .04, 0, 0, s * .5);
   } else if (civ === 'chinese') { // a tall narrow standard with a bright border
-    pole(); box(b, 0xd6a533, x + .24, y + h - .06, z, .46, .04, .04); box(b, tc, x + .24, y + h - .72, z, .36, 1.26, .02); box(b, LANTERN, x + .44, y + h - .72, z, .05, 1.26, .022); box(b, 0xf0e6c8, x + .23, y + h - .5, z, .17, .17, .03, 0, 0, .785);
+    pole(); box(b, 0xd6a533, x + .24, y + h - .06, z, .46, .04, .04); box(b, tc, x + .24, y + h - .72, z, .36, 1.26, .02); box(b, RED, x + .44, y + h - .72, z, .05, 1.26, .022); box(b, 0xf0e6c8, x + .23, y + h - .5, z, .17, .17, .03, 0, 0, .785);
   } else if (civ === 'norse') { // the raven banner: a triangle
     pole(); const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0, -.72), new THREE.Vector2(.35, -.56), new THREE.Vector2(.92, 0)]);
     b.add(new THREE.ExtrudeGeometry(s, { depth: .02, bevelEnabled: false }), tc, x + .04, y + h - .04, z - .01); for (const q of [-1, 1]) box(b, 0x17130f, x + .33 + q * .07, y + h - .27, z, .16, .05, .035, 0, 0, q * .6);
@@ -184,7 +185,7 @@ export function peopleShape(b, kind, civ, look, tc, t) {
     if (kind === 'house') { ger(b, L, .88, .78, .62, 0, .02, 0, tc); box(b, 0x8a6a44, .95, .12, .55, .3, .24, .3); b.add(P.cyl(.02, .02, .9, 5), L.timber, -.95, .45, .5); b.add(P.cone(.09, .3, 7, 1, true), 0x1d1712, -.95, .85, .5); return true; }
     if (kind === 'temple') { // a white shrine tent with a gilt crown, prayer flags round it
       b.add(P.cyl(1.42, 1.5, .4, 20), C.stone, 0, .1, 0); ger(b, L, 1.05, 1.05, .85, 0, .3, 0, tc); b.add(P.cyl(.24, .3, .4, 10), FELT, 0, 2.4, 0); b.add(P.ball(.26, 10, 7), 0xd6a533, 0, 2.72, 0); b.add(P.cone(.09, .55, 8), 0xd6a533, 0, 3.15, 0);
-      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .785, X = Math.sin(a) * 1.75, Z = Math.cos(a) * 1.75; b.add(P.cyl(.03, .04, 2.0, 5), L.timber, X, 1.0, Z); for (let k = 1; k < 7; k++) { const q = k / 7; box(b, [L.trim, MARBLE, LANTERN][k % 3], X * (1 - q), 1.95 + q * .75 - Math.sin(q * 3.14) * .22, Z * (1 - q), .14, .16, .02, 0, a, 0); } } flag(b, tc, -1.3, .35, 1.3, 2.2); return true;
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .785, X = Math.sin(a) * 1.75, Z = Math.cos(a) * 1.75; b.add(P.cyl(.03, .04, 2.0, 5), L.timber, X, 1.0, Z); for (let k = 1; k < 7; k++) { const q = k / 7; box(b, [L.trim, MARBLE, RED][k % 3], X * (1 - q), 1.95 + q * .75 - Math.sin(q * 3.14) * .22, Z * (1 - q), .14, .16, .02, 0, a, 0); } } flag(b, tc, -1.3, .35, 1.3, 2.2); return true;
     }
     box(b, C.wood, 0, .12, 0, 4.8, .5, 4.6); for (let i = 0; i < 9; i++) box(b, i % 2 ? C.dwood : C.wood, -2.13 + i * .533, .39, 0, .5, .04, 4.6); box(b, C.wood, 0, .15, 2.45, 1.4, .24, .4); // the khan's great tent on a timber deck, two smaller tents beside it
     ger(b, L, 1.62, 1.45, 1.25, 0, .4, -.35, tc); b.add(P.cyl(.4, .46, .34, 12), FELT, 0, 3.2, -.35); b.add(P.ball(.2, 8, 6), 0xd6a533, 0, 3.5, -.35); b.add(P.cone(.07, .5, 6), 0xd6a533, 0, 3.85, -.35);

@@ -130,7 +130,7 @@ function building(mat) {
       else if (vTm < 5.5) diffuseColor.rgb = photo(tri(tWood, 0.9), vec3(0.121, 0.097, 0.059));` : `
       { vec3 dt = tri(tDetail, 0.45); diffuseColor.rgb *= mix(1.0, dot(dt, vec3(0.333)) / 0.19, 0.5); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      if (vTm > 5.5) totalEmissiveRadiance += (vTm < 6.5 ? vec3(1.0, 0.52, 0.17) : vec3(1.0, 0.2, 0.06)) * uGlow * (1.5 + 0.5 * sin(vWP.x * 1.7 + vWP.z * 2.3)); // lamp light behind the windows, not all rooms alike`);
+      if (vTm > 5.5) totalEmissiveRadiance += (vTm < 6.5 ? vec3(1.0, 0.48, 0.1) * (1.1 + 0.35 * sin(vWP.x * 1.7 + vWP.z * 2.3)) : vec3(0.75, 0.12, 0.01)) * uGlow; // lamp light behind the windows, not all rooms alike (any stronger and it washes out to pink)`);
   };
   mat.customProgramCacheKey = () => 'building' + !!U.tWall.value;
   return mat;
