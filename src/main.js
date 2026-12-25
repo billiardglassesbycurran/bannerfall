@@ -1,4 +1,5 @@
 // Bannerfall — entry point: renderer, lighting, menus, game modes, input routing and the main loop.
+import { START, setHash } from './start.js'; // must come first: it says which map the world is built for
 import * as THREE from 'three';
 import { FOW, FogOfWar } from './fow.js'; // must load before any material is made
 import { cullTiles, setShadowReach, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, syncAnimals, animals, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
@@ -8,9 +9,9 @@ import { Tutorial } from './tutorial.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Link, HostSync, GuestSync, newCode } from './net.js';
-import { initIcons, symbolHtml, portrait } from './icons.js';
+import { initIcons, symbolHtml, portrait, newPortrait } from './icons.js';
 import { MISSIONS, progress, saveProgress } from './campaign.js';
-import { saveGame, loadSave, applySave, saveInfo, clearSave } from './save.js';
+import { initSession, cleanCfg, cleanSettings } from './session.js';
 import { Sound } from './audio.js';
 import { Feel } from './feel.js';
 import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN } from './models.js';
@@ -23,7 +24,7 @@ import { HUD } from './hud.js';
 import { initMaterials, U } from './geo.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
-import { loadModels, GM } from './gltfmodels.js';
+import { loadModels, loadShips, LATE, GM } from './gltfmodels.js';
 import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter } from './props.js';
@@ -65,11 +66,17 @@ const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.dpr));
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .95;
+/** For the loading screen (boot.js): what is being done now. The short wait lets the browser draw it before a long piece of work. */
+const step = async (text, at) => { window.BF_STEP?.(text, at); await new Promise(r => setTimeout(r, 30)); };
+ANIM.ground = heightAt; // (machine crews stand on the land)
+const arriving = [ // all at the same time
+  loadModels(qLevel !== 'low'), // custom Tripo/Blender models from assets/models (if any)
+  loadNature(qLevel !== 'low'), // photo-scanned rocks, stumps and fallen logs (assets/nature)
+  loadAnim(qLevel !== 'low'),   // animated soldiers: skeleton + clips, baked for instancing
+];
 const A = await loadAssets(renderer.capabilities.getMaxAnisotropy()); // photo textures (falls back to painted ones)
-initMaterials(qLevel !== 'low', A);
-await loadModels(qLevel !== 'low'); // custom Tripo/Blender models from assets/models (if any)
-await loadNature(qLevel !== 'low'); // photo-scanned rocks, stumps and fallen logs (assets/nature)
-ANIM.ground = heightAt; await loadAnim(qLevel !== 'low');   // animated soldiers trial (Settings): skeleton + clips, baked for instancing
+initMaterials(qLevel !== 'low', A); await Promise.all(arriving);
+await step('Shaping the land…', .85);
 renderer.shadowMap.enabled = Q.shadow > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
@@ -93,6 +100,7 @@ U.detail.value = painted.rock;
 const terrain = buildTerrain(Q, A.ok ? { grass: A.grass, dirt: A.dirt, rock: A.rock, sand: A.sand, grassN: A.grassN, dirtN: A.dirtN, rockN: A.rockN, sandN: A.sandN, leaves: A.leaves, photo: true } : painted);
 const water = buildWater(Q);
 scene.add(buildSky(), terrain, water);
+await step('Planting the forests…', .9);
 buildResources(scene, Q);
 { // runestones (licensed models from assets/paid: rune0..rune2; nothing is drawn when they aren't there)
   for (let v = 0; v < 3; v++) {
@@ -108,6 +116,7 @@ buildResources(scene, Q);
 if (MAP.bridge) buildBridge(scene, Q.shadow > 0);
 buildDistant(scene);
 buildFish(scene);
+await step('Calling the people…', .95);
 const figures = new Figures(scene, Q.shadow > 0);
 // deer: animated when the animated models are on
 // bears get their own animated batch (WildMesh bear, CC BY)
@@ -186,8 +195,8 @@ const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low')
 const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity, hemi: hemi.intensity }, low: qLevel === 'low', sound });
 // ---------------- player settings (saved on this device) ----------------
 const SET_DEFAULT = { look: 1, cam: 1, vol: .7, music: true, voice: true, big: false, auto: true, fog: true, mapBot: false, mapOff: false, cycle: true, animOn: true,
-  bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, gore: false }; // the last row is the Look panel (+ team rings, blood & gore)
-app.settings = { ...SET_DEFAULT }; try { Object.assign(app.settings, JSON.parse(localStorage.getItem('bf.settings') || '{}')); } catch { /* ignore */ }
+  bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, gore: false, full: true }; // the last row is the Look panel (+ team rings, blood & gore)
+app.settings = { ...SET_DEFAULT }; try { app.settings = cleanSettings(localStorage.getItem('bf.settings'), SET_DEFAULT); } catch { /* storage blocked */ }
 function applySettings() {
   sound.setMusic?.(app.settings.music !== false); sound.voiceOn = app.settings.voice !== false;
   document.body.classList.toggle('bigui', !!app.settings.big); sound.setVolume?.(app.settings.vol);
@@ -456,7 +465,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   const tut = mode === 'tutorial'; if (tut) { mode = 'skirmish'; diff = 0; }
   const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) { mode = 'skirmish'; diff = mis.diff; }
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
-  app.campaign = null;
+  app.campaign = null; app.slot = null;
   app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); fx.clearZones(); clutter.dispose();
   if (app.game?.field) for (const f of app.game.field.flags) f.mesh.removeFromParent();
   app.tut = null; document.getElementById('tutor').classList.add('hide');
@@ -472,7 +481,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
   if (god) loadLazy().then(() => app.game?.refreshFigures()); // dragon, troll, demon and skeleton models (only God-mode games download them)
-  g.onEnd = res => { feel.ended(res); setTimeout(() => showEnd(res), 1600); };
+  g.onEnd = res => { if (app.campaign && res === 'win') saveProgress(app.campaign.id + 1); session.ended(); feel.ended(res); setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
   g.onUnitDeath = u => {
     feel.death(u);
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }
@@ -579,16 +588,17 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
   g.fow = new FogOfWar(g, mode !== 'battle' && app.settings.fog !== false);
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
-  if (mis) { app.campaign = { id: app.missionId || 0, noSave: true }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
+  if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
   rts.yaw = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
   app.mode = 'rts'; app.select([]);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
   if (!tut && !mis) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
+  if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
 function showEnd(res) {
-  clearSave();
+  session.ended(); $('bReplay').classList.toggle('hide', !!app.multi);
   if (app.mode === 'pov') exitPOV();
-  const cm = app.campaign; if (cm && res === 'win') saveProgress(cm.id + 1);
+  const cm = app.campaign;
   $('bNext').classList.toggle('hide', !(cm && res === 'win' && cm.id < MISSIONS.length - 1));
   $('endT').textContent = res === 'win' ? (cm ? 'MISSION COMPLETE' : 'VICTORY') : 'DEFEAT';
   if (cm && res === 'win' && cm.id === MISSIONS.length - 1) { $('endS').textContent = 'The Warlord is beaten and the valley is free. Campaign complete!'; $('end').classList.remove('hide'); return; }
@@ -597,11 +607,14 @@ function showEnd(res) {
   if (app.game.mode === 'castle') $('endS').textContent = res === 'win' ? (app.game.castleHold?.[0] >= 300 ? 'Your Castle stood for five minutes. The realm is yours!' : 'The enemy is wiped out. The realm is yours!') + ` (${s / 60 | 0}m ${s % 60}s)` : (app.game.castleHold?.[1] >= 300 ? 'The enemy Castle stood for five minutes. The realm is theirs.' : 'Your people have been wiped out.');
   $('end').classList.remove('hide');
 }
-const reloadTo = hash => { location.hash = hash; location.reload(); };
-const playHash = () => app.campaign ? `mission=${app.campaign.id},${app.game.civKeys[0]}` : `play=${app.game.mode},${app.game.diff},${app.game.civKeys[0]},${app.game.civKeys[1]}`;
+const reloadTo = hash => session.go(hash);
+const onMap = (id, seed) => `&map=${id},${seed || 1}`; // (the map is built while the page loads: world.js reads it from the address)
+const misHash = (i, civ) => `mission=${i},${civ}${onMap(MISSIONS[i].map)}`;
+/** The address that starts this same game again. */
+const playHash = () => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0]) : `play=${g.tutorial ? 'tutorial' : g.mode},${g.diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
 function startMission(i, civ) {
   const m = MISSIONS[i]; if (!m) return;
-  if (m.map !== MAP.id) { try { localStorage.setItem('bf.map', m.map); } catch { /* ignore */ } reloadTo(`mission=${i},${civ}`); return; }
+  if (m.map !== MAP.id) { reloadTo(misHash(i, civ)); return; }
   app.missionId = i; setupGame('campaign', m.diff, civ);
 }
 
@@ -617,6 +630,7 @@ function exitPOV() {
   if (u) rts.lookAt(u.x, u.z);
 }
 Object.assign(app, { enterPOV, exitPOV, setPause: v => setPause(v) });
+const session = initSession(app, { setupGame, exitPOV, applySettings, setPause: v => setPause(v), showHome: () => showHome(), godShow: d => godShow(d) }); // saved games, full screen, the Back gesture (session.js)
 const FOV0 = camera.fov; // the lens of the command view; the hero view has a wider one (0 = back to the command view's)
 app.setFov = v => { v = v || FOV0; if (Math.abs(camera.fov - v) < .04) return; camera.fov = v; camera.updateProjectionMatrix(); fx.setScale(innerHeight * renderer.getPixelRatio() / (2 * Math.tan(v * Math.PI / 360))); };
 // weight: time holds its breath for a blink when a heavy blow lands (not in online games, where both clocks must agree)
@@ -653,11 +667,11 @@ app.useAbility = (u, k, mark) => {
 onBtn('bPause', () => setPause(true));
 onBtn('bMap', () => { app.settings.mapOff = !app.settings.mapOff; applySettings(); });
 $('miniw').addEventListener('pointerdown', e => e.stopPropagation());
-onBtn('bResume', () => setPause(false));
-onBtn('bRestart', () => reloadTo(playHash()));
-onBtn('bQuit', () => reloadTo(''));
-onBtn('bAgain', () => reloadTo(playHash()));
-onBtn('bNext', () => reloadTo(`mission=${app.campaign.id + 1},${app.game.civKeys[0]}`));
+onBtn('bResume', () => { goFullscreen(); setPause(false); });
+session.sure('bRestart', () => { if (app.slot === 'online') session.replace('solo', () => reloadTo(playHash())); else reloadTo(playHash()); });
+onBtn('bQuit', () => session.toMenu());
+onBtn('bReplay', () => reloadTo(playHash()));
+onBtn('bNext', () => reloadTo(misHash(app.campaign.id + 1, app.game.civKeys[0])));
 setInterval(() => { // campaign goals, top-right
   const g = app.game, m = g?.mission, el = $('goals'); el.classList.toggle('hide', !m || app.mode !== 'rts'); if (!m) return;
   const fmt = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`;
@@ -665,15 +679,11 @@ setInterval(() => { // campaign goals, top-right
 }, 500);
 onBtn('bMenu', () => reloadTo(''));
 onBtn('bLook', () => $('end').classList.add('hide'));
-onBtn('bFs', goFullscreen);
+onBtn('bFs', () => session.toggleFull());
 onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' : 'Sound: off'; });
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
-function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; sound.setPaused(v); $('pause').classList.toggle('hide', !v); if (v) saveGame(app); }
-function goFullscreen() {
-  const d = document;
-  if (d.fullscreenElement) { d.exitFullscreen?.(); return; }
-  d.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
-}
+function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; sound.setPaused(v); $('pause').classList.toggle('hide', !v); if (v) session.keep(); }
+const goFullscreen = () => session.full(); // (phones only; not when the player has switched it off)
 
 new Turn(app, () => { if (!document.fullscreenElement) goFullscreen(); else screen.orientation?.lock?.('landscape').catch(() => {}); });
 
@@ -725,7 +735,7 @@ function refreshMenu() {
   const hero = app.cfg.mode === 'tutorial' ? null : UD[app.cfg.hero === 'wizard' ? 'wizard' : 'hero'].name; // one line under the choices: what you're about to play
   $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, CIVS[app.cfg.civ].name, hero, onl ? null : ['Squire', 'Knight', 'Warlord'][app.cfg.diff] + ' enemy'].filter(Boolean).join(' · ');
 }
-try { const s = JSON.parse(localStorage.getItem('bf.cfg') || 'null'); if (s && MODES[s.mode]) app.cfg = s; } catch { /* ignore */ }
+try { app.cfg = cleanCfg(JSON.parse(localStorage.getItem('bf.cfg') || 'null')); } catch { /* unreadable: the usual choices */ }
 MISSIONS.forEach((m, i) => { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mis = i; b.textContent = m.name.split('. ')[0]; b.title = m.name; $('missions').appendChild(b); b.addEventListener('click', () => { if (i > progress()) { app.toast?.('Finish the previous mission first.', 2); return; } app.cfg.mission = i; refreshMenu(); }); });
 for (const [k, m] of Object.entries(MAP_LIST)) { const b = document.createElement('button'); b.className = 'btn mapb'; b.dataset.map = k; b.innerHTML = `<span class="mthumb">${MAP_ART[k] || ''}</span><span></span>`; b.lastChild.textContent = m.name; $('maps').appendChild(b); b.addEventListener('click', () => { app.cfg.map = k; refreshMenu(); }); }
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { app.cfg.mode = b.dataset.mode; refreshMenu(); });
@@ -733,13 +743,14 @@ for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click
 for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } app.toast?.(b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 3.5); });
 for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click', () => {
   if (b.dataset.q === qLevel) return;
+  if (app.multi) { app.toast('Graphics can be changed after this online game.', 3); return; }
   try { localStorage.setItem('bf.quality', b.dataset.q); localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
-  reloadTo('');
+  session.keep(); reloadTo(''); // (a running game comes back by itself, with the new graphics)
 });
 onBtn('bTutSkip', () => app.tut?.skip());
 onBtn('bHelp', () => { $('help').classList.remove('hide'); });
 // ---------------- main menu → setup ----------------
-const showHome = () => { $('title').classList.add('hide'); $('home').classList.remove('hide'); };
+const showHome = () => { if (app.game) return; session.refreshContinue(); $('title').classList.add('hide'); $('home').classList.remove('hide'); };
 /** The heroes' and each people's pictures on the setup page, drawn one at a time so the page opens at once and they pop in. */
 function setupPictures() {
   const jobs = [];
@@ -759,7 +770,7 @@ function showSetup(mode) {
 onBtn('hPlay', () => showSetup(['skirmish', 'battle', 'survival', 'castle'].includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'));
 onBtn('hCamp', () => showSetup('campaign'));
 onBtn('hOnline', () => showSetup('online'));
-onBtn('hTut', () => { app.cfg.mode = 'tutorial'; try { localStorage.setItem('bf.tutSeen', '1'); } catch { /* ignore */ } if (isTouch) goFullscreen(); setupGame('tutorial', 0, app.cfg.civ); });
+onBtn('hTut', () => session.replace('tut', () => { try { localStorage.setItem('bf.tutSeen', '1'); } catch { /* ignore */ } goFullscreen(); setupGame('tutorial', 0, app.cfg.civ); }));
 onBtn('bBack', showHome);
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
@@ -776,7 +787,7 @@ onBtn('s_reset', () => { Object.assign(app.settings, { bright: 1, sat: 1, haze: 
 $('sBig').addEventListener('change', () => resize()); // bigger panels: centre the picture again
 applySettings();
 // auto-pause when the app goes to the background (phone call, switching apps)
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(app); if (document.hidden && app.settings.auto && app.game && !app.game.over && !app.multi) setPause(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && app.settings.auto && app.game && !app.game.over && !app.multi) setPause(true); });
 // "Install app" (Android Chrome offers this; on iPhone use Share → Add to Home Screen)
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('bInstall').classList.remove('hide'); });
@@ -784,15 +795,18 @@ onBtn('bInstall', async () => { if (!installEvt) return; installEvt.prompt(); aw
 onBtn('bHelpBack', () => { $('help').classList.add('hide'); });
 onBtn('bStart', () => {
   try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ }
-  if (isTouch) goFullscreen();
+  session.replace(app.cfg.mode === 'campaign' ? 'mission' : 'solo', begin);
+});
+function begin() {
+  goFullscreen();
   if (app.cfg.mode === 'campaign') { startMission(app.cfg.mission || 0, app.cfg.civ); return; }
-  const want = MAP_LIST[app.cfg.map] ? app.cfg.map : 'riverlands';
-  if (want === 'random' || want !== MAP.id) { // maps are built when the page loads: reload into the chosen one
-    try { localStorage.setItem('bf.map', want); if (want === 'random') localStorage.setItem('bf.mapSeed', String(1 + Math.random() * 99998 | 0)); } catch { /* ignore */ }
-    reloadTo(`play=${app.cfg.mode},${app.cfg.diff},${app.cfg.civ}`); return;
+  const want = MAP_LIST[app.cfg.map] ? app.cfg.map : 'riverlands', seed = want === 'random' ? 1 + Math.random() * 99998 | 0 : 1;
+  if (want === 'random' || want !== MAP.id) { // maps are built when the page loads: reload, straight into the chosen game
+    try { localStorage.setItem('bf.map', want); if (want === 'random') localStorage.setItem('bf.mapSeed', String(seed)); } catch { /* ignore */ }
+    reloadTo(`play=${app.cfg.mode},${app.cfg.diff},${app.cfg.civ}${onMap(want, seed)}&god=${app.cfg.god ? 1 : 0}&hero=${app.cfg.hero}`); return;
   }
   setupGame(app.cfg.mode, app.cfg.diff, app.cfg.civ);
-});
+}
 refreshMenu();
 
 // ---------------- God mode (cheats; see Game.cheat*) ----------------
@@ -819,13 +833,17 @@ onBtn('godX', () => $('godp').classList.add('hide'));
 $('godp').addEventListener('pointerdown', e => e.stopPropagation());
 for (const el of document.querySelectorAll('[data-cheat]')) el.addEventListener('change', () => {
   const k = el.dataset.cheat, g = app.game; if (!g?.god?.on) return; app.godUI[k] = el.checked;
-  if (k === 'reveal') { // only your own view (in online games too)
-    if (!g.fow) return; if (el.checked) { g.fow.was = g.fow.on; g.fow.on = false; g.fow.dispose(); } else if (g.fow.was) { g.fow.on = true; FOW.on.value = 1; g.fow.refresh(); }
-    return;
-  }
+  if (k === 'reveal') { reveal(el.checked); return; }
   g.cheat(0, k, el.checked);
   app.toast(`${el.parentElement.textContent.trim()}: ${el.checked ? 'on' : 'off'}`, 1.5);
 });
+/** Lift the fog of war: only your own view (in online games too). */
+function reveal(on) { const F = app.game?.fow; if (!F) return; if (on) { F.was = F.on; F.on = false; F.dispose(); } else if (F.was) { F.on = true; F.was = false; FOW.on.value = 1; F.refresh(); } }
+/** A saved game comes back with its cheats: tick their boxes again. */
+function godShow(d) {
+  if (!d || !app.game?.god?.on) return; if (d.reveal) reveal(true);
+  for (const el of document.querySelectorAll('[data-cheat]')) { const k = el.dataset.cheat; app.godUI[k] = el.checked = k === 'reveal' ? !!d.reveal : !!app.game.god.T[0][k]; }
+}
 onBtn('godAge', () => { if (app.game?.god?.on) app.game.cheatAge(0); });
 for (const b of document.querySelectorAll('#godN [data-n]')) b.addEventListener('click', e => { e.stopPropagation(); godN = +b.dataset.n; for (const o of document.querySelectorAll('#godN [data-n]')) o.classList.toggle('on', o === b); });
 $('godOn').addEventListener('change', e => { app.cfg.god = e.target.checked; try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } });
@@ -840,7 +858,7 @@ function startOnline(role, link, civs, god = false, heroes) {
   app.toast(role === 'host' ? 'Your friend has joined. Destroy their Town Hall!' : 'Connected! Destroy your friend\'s Town Hall!', 4);
   link.on('close', () => {
     if (!app.multi || app.game?.over) return;
-    if (role === 'host') { app.toast('Your friend left. The computer takes over their side.', 5); app.multi = null; app.game.pvp = false; }
+    if (role === 'host') { app.toast('Your friend left. The computer takes over their side.', 5); app.multi = null; app.game.pvp = false; session.begun('online'); } // (kept apart from your own saved game)
     else { app.toast('Lost the connection to the host.', 5); app.game.over = 'lose'; showEnd('lose'); $('endS').textContent = 'The connection to the host was lost.'; }
   });
 }
@@ -856,13 +874,13 @@ onBtn('bHost', async () => {
   link.on('trying', () => onlineMsg(`Your code: <b>${code}</b><br>Your friend found the game. Connecting…`));
   link.on('failed', msg => { onlineMsg(`${msg}<br><br>${waiting}`); link.conn = null; });
   link.on('hello', m => {
-    if (m.ver !== window.BF_VERSION) { link.send({ k: 'bad', msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
+    if (m.ver !== window.BF_VERSION) { app.otherVersion(m.ver, 'host'); link.send({ k: 'bad', ver: window.BF_VERSION, msg: `Versions differ (host ${window.BF_VERSION}, you ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both reload the game page.` }); return; }
     link.guestCiv = CIVS[m.civ] ? m.civ : 'romans'; link.guestGod = !!m.god; link.guestHero = HERO_KINDS.includes(m.hero) ? m.hero : 'hero'; link.send({ k: 'map', map: MAP.id, seed: MAP.seed });
   });
   link.on('ready', () => {
     const god = !!app.cfg.god && link.guestGod, asked = !!app.cfg.god || link.guestGod; // God mode only if both players ticked it
     const mine = HERO_KINDS.includes(app.cfg.hero) ? app.cfg.hero : 'hero';
-    link.send({ k: 'start', civs: [link.guestCiv, app.cfg.civ], god, asked, heroes: [link.guestHero, mine] }); if (isTouch) goFullscreen(); startOnline('host', link, [app.cfg.civ, link.guestCiv], god, [mine, link.guestHero]);
+    link.send({ k: 'start', civs: [link.guestCiv, app.cfg.civ], god, asked, heroes: [link.guestHero, mine] }); goFullscreen(); startOnline('host', link, [app.cfg.civ, link.guestCiv], god, [mine, link.guestHero]);
     if (asked && !god) app.toast('God mode is off: both players have to tick it.', 4);
   });
 });
@@ -870,12 +888,12 @@ async function joinGame(code) {
   code = (code || '').trim().toUpperCase(); if (code.length < 5) { onlineMsg('Type the 5-letter code your friend sees.'); return; }
   const link = new Link(); onlineMsg('Looking for the game…');
   try { await link.join(code); } catch (e) { onlineMsg(e.message); return; }
-  link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); }); // plain text: never run what the other side sends
+  link.on('bad', m => { const el = $('onlineMsg'); el.textContent = String(m?.msg ?? '').slice(0, 300); el.classList.remove('hide'); app.otherVersion(m?.ver, 'join=' + code); }); // plain text: never run what the other side sends
   link.on('map', m => {
     if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { try { localStorage.setItem('bf.map', m.map); localStorage.setItem('bf.mapSeed', String(m.seed)); } catch { /* ignore */ } link.close(); reloadTo('join=' + code); return; }
     link.send({ k: 'ready' }); onlineMsg('Starting…');
   });
-  link.on('start', m => { const civs = (Array.isArray(m.civs) ? m.civs : []).map(c => CIVS[c] ? c : 'romans'); while (civs.length < 2) civs.push('romans'); if (isTouch) goFullscreen(); const heroes = [0, 1].map(i => (Array.isArray(m.heroes) && HERO_KINDS.includes(m.heroes[i]) ? m.heroes[i] : 'hero')); startOnline('guest', link, civs, !!m.god, heroes); if (m.asked && !m.god) app.toast('God mode is off: both players have to tick it.', 4); });
+  link.on('start', m => { const civs = (Array.isArray(m.civs) ? m.civs : []).map(c => CIVS[c] ? c : 'romans'); while (civs.length < 2) civs.push('romans'); goFullscreen(); const heroes = [0, 1].map(i => (Array.isArray(m.heroes) && HERO_KINDS.includes(m.heroes[i]) ? m.heroes[i] : 'hero')); startOnline('guest', link, civs, !!m.god, heroes); if (m.asked && !m.god) app.toast('God mode is off: both players have to tick it.', 4); });
   link.send({ k: 'hello', ver: window.BF_VERSION, civ: app.cfg.civ, god: !!app.cfg.god, hero: HERO_KINDS.includes(app.cfg.hero) ? app.cfg.hero : 'hero' });
 }
 onBtn('bJoin', () => joinGame($('joinCode').value));
@@ -931,7 +949,7 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { app.keys[e.code] = false; if (e.code === 'KeyJ' || e.code === 'Enter') pov.holding = false; });
-const groups = {}, lastGroup = { n: 0, t: 0 };
+const groups = app.groups = {}, lastGroup = { n: 0, t: 0 };
 document.addEventListener('mouseleave', () => { rts.mouse.in = false; });
 addEventListener('blur', () => { rts.mouse.in = false; });
 
@@ -1031,20 +1049,23 @@ function emitEffects(dt) {
 
 // ---------------- boot ----------------
 $('ver').textContent = 'v' + VERSION;
-$('loading').remove();
-setInterval(() => { if (app.game && !app.paused) saveGame(app); }, 30000); // autosave
-{ try { if (!localStorage.getItem('bf.tutSeen') && !saveInfo()) $('hTut').classList.add('first'); } catch { /* ignore */ } const pr = progress(); $('campInfo').textContent = pr >= MISSIONS.length ? `all ${MISSIONS.length} missions won!` : `mission ${pr + 1} of ${MISSIONS.length}`; }
-{ const info = saveInfo(); if (info) { $('bContinue').classList.remove('hide'); const s = info.time | 0; $('contInfo').textContent = `${MODES[info.mode]?.name || ''} · ${CIVS[info.civs?.[0]]?.name || ''} · ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; } }
-onBtn('bContinue', () => { const i = saveInfo(); try { if (i?.map) { localStorage.setItem('bf.map', i.map); localStorage.setItem('bf.mapSeed', String(i.seed || 1)); } } catch { /* ignore */ } reloadTo('resume'); });
-if (location.hash.startsWith('#play=')) app.cfg.map = MAP.id;
-if (location.hash === '#host' || location.hash.startsWith('#join=')) { // came back after loading the right map
-  const jc = location.hash.startsWith('#join=') ? location.hash.slice(6) : null; history.replaceState(null, '', location.pathname + location.search);
-  app.bootSetup = true; showSetup('online'); if (jc) { $('joinCode').value = jc; joinGame(jc); } else $('bHost').click();
+{ try { if (!localStorage.getItem('bf.tutSeen') && !session.any()) $('hTut').classList.add('first'); } catch { /* ignore */ } const pr = progress(); $('campInfo').textContent = pr >= MISSIONS.length ? `all ${MISSIONS.length} missions won!` : `mission ${pr + 1} of ${MISSIONS.length}`; }
+onBtn('bContinue', () => session.continueGame());
+{ // what this page load is for (see start.js). The address is cleared first: a reload comes back to the running game instead of starting it over
+  const h = location.hash, all = location.href, mh = /mission=(\d)(?:,(\w+))?/.exec(h), m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(h), hero = /[?&#]hero=(\w+)/.exec(all)?.[1];
+  setHash(''); if (START.resume || mh || m) await loadShips(); // (straight into a game: nothing may be missing)
+  if (START.resume) session.open(START.resume, true); // paused: loading takes a while, and the tap on Resume also brings back full screen and sound
+  else if (h === '#host' || h.startsWith('#join=')) { // came back after loading the right map
+    app.bootSetup = true; showSetup('online'); if (h === '#host') $('bHost').click(); else { $('joinCode').value = h.slice(6); joinGame(h.slice(6)); }
+  } else if (mh && MISSIONS[+mh[1]]) { app.cfg = cleanCfg({ ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ }); startMission(+mh[1], app.cfg.civ); }
+  else if (m && MODES[m[1]]) {
+    app.cfg = cleanCfg({ mode: m[1], diff: +m[2], civ: m[3], map: MAP.id, god: /[?&#]god=0/.test(all) ? false : app.cfg.god || /[?&#]god/.test(all), hero: /[?&#]wizard/.test(all) ? 'wizard' : hero || app.cfg.hero });
+    setupGame(m[1], app.cfg.diff, m[3], m[4]);
+  }
 }
-const mh = /mission=(\d)(?:,(\w+))?/.exec(location.hash);
-if (mh && MISSIONS[+mh[1]]) { app.cfg = { ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ || 'franks' }; history.replaceState(null, '', location.pathname + location.search); startMission(+mh[1], app.cfg.civ); }
-const m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(location.hash);
-if (location.hash === '#resume' && loadSave()) { const d = loadSave(); app.cfg = { mode: d.mode, diff: d.diff, civ: d.civs[0], map: MAP.id }; setupGame(d.mode, d.diff, d.civs[0], d.civs[1]); applySave(app, d); app.toast('Welcome back! Your game has been restored.', 3); history.replaceState(null, '', location.pathname + location.search); }
-else if (m && MODES[m[1]]) { app.cfg = { mode: m[1], diff: +m[2], civ: m[3] || 'franks', god: app.cfg.god || /[?&#]god/.test(location.href), map: app.cfg.map, hero: /[?&#]wizard/.test(location.href) ? 'wizard' : app.cfg.hero }; setupGame(m[1], +m[2], m[3], m[4]); }
-else if (!app.bootSetup) showHome();
+if (!app.game && !app.bootSetup) showHome(); // (never on top of a game)
+session.notes();
+$('loading').remove();
+/** The rest of the models, while the menu is up. (boot.js waits for it before it puts everything away for starts without a signal.) */
+export const settled = loadShips().then(() => { for (const k of LATE) if (GM[k]) { newPortrait('u:' + k); figures.renew(k, app.game?.units || []); } });
 app.eagles = EAGLES; window.bannerfall = app; // handy for debugging in the browser console

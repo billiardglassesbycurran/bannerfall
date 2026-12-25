@@ -15,6 +15,8 @@ export function initIcons(renderer) {
   cam = new THREE.PerspectiveCamera(28, 1, .1, 200);
   rt = new THREE.WebGLRenderTarget(PX, PX, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
 }
+/** Its model has only just arrived: take a new picture the next time. */
+export const newPortrait = key => { for (const k of [...cache.keys()]) if (k.startsWith(key + '|')) cache.delete(k); };
 /** A portrait of a unit ('u:sword') or building ('b:barracks') as an image URL. */
 export function portrait(key, team = 0, style = 'franks', look = { age: 1 }) {
   const ck = key + '|' + style + '|' + (look.age || 0) + '|' + TEAM[team]; if (cache.has(ck)) return cache.get(ck);

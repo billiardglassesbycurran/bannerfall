@@ -48,17 +48,21 @@ export async function loadModels(pbr) {
         if (info && typeof info.file === 'string' && /^[\w@-]+\.glb$/.test(info.file)) manifest[slot] = { ...info, dir };
     } catch { /* no models there */ }
   }
-  const loader = new GLTFLoader();
-  await Promise.all(Object.entries(manifest).map(async ([slot, info]) => {
+  const loader = new GLTFLoader(), all = Object.entries(manifest), get = async ([slot, info]) => {
     try {
       const gltf = await loader.loadAsync(`${info.dir}/${info.file}?v=${V}`);
       const parts = flatten(gltf.scene, pbr, Math.min(2, Math.max(.5, +info.bright || 1))), box = new THREE.Box3();
       for (const p of parts) { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox); }
       GM[slot] = { info, parts, box };
     } catch (e) { console.warn('Could not load custom model', slot, e); }
-  }));
+  };
+  ships = () => Promise.all(all.filter(([slot]) => LATE.includes(slot)).map(get)); await Promise.all(all.filter(([slot]) => !LATE.includes(slot)).map(get));
   return GM;
 }
+/** Nobody sails in the first minute, and the ships are a large part of all there is to download: they are fetched while the menu is already up. */
+export const LATE = ['fishboat', 'transport', 'warship', 'fireship', 'cog', 'galleon'];
+let ships = null, shipsP = null;
+export const loadShips = () => shipsP || (shipsP = ships ? ships() : Promise.resolve());
 
 /** Parts for a building, scaled so the model sits inside its footprint. A people's own look ('barracks@chinese') wins over the shared one. */
 export const fitK = (m, size, grow = 1) => { // `size`: the footprint the model was prepared for; `grow`: how much bigger the building stands in the game

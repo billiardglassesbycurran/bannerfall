@@ -13,7 +13,7 @@
 <script>
   // Show any error on screen so problems are visible on a phone (no dev tools there).
   window.addEventListener('error', function (e) {
-    var d = document.getElementById('err'); if (!d) return;
+    var d = document.getElementById('err'); if (!d || (e.target && e.target.rel === 'modulepreload')) return; // (only asked for early: if the game really can't load, src/boot.js says so)
     var src = e.target && e.target.src ? ' (failed to load ' + e.target.src + ')' : '';
     d.classList.remove('hide');
     d.textContent += 'Error: ' + (e.message || 'resource failed') + src + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : '') + '\n';
@@ -27,7 +27,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -35,8 +35,8 @@
     mods.forEach(function (m) { imports[new URL('src/' + m + '.js', location.href).href] = new URL('src/' + m + '.js?v=' + v, location.href).href; });
     document.write('<script type="importmap">' + JSON.stringify({ imports: imports }) + '<\/script>');
     document.write('<link rel="stylesheet" href="src/style.css?v=' + v + '"><link rel="stylesheet" href="src/hud.css?v=' + v + '">');
-    // offline cache / home-screen app (not on localhost, so development always sees fresh files)
-    if (!local && 'serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=' + v).catch(function () {}); });
+    // everything the game is made of is fetched at the same time, not one after the other as the files mention each other
+    document.write('<link rel="modulepreload" href="' + imports.three + '">' + mods.map(function (m) { return '<link rel="modulepreload" href="src/' + m + '.js?v=' + v + '">'; }).join(''));
   })();
 </script>
 </head>
@@ -44,7 +44,7 @@
 <canvas id="gl"></canvas>
 <canvas id="ov"></canvas>
 <div id="box" class="hide"></div>
-<div id="loading">Raising the banners…</div>
+<div id="loading"><div id="lbar" aria-hidden="true"><i></i></div><div id="ltext" role="status">Raising the banners…</div><div id="lfail" class="hide" role="alert"></div></div>
 
 <!-- ============ command view HUD ============ -->
 <div id="hurtfx" aria-hidden="true"></div>
@@ -230,10 +230,13 @@
 </div>
 <div id="end" class="scr hide">
   <h1 id="endT">VICTORY</h1><h2 id="endS"></h2>
-  <div class="row"><button class="btn hide" id="bNext">Next mission &#9654;</button><button class="btn" id="bAgain">Play again</button><button class="btn" id="bMenu">Main menu</button><button class="btn" id="bLook">Look around</button></div>
+  <div class="row"><button class="btn hide" id="bNext">Next mission &#9654;</button><button class="btn" id="bReplay">Play again</button><button class="btn" id="bMenu">Main menu</button><button class="btn" id="bLook">Look around</button></div>
 </div>
 
+<div id="ask" class="scr hide" role="alertdialog" aria-labelledby="askT" aria-describedby="askS"><div class="panel askp"><h3 id="askT"></h3><p id="askS"></p><div id="askB"></div></div></div>
+
 <div id="err" class="hide"></div>
-<script type="module">import './src/main.js';</script>
+<script>document.getElementById('loading').prepend(document.querySelector('.homebrand').cloneNode(true)); // the loading screen wears the same crest and title as the menu</script>
+<script type="module">import './src/boot.js'; // the loading screen, the offline helper, then the game (main.js)</script>
 </body>
 </html>

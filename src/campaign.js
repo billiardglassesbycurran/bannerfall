@@ -92,7 +92,7 @@ export const MISSIONS = [
       const cx = h.x + dx * 52, cz = h.z + dz * 52; g.ms = { pov: app.pov, at: [cx, cz] };
       const boss = g.spawnUnit(1, 'hero', cx, cz); g.ms.boss = boss;
       for (let i = 0; i < 6; i++) g.spawnUnit(1, i < 4 ? 'sword' : 'archer', cx + Math.cos(i) * 3, cz + Math.sin(i) * 3);
-      g.onDeath2 = u => { if (u === boss) { g.ms.chief = true; g.toast('The bandit chief has fallen!', 3); } };
+      g.onDeath2 = u => { if (u === g.ms.boss) { g.ms.chief = true; g.toast('The bandit chief has fallen!', 3); } };
       setTimeout(() => g.onAlert?.(cx, cz, 'info'), 1500);
     },
     tick(g) {

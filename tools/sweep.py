@@ -6,7 +6,7 @@ Run:  ~/.local/bannerfall-tools/bin/python tools/sweep.py
 """
 import json, sys
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).parent))
-import test_game as T
+import art, test_game as T
 from playwright.sync_api import sync_playwright
 
 SWEEP = r"""async () => {
@@ -73,7 +73,8 @@ SWEEP = r"""async () => {
 
 
 def main():
-    base = T.serve(); bad = 0
+    base = T.serve(); old = art.stale(); bad = 1 if old else 0
+    if old: print(f'assets/files.json is out of date ({", ".join(old[:4])}): run python3 tools/art.py before publishing')
     with sync_playwright() as p:
         for civ in ['franks', 'romans', 'chinese', 'norse', 'mongols']:
             page, errors = T.open_game(p, base, f'play=skirmish,1,{civ},franks', viewport={'width': 1280, 'height': 720})
