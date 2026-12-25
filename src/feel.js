@@ -86,12 +86,12 @@ export class Feel {
   }
   /** One of your people is ready, wherever you are looking; five barracks at once still make only one chime. */
   trained(u) {
-    if (u.team !== 0) return; this.a.fx.glints(u.x, u.y, u.z, 9, [1, .8, .35]); const now = performance.now(); if (now - this.readyT < 1500) return; this.readyT = now; this.a.sfx('chime', undefined, undefined, .5);
+    if (u.team !== 0) return; this.a.fx.glints(u.x, u.y, u.z, 11, [2.6, 1.8, .45]); const now = performance.now(); if (now - this.readyT < 1500) return; this.readyT = now; this.a.sfx('chime', undefined, undefined, .5);
   }
   /** A healer at work: soft green light rises from those who get better. */
   healed(u) {
     const a = this.a, g = a.game, now = performance.now(); if (now - (u.healFx ?? -9999) < 900 || this.unseen(u.x, u.z) || this.far(u.x, u.z) > 60) return; u.healFx = now; let n = 0;
-    g.unitsNear(u.x, u.z, 6, o => { if (n < 6 && o.alive && o.team === u.team && o !== u && o.hp < o.maxHp && !o.d.ship) { n++; a.fx.glints(o.x, o.y, o.z, 4, [.55, 1, .5]); } });
+    g.unitsNear(u.x, u.z, 6, o => { if (n < 6 && o.alive && o.team === u.team && o !== u && o.hp < o.maxHp && !o.d.ship) { n++; a.fx.glints(o.x, o.y, o.z, 5, [.7, 1.9, .65]); } });
     if (now - this.healT > 1500) { this.healT = now; a.sfx('ready', u.x, u.z, .35); }
   }
   /** The game is decided: look at the hall that fell, and hear it. */
