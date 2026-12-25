@@ -895,9 +895,9 @@ function cardBush() {
   const lg = crownNormals(shadeAO(leaves.build(), 0, .7, .5), 0, .2, 0, .5);
   const berries = new Builder(), few = new Builder();
   const RIPE = [0xb01e30, 0xc42a38, 0x961628], DARK = [0x3c1236, 0x2f0e30, 0x4a173e]; // berries hang in small bunches, one colour each
-  for (let i = 0; i < 17; i++) {
-    const a = i * 2.4 + r() * .6, y = .2 + r() * .36, d = .26 + r() * .16, kind = r() < .7 ? RIPE : DARK, x = Math.cos(a) * d, z = Math.sin(a) * d, n = 3 + (r() * 3 | 0);
-    for (let k = 0; k < n; k++) { const q = k * 2.2 + a; berries.add(P.ball(.027 + r() * .009, 6, 4), kind[k % 3], x + Math.cos(q) * .03, y - k * .02, z + Math.sin(q) * .03); }
+  for (let i = 0; i < 15; i++) {
+    const a = i * 2.4 + r() * .6, y = .2 + r() * .36, d = .26 + r() * .16, kind = r() < .7 ? RIPE : DARK, x = Math.cos(a) * d, z = Math.sin(a) * d, n = 3 + (r() * 2 | 0);
+    for (let k = 0; k < n; k++) { const q = k * 2.2 + a; berries.add(P.ball(.029 + r() * .009, 5, 3), kind[k % 3], x + Math.cos(q) * .03, y - k * .02, z + Math.sin(q) * .03); }
     few.add(new THREE.OctahedronGeometry(.07, 0), kind[0], x, y - .03, z);
   }
   return { bark: berries.build(), leaves: lg, lod: { far: [few.build(), thin(lg, .6, 1.25, 1.25, .5, .1)], shade: [null, thin(lg, .5, 1.35, 1.35, .5, .1)] } };

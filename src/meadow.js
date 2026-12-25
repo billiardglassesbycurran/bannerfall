@@ -21,7 +21,7 @@ function square(n, share, curved) {
     const far = k < LEVELS[2][0] ? .55 + .45 * q : k < LEVELS[1][0] ? L1 + .03 + (L2 - L1 - .03) * q : .1 + (L1 - .1) * q, rnd = r();
     if (k >= share) continue; // (every level draws the same numbers, so its blades stand where they stood)
     const put = (side, t) => { pos.push(side, t, rnd + (flower ? 1 : 0)); at.push(x, z, h, far); return pos.length / 3 - 1; };
-    if (flower) { const s = put(-.35, 0), e = put(.35, 0), m = put(0, .9); idx.push(s, e, m); if (curved) { const O = put(0, 1), R = Array.from({ length: 10 }, (_, k) => { const a = k * .6283, l = k & 1 ? .5 : 1.25; return put(Math.sin(a) * l, 1 + Math.cos(a) * l * .055); }); R.forEach((p, k) => idx.push(O, p, R[(k + 1) % 10])); } else { const A = put(-1, 1), B = put(0, .93), C = put(1, 1), D = put(0, 1.07); idx.push(A, B, C, A, C, D); } } // a stalk and a small head with five petals
+    if (flower) { const s = put(-.35, 0), e = put(.35, 0), m = put(0, .9); idx.push(s, e, m); if (curved) { const O = put(0, 1), R = Array.from({ length: 10 }, (_, k) => { const a = k * .6283, l = k & 1 ? .78 : 1.2; return put(Math.sin(a) * l, 1 + Math.cos(a) * l * .055); }); R.forEach((p, k) => idx.push(O, p, R[(k + 1) % 10])); } else { const A = put(-1, 1), B = put(0, .93), C = put(1, 1), D = put(0, 1.07); idx.push(A, B, C, A, C, D); } } // a stalk and a small head with five petals
     else if (curved) { const A = put(-1, 0), B = put(1, 0), C = put(-.8, .5), D = put(.8, .5), E = put(0, 1); idx.push(A, B, D, A, D, C, C, D, E); }
     else idx.push(put(-1, 0), put(1, 0), put(0, 1));
   }
