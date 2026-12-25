@@ -641,7 +641,7 @@ function enterPOV(unit) {
   if (!unit || !unit.alive) return;
   rts.cancel(); if (app.pending) app.cancelPending();
   app.mode = 'pov'; pov.enter(unit); app.pvh.enter(unit);
-  app.toast(`You are now playing as ${unit.d.hero ? 'your ' + unit.d.name : (/^[AEIOU]/.test(unit.d.name) ? 'an ' : 'a ') + unit.d.name}.`, 2.5);
+  if (!app.tut || app.tut.done) app.toast(`You are now playing as ${unit.d.hero ? 'your ' + unit.d.name : (/^[AEIOU]/.test(unit.d.name) ? 'an ' : 'a ') + unit.d.name}.`, 2.5);
 }
 function exitPOV() {
   if (app.mode !== 'pov') return; const u = pov.unit; pov.leave(); app.mode = 'rts'; app.pvh.leave();

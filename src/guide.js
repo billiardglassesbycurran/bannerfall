@@ -10,9 +10,11 @@ const ARROW = '<svg viewBox="0 0 40 44" width="40" height="44" aria-hidden="true
 /** Where the arrow's point belongs: just over somebody's head, a roof, a tree top (metres above the ground). */
 const tall = t => t.kind === 'bld' ? (t.type === 'tower' || t.type === 'outpost' ? 6.5 : t.size * .75 + .6) : t.kind === 'unit' ? (t.d.ship ? 4 : t.d.horse ? 3.1 : 2.35) * (t.scale || 1) : t.kind === 'res' ? (t.animal ? 2 : t.rt === 'w' ? 4.6 : 1.5) : .3;
 
+const RTS = ['top', 'battlebar', 'tutor', 'goals', 'toasts', 'miniw', 'groups', 'quick', 'selp', 'card', 'bAnother'], POV = ['povbar', 'tutor'];
+
 export class Guide {
   constructor(app) {
-    this.a = app; this.t = 0; this.to = null; this.on = false; this.was = ''; this.box = { l: 0, t: 0, r: 0, b: 0 };
+    this.a = app; this.t = 0; this.to = null; this.on = false; this.was = ''; this.box = { l: 0, t: 0, r: 0, b: 0 }; this.R = [];
     const el = this.el = document.createElement('button'); el.id = 'ptr'; el.className = 'hide'; el.tabIndex = -1; el.setAttribute('aria-label', 'Look there'); el.innerHTML = `<span><i>${ARROW}</i></span><b></b>`; document.body.appendChild(el);
     el.addEventListener('pointerdown', e => e.stopPropagation());
     el.addEventListener('click', e => { e.stopPropagation(); const t = this.to; if (!t || app.mode !== 'rts') return; app.rts.lookAt(t.x, t.z); app.sfx?.('click'); });
@@ -22,31 +24,37 @@ export class Guide {
     if ((this.t -= dt) <= 0) { this.t = .2; this.look(); }
     this.point();
   }
-  /** Five times a second: what is it about now, and which part of the screen is free of buttons and boxes? */
+  /** Five times a second: what is it about now, and which parts of the screen are taken by boxes and buttons? */
   look() {
-    const a = this.a, g = a.game; this.to = !g || g.over || a.pending ? null : (a.tut && !a.tut.done ? a.tut.mark() : null) || null; if (!this.to) return;
-    const rect = id => { const e = $(id), r = e && !e.classList.contains('hide') ? e.getBoundingClientRect() : null; return r?.width ? r : null; }, W = innerWidth, H = innerHeight, B = this.box; let r;
-    B.l = 12; B.r = W - 12; B.t = 12; B.b = H - 12;
-    for (const id of a.mode === 'pov' ? ['povbar', 'tutor'] : ['top', 'battlebar', 'tutor']) if ((r = rect(id))) B.t = Math.max(B.t, r.bottom + 6);
-    if ((r = rect('miniw'))) { B.l = r.right + 8; if (r.top > H / 2) B.b = H - 20; }
-    if (a.mode === 'pov') return;
-    if ((r = rect('quick'))) B.r = Math.min(B.r, r.left - 8);
-    for (const id of ['selp', 'card']) if ((r = rect(id))) B.b = Math.min(B.b, r.top - 6);
+    const a = this.a, g = a.game, B = this.box, pov = a.mode === 'pov'; this.to = !g || g.over || a.pending ? null : (a.tut && !a.tut.done ? a.tut.mark() : null) || null; this.R.length = 0; if (!this.to) return;
+    B.l = 12; B.r = innerWidth - 12; B.t = 12; B.b = innerHeight - 12;
+    for (const id of pov ? POV : RTS) {
+      const e = $(id), r = e && !e.classList.contains('hide') ? e.getBoundingClientRect() : null; if (!r?.width || !r.height) continue; this.R.push(r);
+      if (id === 'top' || id === 'battlebar' || id === 'tutor' || id === 'povbar') B.t = Math.max(B.t, r.bottom + 6); else if (id === 'selp' || id === 'card') B.b = Math.min(B.b, r.top - 6); // (arrows at the edge stay between the bars at the top and the panels at the bottom)
+    }
   }
+  /** Is this point of the screen outside, or covered by a box or a button? */
+  shut(x, y) { if (x < 16 || y < 4 || x > innerWidth - 16 || y > innerHeight - 4) return true; for (const r of this.R) if (x > r.left - 14 && x < r.right + 14 && y > r.top - 3 && y < r.bottom + 3) return true; return false; }
   hide() { if (!this.on) return; this.on = false; this.el.classList.add('hide'); }
   point() {
     const a = this.a, t = this.to, pov = a.mode === 'pov'; if (!t || t.alive === false || (!pov && a.mode !== 'rts')) { this.hide(); return; }
-    const B = this.box, W = innerWidth, H = innerHeight, gy = Math.max(t.kind === 'unit' ? t.y : heightAt(t.x, t.z), WL), me = pov ? a.pov.unit : a.rts.focus; if (!me) { this.hide(); return; }
-    const dx = t.x - me.x, dz = t.z - me.z, far = Math.max(0, Math.hypot(dx, dz) - (t.kind === 'bld' ? t.size / 2 : 0));
-    _v.set(t.x, gy + tall(t), t.z).project(a.camera); let x = (_v.x + 1) / 2 * W, y = (1 - _v.y) / 2 * H, turn = 0, kind = '';
-    if (_v.z < 1 && x > B.l && x < B.r && y > B.t && y < B.b) { // in sight: over it (or under it, when there is no room above)
-      if (y < B.t + 50) { _v.set(t.x, gy, t.z).project(a.camera); const y2 = (1 - _v.y) / 2 * H; if (y2 < B.b - 50) { y = y2 + 4; turn = 180; kind = 'under'; } }
-    } else { // out of sight: at the edge, on the side to turn or move to
-      kind = 'edge';
-      if (pov) { const left = angDiff(a.pov.yaw, Math.atan2(dx, dz)) > 0; x = left ? B.l + 30 : B.r - 30; y = Math.max(B.t + 40, H * .4); turn = left ? 90 : -90; }
-      else {
-        const q = a.rts.yaw, sx = dx * Math.cos(q) - dz * Math.sin(q), sy = (dx * Math.sin(q) + dz * Math.cos(q)) * .8, cx = (B.l + B.r) / 2, cy = (B.t + B.b) / 2, k = Math.min(((B.r - B.l) / 2 - 26) / (Math.abs(sx) || .01), ((B.b - B.t) / 2 - 30) / (Math.abs(sy) || .01));
+    const B = this.box, W = innerWidth, H = innerHeight, bld = t.kind === 'bld', gy = Math.max(t.kind === 'unit' ? t.y : heightAt(t.x, t.z), WL), me = pov ? a.pov.unit : a.rts.focus; if (!me) { this.hide(); return; }
+    const dx = t.x - me.x, dz = t.z - me.z, far = Math.max(0, Math.hypot(dx, dz) - (bld ? t.size / 2 : 0));
+    _v.set(t.x, gy + tall(t), t.z).project(a.camera); let x = (_v.x + 1) / 2 * W, y = (1 - _v.y) / 2 * H - (bld && !t.built ? 20 : 0), turn = 0, kind = 'edge'; // (a building site has a line of text on top)
+    if (pov) { // before your eyes: over it. Otherwise at the side to turn to
+      if (_v.z < 1 && x > 30 && x < W - 30) { kind = ''; y = Math.min(Math.max(y, B.t + 68), H * .8); }
+      else { const left = angDiff(a.pov.yaw, Math.atan2(dx, dz)) > 0; x = left ? 42 : W - 42; y = Math.max(B.t + 40, H * .42); turn = left ? 90 : -90; }
+    } else {
+      const q = a.rts.yaw, c = Math.cos(q), s = Math.sin(q), front = _v.z < 1; let x2 = x, y2 = y;
+      if (bld) { _v.set(t.x, gy, t.z).project(a.camera); x2 = (_v.x + 1) / 2 * W; y2 = (1 - _v.y) / 2 * H; }
+      for (let i = 0; front && kind && i < (bld ? 5 : 1); i++) { const X = x + (x2 - x) * i / 4, Y = y + (y2 - y) * i / 4; if (!this.shut(X, Y - 2) && !this.shut(X, Y - 44)) { kind = ''; x = X; y = Y; } } // over it, or (a box in the way) somewhat lower on the building
+      if (!kind) { /* found */ }
+      else if (_v.set(t.x + s * (bld ? t.size * .6 : .3), gy, t.z + c * (bld ? t.size * .6 : .3)).project(a.camera), x2 = (_v.x + 1) / 2 * W, y2 = (1 - _v.y) / 2 * H, _v.z < 1 && !this.shut(x2, y2 + 3) && !this.shut(x2, y2 + 48)) { kind = 'under'; x = x2; y = y2 + 4; turn = 180; } // no room above: from below
+      else if (far < 3) { this.hide(); return; }
+      else { // out of sight: at the edge of the free part of the screen, on the side to move to
+        const sx = dx * c - dz * s, sy = (dx * s + dz * c) * .8, cx = (B.l + B.r) / 2, cy = (B.t + B.b) / 2, k = Math.min(((B.r - B.l) / 2 - 26) / (Math.abs(sx) || .01), ((B.b - B.t) / 2 - 34) / (Math.abs(sy) || .01));
         x = cx + sx * k; y = cy + sy * k - 8; turn = Math.atan2(sy, sx) * 57.3 - 90;
+        for (const r of this.R) if (x > r.left - 26 && x < r.right + 26 && y > r.top - 42 && y < r.bottom + 26 && r.width < W / 2) x = r.left + r.right < W ? r.right + 28 : r.left - 28;
       }
     }
     if (!this.on) { this.on = true; this.el.classList.remove('hide'); }
