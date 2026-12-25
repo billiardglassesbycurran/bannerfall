@@ -13,7 +13,8 @@ const WAIT = 120, KEEP = 180e3, SILENCE = 3000; // seconds the match waits for a
 const CODE = /^[A-Z2-9]{5}$/, TOKEN = /^[a-z0-9]{12,40}$/, LOOP = /[?&]loop/.test(location.search), SAVE = 'bf.match.save';
 const VER = () => String(window.BF_VERSION), has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 const civ = k => (has(CIVS, k) ? k : 'romans'), hero = k => (HERO_KINDS.includes(k) ? k : 'hero');
-const ver = v => String(v ?? '').replace(/[^\w.]/g, '').slice(0, 12); // (what the other side says it is: letters, digits and dots only)
+const text = v => (typeof v === 'string' ? v : ''), secret = v => TOKEN.test(text(v));
+const ver = v => text(v).replace(/[^\w.]/g, '').slice(0, 12); // (what the other side says it is: letters, digits and dots only)
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(36).padStart(2, '0')).join('');
 /** The match this device is in the middle of. This tab first; then any tab, because a phone may have thrown the page away. */
 const mem = {
@@ -96,7 +97,7 @@ export class Online {
       if (!this.a.multi || m.token !== this.token) return L.refuse(c, 'This game already has two players.');
       L.accept(c); this.away = false; L.send({ ...this.deal, k: 'start', resume: 1 }); if (document.hidden) L.send({ k: 'away' }); this.a.multi.sync.full = true; return;
     }
-    if (TOKEN.test(m.token)) return L.refuse(c, 'That match is over.'); if (L.open) return L.refuse(c, 'This game already has two players.');
+    if (secret(m.token)) return L.refuse(c, 'That match is over.'); if (L.open) return L.refuse(c, 'This game already has two players.');
     this.friend = { civ: civ(m.civ), god: m.god === true, hero: hero(m.hero) }; L.accept(c); L.send({ k: 'map', map: MAP.id, seed: MAP.seed }); this.say('Your friend is here. Getting ready…', this.code);
   }
   map(m) {
@@ -112,12 +113,12 @@ export class Online {
   }
   /** Guest: the host deals the match (its secret lets us back in later). */
   start(m) {
-    if (!TOKEN.test(m.token) || !TOKEN.test(m.gen) || !Array.isArray(m.civs) || !Array.isArray(m.heroes)) return;
+    if (!secret(m.token) || !secret(m.gen) || !Array.isArray(m.civs) || !Array.isArray(m.heroes)) return;
     if (this.phase === 'play') { if (m.token !== this.token) return; this.away = false; if (m.gen !== this.gen) { this.gen = m.gen; this.a.multi.sync.wipe(); } if (document.hidden) this.link.send({ k: 'away' }); return; } // back in the match (gen: the host's page was reloaded, everything has a new number)
     if (this.phase !== 'lobby') return; const fow = this.token === m.token ? this.fow : null; if (this.token && this.token !== m.token) return;
     this.token = m.token; this.gen = m.gen; this.begin([civ(m.civs[0]), civ(m.civs[1])], [hero(m.heroes[0]), hero(m.heroes[1])], m.god === true && !!(this.a.cfg.god || fow !== null), m.cyc === true, m.asked === true && !m.resume); if (fow) this.a.game.fow?.load(fow);
   }
-  bad(m) { const t = String(m.msg ?? '').slice(0, 300), v = ver(m.ver); if (this.phase === 'play') this.refused = t; else { mem.del(); this.stop(t); if (v && v !== VER()) this.h.otherVersion(v, 'join=' + this.code); } }
+  bad(m) { const t = text(m.msg).slice(0, 300) || 'That game is not available.', v = ver(m.ver); if (this.phase === 'play') this.refused = t; else { mem.del(); this.stop(t); if (v && v !== VER()) this.h.otherVersion(v, 'join=' + this.code); } }
   begin(civs, heroes, god, cyc, asked) {
     const a = this.a, host = this.role === 'host', L = this.link; Object.assign(this, { phase: 'play', civs, heroes, god, cyc }); a.multi = { role: this.role, link: L };
     if (this.h.isTouch && !document.fullscreenElement) this.h.goFullscreen();
