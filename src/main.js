@@ -33,6 +33,8 @@ import { paintGhost, Footprint, spotOK, freeSpot, whyNot } from './place.js';
 import { Tips } from './tips.js';
 import { Turn } from './turn.js';
 import { RallyFlag, jobAt } from './rally.js';
+import { Groups } from './groups.js';
+import { Help } from './help.js';
 import { cloudTexture } from './textures.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -179,7 +181,7 @@ if (qLevel !== 'low') {
 // ---------------- app state ----------------
 document.body.classList.toggle('touch', isTouch);
 const app = {
-  isTouch, canvas, camera, terrain, keys: {}, sel: [], pending: null, mode: 'menu', game: null, ai: null, paused: false,
+  isTouch, low: qLevel === 'low', canvas, camera, terrain, keys: {}, sel: [], pending: null, mode: 'menu', game: null, ai: null, paused: false,
   cfg: { mode: 'skirmish', diff: 1, civ: 'franks' },
 };
 app.scene = scene; app.renderer = renderer;
@@ -235,9 +237,9 @@ function animalCalls(dt) {
 app.sfx = (name, x, z, vol = 1) => { if (x === undefined) { sound.play(name, vol); return; } const k = 1 - earDist(x, z) / (app.mode === 'pov' ? 45 : 30 + rts.dist); if (k > 0) sound.play(name, vol * k * k, earPan(x, z) * .7); };
 for (const e of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(e, () => sound.init(), { capture: true }); // (a phone allows music only once the finger lifts)
 document.addEventListener('visibilitychange', () => document.hidden ? sound.sleep() : sound.wake()); addEventListener('pagehide', () => sound.sleep()); addEventListener('pageshow', () => { if (!document.hidden) sound.wake(); }); // no music in your pocket
-const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app); const rally = app.rally = new RallyFlag(app);
+const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app); const rally = app.rally = new RallyFlag(app), groups = app.groups = new Groups(app);
 Object.assign(app, { rts, pov, hud });
-app.toast = (m, s, at) => hud.toast(m, s, at);
+app.toast = (m, s, at) => hud.toast(m, s, at); const an = n => (/^[AEIOU]/i.test(n) ? 'an ' : 'a ') + n;
 const feel = app.feel = new Feel(app); // warnings, music mood, vibration, the sound of blows and deaths (feel.js)
 
 // destination marker
@@ -300,7 +302,7 @@ app.order = (ent, x, z) => {
 app.setPending = p => {
   app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
   $('ptxt').classList.remove('bad'); $('pok').classList.remove('dis'); offerAnother(null);
-  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : 'a ' + UD[p.unit].name} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
+  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? 'Tap where to attack' : p.type === 'patrol' ? 'Tap the far end of the patrol' : p.type === 'repair' ? 'Tap a damaged building' : p.type === 'unload' ? 'Tap the shore to land your troops' : p.type === 'spawn' ? `Tap the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : an(UD[p.unit].name)} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
 };
 /** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
 app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
@@ -443,9 +445,10 @@ $('pno').addEventListener('click', e => { e.stopPropagation(); app.cancelPending
 app.resClick = res => {
   const g = app.game; if (!g || g.mode === 'battle' || res.fish) return;
   if (app.sel.some(e => e.kind === 'unit' && e.type === 'peasant' && e.alive)) return;
-  const n = g.sendPeasants(0, res, 1); if (!n && g.farT === g.time) return; // (told already that nobody can get there)
-  app.toast(n ? `A peasant is on the way to ${jobAt(res)}.` : 'No free peasants — train more at the Town Hall.', 2);
-  if (n) showMarker(res.x, res.z, 0x9dff8a, res);
+  if (res.bear && res.hp > 0) return; // nobody goes alone to a bear, a wolf or a boar
+  let u = null, bd = 1e9; for (const p of hud.idle()) { const d = Math.hypot(p.x - res.x, p.z - res.z); if (d < bd) { bd = d; u = p; } } if (!u) return; // everyone has work: the +1 / +3 / +5 buttons take people off it, a look at a tree does not
+  g.gather(u, res); if (g.farT === g.time) return; // (told already that nobody can get there)
+  app.toast(`A peasant is on the way to ${jobAt(res)}.`, 2); showMarker(res.x, res.z, 0x9dff8a, res);
 };
 app.infoText = () => {
   const g = app.game; if (!g) return '';
@@ -516,7 +519,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onWork = (u, kind) => { if (kind && kind !== 'dig' && !feel.unseen(u.x, u.z)) app.sfx(kind, u.x, u.z, .45); };
   g.onTrained = u => feel.trained(u); g.onHeal = u => feel.healed(u); g.onRefuse = () => feel.refuse();
   g.onTech = (team, key) => {
-    const t = TECH[key];
+    const t = TECH[key]; if (!g.time) return; // (what a mission or Castle mode starts with is no news)
     if (team === 0) { if (t.toAge) { app.toast(`Your people enter the ${AGES[t.toAge]}! New buildings, units and upgrades unlocked.`, 5); app.sfx('fanfare'); for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
     else if (t.toAge) app.toast(`The enemy has reached the ${AGES[t.toAge]}.`, 3);
   };
@@ -590,7 +593,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
   if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); setTimeout(() => app.toast(`${mis.name}: ${mis.goals[0].t}`, 5), 600); }
   rts.yaw = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
-  app.mode = 'rts'; app.select([]);
+  app.mode = 'rts'; app.select([]); groups.clear();
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
   if (!tut && !mis) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
@@ -642,10 +645,13 @@ const rideTarget = () => app.sel.find(e => e.kind === 'unit' && e.team === 0 && 
 // ---------------- buttons ----------------
 const onBtn = (id, fn) => $(id).addEventListener('click', e => { e.stopPropagation(); fn(); });
 for (const el of document.querySelectorAll('#hud .btn, #pov .btn, #bottom, #top')) el.addEventListener('pointerdown', e => e.stopPropagation());
-onBtn('bAll', () => app.select(app.game.units.filter(u => u.alive && u.team === 0 && u.type !== 'peasant' && !u.possessed)));
+onBtn('bAll', () => { // your fighting troops on land (healers march along); your warships if nobody is on land. Fishing boats and transports are left alone
+  const own = app.game.units.filter(u => u.alive && u.team === 0 && u.type !== 'peasant' && !u.possessed && !u.boarded && (u.d.dmg > 0 || u.d.heal) && !u.d.fisher), land = own.filter(u => !u.d.ship), l = land.length ? land : own;
+  if (l.length) app.select(l); else app.toast('You have no soldiers yet: train some at a Barracks.', 2.5);
+});
 let idleIx = 0;
 function selectIdle() {
-  const idle = app.game.units.filter(u => u.alive && u.team === 0 && u.type === 'peasant' && u.task.type === 'idle');
+  const idle = hud.idle();
   if (!idle.length) { app.toast('No idle peasants.', 2); return; }
   const u = idle[idleIx++ % idle.length]; app.select([u]); rts.lookAt(u.x, u.z);
 }
@@ -669,20 +675,27 @@ onBtn('bMap', () => { app.settings.mapOff = !app.settings.mapOff; applySettings(
 $('miniw').addEventListener('pointerdown', e => e.stopPropagation());
 onBtn('bResume', () => { goFullscreen(); setPause(false); });
 session.sure('bRestart', () => { if (app.slot === 'online') session.replace('solo', () => reloadTo(playHash())); else reloadTo(playHash()); });
-onBtn('bQuit', () => session.toMenu());
+session.sure('bQuit', () => session.toMenu(), () => !app.kept); // (a game that can't be kept is not left by a slip of the thumb)
 onBtn('bReplay', () => reloadTo(playHash()));
 onBtn('bNext', () => reloadTo(misHash(app.campaign.id + 1, app.game.civKeys[0])));
-setInterval(() => { // campaign goals, top-right
+// campaign goals, top-right; on a phone only the next one, and a tap shows them all
+let allGoals = false; onBtn('goals', () => { allGoals = !allGoals; showGoals(); });
+function showGoals() {
   const g = app.game, m = g?.mission, el = $('goals'); el.classList.toggle('hide', !m || app.mode !== 'rts'); if (!m) return;
-  const fmt = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`;
-  el.innerHTML = `<b>${m.name}</b>` + m.goals.map(x => `<div class="${x.done(g) ? 'ok' : ''}">${x.t}${x.timer ? ' (' + fmt(x.timer(g)) + ')' : ''}</div>`).join('');
-}, 500);
+  const fmt = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`, line = x => `<div class="${x.done(g) ? 'ok' : ''}">${x.t}${x.timer ? ' (' + fmt(x.timer(g)) + ')' : ''}</div>`;
+  const G = m.goals, done = G.filter(x => x.done(g)).length, few = innerHeight < 480 && !allGoals && G.length > 1, next = G.find(x => !x.done(g)) || G[G.length - 1];
+  const html = `<b>${m.name}</b>` + (few ? line(next) + `<small>${done} of ${G.length} done · tap for all</small>` : G.map(line).join('')); if (el.was !== html) { el.was = html; el.innerHTML = html; el.classList.toggle('all', allGoals); }
+}
+setInterval(showGoals, 500);
 onBtn('bMenu', () => reloadTo(''));
 onBtn('bLook', () => $('end').classList.add('hide'));
 onBtn('bFs', () => session.toggleFull());
 onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' : 'Sound: off'; });
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
-function setPause(v) { if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; sound.setPaused(v); $('pause').classList.toggle('hide', !v); if (v) session.keep(); }
+function setPause(v) {
+  if (v && app.multi) { app.toast('Online games can\'t be paused.', 2); return; } app.paused = v; sound.setPaused(v); $('pause').classList.toggle('hide', !v); if (!v) return;
+  app.kept = !!session.keep(); $('pauseS').textContent = app.kept ? 'Your game is saved. In the main menu, Continue brings it back.' : 'This one is not saved: if you leave, it starts again from the beginning.';
+}
 const goFullscreen = () => session.full(); // (phones only; not when the player has switched it off)
 
 new Turn(app, () => { if (!document.fullscreenElement) goFullscreen(); else screen.orientation?.lock?.('landscape').catch(() => {}); });
@@ -748,7 +761,7 @@ for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click
   session.keep(); reloadTo(''); // (a running game comes back by itself, with the new graphics)
 });
 onBtn('bTutSkip', () => app.tut?.skip());
-onBtn('bHelp', () => { $('help').classList.remove('hide'); });
+const help = new Help(app); onBtn('bHelp', () => help.open()); onBtn('bHelp2', () => help.open());
 // ---------------- main menu → setup ----------------
 const showHome = () => { if (app.game) return; session.refreshContinue(); $('title').classList.add('hide'); $('home').classList.remove('hide'); };
 /** The heroes' and each people's pictures on the setup page, drawn one at a time so the page opens at once and they pop in. */
@@ -775,7 +788,7 @@ onBtn('bBack', showHome);
 const openSettings = () => {
   const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
   for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_buzz').checked = S.buzz !== false; $('rowBuzz').classList.toggle('hide', !isTouch || !navigator.vibrate); $('s_ao').checked = !!S.ao; $('s_ao').disabled = qLevel !== 'high';
-  $('settings').classList.remove('hide');
+  if ($('settings').classList.contains('hide')) { $('settings').classList.remove('hide'); document.querySelector('[data-set=controls]').click(); }
 };
 onBtn('bSettings', openSettings); onBtn('bSettings2', openSettings);
 onBtn('bSetBack', () => { $('settings').classList.add('hide'); });
@@ -934,13 +947,7 @@ addEventListener('keydown', e => {
     const dig = /^Digit([1-9])$/.exec(e.code);
     if (dig) { // control groups: Ctrl+number saves the selection, number recalls it (twice = jump to it)
       const n = +dig[1];
-      if (e.ctrlKey || e.metaKey) { e.preventDefault(); groups[n] = app.sel.filter(u => u.kind === 'unit' && u.team === 0); app.toast(`Group ${n} set (${groups[n].length} units).`, 1.5); }
-      else if (groups[n]) {
-        const list = groups[n].filter(u => u.alive); app.select(list);
-        const now = performance.now();
-        if (list.length && lastGroup.n === n && now - lastGroup.t < 400) rts.lookAt(list.reduce((s2, u) => s2 + u.x, 0) / list.length, list.reduce((s2, u) => s2 + u.z, 0) / list.length);
-        lastGroup.n = n; lastGroup.t = now;
-      }
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); groups.keep(n); } else groups.call(n);
       return;
     }
     if (hud.hotkey(e.code)) e.preventDefault();
@@ -957,7 +964,6 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { app.keys[e.code] = false; if (e.code === 'KeyJ' || e.code === 'Enter') pov.holding = false; });
-const groups = app.groups = {}, lastGroup = { n: 0, t: 0 };
 document.addEventListener('mouseleave', () => { rts.mouse.in = false; });
 addEventListener('blur', () => { rts.mouse.in = false; });
 

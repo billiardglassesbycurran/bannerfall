@@ -49,7 +49,10 @@ export class HUD {
     addEventListener('blur', () => { this.miniDrag = null; });
     this.resize();
   }
-  resize() { this.ov.width = innerWidth; this.ov.height = innerHeight; }
+  /** Sharp lettering: as many dots as the screen has (at most 2 per pixel, 1.5 on Low). */
+  resize() { const k = Math.min(devicePixelRatio || 1, this.a.low ? 1.5 : 2); this.ov.width = Math.round(innerWidth * k); this.ov.height = Math.round(innerHeight * k); this.ctx.setTransform(k, 0, 0, k, 0, 0); }
+  /** Your villagers who have nothing to do. */
+  idle() { return this.a.game.units.filter(u => u.alive && u.team === 0 && u.type === 'peasant' && u.task.type === 'idle' && !u.boarded && !u.possessed); }
   /** A message at the top. Said again while it still stands there, it stays longer and counts up instead of filling the screen
    *  (pressing a button twice only nudges it). With a place, at = {x, z, kind: 'danger' | 'good' | 'info'}, it is a button that takes you there. */
   toast(msg, secs = 3.5, at = null) {
@@ -163,6 +166,7 @@ export class HUD {
 
   // ---------------- command card ----------------
   updateCard() {
+    this.a.groups?.update(); { const el = $('bIdle'), n = this.idle().length; if (el.dataset.n !== String(n)) { el.dataset.n = n; el.classList.toggle('dis', !n); el.querySelector('.q')?.remove(); if (n) el.insertAdjacentHTML('beforeend', `<span class="q">${n}</span>`); } }
     { const l = document.getElementById('bLead'), hn = UD[this.a.game?.heroType?.(0) || 'hero']?.name || 'Commander', sm = l?.querySelector('small'); if (sm && sm.textContent !== hn) sm.textContent = hn; } // "Play as Commander" or "Play as Wizard"
     { const f = this.a.sel.find(e => e.kind === 'unit' && e.team === 0 && e.alive), el = document.getElementById('bRide'); if (el) { const n = f ? f.d.name : 'selected'; if (el.dataset.n !== n) { el.dataset.n = n; el.innerHTML = `${symbolHtml('eye')}<span>Play as<small>${n}</small></span>`; el.classList.toggle('dis', !f || !!f.d.hero); } } } // (the hero has a button of his own)
     const a = this.a, g = a.game, sel = a.sel, card = $('card'), btns = []; let max = this.page ? 12 : 10;
@@ -329,7 +333,7 @@ export class HUD {
   // ---------------- health bars ----------------
   drawBars() {
     const c = this.ctx, g = this.a.game, cam = this.a.camera, v = this.v;
-    c.clearRect(0, 0, this.ov.width, this.ov.height);
+    c.clearRect(0, 0, innerWidth, innerHeight);
     if (this.a.mode !== 'rts' || !g) return;
     const bar = (x, y, w, f, col, bg = 'rgba(0,0,0,.6)') => { c.fillStyle = bg; c.fillRect(x - w / 2 - 1, y - 1, w + 2, 5); c.fillStyle = col; c.fillRect(x - w / 2, y, w * Math.max(0, f), 3); };
     const scr = (x, y, z) => { v.set(x, y, z).project(cam); return v.z < 1 && v.x > -1.1 && v.x < 1.1 && v.y > -1.1 && v.y < 1.1 ? [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight] : null; };
@@ -352,7 +356,7 @@ export class HUD {
         if (b.team === 0) {
           const nb = b.nb || 0, left = nb ? Math.ceil((1 - b.progress) * b.d.time / nb / (g.civ[0].build || 1)) : 0;
           const txt = `${Math.floor(b.progress * 100)}% · ` + (nb ? `${nb} builder${nb > 1 ? 's' : ''} · ${left}s` : 'no builders');
-          c.font = 'bold 11px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(txt, p[0], p[1] - 4);
+          c.font = 'bold 12.5px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(txt, p[0], p[1] - 4);
           c.fillStyle = nb ? '#ffe9a8' : '#ff9a7a'; c.fillText(txt, p[0], p[1] - 4);
         }
       }
