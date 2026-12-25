@@ -20,7 +20,7 @@ export const newCode = () => Array.from({ length: 5 }, () => CODE_CH[Math.random
 // relays are unreliable (all were down in Nov 2026), so TURN is filled in from assets/turn.json when that file exists.
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }];
 let turnP = null;
-const iceServers = () => turnP || (turnP = fetch(new URL('../assets/turn.json', import.meta.url)).then(r => r.ok ? r.json() : []).catch(() => []).then(t => [...STUN, ...(Array.isArray(t) ? t : t.iceServers || [])]));
+const iceServers = () => turnP || (turnP = fetch(new URL('../assets/turn.json', import.meta.url)).then(r => r.ok ? r.json() : []).catch(() => { turnP = null; return []; }).then(t => [...STUN, ...(Array.isArray(t) ? t : t.iceServers || [])]));
 // ?relay in the address forces every connection through the relay (to test it)
 const policy = () => (/[?&]relay/.test(location.search) ? 'relay' : 'all');
 const NOCONNECT = "Found the game, but your two networks wouldn't let the devices connect (this often happens on mobile data). Put both devices on the same Wi-Fi and try again.";
@@ -32,7 +32,7 @@ function watchIce(c, fail) {
 let peerLib = null;
 function loadPeer() {
   if (peerLib) return peerLib;
-  return (peerLib = new Promise((ok, bad) => { if (window.Peer) return ok(window.Peer); const s = document.createElement('script'); s.src = PEERJS; s.onload = () => ok(window.Peer); s.onerror = () => bad(new Error('Could not load the online-play library. Check your internet connection.')); document.head.appendChild(s); }));
+  return (peerLib = new Promise((ok, bad) => { if (window.Peer) return ok(window.Peer); const s = document.createElement('script'); s.src = PEERJS; s.onload = () => ok(window.Peer); s.onerror = () => { peerLib = null; s.remove(); bad(new Error('Could not load the online-play library. Check your internet connection.')); }; document.head.appendChild(s); }));
 }
 
 const LOOP = () => /[?&]loop/.test(location.search);
@@ -336,7 +336,7 @@ const nop = () => {}, DRY = { setTask: nop, moveTo: nop, attack: nop, amove: nop
 export class GuestSync {
   constructor(app, link) {
     const g = app.game; Object.assign(this, { a: app, g, l: link, povT: 0, n: 0, started: false, ents: new Map(), jobs: [], fallen: [], q: [], purse: null, queues: new Map(), env: null, ab: [0, 0, 0], me: null, lagT: 0 });
-    g.puppet = true; g.checkEnd = () => {}; g._shoot = g.shoot.bind(g); this.wipe(); // start from an empty field: everything arrives from the host
+    g.puppet = true; g.checkEnd = () => {}; g._shoot = g.shoot.bind(g); this.wipe(); g.fow?.seen.fill(0); // start from an empty field and an unexplored map: everything arrives from the host
     for (const fn of Object.keys(ORDERS)) g[fn] = (...args) => this.call(fn, args);
     link.on('snap', m => this.apply(m));
   }
@@ -444,7 +444,7 @@ export class GuestSync {
     if (at) this.a.select(this.a.sel.filter(o => o !== b));
   }
   unitRow(r) {
-    const g = this.g, T = g.time, id = r[0], mask = r[1]; let u = this.ents.get(id), k = 2; const neu = !u;
+    const g = this.g, T = g.time, id = r[0], mask = r[1]; let u = this.ents.get(id), k = 2; if (u && !u.alive && mask === ALL_U && !(r[10] & DEAD)) { this.bury(u); u = null; } const neu = !u; // (dead on this screen only: it starts afresh)
     if (neu) {
       const type = UT[r[2]]; if (mask !== ALL_U || r.length !== UF + 2 || !type || !int(id) || id <= 0 || g.units.length > 900) return this.again();
       u = g.spawnUnit(r[3] === 1 ? 1 : 0, type, clamp(r[4] / 100, 0, SIZE), clamp(r[5] / 100, 0, SIZE)); u.id = id; u.nv = new Int32Array(UF); this.ents.set(id, u);

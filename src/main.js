@@ -538,7 +538,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   rts.yaw = -Math.PI / 4;
   app.mode = 'rts'; app.select([]);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
-  if (!tut && !mis) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
+  if (!tut && !mis && !app.multi) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'defeat the enemy army!' : 'survive 10 waves!'), 5);
 }
 function showEnd(res) {
   if (!app.multi) clearSave(); // (an online match leaves the game behind "Continue" alone)

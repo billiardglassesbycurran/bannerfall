@@ -34,6 +34,7 @@ export class Online {
       if (document.hidden) { this.remember(true); L.send({ k: 'away' }); } else { L.heard = this.tickT = now(); L.send({ k: 'back' }); }
     });
     addEventListener('pagehide', () => { const L = this.link; if (!L) return; this.remember(true, 1); if (this.a.game?.over) L.send({ k: 'bye' }); L.close(); }); // the friend sees at once that we are gone
+    addEventListener('hashchange', () => { if (!/^#join=/.test(location.hash) || app.multi) return; if (app.mode === 'menu') this.boot(); else location.reload(); }); // an invite link opened while the game is already on screen
     setInterval(() => { try { this.tick(); } catch (e) { oops(e); } }, 250);
   }
 
@@ -87,7 +88,7 @@ export class Online {
   // ---------- shaking hands ----------
   /** Host: somebody introduces himself. A new friend, or (with the secret of this match) the old one coming back. */
   hello(m, c) {
-    const L = this.link; if (m.ver !== VER()) return L.refuse(c, `Your two games are different versions (${VER()} and ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both of you: reload the page, then try again.`);
+    const L = this.link; if (c === L.conn) return; if (m.ver !== VER()) return L.refuse(c, `Your two games are different versions (${VER()} and ${String(m.ver).replace(/[^\w.]/g, '').slice(0, 12)}). Both of you: reload the page, then try again.`);
     if (this.phase === 'play') {
       if (!this.a.multi || m.token !== this.token) return L.refuse(c, 'This game already has two players.');
       L.accept(c); this.away = false; L.send({ ...this.deal, k: 'start', resume: 1 }); if (document.hidden) L.send({ k: 'away' }); this.a.multi.sync.full = true; return;
@@ -123,7 +124,9 @@ export class Online {
 
   // ---------- during the match ----------
   tick() {
-    const T = now(), L = this.link, a = this.a, g = a.game, slept = T - this.tickT > 2500; this.tickT = T; this.stayAwake(); if (this.phase !== 'play' || !a.multi || !L) return;
+    const T = now(), L = this.link, a = this.a, g = a.game, slept = T - this.tickT > 2500; this.tickT = T; this.stayAwake();
+    if (this.phase === 'lobby' && this.role === 'host' && !this.friend && has(MAP_LIST, a.cfg.map) && a.cfg.map !== MAP.id) { this.host(this.code); return; } // another battlefield was picked while waiting: load it, the code stays the same
+    if (this.phase !== 'play' || !a.multi || !L) return;
     if (slept) L.heard = T; // this page itself was asleep: give the friend a moment before calling them gone
     if (L.open && T - L.sent > 900) L.send({ k: 'ping' }); if (g.over) { if (!this.done) { this.done = true; mem.del(); this.resume(true); } return; } this.done = false;
     if (T - this.savedT > (this.role === 'host' ? 15000 : 5000) && !a.hold) this.remember();
@@ -147,7 +150,7 @@ export class Online {
   playOn() { const a = this.a; a.multi?.sync.stop(); a.multi = null; a.game.online = false; mem.del(); this.link?.close(); this.link = null; this.phase = 'idle'; a.hold = false; show('wait', false); a.toast('The computer takes over your friend\'s side.', 4); }
   /** The friend chose "Leave match": the day is ours. */
   friendLeft() {
-    if (this.phase !== 'play') return; const g = this.a.game; this.left = true; if (!g || g.over) { this.again(); return; } mem.del(); this.resume(true); this.a.setPause(false); g.over = 'win'; this.h.showEnd('win'); $('endS').textContent = 'Your friend left the match. The day is yours, Commander.';
+    if (this.phase !== 'play') return; const g = this.a.game; this.left = true; if (!g || g.over) { this.again(); return; } mem.del(); this.resume(true); this.a.setPause(false); g.over = 'win'; this.h.showEnd('win'); $('endS').textContent = 'Your friend left the match. The day is yours, Commander.'; this.again();
   }
   leave() { const L = this.link; L?.send({ k: 'bye' }); mem.del(); this.phase = 'idle'; setTimeout(() => { L?.close(); this.h.reloadTo(''); }, 250); }
   /** The menu button during an online match (the battle goes on behind it). */
