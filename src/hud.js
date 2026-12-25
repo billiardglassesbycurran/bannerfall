@@ -293,7 +293,7 @@ export class HUD {
   /** A pulsing ring on the minimap: red = danger, gold = good news, pale = look here. A message said in the same moment leads to this place. */
   ping(x, z, kind = 'danger') {
     const now = performance.now(), m = this.said; this.pings.push({ x, z, kind, t: now }); if (this.pings.length > 6) this.pings.shift();
-    if (kind !== 'info') this.lastAt = { x, z, kind }; if (m && now - m.t < 30 && this.msgs.includes(m)) { this.lead(m, { x, z, kind }); clearTimeout(m.timer); m.timer = setTimeout(() => this.unsay(m, true), 6000); }
+    if (kind !== 'info') this.lastAt = { x, z, kind }; if (m && !m.at && now - m.t < 30 && this.msgs.includes(m)) { this.lead(m, { x, z, kind }); clearTimeout(m.timer); m.timer = setTimeout(() => this.unsay(m, true), 6000); }
   }
   drawMini() {
     const c = this.mctx, g = this.a.game, K = this.mini.width / N; c.drawImage(this.bg, 0, 0, N * K, N * K);

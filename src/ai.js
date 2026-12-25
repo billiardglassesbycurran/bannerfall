@@ -609,7 +609,7 @@ export class AI {
     }
     const eh = s.foeB.find(b => b.type === 'hall');
     if (!best && eh) best = waterNear(eh.x, eh.z, 45); // otherwise sail as close to their town as the water goes and shoot what's in reach
-    if (best) for (const u of ships) g.amove(u, best.x + (Math.random() - .5) * 4, best.z + (Math.random() - .5) * 4);
+    if (best) g.formation(ships, best.x, best.z, true); // (every ship gets her own berth)
   }
 
   // ---------- battle: real tactics ----------
