@@ -276,8 +276,9 @@ export class HostSync {
   /** Every frame: the guest's hero glides between the ten messages a second, legs moving. */
   glide(dt) {
     const p = this.me, g = this.g; if (!p) return; const { u, sh } = p; if (!u.alive || g.time - p.t > 1.5) return this.release();
+    if (sh && !sh.alive) { this.ashore(); p.x = u.x; p.z = u.z; return; } // sunk under him: Game.kill has put him on the nearest shore
     const k = Math.min(1, dt * 14); u.x += (p.x - u.x) * k; u.z += (p.z - u.z) * k; u.yaw += angDiff(u.yaw, p.yaw) * k; u.speedNow = p.spd;
-    if (sh) { if (!sh.alive) { this.ashore(); return; } sh.x += (p.sx - sh.x) * k; sh.z += (p.sz - sh.z) * k; sh.yaw += angDiff(sh.yaw, p.syaw) * k; sh.speedNow = p.sspd || 0; }
+    if (sh) { sh.x += (p.sx - sh.x) * k; sh.z += (p.sz - sh.z) * k; sh.yaw += angDiff(sh.yaw, p.syaw) * k; sh.speedNow = p.sspd || 0; }
     const L = this.late; if (L) { if (g.time > L.till || !L.a[0].alive) this.late = null; else if (L.a[0].cd < .03 && !L.a[0].blow) { L.a[0].cd = Math.min(L.a[0].cd, 0); if (g.povStrike(...L.a)) this.late = null; } }
   }
 
@@ -490,6 +491,7 @@ export class GuestSync {
   fall(u) {
     const g = this.g, T = g.time; let foe = T - (u.foeT ?? -9) < 1.5 ? u.foe : null; if (!foe) { let fd = 9; for (const o of g.units) if (o.alive && o.team !== u.team) { const d = dist(o, u); if (d < fd) { fd = d; foe = o; } } }
     u.fell = sideOf(u, foe); u.alive = false; u.dead = true; u.deathT = this.started ? 0 : 9; u.selected = false; u.hp = 0; u.blow = u.cast = null; if (u.ring) { u.ring.removeFromParent(); u.ring = null; } if (!this.started) return;
+    if (u.d.ship) for (const o of g.units) if (o.onShip === u) { o.x = o.nx; o.z = o.nz; } // washed ashore where the host says
     g.onUnitDeath?.(u); if (u.team === 0 && u.d.hero && !u.possessed) g.toast(`Your ${u.d.name} has fallen! Back in 30s.`, undefined, { x: u.x, z: u.z, kind: 'danger', pri: 2 });
   }
   bury(u) { const g = this.g, i = g.units.indexOf(u); this.ents.delete(u.id); if (u.alive) { u.alive = false; if (this.a.pov.unit === u) this.a.exitPOV(); this.a.select?.(this.a.sel.filter(o => o !== u)); } u.ring?.removeFromParent(); u.wake?.removeFromParent(); u.wake = u.ring = null; if (i >= 0) { u.batch.release(u.slot); g.units.splice(i, 1); } }

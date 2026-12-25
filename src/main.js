@@ -324,7 +324,7 @@ const squares = new Footprint(scene); // the ground it will stand on
 marker.material.fog = false; // orders must also show over land nobody has seen (the fog of war hides what has scene fog)
 app.startPlace = type => {
   app.setPending({ type: 'place', btype: type });
-  ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); scene.add(ghost);
+  ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); if (app.game.puppet && !BD[type].wall) ghost.rotation.y = Math.PI; scene.add(ghost);
   ghostHome();
 };
 const placeHelp = p => p.btype === 'gate' || p.btype === 'walltower' ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : isTouch ? `Drag the ${BD[p.btype].name} where you want it, then ✓` : 'Click to place (Shift: place several)';
