@@ -23,6 +23,7 @@ export const STYLES = {
   boomer: { first: 1.5, every: 1.1, peas: 6, a: .82, bar: 1.3, towers: 1, mix: { inf: .3, arch: .25, cav: .3, siege: .15 } },             // big economy, quick ages, a late heavy army
   raider: { first: 1.1, bar: .9, mix: { inf: .25, arch: .15, cav: .55, siege: .05 }, raids: 1 },                                           // riders, and constant raids on your workers
   fortress: { first: 1.35, every: 1.15, bar: 1.1, towers: 3, mix: { inf: .3, arch: .45, cav: .05, siege: .2 } },                           // towers, archers and siege
+  outpost: { peas: -9, army: .6 },                                                                                                         // (campaign only) holds what it has: a smaller town and army
 };
 // what each people is best at: it fields more of it (times the plan's mix)
 const LEAN = { franks: { cav: 1.6, arch: .8 }, romans: { inf: 1.5, cav: .7, arch: .8 }, chinese: { arch: 1.7, siege: 1.4, inf: .8 }, norse: { inf: 1.5, arch: .7, cav: .8 }, mongols: { cav: 1.8, inf: .7 } };
@@ -42,7 +43,7 @@ export class AI {
   }
   setStyle(k) {
     const S = STYLES[k] || STYLES.balanced, B = this.g.diffD, a = S.a || 1; this.style = STYLES[k] ? k : 'balanced'; this.S = S;
-    this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: [B.peas[0] + (S.peas || 0), B.peas[1], B.peas[2] + (S.peas || 0)], bar: B.bar * (S.bar || 1), a1: B.a1 * a, a2: B.a2 * a, a3: B.a3 * a, bold: B.bold * (S.bold || 1), army: [B.army[0] * (S.army || 1), B.army[1] / (S.army || 1), B.army[2]], share: S.share || B.share, towers: B.towers + (S.towers || 0), mix: S.mix || B.mix };
+    this.D = { ...B, first: B.first * (S.first || 1), every: B.every * (S.every || 1), peas: [B.peas[0] + (S.peas || 0), B.peas[1], B.peas[2] + (S.peas || 0)], bar: B.bar * (S.bar || 1), a1: B.a1 * a, a2: B.a2 * a, a3: B.a3 * a, bold: B.bold * (S.bold || 1), army: [B.army[0] * (S.army || 1), B.army[1] / (S.army || 1), B.army[2] * Math.min(1, S.army || 1)], share: S.share || B.share, towers: B.towers + (S.towers || 0), mix: S.mix || B.mix };
   }
   /** "Continue": the plans have been read back (save.js); every man finds his band again, and the men sent after the army the band they are to join. */
   resume() {

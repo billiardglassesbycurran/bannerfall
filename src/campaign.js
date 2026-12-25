@@ -179,7 +179,7 @@ export const MISSIONS = [
         for (const [ox, oz] of by(g, [[5, -2]], [[5, -2], [2, -5]], [[5, -2], [2, -5]])) { const t = put(g, 1, 'tower', px + ox, pz + oz); if (t) g.ms.towers.push(t); }
         for (let i = some(g, 3); i--;) g.spawnUnit(1, i ? 'spear' : 'archer', px + 6, pz - 6);
       }
-      app.ai.setStyle('balanced'); app.ai.nextAttack = 420;
+      app.ai.setStyle('outpost'); app.ai.nextAttack = 420; // (he has his towers: his army is smaller than in a free game)
     },
   },
   {
@@ -216,12 +216,17 @@ export const MISSIONS = [
   },
   {
     name: 'VII. Bannerfall', map: 'forest',
-    brief: 'The final battle. The Warlord waits beyond the forest. Defeat him in battle and burn his Town Hall, and the valley is free.',
+    brief: 'The final battle. The Warlord waits beyond the forest, and everybody who came through the war with you stands at your side. Defeat him in battle and burn his Town Hall, and the valley is free.',
     goals: [
       { t: 'Defeat the Warlord (the enemy Commander)', done: g => g.ms.warlord, at: g => g.units.find(u => u.alive && u.team === 1 && u.d.hero && !u.fowHidden) || hall(g, 1) },
       { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1), at: g => hall(g, 1) },
     ],
-    setup(g, app) { Object.assign(g.T[0], { f: 300, w: 300, g: 150 }); app.ai.setStyle('balanced'); g.ms = { warlord: false }; g.onDeath2 = u => { if (u.team === 1 && u.d.hero) { g.ms.warlord = true; g.toast('The Warlord has fallen!', 3); } }; },
+    setup(g, app) { // (the whole Warlord this time, so you begin with the men and women who came through the war with you)
+      Object.assign(g.T[0], { f: 500, w: 500, g: 300, s: 150 }); ageTo(g, 0, 1); const h = hall(g, 0); put(g, 0, 'barracks', h.x + 9, h.z - 6);
+      for (let i = 0; i < 5; i++) g.spawnUnit(0, 'peasant', h.x - 6 + i, h.z + 7);
+      for (let i = 0; i < 6; i++) g.spawnUnit(0, ['sword', 'spear', 'archer'][i % 3], h.x + 9 + i, h.z - 10);
+      app.ai.setStyle(by(g, 'outpost', 'outpost', 'balanced')); g.ms = { warlord: false }; g.onDeath2 = u => { if (u.team === 1 && u.d.hero) { g.ms.warlord = true; g.toast('The Warlord has fallen!', 3); } };
+    },
   },
 ];
 for (const m of MISSIONS) m.check = g => !hall(g, 0) ? 'lose' : m.goals.every(x => x.done(g)) ? 'win' : null;
