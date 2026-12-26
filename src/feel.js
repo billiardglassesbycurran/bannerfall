@@ -2,7 +2,7 @@
 // is ready, a villager stands idle, night falls), vibration, the sound of blows, deaths and fires, and the end of a game.
 // The sounds themselves are made in audio.js, the messages are drawn by hud.js.
 import * as THREE from 'three';
-import { abilsOf } from './game.js';
+import { abilsOf, FALL } from './game.js';
 import { isNight } from './sky.js';
 import { heightAt, WL } from './world.js';
 
