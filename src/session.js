@@ -112,6 +112,7 @@ export function initSession(app, ui) {
     [() => shown('ask'), closeAsk],
     [() => shown('settings'), () => show('settings', false)], [() => shown('help'), () => show('help', false)],
     [() => shown('end'), () => go('')],
+    [() => playing() && app.story?.on, () => app.story.stop()],
     [() => playing() && shown('godp'), () => show('godp', false)],
     [() => playing() && app.mode === 'pov' && shown('povord'), () => app.pvh.orders(false)], [() => playing() && app.mode === 'pov', () => ui.exitPOV()],
     [() => playing() && app.mode === 'rts' && (app.pending || app.hud.page || app.sel.length), () => { app.back(); app.hud.updateSel(); }],

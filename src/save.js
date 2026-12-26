@@ -67,7 +67,8 @@ export function saveGame(app, match) {
     heroRespawn: round(g.heroRespawn || 0), heroKind: g.heroKind, eHeroT: round(g.eHeroT || 0), eHeroSeen: !!g.eHeroSeen, castleHold: g.castleHold ? g.castleHold.map(round) : null, wavesDone: !!g.wavesDone,
     god: g.god?.on ? { T: g.god.T, reveal } : null, ms: g.ms ? E(g.ms) : null, tut: app.tut?.save ? E(app.tut.save()) : null, groups: app.groups ? E(app.groups.g) : null,
     field: g.field ? g.field.save() : null, fog: !!(F && (F.on || reveal)), fow, env: g.env, cycle: g.cycle,
-    cam: { x: round(pv ? pv.x : app.rts.focus.x), z: round(pv ? pv.z : app.rts.focus.z), yaw: round(app.rts.yaw), dist: round(app.rts.distT ?? app.rts.dist) },
+    strikes: g.strikes?.length ? g.strikes.map(s => [round(s.x), round(s.z), s.team, round(s.dmg), round(Math.max(.1, s.at - g.time))]) : undefined,
+    cam: app.story?.on && app.story.was && !pv ? { x: round(app.story.was.x), z: round(app.story.was.z), yaw: round(app.story.was.yaw), dist: round(app.story.was.dist) } : { x: round(pv ? pv.x : app.rts.focus.x), z: round(pv ? pv.z : app.rts.focus.z), yaw: round(app.rts.yaw), dist: round(app.rts.distT ?? app.rts.dist) }, // (not where a scene of the story is looking)
   };
   try { localStorage.setItem(key, JSON.stringify(data)); return true; } catch { return null; }
 }
@@ -134,6 +135,7 @@ export function applySave(app, d) {
   if (d.ai && app.ai) { Object.assign(app.ai, dec(d.ai, at)); app.ai.resume(); }
   if (d.ms && g.ms) Object.assign(g.ms, dec(d.ms, at)); if (d.tut && app.tut?.load) app.tut.load(dec(d.tut, at));
   if (d.groups && app.groups) for (const k of Object.keys(d.groups)) if (Array.isArray(d.groups[k])) app.groups.g[k] = dec(d.groups[k], at).filter(u => u.alive);
+  if (Array.isArray(d.strikes) && g.sky) g.strikes = d.strikes.filter(s => Array.isArray(s) && s.every(num)).map(([x, z, team, dmg, left]) => ({ x, z, team: team ? 1 : 0, dmg, at: g.time + left, src: g.units.find(u => u.alive && u.team === (team ? 1 : 0) && u.d.hero) || { d: UD.captain, alive: false } })); // (an Orbital Strike on its way down)
   g.recount(); if (d.fow && g.fow) g.fow.load(d.fow);
   if (d.cam && num(d.cam.x)) { app.rts.lookAt(d.cam.x, d.cam.z); app.rts.yaw = +d.cam.yaw || 0; app.rts.dist = app.rts.distT = +d.cam.dist || 30; }
 }

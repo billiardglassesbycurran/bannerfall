@@ -4,6 +4,7 @@ import { SKY_UD, SKY_IRONCLAD, SKY_BD, SKY_BUILD, SKY_AGES, SKY_TECH, SKY_CIV } 
 /** Mark a table's entries as the Skyborn's own. */
 const theirs = o => Object.fromEntries(Object.entries(o).map(([k, d]) => [k, { ...d, sky: 1 }]));
 export { SKY_BUILD, SKY_AGES };
+const COMMANDER = { name: 'Commander', plural: 'Commanders', cls: 'hero', hp: 620, spd: 4.6, dmg: 28, rng: 1.6, cd: .85, arm: 4, cost: null, time: 0, rad: .5, acq: 10, hero: 1, melee: 1, scale: 1.15, desc: 'Your hero. Soldiers near the Commander fight harder and rally' };
 export const UD = {
   peasant:   { name: 'Peasant', plural: 'Peasants', cls: 'civ', hp: 45, spd: 3.1, dmg: 4, rng: 1.2, cd: 1.3, arm: 0, cost: { f: 50 }, time: 9, rad: .38, acq: 0, desc: 'Gathers food, wood, gold and stone. Builds.' },
   sword:     { name: 'Swordsman', plural: 'Swordsmen', cls: 'inf', hp: 125, spd: 2.9, dmg: 12, rng: 1.35, cd: 1.0, arm: 2, cost: { f: 60, g: 20 }, time: 13, rad: .42, acq: 9, melee: 1, desc: 'Sturdy all-rounder. Breaks buildings faster than spears and arrows do' },
@@ -32,7 +33,7 @@ export const UD = {
   galleon:   { age: 2, name: 'Cannon Galleon', plural: 'Cannon Galleons', cls: 'ship', hp: 460, spd: 2.6, dmg: 30, rng: 15, cd: 4.0, arm: 3, cost: { w: 220, g: 130 }, time: 32, rad: 2.2, scale: 1.3, acq: 16, ship: 1, ranged: 1, cannon: 1, splash: 1.7, vsBld: 2.5, desc: 'A great gun ship: cannon broadsides smash ships, troops and coastal buildings from far away' },
   cog:       { age: 2, name: 'War Cog', plural: 'War Cogs', cls: 'ship', hp: 420, spd: 3.1, dmg: 0, rng: 0, cd: 1, arm: 3, cost: { w: 180, g: 40 }, time: 24, rad: 2.1, scale: 1.35, acq: 0, ship: 1, carry: 20, desc: 'A big armoured transport: carries 20 troops for a landing' },
   healer:    { age: 1, name: 'Healer', plural: 'Healers', cls: 'civ', hp: 45, spd: 2.8, dmg: 0, rng: 0, cd: 1, arm: 0, cost: { g: 90 }, time: 16, rad: .4, acq: 0, heal: 4, desc: 'Heals wounded troops near them (4 hit points a second)' },
-  hero:      { name: 'Commander', plural: 'Commanders', cls: 'hero', hp: 620, spd: 4.6, dmg: 28, rng: 1.6, cd: .85, arm: 4, cost: null, time: 0, rad: .5, acq: 10, hero: 1, melee: 1, scale: 1.15, desc: 'Your hero. Soldiers near the Commander fight harder and rally' },
+  hero:      COMMANDER,
   // God mode only (spawned from the God panel, never trained). fly: over everything, alt metres up (one that fights with its claws comes down to strike); jaw = how far above and in front of that the fire comes out; beast = teeth and claws, no steel
   dragon:    { name: 'Dragon', plural: 'Dragons', cls: 'monster', hp: 1600, spd: 5.2, dmg: 48, rng: 8, cd: 1.3, arm: 6, cost: null, time: 0, rad: 1.4, acq: 13, ranged: 1, fire: 1, splash: 2.6, vsBld: 2.5, fly: 1, alt: 4, jaw: [2.7, 2.9], god: 1, desc: 'Flies over everything and breathes fire on troops and buildings' },
   griffon:   { name: 'Griffon', plural: 'Griffons', cls: 'monster', hp: 900, spd: 6.2, dmg: 44, rng: 2.4, cd: 1.25, arm: 4, cost: null, time: 0, rad: 1.1, acq: 13, melee: 1, fly: 1, alt: 3.6, beast: 1, god: 1, desc: 'Half eagle, half lion: flies over walls and water and stoops on its prey with beak and claws' },
@@ -46,6 +47,8 @@ export const UD = {
   battlecar: { name: 'Battle Car', plural: 'Battle Cars', cls: 'siege', hp: 520, spd: 7.5, dmg: 6, rng: 10, cd: .2, arm: 4, cost: null, time: 0, rad: 1.0, acq: 12, ranged: 1, bolt: 1, god: 1, desc: 'A very fast car with a rapid-fire crossbow gun. Not exactly medieval' },
   wizard:    { name: 'Wizard', plural: 'Wizards', cls: 'hero', hp: 340, spd: 3.6, dmg: 20, rng: 10, cd: 1.5, arm: 1, cost: null, time: 0, rad: .5, acq: 12, hero: 1, ranged: 1, magic: 1, scale: 1.12, desc: 'Your hero, a battle mage: magic bolts from range and fire, frost and lightning spells. Only about half the Commander\'s health and little armour: keep him behind your soldiers' },
   herohorse: { name: 'Commander', plural: 'Commanders', cls: 'hero', hp: 620, spd: 5.6, dmg: 28, rng: 1.9, cd: .85, arm: 4, cost: null, time: 0, rad: .7, acq: 10, hero: 1, melee: 1, horse: 1, scale: 1.1, desc: 'Your Commander on horseback' },
+  // the villains of the campaign (boss: 1): they fight like a Commander, look like nobody else (KINDS in anim.js), and are in no list
+  ...Object.fromEntries([['blackknight', 'Black Knight'], ['warlord', 'Warlord'], ['chief', 'Bandit Chief']].map(([k, name]) => [k, { ...COMMANDER, name, plural: name + 's', boss: 1, desc: 'An enemy leader' }])),
   ...theirs(SKY_UD), // the people of the Skyfall mode (skydata.js)
 };
 Object.assign(UD.ironclad, SKY_IRONCLAD);

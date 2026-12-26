@@ -2,13 +2,14 @@
 """Make Bannerfall's unit voice lines with Piper (free, offline text-to-speech, MIT) and the LibriTTS-R voice model
 (904 real speakers from public-domain audiobooks, dataset CC BY 4.0). Each role gets its own speaker, speed and pitch.
 
-  ~/.local/bannerfall-tools/bin/python tools/voices.py
+  ~/.local/bannerfall-tools/bin/python tools/voices.py            every line of the soldiers, and the story
+  ~/.local/bannerfall-tools/bin/python tools/voices.py --story    only the story of the campaign (the words are in src/lines.js)
 
 Needs the voice model in ~/.local/bannerfall-tools/voices/en_US-libritts_r-medium.onnx (+ .json), from
 https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/libritts_r/medium . Writes small AAC files to
 assets/voices/<role>_<kind>_<n>.m4a and assets/voices/voices.json (what exists). macOS `afconvert` does the encoding.
 """
-import json, pathlib, subprocess, tempfile, wave
+import json, pathlib, re, subprocess, sys, tempfile, wave
 import numpy as np
 from piper import PiperVoice, SynthesisConfig
 
@@ -48,6 +49,14 @@ LINES = {
     'troll': {'select': ['Hrrm?', 'Troll ready.'], 'move': ['Troll go.', 'Stomp.'], 'attack': ['Smash!', 'Crush them!']},
     'demon': {'select': ['What do you want, mortal?', 'I hunger.'], 'move': ['As you wish.', 'I go.'], 'attack': ['Burn!', 'Kneel and die!']},
     'undead': {'select': ['We rise.', 'Bones ready.'], 'move': ['We follow.', 'Onward, to the grave.'], 'attack': ['Death comes!', 'Join us!']},
+}
+
+# the people of the campaign's story (WHO in src/lines.js). radio: heard through a helmet's speaker
+STORY = {
+    'marshal': dict(spk=90, speed=1.1, pitch=.9, echo=.1), 'scout': dict(spk=228, speed=1.02, pitch=1.0, echo=.08),
+    'pilot': dict(spk=780, speed=1.0, pitch=1.0, echo=.03, radio=1), 'crew': dict(spk=6, speed=.98, pitch=1.0, echo=.03, radio=1), 'captain': dict(spk=132, speed=1.08, pitch=.98, echo=.03, radio=1),
+    'admiral': dict(spk=552, speed=1.14, pitch=.86, echo=.06, radio=1), 'chief': dict(spk=288, speed=1.1, pitch=.8, echo=.16, grit=.12),
+    'warlord': dict(spk=132, speed=1.16, pitch=.8, echo=.28, grit=.08), 'blackknight': dict(spk=552, speed=1.2, pitch=.72, echo=.4, grit=.14),
 }
 
 
@@ -116,8 +125,28 @@ def save(a, sr, dst):
         subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', '-b', '40000', tmp.name, str(dst)], check=True)
 
 
+def radio(a, sr):
+    """Through a small loudspeaker: only the middle of the voice, a little driven, on a bed of faint hiss, with a click at both ends."""
+    f = np.fft.rfftfreq(len(a), 1 / sr); F = np.fft.rfft(a) * (1 / (1 + (330 / np.maximum(f, 1)) ** 6)) * (1 / (1 + (f / 3600) ** 8)); b = np.fft.irfft(F, len(a))
+    b = np.tanh(b / max(1e-6, np.abs(b).max()) * 2.2) / np.tanh(2.2); r = np.random.default_rng(5); n = int(sr * .03); click = r.standard_normal(n) * np.exp(-np.arange(n) / (sr * .006)) * .25
+    b = np.concatenate([np.zeros(int(sr * .05)), b, np.zeros(int(sr * .06))]) + r.standard_normal(len(a) + int(sr * .05) + int(sr * .06)) * .006; b[:n] += click; b[-n:] += click; return b
+
+
+def story(v):
+    """Every line of LINES in src/lines.js -> story_<name>.m4a. Returns the names."""
+    for f in OUT.glob('story_*.m4a'): f.unlink()
+    names = {}
+    for name, who, text in re.findall(r"^  (\w+): \['(\w+)', '([^']+)'\],$", (ROOT / 'src/lines.js').read_text(), re.M):
+        if who not in STORY: continue
+        R = STORY[who]; a, sr = synth(v, text, R['spk'], R['speed'], R['pitch'])
+        if R.get('radio'): a = radio(a, sr)
+        a = finish(a, sr, R['echo'], R.get('grit', 0)); save(a, sr, OUT / f'story_{name}.m4a'); names[name] = round(len(a) / sr, 1)
+    print('story:', len(names), 'lines,', round(sum(names.values())), 's'); return names
+
+
 def main():
     v = PiperVoice.load(str(MODEL)); OUT.mkdir(parents=True, exist_ok=True)
+    if '--story' in sys.argv: manifest = json.loads((OUT / 'voices.json').read_text()); manifest['story'] = story(v); (OUT / 'voices.json').write_text(json.dumps(manifest, separators=(',', ':'))); return
     for f in OUT.glob('*.m4a'): f.unlink()
     manifest = {}
     for role, lines in LINES.items():
@@ -134,9 +163,9 @@ def main():
         for kind, makers in kinds.items():
             for n, make in enumerate(makers): save(finish(make(), SR, .3 if role == 'dragon' else .05), SR, OUT / f'{role}_{kind}_{n}.m4a')
             manifest[role][kind] = len(makers)
-    (OUT / 'voices.json').write_text(json.dumps(manifest, separators=(',', ':')))
+    n = sum(sum(k.values()) for k in manifest.values()); manifest['story'] = story(v); (OUT / 'voices.json').write_text(json.dumps(manifest, separators=(',', ':')))
     size = sum(f.stat().st_size for f in OUT.glob('*.m4a'))
-    print(f'{sum(sum(k.values()) for k in manifest.values())} voice lines, {size // 1024} KB in {OUT.relative_to(ROOT)}')
+    print(f'{n} voice lines and the story, {size // 1024} KB in {OUT.relative_to(ROOT)}')
 
 
 if __name__ == '__main__':

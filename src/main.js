@@ -9,11 +9,13 @@ import { Ruins } from './ruins.js';
 import { Tutorial } from './tutorial.js';
 import { Guide } from './guide.js';
 import { Summary } from './summary.js';
+import { Story } from './story.js';
 import { missionCards, showMissions } from './missions.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Online } from './online.js';
 import { initIcons, iconStage, iconHtml, symbolHtml, portraitSoon, picture, newPortrait } from './icons.js';
+import { shoo } from './missionkit.js';
 import { MISSIONS, CHAPTERS, chapterOf, progress, saveWon, isOpen, nextIn } from './campaign.js';
 import { initSession, cleanCfg, cleanSettings } from './session.js';
 import { Sound } from './audio.js';
@@ -279,7 +281,8 @@ for (const e of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListen
 document.addEventListener('visibilitychange', () => document.hidden ? sound.sleep() : sound.wake()); addEventListener('pagehide', () => sound.sleep()); addEventListener('pageshow', () => { if (!document.hidden) sound.wake(); }); // no music in your pocket
 const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.tips = new Tips(app); const rally = app.rally = new RallyFlag(app), groups = app.groups = new Groups(app);
 Object.assign(app, { rts, pov, hud });
-app.toast = (m, s, at) => hud.toast(m, s, at); const an = n => (/^[AEIOU]/i.test(n) ? 'an ' : 'a ') + n;
+app.toast = (m, s, at, who) => hud.toast(m, s, at, who); const an = n => (/^[AEIOU]/i.test(n) ? 'an ' : 'a ') + n;
+app.story = new Story(app); // what people say in the campaign (story.js)
 app.guide = new Guide(app); // the gold arrow: where a lesson or a mission wants you to go
 const feel = app.feel = new Feel(app); // warnings, music mood, vibration, the sound of blows and deaths (feel.js)
 
@@ -532,16 +535,17 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (setTeamColors(mine, theirs)) figures.reset(); } // each people fights under its own colour: banners, shields, tabards, rings, minimap
   document.body.classList.toggle('sky', sky(civ)); useGoods(civ); drops?.clear(); drops = null;
   const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] }); if (saga) drops = new DropFX(app, g, scene, Q); app.drops = drops;
-  app.game = g; g.toast = (m, s, at) => hud.toast(m, s, at); feel.reset();
+  app.game = g; g.toast = (m, s, at) => hud.toast(m, s, at); feel.reset(); app.story.close();
   g.god.on = !!god; godReset();
   { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
   if (saga) loadSky(qLevel !== 'low').then(() => { if (app.game === g) { g.newModels(GM); g.refreshFigures(); } });
   if (god) loadLazy().then(() => { if (ANIM.lazy && !ANIM.rigs.mdragon) UD.dragon.jaw = undefined; app.game?.refreshFigures(); }); // the creatures' models (only God-mode games download them); the free dragon's jaws are elsewhere
-  g.onEnd = res => { if (app.campaign && res === 'win') saveWon(app.campaign.id); app.end.over(res); session.ended(); feel.ended(res); setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
+  g.onEnd = res => { if (app.campaign && res === 'win') saveWon(app.campaign.id); app.end.over(res); session.ended(); feel.ended(res); if (app.campaign && res === 'win') app.story.finish(app.lastFall, () => showEnd(res)); else setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
+  g.onSay = (id, at, kind) => app.story.say(id, at, kind); app.lastFall = null; // (a line of the story: lines.js)
   g.onUnitDeath = u => {
-    feel.death(u);
+    feel.death(u); if (u.team === 1 && (u.d.hero || u.d.ship)) app.lastFall = u;
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }
     if (u.d.cls === 'siege') { for (let i = 0; i < 4; i++) fx.smoke(u.x, u.y + .8, u.z, .2, 1); app.shake(.2, u.x, u.z); } // a machine breaks up (its crash and dust: feel.js)
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
@@ -572,7 +576,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   };
   g.onTrail = (kind, p, was) => kind === 'pulse' ? fx.pulseTrail(p, was) : kind === 'rocket' ? drops?.wake(p, was) : fx.trail(p.x, p.y, p.z, kind === 'fireball');
   g.onSplash = (x, z, kind, y) => { if (kind === 'rocket') { drops?.burstAt(x, Math.max(Math.max(heightAt(x, z), WL) + .3, y ?? 0), z); return; } if (kind === 'fire' && drops) return; if (kind === 'pulse') { const h = Math.max(heightAt(x, z), WL); app.shake(.3, x, z); fx.surge(x, Math.max(h + .5, y ?? 0), z, h); app.sfx('surge', x, z, 1); return; } app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
-  g.onDestroyed = b => { fx.ruins.fall(b, g.time - (b.hitT ?? -99) < 8, g.look(b.team)); feel.down(b); app.shake(b.d.walk ? 0 : .12 + b.size * .05, b.x, b.z); };
+  g.onDestroyed = b => { if (b.team === 1) app.lastFall = b; fx.ruins.fall(b, g.time - (b.hitT ?? -99) < 8, g.look(b.team)); feel.down(b); app.shake(b.d.walk ? 0 : .12 + b.size * .05, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
   g.onBuilt = b => { if (b.d.sky) { if (b.team === 0) setTimeout(() => app.sfx('chime'), 500); return; } fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) { if (b.d.wall && !b.d.gate) app.sfx('knock', b.x, b.z); else app.sfx('chime'); } };
   g.onWork = (u, kind) => { if (kind && kind !== 'dig' && !feel.unseen(u.x, u.z)) app.sfx(kind, u.x, u.z, .45); };
@@ -652,7 +656,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
   inkMap(true); g.fow = new FogOfWar(g, mode !== 'battle' && (!!app.multi || app.settings.fog !== false), resources); // (online both players have fog, whatever their settings)
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
-  if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); g.recount(); } // (its story and goals: goals.js)
+  if (mis) { app.campaign = { id: app.missionId || 0 }; g.mission = mis; mis.setup(g, app); shoo(g); g.recount(); } // (its story and goals: goals.js)
   rts.yaw = rts.home = -Math.PI / 4; rts.pitch = .92; rts.yawGoal = null; rts.vel.x = rts.vel.y = 0; // (the title screen's camera flies low)
   app.mode = 'rts'; app.select([]); groups.clear();
   pace.fresh(); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
@@ -747,7 +751,7 @@ onBtn('bFs', () => session.toggleFull());
 onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' : 'Sound: off'; });
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
 function setPause(v) { // (online the battle goes on behind the menu)
-  app.paused = v && !app.multi; if (v && document.pointerLockElement) document.exitPointerLock(); if (v) online.menu(); sound.setPaused(app.paused); $('pause').classList.toggle('hide', !v); if (!v) return;
+  app.paused = v && !app.multi; if (v && document.pointerLockElement) document.exitPointerLock(); if (v) online.menu(); sound.setPaused(app.paused); $('pause').classList.toggle('hide', !v); for (const e of $('toasts').children) e.classList.toggle('wait', !!v); if (!v) return; // (messages from the battle wait behind the menu)
   app.kept = !!app.multi || !!session.keep(); $('pauseS').textContent = app.multi ? 'The battle goes on while this menu is open.' : app.kept ? 'Your game is saved. In the main menu, Continue brings it back.' : 'This one is not saved: if you leave, it starts again from the beginning.';
 }
 const goFullscreen = () => session.full(); // (phones only; not when the player has switched it off)
@@ -953,6 +957,7 @@ addEventListener('blur', () => { app.keys = {}; rts.cancel(); pov.cancel(); });
 addEventListener('keydown', e => {
   const shut = $('pause').classList.contains('hide'), combo = e.ctrlKey || e.metaKey; if (shut && !combo) app.keys[e.code] = true; // (Ctrl+A must not move the view, and a Mac never says when a letter pressed with Command is let go)
   if (app.mode === 'menu' || e.repeat || app.hold) return;
+  if (app.story.on && shut) { e.preventDefault(); app.keys = {}; if (e.code === 'Escape') app.story.stop(); else if (e.code === 'Space' || e.code === 'Enter') app.story.next(); return; }
   if ((e.code === 'KeyP' && !combo) || (e.code === 'Escape' && !shut)) { setPause(shut); return; }
   if (!shut || (combo && !/^(Digit|KeyA)/.test(e.code))) return; // (the pause page is in front: the game behind it hears nothing; and the browser's own shortcuts are not ours)
   if (e.code === 'Tab') { e.preventDefault(); app.mode === 'pov' ? exitPOV() : enterPOV(rideTarget()); return; }
@@ -1041,7 +1046,8 @@ function frame() {
   if (g) try { g.update(dt); } catch (e) { oops(e); }
   if (g) try { app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); } catch (e) { oops(e); }
   updateViewOffset();
-  if (app.mode === 'pov') pov.update(dt);
+  if (app.mode === 'pov') { pov.update(dt); if (app.story.on) app.story.update(real); }
+  else if (app.mode === 'rts' && app.story.on) app.story.update(app.paused || app.hold ? 0 : real);
   else if (app.mode === 'rts') rts.update($('pause').classList.contains('hide') ? real : 0); // (the map stands still behind the pause page)
   else { // main menu: a slow, low cinematic sweep over the valley at golden hour
     if (stage?.on) stage.fly(dt, camera, rts.focus); // (stage.js: a castle town at golden hour)
@@ -1079,7 +1085,7 @@ function frame() {
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   feel.update(real);
-  RINGS.w = app.mode === 'rts' ? Math.min(.28, Math.max(.07, rts.dist * .0046)) : .07;
+  RINGS.hide = app.story.on && app.mode === 'rts'; RINGS.w = app.mode === 'rts' ? Math.min(.28, Math.max(.07, rts.dist * .0046)) : .07;
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   if (marker.visible) {
     markerT += real; const life = markerOn ? 1.1 : .8, k = markerT / life;

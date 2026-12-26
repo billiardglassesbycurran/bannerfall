@@ -42,10 +42,10 @@ export class Feel {
   /** Something happened at a place. kind: 'danger' = red mark and a horn, 'good' = gold mark and a chime (a fanfare for pri 3), 'info' = a quiet
    *  mark. pri: 0 = soldiers in a fight (a message only if you can't see them), 1 = a wall or banner, 2 = people and buildings, 3 = Town Hall or Castle.
    *  app.lastAlert = the place to jump to; for 10 seconds nothing less important takes its place. */
-  alert(x, z, kind = 'danger', text = '', pri = 2, secs = undefined, horn = true) {
+  alert(x, z, kind = 'danger', text = '', pri = 2, secs = undefined, horn = true, who = null) {
     const a = this.a, now = performance.now(), away = !this.inView(x, z), L = a.lastAlert, rank = (k, p) => (k === 'danger' ? 4 : 0) + p; a.hud.ping(x, z, kind, !text);
     if (kind !== 'info' && !(L && now - L.t < 10000 && rank(L.kind, L.pri) > rank(kind, pri))) a.lastAlert = { x, z, kind, pri, t: now };
-    if (text && (pri > 0 || (away && now - this.armyT > 12000))) { if (!pri) this.armyT = now; a.toast(text, secs, { x, z, kind, pri }); }
+    if (text && (pri > 0 || (away && now - this.armyT > 12000))) { if (!pri) this.armyT = now; a.toast(text, secs, { x, z, kind, pri }, who); }
     if (kind === 'good') a.sfx(pri > 2 ? 'fanfare' : 'chime', undefined, undefined, .8);
     if (kind !== 'danger' || !horn) return;
     const on = now - this.dangerT < 12000; this.dangerT = now; // the same trouble still going on?

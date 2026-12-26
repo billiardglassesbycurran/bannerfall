@@ -54,7 +54,7 @@ export class TeamRings {
   update(units) {
     const n = [0, 0], m = this.m;
     if (Math.abs(RINGS.w - this.w) > this.w * .1) { const p = this.geo.attributes.position, k = 1 - (this.w = RINGS.w) / .7; for (let i = 0; i < 33; i++) p.setXYZ(i, p.getX(33 + i) * k, 0, p.getZ(33 + i) * k); p.needsUpdate = true; }
-    if (RINGS.on) for (const u of units) {
+    if (RINGS.on && !RINGS.hide) for (const u of units) {
       if (u.dead || !u.alive || u.boarded || u.fowHidden || u.d.ship || u.team > 1 || (u.possessed && u.team === 0)) continue;
       const k = n[u.team]; if (k >= this.cap) continue; n[u.team]++;
       const r = (u.d.horse ? 1.25 : u.d.siege || u.d.cls === 'siege' ? 1.5 : .78) * (u.d.hero ? 1.25 : 1) * (u.scale || 1);
@@ -249,7 +249,7 @@ const DOME = P.lathe([[.128, 0], [.132, .05], [.12, .11], [.085, .17], [.03, .20
 const CONE_HELM = P.lathe([[.13, 0], [.13, .06], [.1, .14], [.04, .24], [.012, .32], [0, .33]], 16);
 
 function humanParts(team, kind, mounted, style = 'franks') {
-  if (kind === 'herohorse') kind = 'hero'; // the Commander on his horse wears the same kit
+  if (kind === 'herohorse' || UD[kind]?.boss) kind = 'hero'; // the Commander on his horse wears the same kit
   const k = { ...(KIND[kind] || KIND.sword), ...(STYLE[style]?.[kind] || {}) }, tc = TEAM[team], y0 = mounted ? .95 : 0;
   const MAT = {
     mail: [C.chain, 1], plate: [C.steel, 1], segmentata: [C.steel, 1], gamb: [C.gamb, 0], green: [C.green, 0], linen: [C.linen, 0], pants: [C.pants, 0], hose: [C.hose, 0],
@@ -729,7 +729,7 @@ export class Figures {
     if (b?.standIn && ANIM.rigs[model]) { for (const m of b.meshes) m.removeFromParent(); this.batches.delete(k); b = null; } // a creature's model has arrived: stop using the stand-in
     if (!b && ANIM.on && ANIM.mounts[kind]) { b = new MountBatch(this.scene, team, kind, kind === 'herohorse' ? 4 : 32, this.shadows, TEAM[team]); this.batches.set(k, b); } // rider on an animated horse
     if (!b && ANIM.on && ANIM.kinds[kind] && ANIM.rigs[ANIM.kinds[kind].model]) { b = new AnimBatch(this.scene, team, kind, 48, this.shadows, TEAM[team]); this.batches.set(k, b); } // animated model (see anim.js)
-    if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god || UD[kind].sky ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); b.standIn = !!(model && (UD[kind].god || UD[kind].sky));
+    if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' || UD[kind].boss ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god || UD[kind].sky ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); b.standIn = !!(model && (UD[kind].god || UD[kind].sky));
       if (ANIM.on && ANIM.crews[kind]?.every(c => ANIM.rigs[ANIM.kinds[c.k].model])) { b = new CrewBatch(b, this.scene, team, kind, 24, this.shadows, TEAM[team]); this.batches.set(k, b); } } // machines have a crew
     return b;
   }

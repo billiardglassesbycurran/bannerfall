@@ -35,12 +35,13 @@ function plainMat(m, img) {
 }
 const photos = type => Object.keys(GM).filter(k => k === type || k.startsWith(type + '@')).flatMap(k => GM[k].parts.map(p => p.mat)).filter(m => !tiny.has(m));
 /** Creatures: where the head is and how much of them fits in the picture (x, y, z, radius); dark coats need more light. */
-const FACE = { dragon: [0, 1.5, 2, 1.9], griffon: [0, 1.5, .6, 1.15], barghest: [0, .72, .4, .72], ironclad: [0, 1.3, .2, .62], trooper: [0, 1.42, .05, .52], scorcher: [0, 1.38, .02, .56], captain: [0, 1.46, .02, .54], miner: [0, .66, .05, .74], skimmer: [0, .66, .05, 1.28], hovertank: [0, .85, .1, 1.75], gunship: [0, .72, 0, 1.55] };
+const FACE = { dragon: [0, 1.5, 2, 1.9], griffon: [0, 1.5, .6, 1.15], barghest: [0, .72, .4, .72], ironclad: [0, 1.3, .2, .62], trooper: [0, 1.42, .05, .52], scorcher: [0, 1.38, .02, .56], captain: [0, 1.46, .02, .54], miner: [0, .66, .05, .74], skimmer: [0, .66, .05, 1.28], hovertank: [0, .85, .1, 1.75], gunship: [0, .72, 0, 1.55], admiral: [0, 1.5, .02, .58], blackknight: [0, 1.6, .04, .46], warlord: [0, 1.56, .04, .42], chief: [0, 1.52, .04, .42] };
+const rigOf = type => ANIM.rigs[ANIM.kinds?.[type]?.model ?? type];
 /** Draw the model into `rt`. */
 /** A creature of God mode, or one of the Skyborn: its model may still be on its way, so ask again later. */
 const late = (key, style) => { const t = key.slice(2); return !!UD[t]?.god || style === 'skyborn' || !!UD[t]?.sky; };
 function draw(key, team, style, look) {
-  const [kind, type] = key.split(':'); if (style === 'skyborn' && (kind === 'b' ? !modelFor(type, style) : (type === 'peasant' || UD[type].sky) && !ANIM.rigs[type === 'peasant' ? 'miner' : type])) throw 0; // (no picture of the stand-in)
+  const [kind, type] = key.split(':'); if (style === 'skyborn' && (kind === 'b' ? !modelFor(type, style) : (type === 'peasant' || UD[type].sky) && !rigOf(type === 'peasant' ? 'miner' : type))) throw 0; // (no picture of the stand-in)
   const obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { civ: style, ...look, plain: 1 });
   for (const m of photos(type)) plainMat(m, m.map && shrink(m.map.image)); // (not prepared: a picture that could not wait)
   obj.traverse(o => { if (o.isMesh && (tiny.has(o.material) || small.has(o.material.map?.source))) o.material = plainMat(o.material); });
@@ -50,7 +51,7 @@ function draw(key, team, style, look) {
   let r = Math.max(s.x, s.y * 1.05, s.z) * .5;
   const ud = kind === 'u' && UD[type]; if (ud?.fly) r *= .75; // (wings may run out of the picture)
   if (ud && !ud.ship && !ud.fly && ud.cls !== 'siege' && type !== 'warwagon' && type !== 'battlecar') { const horse = ud.horse; c = new THREE.Vector3(0, horse ? 1.75 : 1.2, 0); r = horse ? 1.05 : .62; } // frame the body, not the spear tip
-  const who = style === 'skyborn' && type === 'peasant' ? 'miner' : type, face = kind === 'u' && FACE[who]; if (face && (UD[who]?.sky ? ANIM.rigs[who] : ANIM.rigs.mdragon)) { c.set(...face); r = face[3]; const k = UD[who]?.sky && who !== 'ironclad' ? .9 : 1.7; hemi.intensity *= k; sun.intensity *= k; }
+  const who = style === 'skyborn' && type === 'peasant' ? 'miner' : type, face = kind === 'u' && FACE[who]; if (face && (UD[who]?.sky || UD[who]?.boss ? rigOf(who) : ANIM.rigs.mdragon)) { c.set(...face); r = face[3]; const k = UD[who]?.sky && who !== 'ironclad' ? .9 : 1.7; hemi.intensity *= k; sun.intensity *= k; }
   const d = r / Math.tan(THREE.MathUtils.degToRad(14)) * (kind === 'u' ? 1.12 : 1.05);
   const dir = kind === 'u' ? new THREE.Vector3(.5, .32, 1) : new THREE.Vector3(.75, .7, 1); dir.normalize();
   cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld();

@@ -63,11 +63,11 @@ export class HUD {
   idle() { return this.a.game.units.filter(u => u.alive && u.team === 0 && u.type === 'peasant' && u.task.type === 'idle' && !u.boarded && !u.possessed); }
   /** A message at the top. Said again while it still stands there, it stays longer and counts up instead of filling the screen
    *  (pressing a button twice only nudges it). With a place, at = {x, z, kind: 'danger' | 'good' | 'info'}, it is a button that takes you there. */
-  toast(msg, secs = 3.5, at = null) {
+  toast(msg, secs = 3.5, at = null, who = null) { // (who: somebody says it: story.js)
     const L = this.msgs, now = performance.now(); let m = L.find(o => o.msg === msg && o.el.isConnected);
     if (m) { if (now - m.t > 900) m.el.querySelector('i').textContent = `×${++m.n}`; m.el.classList.remove('again'); void m.el.offsetWidth; m.el.classList.add('again'); }
     else {
-      const el = document.createElement('div'); el.className = 'toast'; el.append(Object.assign(document.createElement('span'), { textContent: msg }), document.createElement('i')); $('toasts').appendChild(el); L.push(m = { msg, el, n: 1 });
+      const el = document.createElement('div'); el.className = 'toast'; el.append(Object.assign(document.createElement('span'), { textContent: msg }), document.createElement('i')); if (who) { const im = document.createElement('img'); im.alt = ''; el.classList.add('says'); el.classList.toggle('foe', who.team === 1); el.firstChild.prepend(Object.assign(document.createElement('b'), { textContent: who.name })); who.put(im); el.prepend(im); } $('toasts').appendChild(el); L.push(m = { msg, el, n: 1 });
       while (this.msgs.length > (innerHeight < 480 ? 2 : 3)) this.unsay(this.msgs.find(o => !o.at && o !== m) || this.msgs[0]); // ordinary messages make room first
     }
     m.t = now; if (at) this.lead(m, at); clearTimeout(m.timer); m.timer = setTimeout(() => this.unsay(m, true), Math.max(secs, m.at ? 6 : 0) * 1000); this.said = m; this.seat();
@@ -385,6 +385,7 @@ export class HUD {
       if (u.vet) { c.font = `${Math.round(10 * zoomK + 2)}px sans-serif`; c.textAlign = 'center'; c.fillStyle = '#ffd34a'; c.fillText('★'.repeat(u.vet), p[0], p[1] - 3); }
       const f = u.hp / u.maxHp; bar(p[0], p[1], 24 * zoomK * (u.d.hero ? 1.5 : 1), f, u.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a');
     }
+    const lines = []; // (the words over building sites that stand close together move apart)
     for (const b of g.blds) {
       if (!b.alive || (b.team && this.a.feel.unseen(b.x, b.z))) continue; // (how an enemy house is doing is hidden by the fog, too)
       if (!b.selected && b.hp >= b.maxHp && b.built && !(b.team === 0 && b.queue.length)) continue;
@@ -392,7 +393,7 @@ export class HUD {
       const w = 50 * zoomK;
       if (!b.built) {
         if (b.d.wall && !b.d.gate && !b.selected) { if (b.progress > 0) bar(p[0], p[1], w * .5, b.progress, '#ffd56a'); continue; } // wall/fence pieces: just a small bar once work starts, no label each
-        const bw = Math.max(w, 64); bar(p[0], p[1], bw, b.progress, b.d.sky ? '#5fe0f4' : '#ffd56a');
+        const bw = Math.max(w, 64); if (b.team === 0) { for (let i = 0; i < 6; i++) { const o = lines.find(o => Math.abs(o[0] - p[0]) < 152 && Math.abs(o[1] - p[1]) < 24); if (!o) break; p[1] = o[1] + 24; } lines.push([p[0], p[1]]); } bar(p[0], p[1], bw, b.progress, b.d.sky ? '#5fe0f4' : '#ffd56a');
         if (b.team === 0 && b.d.sky) { const txt = `Lands in ${Math.ceil(dropLeft(g, b))} s`; c.font = 'bold 12.5px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(txt, p[0], p[1] - 4); c.fillStyle = '#c4f6ff'; c.fillText(txt, p[0], p[1] - 4); }
         else if (b.team === 0) {
           const nb = b.nb || 0, left = nb ? Math.ceil((1 - b.progress) * b.d.time / nb / (g.civ[0].build || 1)) : 0;

@@ -160,6 +160,16 @@ export class Sound {
     }).catch(() => { V.list[role] = null; });
     return true;
   }
+  /** A line of the story (lines.js), said in full: other voices wait. ahead = only fetch it. Resolves to its length in seconds, 0 = it can't be heard. */
+  line(id, ahead) {
+    if (!this.on || this.voiceOn === false || !this.ctx) return Promise.resolve(0); const n = this.lineN = (this.lineN || 0) + (ahead ? 0 : 1), asked = performance.now();
+    return this.voxLoad().then(V => (V.list?.story?.[id] ? this.voxBuf('story_' + id) : null)).then(buf => {
+      if (!buf || ahead) return 0; if (n !== this.lineN || performance.now() - asked > 2500 || this.ctx.state !== 'running') return 0;
+      const s = this.ctx.createBufferSource(); s.buffer = buf; s.connect(this.chan(buf.g * 1.15, 0, this.fxb)); this.voiceSrc?.stop?.(); this.voiceSrc = s; s.start(); this.duck(buf.duration + .3, .45); this.lastSay = performance.now() + buf.duration * 1000; return buf.duration;
+    }).catch(() => 0);
+  }
+  /** Whoever is speaking the story stops. */
+  hush() { this.lineN = (this.lineN || 0) + 1; if (performance.now() < (this.lastSay || 0)) { this.voiceSrc?.stop?.(); this.lastSay = 0; } }
   voxLoad() {
     const V = this.vox || (this.vox = { list: null, bufs: {}, loading: null });
     return V.loading || (V.loading = fetch(`assets/voices/voices.json?v=${window.BF_VERSION || ''}`).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => { V.list = j; return V; }));

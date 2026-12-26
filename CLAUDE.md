@@ -166,7 +166,7 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `audio.js`: recorded clips (`assets/sfx`, then the private `assets/paid/sfx`, which wins), generated sounds as the fallback; buses `fxb`, `amb`, `duckG`; `LOUD` levels, `GAP` between two of the same.
   Sound may only start on a tap (`init()` on every tap). Music = Kevin MacLeod tracks that cross-fade (menu, calm, war); not kept by sw.js.
 - `feel.js`: what the player is told by sound, vibration or a mark on the map: `alert(x, z, kind, text, pri 0-3, secs, horn)`; `app.lastAlert` = the place to jump to; `app.buzz(ms)`. Guard new sounds of places with
-  `feel.unseen(x, z)`. Recorded voices: `assets/voices/<role>_<kind>_<n>.m4a` (tools/voices.py).
+  `feel.unseen(x, z)`. Recorded voices: `assets/voices/<role>_<kind>_<n>.m4a` and the story's `story_<line>.m4a` (tools/voices.py; `sound.line(id)`: the others are quiet while somebody tells the story).
 
 **Online**
 - `net.js` = the wire of online 1v1 (WebRTC through PeerJS 1.5.4, loaded on demand; `?loop` = two tabs of one browser). The host runs the game, the guest is a puppet (`game.puppet`), both have `game.pvp`.
@@ -193,6 +193,10 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   bands, drop pods (`pod`, `pods`, `drop`), the chosen strength. `me` / `foe: 'skyborn'` = who they are in a mission; `ai.extra` = more soldiers for SkyAI; `b.quiet` = nobody attacks this building by himself; `fow.eyes` = places everybody sees.
   `MISSIONS` = `setup`, `tick`, goals (`done`, and if it helps `n`, `timer`, `at`, `glow`, `keep`); `by()` and `some()` read the chosen strength; `aiOff` = the mission scripts its own enemy;
   `ms.boss` never earns veteran ranks.
+  Story: `story.js` plays the scenes (`open` after Begin, `finish` at a win; seen once per phone: `bf.scenes`) and the lines people say in between (`g.onSay('id', place)`), `lines.js` = every word, who says it and where the camera looks.
+  Changed a word? Run `tools/voices.py --story`, then `tools/art.py`. While a scene runs `body.cine` hides the buttons and the game goes on; `fow.show` = places a scene lets you see. The player's hero never speaks (he may be the Wizard).
+  Villains = unit types with `boss: 1` in data.js / skydata.js (`chief`, `warlord`, `blackknight`, `admiral`; looks in `KINDS`, `dye` = his own colour instead of his side's); `promote(g, type)` in missionkit.js turns the enemy's first hero into one; `boss:` on a
+  goal = his life bar in the list. `shoo` moves deer out of enemy camps.
   Each mission also has `learn`, `won`, `star`, `tip`. Stars in `bf.stars` (`starsOf`/`saveStars`); `missions.js` = the cards of the campaign page. `goals.js` = the story card and
   the list of goals (one line in hero view), `guide.js` = the gold arrow over the place a goal, a lesson or a reminder is about and the flag on the small map (both views). Test link: `#mission=N,civ,level&map=…`.
 - Tutorial (`tutorial.js`): `STEPS` (words, `done`, `glow` = the button to light up, `mark` = where the arrow points, `always` = set up again after loading); the words follow what the player is doing, and nothing is

@@ -3,7 +3,7 @@
 // missions have in common (drop pods, bands, the chosen strength) is in missionkit.js.
 import { SIZE } from './world.js';
 import { DAY } from './sky.js';
-import { C, hall, gone, has, clearTeam, put, wayIn, band, raid, by, some, ageTo, pod, pods, drop, side, homeward } from './missionkit.js';
+import { C, hall, gone, has, clearTeam, put, wayIn, band, raid, by, some, ageTo, near, leader, promote, pod, pods, drop, side, homeward } from './missionkit.js';
 
 /** Everybody who can fight for you right now, the hero too. */
 const army = g => g.units.reduce((n, u) => n + (u.alive && u.team === 0 && u.d.acq && u.type !== 'peasant' && !u.d.ship ? 1 : 0), 0);
@@ -42,7 +42,7 @@ export const SKY_MISSIONS = [
     },
     tick(g) {
       const m = g.ms; m.men = Math.max(m.men, army(g)); pods(g);
-      if (!m.dark && m.cells.every(b => !b.alive)) { m.dark = 1; const b = m.guns.find(b => b.alive) || m.bay[0]; g.onAlert?.(b.x, b.z, 'good', 'No more power: their guns have gone dark!', 3, 5); }
+      if (!m.dark && m.cells.every(b => !b.alive)) { m.dark = 1; const b = m.guns.find(b => b.alive) || m.bay[0]; if (g.onSay) g.onSay('stars4', b, 'good'); else g.onAlert?.(b.x, b.z, 'good', 'No more power: their guns have gone dark!', 3, 5); }
       if (m.dark) for (const b of m.guns) b.atkCd = 2; // (a gun without power never gets to its next shot)
       else if (m.bay.some(b => b.alive)) raid(g, by(g, 170, 130, 110), n => { const p = starfall(g, squad(n), 40, 54); if (p) g.onAlert?.(p.x, p.z, 'danger', `A star falls in the ${side(g, p)}! Raiders are coming out of it.`, 2, 5); });
     },
@@ -69,7 +69,7 @@ export const SKY_MISSIONS = [
       const from = m.turn, foot = squad(some(g, by(g, 1.6, 2, 2) + w * by(g, .8, 1.4, 1.2))), air = [], far = { x: h.x + Math.sin(from) * 70, z: h.z + Math.cos(from) * 70 }; if (w > 2) for (let i = some(g, w * by(g, .45, .6, .5)); i--;) air.push('skimmer'); if (w > 3) for (let i = some(g, (w - 2) * by(g, .4, .6, .5)); i--;) air.push('gunship'); if (w > 4) air.push(...Array(by(g, 1, 2, 2)).fill('ironclad'));
       const p = starfall(g, foot, 38, 48, from), q = wayIn(g, Math.min(SIZE - 12, Math.max(12, far.x)), Math.min(SIZE - 12, Math.max(12, far.z)), 58);
       for (const [i, t] of air.entries()) { const u = g.spawnUnit(1, t, q.x + i % 3 * 2, q.z + (i / 3 | 0) * 2); if (u) g.amove(u, h.x, h.z); } g.recount();
-      const o = p || q; g.onAlert?.(o.x, o.z, 'danger', `Stars fall in the ${side(g, o)}! Wave ${w}${air.includes('gunship') ? ': Gunships, get your Archers ready' : ''}`, 2, 5);
+      if (air.includes('gunship')) g.onSay?.('night3'); const o = p || q; g.onAlert?.(o.x, o.z, 'danger', `Stars fall in the ${side(g, o)}! Wave ${w}${air.includes('gunship') ? ': Gunships' : ''}`, 2, 5);
     },
   },
   {
@@ -105,7 +105,7 @@ export const SKY_MISSIONS = [
       { t: 'Play as the Captain (the button with the crown)', done: g => g.ms.led, glow: () => 'bLead' },
       { t: 'Find the lost crews', done: g => g.ms.lost.every(o => o.found), n: g => [g.ms.lost.filter(o => o.found).length, g.ms.lost.length], at: g => g.ms.lost.filter(o => !o.found).map(o => o.b) },
       { t: 'Call an Orbital Strike', done: g => g.ms.struck || g.ms.beaten, glow: (g, a) => (a.mode === 'pov' ? null : 'bLead') },
-      { t: 'Defeat the Black Knight', done: g => g.ms.beaten, at: g => g.ms.boss },
+      { t: 'Defeat the Black Knight', done: g => g.ms.beaten, at: g => g.ms.boss, boss: g => g.ms.boss },
     ],
     setup(g) {
       Object.assign(g.T[0], { f: 200, g: 200 }); clearTeam(g, 1); const h = hall(g, 0); h.progress = .985; // (the ship touches down as the story begins)
@@ -115,16 +115,16 @@ export const SKY_MISSIONS = [
       [[42, 1, ['trooper', 'trooper', 'scorcher'], 3], [78, -1, ['scorcher', 'scorcher', 'trooper'], 4], [112, 1, ['trooper', 'trooper', 'trooper', 'scorcher'], 6], [0, 0, ['ironclad', 'ironclad'], 7]].forEach(([far, s, crew, n]) => {
         const p = far ? wayIn(g, cx, cz, far) : { x: cx, z: cz }, q = drop(g, p.x + dz * s * 18, p.z - dx * s * 18, 0, 9) || drop(g, p.x, p.z, 3, 14) || p, o = pod(g, 0, q.x, q.z, crew, null, true); if (!o) return; o.b.hp = o.b.maxHp = 4000; m.lost.push({ b: o.b, L: o.L, found: false, men: band(g, some(g, n), o.b.x + 3, o.b.z - 4, 1) });
       });
-      m.pods = []; const boss = m.boss = g.spawnUnit(1, 'hero', cx + 4, cz - 3); boss.hp = boss.maxHp = by(g, 900, 1200, 1600);
+      m.pods = []; const boss = m.boss = g.spawnUnit(1, 'blackknight', cx + 4, cz - 3); boss.hp = boss.maxHp = by(g, 900, 1200, 1600);
       g.onDeath2 = u => { if (u === g.ms.boss) { g.ms.beaten = true; g.toast('The Black Knight has fallen!', 3); } };
     },
     tick(g) {
-      const m = g.ms; if (g.units.some(u => u.possessed && u.d.hero && u.team === 0)) m.led = true; if (m.boss.alive && m.boss.d.name !== 'Black Knight') m.boss.d = { ...m.boss.d, name: 'Black Knight' }; if (g.strikes?.some(s => s.team === 0) || g.hero?.abil?.strike > g.time) m.struck = true;
+      const m = g.ms; if (g.units.some(u => u.possessed && u.d.hero && u.team === 0)) m.led = true; if (near(m.boss, g.hero, 22)) g.onSay?.('crews6'); if (g.strikes?.some(s => s.team === 0) || g.hero?.abil?.strike > g.time) m.struck = true;
       for (const o of m.lost) {
         o.b.quiet = true; // (the hunters watch it and wait for who comes out)
         if (!o.found && (!o.b.alive || !o.b.cargo?.length || g.units.some(u => u.alive && u.team === 0 && !u.boarded && Math.hypot(u.x - o.b.x, u.z - o.b.z) < 9))) { // the hatch opens
           o.found = true; if (o.b.alive && o.b.cargo?.length) g.ungarrison(o.b); const hero = g.hero?.alive ? g.hero : null; for (const u of o.L) if (u.alive) { u.boarded = null; if (hero && Math.hypot(hero.x - u.x, hero.z - u.z) < 40) g.amove(u, hero.x + (Math.random() - .5) * 5, hero.z + (Math.random() - .5) * 5); }
-          const n = m.lost.filter(o => !o.found).length; g.onAlert?.(o.b.x, o.b.z, 'good', n ? `You have found a crew: ${o.L.length} more for your squad. ${n} to go.` : 'That was the last crew. Now for the Black Knight!', 2, 4);
+          const n = m.lost.filter(o => !o.found).length; g.onAlert?.(o.b.x, o.b.z, 'good', n ? `You have found a crew: ${o.L.length} more for your squad. ${n} to go.` : 'That was the last crew. Now for the Black Knight!', 2, 4); g.onSay?.(n ? 'crews4' : 'crews5');
         }
         if (o.b.alive) homeward(g, o.men, o.b, 16);
       }
@@ -137,7 +137,7 @@ export const SKY_MISSIONS = [
     won: 'The Admiral has fallen. Two peoples share the valley, and the stars stay where they belong.', star: ['Won within 25 minutes', g => g.time <= 1500],
     tip: 'Your friends from the stars come down three times: after 2, 5 and 9 minutes. March with them, never alone, take Archers against the Gunships and a few Catapults for his ship.',
     goals: [
-      { t: 'Defeat the Admiral', done: g => g.ms.admiral, at: g => g.units.find(u => u.alive && u.team === 1 && u.d.hero && !u.boarded && !u.fowHidden) || hall(g, 1) },
+      { t: 'Defeat the Admiral', done: g => g.ms.admiral, boss: g => (g.ms.admiral ? null : leader(g)), at: g => g.units.find(u => u.alive && u.team === 1 && u.d.hero && !u.boarded && !u.fowHidden) || hall(g, 1) },
       { t: 'Destroy his Command Ship', done: g => !hall(g, 1), at: g => hall(g, 1) },
     ],
     setup(g, app) {
@@ -145,14 +145,14 @@ export const SKY_MISSIONS = [
       for (let i = 0; i < 5; i++) g.spawnUnit(0, 'peasant', h.x - 6 + i, h.z + 8);
       for (let i = 0; i < 6; i++) g.spawnUnit(0, ['sword', 'spear', 'archer'][i % 3], h.x + 8 + i % 3, h.z - 11 - (i / 3 | 0) * 1.5);
       for (let i = 0; i < 4; i++) g.spawnUnit(0, i < 3 ? 'trooper' : 'scorcher', h.x + 13 + i % 2 * 1.6, h.z - 11 - (i >> 1) * 1.6);
-      const s = hall(g, 1); s.progress = .985; Object.assign(g.T[1], { f: 300, g: 400 }); // (he has been here for a while)
+      promote(g, 'admiral'); const s = hall(g, 1); s.progress = .985; Object.assign(g.T[1], { f: 300, g: 400 }); // (he has been here for a while)
       for (const [ty, dx, dz] of [['reactor', 12, 8], ['reactor', 6, 13], ['dropbay', -12, 6], ['sentry', -11, 14], ['hoverbay', 8, -12], ['sentry', -16, -2], ['sentry', 0, 18]].slice(0, by(g, 4, 7, 6))) put(g, 1, ty, s.x + dx, s.z + dz);
       for (let i = by(g, 1, 4, 4); i--;) g.spawnUnit(1, 'peasant', s.x + 3 + i, s.z + 9); guards(g, squad(by(g, 3, 9, 10)), s.x - 9, s.z + 11);
       g.ms = { admiral: false, pods: [], help: 0 }; app.ai.extra = by(g, 5, 30, 14); g.onDeath2 = u => { if (u.team === 1 && u.d.hero) { g.ms.admiral = true; g.toast('The Admiral has fallen!', 3); } };
     },
     tick(g) {
-      const m = g.ms, h = hall(g, 0), HELP = [[150, ['trooper', 'trooper', 'scorcher']], [330, ['ironclad', 'trooper', 'trooper']], [540, ['ironclad', 'ironclad', 'scorcher']]]; pods(g); if (!h || !HELP[m.help] || g.time < HELP[m.help][0]) return;
-      const p = drop(g, h.x + 14, h.z - 14, 0, 12) || drop(g, h.x, h.z, 14, 34); if (!p || !pod(g, 0, p.x, p.z, HELP[m.help][1])) return; m.help++; g.onAlert?.(p.x, p.z, 'good', 'The Captain keeps his word: friends are coming down to you!', 2, 5);
+      const m = g.ms, h = hall(g, 0), A = leader(g), HELP = [[150, ['trooper', 'trooper', 'scorcher']], [330, ['ironclad', 'trooper', 'trooper']], [540, ['ironclad', 'ironclad', 'scorcher']]]; pods(g); if (!m.admiral && A && A.hp < A.maxHp * .5) g.onSay?.('worlds5'); if (!h || !HELP[m.help] || g.time < HELP[m.help][0]) return;
+      const p = drop(g, h.x + 14, h.z - 14, 0, 12) || drop(g, h.x, h.z, 14, 34); if (!p || !pod(g, 0, p.x, p.z, HELP[m.help][1])) return; m.help++; if (m.help === 1 && g.onSay) g.onSay('worlds4', p, 'good'); else g.onAlert?.(p.x, p.z, 'good', 'The Captain keeps the promise: friends are coming down to you!', 2, 5);
     },
   },
 ];

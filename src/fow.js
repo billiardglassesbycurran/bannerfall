@@ -184,7 +184,7 @@ export function sightOf(e) {
 export class FogOfWar {
   /** things = resources and animals: they too stay hidden (and can't be tapped) while the spot they stand on was never seen. */
   constructor(game, on = true, things = []) {
-    this.g = game; this.on = on; this.things = things; this.beasts = things.filter(r => r.animal); this.eyes = []; this.vis = new Uint8Array(S * S); this.seen = new Uint8Array(S * S); this.t = 0; this.fresh = true;
+    this.g = game; this.on = on; this.things = things; this.beasts = things.filter(r => r.animal); this.eyes = []; this.show = []; this.vis = new Uint8Array(S * S); this.seen = new Uint8Array(S * S); this.t = 0; this.fresh = true;
     this.a = new Float32Array(S * S); this.b = new Float32Array(S * S); // (scratch for softening)
     this.x0 = this.z0 = S; this.x1 = this.z1 = -1; data.fill(on ? 0 : 255); // the box round everything ever seen (and the 6 cells its edge is softened over): only that part of the map needs work
     FOW.on.value = on ? 1 : 0; if (on) this.refresh(true); else this.dispose();
@@ -217,6 +217,7 @@ export class FogOfWar {
     for (const u of g.units) if (u.alive && u.team === 0) this.stamp(u.x, u.z, sightOf(u) * k);
     for (const b of g.blds) if (b.alive && b.team === 0) this.stamp(b.x, b.z, sightOf(b) * Math.max(.85, k));
     for (const e of this.eyes) this.stamp(e.x, e.z, e.r); // (places the tutorial shows you)
+    for (const e of this.show) this.stamp(e.x, e.z, e.r); // (and those a scene looks at: story.js)
     this.shift(); if (this.fresh) this.paint(this.seen, 0);
     this.paint(this.vis, 1); if (jump) this.shift();
     tex.needsUpdate = true;

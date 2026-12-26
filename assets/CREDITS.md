@@ -12,7 +12,7 @@ Files were resized/recompressed for phones.
 
 ## Voices (assets/voices)
 
-Unit voice lines were generated offline with **Piper** (open-source text-to-speech, MIT licence, github.com/rhasspy/piper) using
+The unit voice lines and the spoken story of the campaign (`story_*.m4a`) were generated offline with **Piper** (open-source text-to-speech, MIT licence, github.com/rhasspy/piper) using
 the **LibriTTS-R** voice model (en_US-libritts_r-medium; its dataset, openslr.org/141, is **CC BY 4.0** — speakers from
 public-domain LibriVox audiobooks). Made with `tools/voices.py`. Dragon roars and the Battle Car engine are synthesised from
 scratch in the same script.

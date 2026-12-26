@@ -3,7 +3,7 @@
 // the rest of the soldiers' gear (GEAR in anim.js), in metres.
 import * as THREE from 'three';
 
-export const IRON = 0x3a3e48, GOLD = 0xc99a3c; // (polished: anim.js gives them a metal sheen)
+export const IRON = 0x3a3e48, GOLD = 0xc99a3c, SOOT = 0x17181d, DULL = 0x5b5f69; // (polished: anim.js gives them a metal sheen)
 const VOID = 0x07080a, FUR = [0x2b241e, 0x40362c, 0x5e5143], here = () => new THREE.Matrix4();
 const geo = (p, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
 const wool = g => { g.userData.cloth = 1; return g; };
@@ -109,5 +109,38 @@ function archstaff() {
   return out;
 }
 
+// ---------- the villains of the campaign: nobody may take them for one more Commander ----------
+const EMBER = 0xff3b1c, SUNGOLD = 0xe8b54a;
+/** A horn: a tube along these points that ends in a tip. */
+const horn = (pts, r) => { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n = 10, g = new THREE.TubeGeometry(c, n, r, 6), P = g.attributes.position, v = new THREE.Vector3(), o = new THREE.Vector3(); for (let j = 0; j < P.count; j++) { const t = (j / 7 | 0) / n; c.getPointAt(Math.min(1, t), o); v.fromBufferAttribute(P, j).sub(o).multiplyScalar(1.04 - t).add(o); P.setXYZ(j, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
+const repaint = (list, dye) => list.map(([b, g, c, m]) => [b, g, dye.has(c) ? dye.get(c) : c, m]);
+/** The Black Knight: the closed helm in soot and dull iron, two bull's horns, and a glow behind the slit. */
+function dreadhelm() {
+  const out = repaint(helm().filter(p => p[2] !== 'team' && p[2] !== 'team-'), new Map([[IRON, SOOT], [GOLD, DULL]]));
+  for (const s of [-1, 1]) {
+    out.push(['head', horn([[s * .1, .16, .01], [s * .2, .17, .02], [s * .29, .25, .05], [s * .3, .38, .1], [s * .25, .47, .15]], .034), 0x2b2622, here()], ['head', new THREE.CylinderGeometry(.043, .046, .03, 9).rotateZ(Math.PI / 2), DULL, here().setPosition(s * .115, .162, .01)]);
+    const e = shell(.3, 2.55, -.006); out.push(['head', shine(new THREE.OctahedronGeometry(.017).scale(1.7, .55, .6).rotateZ(s * .28)), EMBER, here().setPosition(e.x * s, e.y, e.z)]);
+  }
+  return out;
+}
+/** His sword: a dark blade with a seam of embers down the middle. */
+const darksword = () => { const out = repaint(kingsword(0x3c3f49), new Map([[GOLD, DULL], [IRON, EMBER]])); shine(out[1][1]); return out; };
+/** The Warlord: the same closed helm under a crown of gold spikes. */
+function warhelm() {
+  const out = helm(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, s = i ? 1 : 1.5, q = shell(Math.min(a, Math.PI * 2 - a), 4.5, .006), x = a > Math.PI ? -q.x : q.x; out.push(['head', new THREE.ConeGeometry(.02, .1 * s, 4).translate(0, .05 * s, 0), GOLD, here().makeRotationFromEuler(new THREE.Euler(Math.cos(a) * .22, 0, -Math.sin(a) * .22)).setPosition(x, q.y, q.z)]); }
+  return out;
+}
+/** The Admiral: a comb of gold on the helmet, a high collar behind it, gold on both shoulders and a short cloak down the back. (In the bones of the Captain's suit.) */
+function admiral() {
+  const out = [], C = (g, c, m = here()) => out.push(['chest', g, c, m]), H = (g, c, m = here()) => out.push(['head', g, c, m]);
+  for (const [x, h, l] of [[0, .2, .34], [-.055, .12, .26], [.055, .12, .26]]) { const g = new THREE.CylinderGeometry(.001, l / 2, h, 3, 1).scale(.09, 1, 1).translate(0, h / 2, 0); H(g, SUNGOLD, here().makeRotationX(-.35).setPosition(x, .25, -.02)); }
+  const n = 9, col = [[], []]; for (let i = 0; i < n; i++) { const a = (i / (n - 1) - .5) * 2.5, s = Math.sin(a), c = Math.cos(a), t = .2 + .1 * c; for (const [k, r, y] of [[0, .27, .3], [1, .35, .3 + t + .1]]) col[k].push([s * r, y, -.06 - c * r * .8]); }
+  C(sheet([col[1], col[0]], true), 'team-'); C(sheet([col[1], col[0]], false), SOOT); C(band(col[1], (v, i) => col[0][i], .03), SUNGOLD);
+  const R = [[.29, .34, -.33], [.34, .12, -.42], [.38, -.12, -.47], [.42, -.38, -.52], [.44, -.62, -.56]], m = 14, rows = R.map(([w, y, z], j) => [...Array(m + 1)].map((_, i) => { const u = i / m * 2 - 1; return [u * w, y - (j === 4 ? .05 * (1 - u * u) : 0), z + .07 * u * u + Math.cos(u * 11) * .013 * j]; }));
+  C(sheet(rows, false), 'team'); C(sheet(rows.map(r => r.map(([x, y, z]) => [x, y, z + .008])), true), 'team-'); C(band(rows[4], (v, i) => rows[3][i], .035), SUNGOLD);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) C(new THREE.BoxGeometry(.16 - i * .03, .018, .3 - i * .05), SUNGOLD, here().makeRotationZ(-s * .28).setPosition(s * (.37 + i * .012), .49 + i * .022, 0));
+  return out;
+}
+
 /** The pieces, for GEAR in anim.js. */
-export const REGALIA = { helm, mantle, kingsword: () => kingsword(0xd6dbe1), hood, cowl, archstaff };
+export const REGALIA = { helm, mantle, kingsword: () => kingsword(0xd6dbe1), hood, cowl, archstaff, dreadhelm, darksword, warhelm, admiral };

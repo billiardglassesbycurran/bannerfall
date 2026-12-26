@@ -71,6 +71,7 @@ const KINDS = {
   sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword', 'plume'], clips: SS, hits: [CUT, WHIRL, CHOP, LOW], hurts: SHURT },
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear', 'plume'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius', 'plume'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
+  // (the villains of the campaign, below: `dye` = their own colour in place of their side's)
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
   hero: { model: 'uriel', look: 'regal', cape: 1, helm: 1, gear: ['kingsword', 'helm', 'mantle'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'm_walk%drag&L', jog: 'm_run%drag&L', run: 'sprint_run%drag&L', block: 'gs_guard_idle' },
     // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
@@ -98,6 +99,9 @@ const KINDS = {
 const SUIT = model => ({ model, need: 1, ranged: 'gun', clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', portrait: 'Guard', death: 'DeathFall' }, hits: [['Shoot', .3, 1, 1]], hurts: [['Hurt', .02, .5]], pace: { walk: 1.35, run: 3.1, runAt: 2.1 }, minRate: .6 });
 const HOVER = (model, v) => ({ model, need: 1, ranged: 'gun', clips: { idle: 'Idle', walk: 'Fly', run: 'Fly', portrait: 'Idle', death: 'Death' }, hits: [['Shoot', .1, .9, 1]], hurts: [['Hurt', .02, .5]], pace: { walk: v, run: v * 2, runAt: v * 1.9 }, minRate: .9 });
 Object.assign(KINDS, {
+  blackknight: { ...KINDS.hero, look: 'dread', dye: 0x4a1014, gear: ['darksword', 'dreadhelm', 'mantle'], size: 1.1 },
+  warlord: { ...KINDS.hero, dye: 0x9a1b1e, gear: ['kingsword', 'warhelm', 'mantle'], size: 1.08 },
+  chief: { ...KINDS.berserker, dye: 0x6a2a1a, gear: ['bigaxe', 'mantle'], hits: [G1, G2, G3, GO], inTurn: 1, spec: KINDS.hero.spec, size: 1.14 },
   troll: { model: 'warrok', gear: ['bigaxe'], clips: GS, hits: quick([GO, G1, G2], 1.05) },
   demon: { model: 'demon', clips: GS, hits: quick([G2, G3, G1, GO], 1.15) },
   skeleton: { model: 'skeleton', gear: ['axe'], clips: { ...SS, guard: 'gs_idle' }, hits: [G1, WHIRL, GO], hurts: GHURT },
@@ -107,6 +111,7 @@ Object.assign(KINDS, {
   ironclad: { model: 'ironclad', need: 1, ranged: 'gun', clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', portrait: 'Guard', death: 'DeathFall' }, hits: [['Shoot', .3, 1.2, 1]], hurts: [['Hurt', .02, .58]], pace: { walk: 1.13, run: 1.97, runAt: 1.62 }, minRate: .6 },
   miner: { model: 'miner', need: 1, clips: { idle: 'Idle', walk: 'Fly', run: 'Fly', carry: 'Haul', portrait: 'Idle', death: 'Death' }, work: { mine: ['Mine', .2, 0, 1.2], build: ['Mine', .2, 0, 1.2] }, hits: [['Strike', .25, .8, 1]], hurts: [['Hurt', .02, .5]], pace: { walk: 3, run: 9, runAt: 8 }, minRate: .8 },
   trooper: SUIT('trooper'), scorcher: SUIT('scorcher'), captain: { ...SUIT('captain'), spec: { rocket: ['Rocket', .3, 1, 1], stasis: ['Stasis', .4, 1.2, 1], strike: ['Point', .5, 1.3, 1] } },
+  admiral: { ...SUIT('captain'), size: 1.15, dye: 0xb3202c, gear: ['admiral'], spec: { rocket: ['Rocket', .3, 1, 1], stasis: ['Stasis', .4, 1.2, 1], strike: ['Point', .5, 1.3, 1] } },
   skimmer: HOVER('skimmer', 6.4), hovertank: HOVER('hovertank', 2.6), gunship: HOVER('gunship', 5.4),
   barghest: { model: 'barghest', need: 1, clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Bite', .3, .78, 1], ['Leap', .46, .98, 1.15]], hurts: [['Hurt', .05, .6]], pace: { walk: 1.07, run: 4.8, runAt: 2.4 } },
   dragon0: { model: 'dragon', clips: { idle: 'Flying', walk: 'Flying', run: 'Flying', death: 'Flying' }, pace: { walk: 2.6, run: 99, runAt: 99 } },
@@ -327,9 +332,9 @@ function recolour(d, th, rules, look, mixamo, bright, calm, size) {
       const R = rules[k], shade = R[4], minL = R[5] || 0; if (!((h >= R[0] && h < R[1]) || (h + 1 >= R[0] && h + 1 < R[1])) || s < R[2] || l > R[3]) continue;
       H = th.h; S = shade === 1 ? s * (.55 + th.s * .6) : th.s * (minL ? .62 : .85); L = Math.max(minL + l * .6, l * (.6 + th.l) * shade); break;
     }
-    if (look === 'regal') { // the Commander: gilt edges on blackened steel, dark gloves, and only the small enamel in his side's colour
+    if (look === 'regal' || look === 'dread') { // the Commander: gilt edges on blackened steel, dark gloves, and only the small enamel in his side's colour
       const px = (i / 4) % size / size, py = (i / 4 / size | 0) / size, glove = px > .73 && px < .86 && py > .63 && py < .87, plate = ((px - .5) / .1) ** 2 + ((py - .447) / .053) ** 2 < 1 || (py < .184 && (px > .15 || py < .035) && px < .28), gilt = glove || h > .152 ? 0 : clamp((e - (plate ? .56 : h > .125 ? .4 : .27)) / .13, 0, 1);
-      if (glove || H < 0) { const g0 = .115, s0 = .66, l0 = Math.min(.74, l * 1.3 + .03), l1 = glove ? l * .55 + .02 : Math.min(.62, l * 1.25 + .035), k = gilt * gilt * (3 - 2 * gilt); H = k > .5 ? g0 : .6; S = k > .5 ? s0 * (k * 2 - 1) : .12 * (1 - k * 2); L = l1 + (l0 - l1) * k; made = true; }
+      if (glove || H < 0) { const g0 = .115, s0 = .66, l0 = Math.min(.74, l * 1.3 + .03), l1 = glove ? l * .55 + .02 : Math.min(.62, l * 1.25 + .035), k = gilt * gilt * (3 - 2 * gilt); H = k > .5 ? g0 : .6; S = k > .5 ? s0 * (k * 2 - 1) : .12 * (1 - k * 2); L = l1 + (l0 - l1) * k; made = true; if (look === 'dread') { H = .62; S = .06; L = l1 * .42 + k * .16; } }
     } else if (look === 'arcane') { // the Wizard: robes like the night sky with gilt seams, a sash in his side's colour, gems that burn blue
       const px = (i / 4) % size / size, py = (i / 4 / size | 0) / size, red = H >= 0 && s > .4, at = (a, b, c, f) => px > a && px < b && py > c && py < f; made = true;
       if (red && (at(.08, .12, .52, .57) || (px > .86 && py > .8))) { H = .53; S = .9; L = Math.min(.8, l * 1.5 + .12); } // gems
@@ -526,6 +531,7 @@ const metres = (rig, bone) => { const b = rig.bind[rig.boneIdx[bone]], s = new T
 const horses = new Map(), GLOW = { Glow: 0x3fd8ff };
 /** light = the light model; bare = without the cloak (live.js hangs a real one on him). */
 export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = false) {
+  teamColor = def.dye ?? teamColor;
   if (def.tack) { const k = [def.tack, def.coat, teamColor, light].join(); let g = horses.get(k); if (!g) horses.set(k, g = mergeGeometries(horseGeo(rig, def, teamColor, light, withAttrs), false)); return g.clone(); } // (sewing one takes a while: once for the button's picture and the horse itself)
   const list = [], is = (m, names) => names.some(n => m.name.startsWith(n)), grip = {};
   const close = rig.mixamo && grasp(def); if (close) ['mixamorigRightHand', 'mixamorigLeftHand'].forEach((b, i) => { const h = handOf(rig, b); if (h) grip[b] = { ...h, R: h.L / close[i] }; });
@@ -549,7 +555,7 @@ export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = fa
 
 /** One arm of a figure on its own, for 1st person: the triangles that hang on these bones, as they stand in the file (metres), and what it is painted with. */
 export function limb(kind, teamColor, bones) {
-  const def = KINDS[kind], rig = ANIM.rigs[def.model]; if (!rig) return null; const g = unitGeo(rig, def, teamColor), I = g.attributes.aSkinI, uv = g.attributes.uv, X = g.index, on = new Set(bones.map(b => rig.boneIdx[b])), body = [], glow = [];
+  const def = KINDS[kind], rig = ANIM.rigs[def.model]; if (!rig) return null; teamColor = def.dye ?? teamColor; const g = unitGeo(rig, def, teamColor), I = g.attributes.aSkinI, uv = g.attributes.uv, X = g.index, on = new Set(bones.map(b => rig.boneIdx[b])), body = [], glow = [];
   for (let i = 0; i < X.count; i += 3) { const a = X.getX(i); if (on.has(I.getX(a))) (uv.getY(a) < -2 ? glow : body).push(a, X.getX(i + 1), X.getX(i + 2)); }
   g.deleteAttribute('aSkinI'); g.deleteAttribute('aSkinW'); const part = l => { const h = g.clone(); h.setIndex(l); return h; };
   return { body: part(body), glow: part(glow), map: teamMap(rig, teamColor, def.look), nmap: rig.nmap, mr: rig.mr, nscale: rig.nscale };
@@ -561,7 +567,7 @@ export function animFigure(kind, teamColor) {
     const [hk, rk] = MOUNTS[kind], grp = new THREE.Group(), h = animFigure(hk, teamColor), r = animFigure(rk, teamColor), hr = ANIM.rigs.horse, rr = ANIM.rigs[KINDS[rk].model];
     r.position.set(0, hr.seatY - rr.jointY(rr.hips, rr.table[KINDS[rk].clips.idle].start) + .1, .05); grp.add(h, r); grp.name = kind; return grp;
   }
-  const def = KINDS[kind], rig = ANIM.rigs[def.model], g = unitGeo(rig, def, teamColor), P = g.attributes.position, Nn = g.attributes.normal, I = g.attributes.aSkinI, Wt = g.attributes.aSkinW;
+  const def = KINDS[kind], rig = ANIM.rigs[def.model], g = unitGeo(rig, def, teamColor = def.dye ?? teamColor), P = g.attributes.position, Nn = g.attributes.normal, I = g.attributes.aSkinI, Wt = g.attributes.aSkinW;
   const row = (rig.table[def.clips.portrait || def.clips.idle] || Object.values(rig.table)[0]).start, M = new Float64Array(rig.nB * 16), one = new THREE.Matrix4(), W = Wt.array, J = I.array;
   for (let b = 0; b < rig.nB; b++) M.set(rig.mat(row, b, one).elements, b * 16);
   for (let i = 0; i < P.count; i++) { // (thousands of corners: in plain numbers, so the game does not stop for a picture)
@@ -618,7 +624,7 @@ export function patch(mat, depth, rig, live) {
 }
 /** The look of a unit type: the character's own texture in the team colour, with steel, bronze or cloth sheen. */
 export function unitMaterial(rig, def, teamColor, live) {
-  const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.38, .55], arcane: [.55, .22], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || (def.tack ? [.5, 0] : [.62, .08]);
+  teamColor = def.dye ?? teamColor; const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.38, .55], dread: [.36, .6], arcane: [.55, .22], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || (def.tack ? [.5, 0] : [.62, .08]);
   return patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: look[0], metalness: look[1], ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}), ...(rig.mr ? { roughnessMap: rig.mr, metalnessMap: rig.mr, roughness: 1, metalness: 1 } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig, live);
 }
 export const shadowMaterial = (rig, live) => (live ? patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig, live) : rig.depthMat || (rig.depthMat = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig)));

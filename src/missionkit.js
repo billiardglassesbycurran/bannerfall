@@ -1,6 +1,6 @@
 // What the missions of the campaign are made of (campaign.js, skymissions.js): places, bands of enemies, drop pods, the chosen strength.
 import { BD } from './data.js';
-import { SIZE, cellWalk } from './world.js';
+import { SIZE, cellWalk, animals } from './world.js';
 import { findPath, reachable } from './path.js';
 
 /** A point given round the old 128-wide map's middle (64, 64) → the same spot round the middle of today's bigger map. */
@@ -38,6 +38,23 @@ export function band(g, n, x, z, wait) {
 export const raid = (g, every, send) => { const m = g.ms; if (g.time < m.next || !hall(g, 0)) return; m.next = g.time + every; m.raids++; send(some(g, Math.min(15, 3 + (m.raids * m.raids / 5 | 0)))); };
 /** The enemy's strength, chosen on the campaign page: Squire, Knight or Warlord. by() picks a number, some() makes a band smaller or bigger. */
 export const by = (g, ...v) => v[g.diff], some = (g, n) => Math.max(1, Math.round(n * by(g, .75, 1, 1.35)));
+/** No herd grazes in the middle of an enemy camp: at the start of a mission it moves off a little, all of it to the same meadow. */
+export function shoo(g) {
+  const L = [...g.units, ...g.blds].filter(e => e.team === 1 && e.alive), near = (x, z, r) => L.some(e => Math.hypot(e.x - x, e.z - z) < r), to = new Map(), free = (x, z) => x > 8 && z > 8 && x < SIZE - 8 && z < SIZE - 8 && cellWalk(x | 0, z | 0) && !near(x, z, 12);
+  for (const a of animals) {
+    if (!a.alive || a.farm || a.bear || !near(a.x, a.z, 10)) continue; const key = a.hx + ',' + a.hz, { hx, hz } = a; let p = to.get(key);
+    for (let i = 0; i < 60 && !p; i++) { const w = Math.random() * 6.283, r = 14 + i * .5, x = hx + Math.cos(w) * r, z = hz + Math.sin(w) * r; if (free(x, z) && free(x + 2, z) && free(x - 2, z) && free(x, z + 2) && free(x, z - 2)) to.set(key, p = { x, z }); }
+    if (!p) continue; const x = p.x + a.x - hx, z = p.z + a.z - hz, ok = free(x, z); a.x = a.tx = ok ? x : p.x; a.z = a.tz = ok ? z : p.z; a.hx = p.x; a.hz = p.z; a.going = false;
+  }
+}
+/** Two of them are alive and this close to each other. */
+export const near = (a, b, r) => !!(a?.alive && b?.alive && !a.boarded && Math.hypot(a.x - b.x, a.z - b.z) < r);
+/** The enemy's hero who is out in the field. */
+export const leader = g => g.units.find(u => u.alive && u.team === 1 && u.d.hero && !u.boarded);
+/** The hero the enemy begins with becomes this villain (blackknight, warlord, admiral): his own looks and name. Who comes after him is an ordinary hero again. */
+export function promote(g, type) {
+  const u = g.units.find(u => u.alive && u.team === 1 && u.d.hero); if (!u) return null; u.batch.release(u.slot); u.type = type; u.d = g.stat(1, type); u.batch = g.figures.get(1, type); u.slot = u.batch.alloc(); u.hp = u.maxHp = u.d.hp; u.scale = u.d.scale || 1; return u;
+}
 export const ageTo = (g, t, age) => { if (age >= 1) g.applyTech(t, 'feudal'); if (age >= 2) g.applyTech(t, 'kingdom'); };
 
 // ---------- the Skyborn (the chapter Skyfall) ----------

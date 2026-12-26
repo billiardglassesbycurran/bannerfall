@@ -164,13 +164,14 @@ body.povon #tutor { top:calc(64px + var(--st)); } body.povon:has(#tutor:not(.hid
 #goals .new { animation:goaldone .7s ease-out; } @keyframes goaldone { 0% { background-color:rgba(170,255,140,.75); } 100% { background-color:rgba(170,255,140,0); } } #povgoal.ok { animation:goalring .7s ease-out; } @keyframes goalring { 0% { box-shadow:0 0 0 0 rgba(170,255,140,.9); } 100% { box-shadow:0 0 0 14px rgba(170,255,140,0); } } #goals .new i, #povgoal.ok i { animation:goaltick .45s ease-out; } @keyframes goaltick { 0% { transform:scale(0); } 65% { transform:scale(1.5); } 100% { transform:scale(1); } }
 @media (max-height:480px) { #goals { max-width:228px; pointer-events:auto; cursor:pointer; min-height:44px; } #goals.all { background:rgba(24,16,9,.97); max-width:300px; } }
 #povgoal { position:fixed; left:50%; top:calc(64px + var(--st)); transform:translateX(-50%); z-index:4; display:flex; align-items:center; gap:8px; width:max-content; max-width:46vw; padding:4px 34px; color:#f6e9cc; font-size:13px; line-height:1.2; text-shadow:0 1px 0 #000; pointer-events:none; } #povgoal.ok { color:#c4f0b4; }
+body.povon:has(#povgoal:not(.hide)) #toasts { top:calc(98px + var(--st)); }
 /* hero view on an upright phone: name and map under the row of buttons, the Act button above the fighting buttons, messages beside the map */
 @media (orientation:portrait) and (max-width:700px) {
   #pvname { top:calc(62px + var(--st)); } #pov #miniw { top:calc(124px + var(--st)); } #pov #bAct { bottom:calc(196px + var(--sb)); } #povhelp, #bAct:not(.hide) ~ #povhelp { bottom:calc(256px + var(--sb)); }
-  body.povon #toasts, body.povon:has(#povgoal:not(.hide)) #toasts { top:calc(128px + var(--st)); left:calc(114px + var(--sl)); right:calc(8px + var(--sr)); width:auto; transform:none; } #povgoal { left:auto; right:calc(8px + var(--sr)); transform:none; max-width:calc(100vw - 200px); top:calc(72px + var(--st)); } body.povon #tutor { top:calc(230px + var(--st)); } body.povon:has(#povord:not(.hide)) #toasts { top:calc(196px + var(--st)); }
+  body.povon #toasts { top:calc(134px + var(--st)); left:calc(114px + var(--sl)); right:calc(8px + var(--sr)); width:auto; transform:none; } body.povon:has(#povgoal:not(.hide)) #toasts { top:calc(180px + var(--st)); } #povgoal { left:calc(114px + var(--sl)); right:calc(8px + var(--sr)); box-sizing:border-box; width:auto; transform:none; max-width:none; min-height:36px; padding:3px 12px; top:calc(138px + var(--st)); } body.povon #tutor { top:calc(230px + var(--st)); } body.povon:has(#povord:not(.hide)) #toasts { top:calc(196px + var(--st)); }
 }
 @media (orientation:landscape) and (max-width:1000px) { body.povon:has(#povord:not(.hide)) #toasts { left:calc(114px + var(--sl)); right:calc(400px + var(--sr)); width:auto; transform:none; } }
-body.povon #goals, body:not(.povon) #povgoal { display:none; } body.povon:has(#povgoal:not(.hide)) #toasts { top:calc(98px + var(--st)); }
+body.povon #goals, body:not(.povon) #povgoal { display:none; }
 
 /* ---------------- a reminder for beginners (nudge.js) stands in the line of hints: a tap does it ---------------- */
 #hint.ask { box-sizing:border-box; display:flex; flex-wrap:wrap; justify-content:center; align-content:center; align-items:center; gap:0 5px; min-height:44px; max-width:min(560px, 72vw); padding:6px 20px; border-radius:22px; pointer-events:auto; cursor:pointer; font-size:14px;
@@ -211,6 +212,7 @@ body:not(.nosel) #hint.ask { left:calc(166px + var(--sl)); right:calc(262px + va
 /* hero view on small phones: room between the name plate, the Act button and the fighting buttons, with "Bigger buttons" too */
 @media (orientation:landscape) and (max-width:880px) { #pov #bAct { left:calc(50% - 30px); } body.bigui #povact, body.bigui #povbar { zoom:1.06; } }
 @media (orientation:portrait) and (max-width:700px) { body.bigui #pvname { top:calc(71px + var(--st)); } body.bigui #pov #miniw { top:calc(133px + var(--st)); } body.bigui #joyIdle { left:calc(12px + var(--sl)); width:84px; height:84px; } body.bigui #joyIdle div { width:36px; height:36px; } body.bigui #joyIdle span { display:none; } }
+@media (orientation:portrait) and (max-width:400px) { body.bigui #povact { zoom:1.04; } } /* (else a button lies on the thumb stick) */
 @media (orientation:portrait) and (max-width:400px) { #joyIdle { left:calc(10px + var(--sl)); width:84px; height:84px; } #joyIdle div { width:36px; height:36px; } #joyIdle span { display:none; } }
 
 /* ---- playing as the Skyborn (Skyfall): the same screen in blued steel and cold light instead of wood and gold ---- */
@@ -227,3 +229,23 @@ body.sky :is(#hud, #tip) .btn .bi.sym, body.sky #minib .bi { color:#d5f6ff; filt
 body.sky :is(#selpic, #card .btn img.bi, #selq img.bi) { background:radial-gradient(circle at 50% 40%, #4c6a78, #15222b); }
 body.sky #seldesc { color:#d7e8ed; }
 #chaps .btn { white-space:nowrap; padding-left:14px; padding-right:14px; } #missions .mcard.star:not(.on):not(.locked) { border-color:rgba(86,190,204,.75); } #missions .mcard.star .mnum { box-shadow:0 0 0 1px rgba(86,190,204,.45); }
+
+/* the story (story.js): black bars, a face and what is said; the game's own buttons step aside */
+#story { position:fixed; inset:0; z-index:15; cursor:pointer; touch-action:manipulation; overflow:hidden; } #story.hide { display:none; }
+#story .sbar { position:absolute; left:0; right:0; top:0; height:calc(clamp(26px, 9vh, 84px) + var(--st)); background:#000; animation:barin .5s ease-out; } @keyframes barin { from { transform:translateY(-100%); } }
+#story .scap { position:absolute; left:0; right:0; bottom:0; box-sizing:border-box; min-height:calc(clamp(84px, 19vh, 150px) + var(--sb)); padding:10px calc(20px + var(--sr)) calc(10px + var(--sb)) calc(20px + var(--sl)); display:flex; align-items:center; justify-content:center; gap:16px; background:#000; animation:capin .5s ease-out; } @keyframes capin { from { transform:translateY(100%); } }
+#story .scap img { flex:none; box-sizing:border-box; width:clamp(62px, 14vh, 104px); height:clamp(62px, 14vh, 104px); border:1.5px solid var(--gold); border-radius:50%; background:radial-gradient(circle at 50% 38%, #4a3b28, #17100a 78%); object-fit:cover; } #story .foe img { border-color:#d8553c; background:radial-gradient(circle at 50% 38%, #54231a, #160806 78%); }
+#story .scap > div { flex:0 1 620px; min-width:0; text-align:left; } #story .scap b { display:block; margin-bottom:2px; font:700 clamp(14px, 2.6vh, 18px)/1.25 'Cinzel',Georgia,serif; color:var(--gold2); } #story .foe b { color:#ff9a80; } #story .scap p { margin:0; font-size:clamp(16px, 3.4vh, 23px); line-height:1.35; color:#f6ecd6; text-wrap:balance; }
+#story .in img, #story .in > div { animation:sayin .4s ease-out; } @keyframes sayin { from { opacity:0; transform:translateY(8px); } }
+#story .btn { position:absolute; right:calc(10px + var(--sr)); top:calc(8px + var(--st)); min-width:72px; min-height:44px; z-index:2; } #story .btn.hide { display:none; }
+#story .sblack { position:absolute; inset:0; z-index:1; background:#000; opacity:0; pointer-events:none; transition:opacity .24s; } #story .sblack.on { opacity:1; } #story .scap { z-index:2; } #story .sbar { z-index:2; }
+body.cine #hud, body.cine #ov, body.cine #toasts, body.cine #goals, body.cine #povgoal, body.cine #ptr, body.cine #hint, body.cine #quick, body.cine #groups, body.cine #miniw, body.cine #bottom, body.cine #top, body.cine #tip { visibility:hidden !important; } body.cine #pov, body.cine #povhelp, body.cine #battlebar { opacity:0 !important; pointer-events:none; }
+@media (prefers-reduced-motion:reduce) { #story *, #story { animation:none !important; } }
+/* somebody says a word while you play */
+.toast.says { display:flex; align-items:center; gap:10px; padding:4px 14px 4px 5px; text-align:left; } .toast.says img { flex:none; width:40px; height:40px; border:1px solid var(--gold); border-radius:50%; background:radial-gradient(circle at 50% 38%, #4a3b28, #17100a 78%); object-fit:cover; } .toast.says b { display:block; font:700 12px/1.2 'Cinzel',Georgia,serif; color:var(--gold2); } .toast.says.foe b { color:#ff9a80; } .toast.says.foe img { border-color:#d8553c; }
+@media (max-width:640px) { .toast.go.says { width:max-content; max-width:100%; } .toast.says.go small { font-size:0; padding-left:6px; gap:0; } .toast.says img { width:34px; height:34px; } }
+body.povon .toast.says { text-align:left; padding:4px 34px 4px 26px; }
+/* how much of an enemy leader is left */
+#goals u, #povgoal u { flex:none; align-self:center; width:64px; height:7px; border-radius:4px; background:#2a0f0a; box-shadow:0 0 0 1px rgba(255,190,160,.35); overflow:hidden; text-decoration:none; } #goals u.hide, #povgoal u.hide { display:none; } #goals u s, #povgoal u s { display:block; height:100%; background:linear-gradient(#ff7a58, #c22f1c); transition:width .3s; }
+/* behind the pause menu: nothing to read there twice */
+.toast.wait, body:has(#pause:not(.hide)) #povgoal, body:has(#pause:not(.hide)) #povhelp, body:has(#pause:not(.hide)) #hint { visibility:hidden; }

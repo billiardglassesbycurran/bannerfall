@@ -5,7 +5,7 @@ import { BD, UD } from './data.js';
 import { MAP, SIZE, cellWalk, navCell } from './world.js';
 import { reachable } from './path.js';
 import { SKY_MISSIONS } from './skymissions.js';
-import { C, hall, gone, has, clearTeam, put, wayIn, band, raid, by, some, ageTo } from './missionkit.js';
+import { C, hall, gone, has, clearTeam, put, wayIn, band, raid, by, some, ageTo, near, leader, promote } from './missionkit.js';
 // A goal: t = its words, done(g); and if it helps n(g) = [so many, of so many], timer(g) = seconds left, at(g) = where (a place, somebody, a building, or
 // a list: the nearest one that is left), glow = the button it is about, keep = a condition: nothing to tick off (goals.js, guide.js).
 
@@ -59,7 +59,7 @@ const WARLORD = [
           const s = spawns[i % 3], r = Math.random(), ty = g.ms.wave >= 5 && r < .2 ? 'knight' : r < .5 ? 'sword' : r < .75 ? 'spear' : 'archer';
           const u = g.spawnUnit(1, ty, s[0] + (i % 2), s[1] + (i / 3 | 0)); g.amove(u, h.x + (Math.random() - .5) * 6, h.z + (Math.random() - .5) * 6);
         }
-        if (g.ms.wave === 6) { const c = g.spawnUnit(1, 'hero', ...C(108, 26)); g.amove(c, h.x, h.z); }
+        if (g.ms.wave === 6) { const c = g.spawnUnit(1, 'warlord', ...C(108, 26)); g.amove(c, h.x, h.z); }
         if (g.ms.wave > 2 && g.ms.wave < 6) g.amove(g.spawnUnit(1, 'catapult', ...C(104, 30)), h.x, h.z); // (slow: they get there for the last three minutes)
         g.recount(); g.onAlert?.(spawns[0][0], spawns[0][1], 'danger', `Raiders cross the river! Wave ${g.ms.wave} (${n} soldiers)`, 2, 3);
       }
@@ -76,7 +76,7 @@ const WARLORD = [
       { t: 'Give your troops an order from there (Orders)', done: g => g.ms.ord, glow: (g, a) => a.mode === 'pov' ? 'bOrders' : 'bLead' },
       { t: 'Clear the guards off the road', done: g => g.ms.posts.every(P => P.every(u => !u.alive)), n: g => [g.ms.posts.filter(P => P.every(u => !u.alive)).length, g.ms.posts.length], at: g => g.ms.posts.flat() },
       { t: 'Use one of your hero\'s special attacks', done: g => g.ms.abil, at: g => g.ms.boss },
-      { t: 'Defeat the bandit chief', done: g => g.ms.chief, at: g => g.ms.boss },
+      { t: 'Defeat the bandit chief', done: g => g.ms.chief, at: g => g.ms.boss, boss: g => g.ms.boss },
     ],
     setup(g, app) {
       Object.assign(g.T[0], { f: 300, w: 300, g: 200 }); clearTeam(g, 1); ageTo(g, 0, 1);
@@ -87,12 +87,12 @@ const WARLORD = [
       const [cx, cz] = [SIZE * .64, SIZE * .36], at = far => { const p = wayIn(g, cx, cz, far); return [p.x, p.z]; };
       g.ms = { pov: app.pov, hud: app.pvh, at: [cx, cz], posts: [band(g, some(g, 3), ...at(32), 1), band(g, some(g, 5), ...at(64), 1), band(g, some(g, 6), ...at(112), 1)], next: 480, raids: 0 }; app.pvh.ordered = false;
       put(g, 1, 'outpost', ...at(70)); put(g, 1, 'outpost', ...at(118)); put(g, 1, 'house', cx + 6, cz - 3); put(g, 1, 'house', cx - 2, cz - 8);
-      const boss = g.spawnUnit(1, 'hero', cx, cz); boss.hp = boss.maxHp = by(g, 850, 1100, 1450); g.ms.boss = boss;
+      const boss = g.spawnUnit(1, 'chief', cx, cz); boss.hp = boss.maxHp = by(g, 850, 1100, 1450); g.ms.boss = boss;
       for (let i = some(g, 7); i--;) g.spawnUnit(1, ['sword', 'spear', 'archer'][i % 3], cx + Math.cos(i) * 3, cz + Math.sin(i) * 3);
       g.onDeath2 = u => { if (u === g.ms.boss) { g.ms.chief = true; g.toast('The bandit chief has fallen!', 3); } };
     },
     tick(g) {
-      const m = g.ms, me = g.units.find(u => u.possessed && u.team === 0);
+      const m = g.ms, me = g.units.find(u => u.possessed && u.team === 0); if (me && near(m.boss, me, 20)) g.onSay?.('road3');
       if (me) m.led = true;
       if (me && (m.pov?.followers?.length || m.hud?.ordered)) m.ord = true;
       if (!m.abil) for (const u of g.units) if (u.team === 0 && u.d.hero && u.abil && Object.values(u.abil).some(t => t > g.time)) m.abil = true;
@@ -180,7 +180,8 @@ const WARLORD = [
       for (const [ty, dx, dz] of [['barracks', 10, -6], ['smith', 1, -11], ['range', 11, 5]]) put(g, 0, ty, h.x + dx, h.z + dz);
       for (let i = 0; i < 5; i++) g.spawnUnit(0, 'peasant', h.x + 5 + i % 3, h.z + 6 + (i / 3 | 0));
       for (let i = 0; i < 6; i++) g.spawnUnit(0, i < 3 ? 'sword' : 'archer', h.x + 9 + i, h.z - 11);
-      g.ms = { guards: 0, held: 0, next: 150, wave: 0 };
+      g.ms = { guards: 0, held: 0, next: 150, wave: 0, host: [] }; // host: the first raiders gather on the road (the opening scene shows them), then march
+      const [cx, cz] = C(104, 30); for (let i = 0, n = Math.round(some(g, 4.5)); i < n; i++) { const u = g.spawnUnit(1, ['sword', 'spear', 'archer', 'crossbow'][i % 4], cx + (i % 3 - 1) * 1.6, cz + (i / 3 | 0) * 1.7); u.yaw = Math.atan2(h.x - cx, h.z - cz); g.ms.host.push(u); }
       g.onTrained2 = u => { if (u.team === 0 && u.type === 'guard') g.ms.guards++; };
     },
     tick(g, dt) {
@@ -189,7 +190,8 @@ const WARLORD = [
       if (g.time < m.next || m.held >= 235) return;
       m.wave++; m.next = g.time + (up ? 45 : 110);
       const aim = g.blds.find(b => b.alive && b.team === 0 && b.type === 'castle') || h, n = some(g, Math.min(16, 3 + m.wave * 1.5 + (up ? 3 : 0))), spawns = [C(108, 30), C(96, 14), C(114, 48)];
-      for (let i = 0; i < n; i++) {
+      if (m.host?.length) { for (const u of m.host) if (u.alive) g.amove(u, aim.x + (Math.random() - .5) * 8, aim.z + (Math.random() - .5) * 8); m.host = null; }
+      else for (let i = 0; i < n; i++) {
         const s = spawns[i % 3], r = Math.random(), ty = up && r < .2 ? 'knight' : r < .5 ? 'sword' : r < .7 ? 'spear' : r < .9 ? 'archer' : 'crossbow';
         const u = g.spawnUnit(1, ty, s[0] + (i % 2), s[1] + (i / 3 | 0)); g.amove(u, aim.x + (Math.random() - .5) * 8, aim.z + (Math.random() - .5) * 8);
       }
@@ -203,14 +205,14 @@ const WARLORD = [
     won: 'The Warlord is beaten, and the valley is free!', star: ['Won within 25 minutes', g => g.time <= 1500],
     tip: 'Don\'t march with less than 25 soldiers, and buy the upgrades of the Blacksmith first. Catapults bring down his Town Hall, your men keep them safe.',
     goals: [
-      { t: 'Defeat the Warlord (the enemy Commander)', done: g => g.ms.warlord, at: g => g.units.find(u => u.alive && u.team === 1 && u.d.hero && !u.fowHidden) || hall(g, 1) },
+      { t: 'Defeat the Warlord (the one with the crown)', done: g => g.ms.warlord, boss: g => leader(g), at: g => g.units.find(u => u.alive && u.team === 1 && u.d.hero && !u.fowHidden) || hall(g, 1) },
       { t: 'Destroy the Warlord\'s Town Hall', done: g => !hall(g, 1), at: g => hall(g, 1) },
     ],
     setup(g, app) { // (the whole Warlord this time, so you begin with the men and women who came through the war with you)
       Object.assign(g.T[0], { f: 500, w: 500, g: 300, s: 150 }); ageTo(g, 0, 1); const h = hall(g, 0); put(g, 0, 'barracks', h.x + 9, h.z - 6);
       for (let i = 0; i < 5; i++) g.spawnUnit(0, 'peasant', h.x - 6 + i, h.z + 7);
       for (let i = 0; i < 6; i++) g.spawnUnit(0, ['sword', 'spear', 'archer'][i % 3], h.x + 9 + i, h.z - 10);
-      app.ai.setStyle(by(g, 'outpost', 'outpost', 'balanced')); g.ms = { warlord: false }; g.onDeath2 = u => { if (u.team === 1 && u.d.hero) { g.ms.warlord = true; g.toast('The Warlord has fallen!', 3); } };
+      promote(g, 'warlord'); app.ai.setStyle(by(g, 'outpost', 'outpost', 'balanced')); g.ms = { warlord: false }; g.onDeath2 = u => { if (u.team === 1 && u.d.hero) { g.ms.warlord = true; g.toast('The Warlord has fallen!', 3); } };
     },
   },
 ];

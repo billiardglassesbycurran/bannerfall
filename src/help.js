@@ -81,7 +81,7 @@ export class Help {
       const c = Object.values(CIVS).find(x => x.unique?.type === k), b = c ? BD[c.unique.at] : Object.values(BD).find(x => x.trains?.includes(k)); // (special soldiers: only one people has them)
       return [b?.name, d.age ? AGES[d.age] : '', c && `${c.name} only`].filter(Boolean).join(' · ');
     };
-    return `<p class="lead">&#9650; good against &nbsp; &#9660; weak against</p>` + Object.entries(UD).filter(([k, d]) => !d.god && !d.sky && k !== 'herohorse').map(([k, d]) => this.entry('u:' + k, d, from(k, d), d.cost && (g && !g.civ[0].sky ? g.stat(0, k).cost : d.cost), versus(k))).join('');
+    return `<p class="lead">&#9650; good against &nbsp; &#9660; weak against</p>` + Object.entries(UD).filter(([k, d]) => !d.god && !d.sky && !d.boss && k !== 'herohorse').map(([k, d]) => this.entry('u:' + k, d, from(k, d), d.cost && (g && !g.civ[0].sky ? g.stat(0, k).cost : d.cost), versus(k))).join('');
   }
   /** The Skyborn's troops and buildings. */
   stars() {

@@ -333,6 +333,8 @@ def main():
         check(not err_box(page) and not errors, 'orders: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
         print('Campaign: all twelve missions')
+        L = re.findall(r"^  (\w+): \['\w+', '[^']+'\],$", (ROOT / 'src/lines.js').read_text(), re.M); V = json.loads((ROOT / 'assets/voices/voices.json').read_text()).get('story', {})
+        check(len(L) > 40 and all(k in V and (ROOT / f'assets/voices/story_{k}.m4a').exists() for k in L), 'every line of the story has its recording (else: tools/voices.py --story)')
         page, errors = open_game(p, base + 'index.html')
         MIS = ['riverlands', 'riverlands', 'forest', 'sea', 'highland', 'riverlands', 'forest', 'riverlands', 'forest', 'riverlands', 'forest', 'highland']  # (from the eighth on: the Skyborn)
         for i, mp in enumerate(MIS):
@@ -343,6 +345,10 @@ def main():
                     if page.evaluate('!!window.bannerfall?.game?.mission && !document.getElementById("loading")'): break
                 except Exception: pass
                 time.sleep(1.5)
+            s = page.evaluate("""async () => { const S = bannerfall.story, w = ms => new Promise(r => setTimeout(r, ms)), B = [...document.querySelectorAll('button')].find(b => /^Begin/.test(b.textContent.trim()) && b.offsetParent); B?.click(); await w(700);
+              const out = { on: S.on, n: S.list?.length || 0, cine: document.body.classList.contains('cine'), words: document.querySelector('#story p').textContent.length, big: document.querySelector('#story .btn').getBoundingClientRect().height >= 44, was: S.was?.x, foe: bannerfall.game.units.filter(u => u.d.boss).map(u => u.type).join() }; document.querySelector('#story').click(); await w(600); out.next = S.i; document.querySelector('#story .btn').click(); await w(200);
+              out.off = !S.on && !document.body.classList.contains('cine') && Math.abs(bannerfall.rts.focus.x - out.was) < 1; out.seen = localStorage.getItem('bf.scenes'); return out; }""")
+            check(s['on'] and s['cine'] and s['n'] >= 2 and s['words'] > 9 and s['big'] and s['next'] == 1 and s['off'] and str(i) in (s['seen'] or ''), f"mission {i + 1} opens with a scene; a tap goes on, Skip ends it {s}")
             r = page.evaluate("""(i) => { const a = window.bannerfall, g = a.game, m = g.mission, out = { name: m.name, map: a.world?.MAP?.id, goals: m.goals.length };
               const step = n => { for (let k = 0; k < n; k++) { g.update(.05); a.ai.update(.05); a.pov.unit && a.pov.update(.05); } }; step(40);
               if (i === 2) { document.getElementById('bLead').click(); step(20); a.pov.order('follow'); step(20); out.led = !!g.ms.led; out.ord = !!g.ms.ord; out.boss = !!g.ms.boss?.alive; g.useAbility(g.hero, 'spin'); step(20); out.abil = !!g.ms.abil; }
@@ -358,6 +364,9 @@ def main():
               step(1200); out.t = g.time | 0; out.done = m.goals.map(x => !!x.done(g)); out.over = g.over || null; return out; }""", i)
             print('   ', r)
             check(r['goals'] >= 2 and r['t'] >= 60, f"mission {i + 1} ({r['name']}) loads and plays for a minute")
+            if i in (2, 6, 10, 11): check(s['foe'] == {2: 'chief', 6: 'warlord', 10: 'blackknight', 11: 'admiral'}[i], f"mission {i + 1}: the villain is there in person ({s['foe']})")
+            if i == 2:
+                w = page.evaluate("""async () => { const g = bannerfall.game, w = ms => new Promise(r => setTimeout(r, ms)); if (bannerfall.mode === 'pov') bannerfall.exitPOV(); g.over = 'win'; g.onEnd('win'); await w(2600); const on = bannerfall.story.on; let t = 0; while (document.getElementById('end').classList.contains('hide') && t++ < 60) await w(200); return [on, !document.getElementById('end').classList.contains('hide'), bannerfall.story.on]; }"""); check(w == [True, True, False], f'a win ends with a last look, then the results {w}')
             if i == 2: check(r['led'] and r['ord'] and r['abil'] and r['boss'], 'hero mission: Lead, Orders and a special attack tick off their goals')
             if i == 3: check(r['fleet'] == 2 and r['hold'] == 1 and r['afloat'], 'pirate mission: galleys afloat and a lookout on the island')
             if i == 5: check(r['train'] == 'ok' and r['held'] > 20 and r['wave'] >= 1 and r['guards'] >= 1, 'castle mission: the Castle trains Royal Guards and the hold timer runs')

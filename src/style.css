@@ -371,7 +371,7 @@ body.bigui #povact, body.bigui #povbar { zoom:1.12; }
 @font-face { font-family:'Cinzel'; src:url('../assets/fonts/cinzel.woff2') format('woff2'); font-weight:400 900; font-display:swap; }
 .scr h1, .scr h2, #home h1, #home h2, #loading h1, #loading h2, .homemenu .btn.mbtn .mt, .sec h4, .seg .btn { font-family:'Cinzel',Georgia,'Noto Serif',serif; }
 #home h1, .scr h1, #loading h1 { font-weight:700; }
-.homefoot a { pointer-events:auto; color:inherit; text-decoration:underline; padding:17px 6px; }
+.homefoot a { pointer-events:auto; color:inherit; text-decoration:underline; padding:27px 6px 6px; } /* (a big spot for the finger, all of it on the screen) */
 /* hero view: messages sit under the button row, narrow enough to leave the fight in sight */
 body.povon #toasts { top:calc(66px + var(--st)); width:min(430px, 46vw); } body.povon .toast { white-space:normal; text-align:center; font-size:12.5px; }
 /* a question in the middle of the screen (session.js: saved games, leaving) */

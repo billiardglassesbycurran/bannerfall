@@ -28,7 +28,7 @@ g.heroKind = cfg.heroes || [Math.random() < .7 ? 'hero' : 'wizard', Math.random(
 g.recount(); const ai = g.civ[1].sky ? new Sky.SkyAI(g, 1) : new A.AI(g, 1); g.cycle = true; globalThis.bannerfall = { game: g, ai, hud: { update() {} }, paused: true };
 (0, eval)(fs.readFileSync(new URL('./harness.js', import.meta.url), 'utf8')); const H = globalThis.H; H.F = await import(SRC + 'path.js'); (0, eval)(fs.readFileSync(new URL('./people.js', import.meta.url), 'utf8'));
 H.W = W; H.D = D; H.Old = Old.AI; H.New = A.AI; H.SkyAI = Sky?.SkyAI; g.syncVisuals = () => {};
-if (Mis) { g.heroKind = ['hero', 'hero']; g.mission = Mis; Mis.setup(g, { ai, game: g }); g.recount(); }
+if (Mis) { g.heroKind = ['hero', 'hero']; g.mission = Mis; Mis.setup(g, { ai, game: g, pov: {}, pvh: {} }); (await import(SRC + 'missionkit.js')).shoo(g); g.recount(); }
 H.tally(g); H.setup(cfg.bot, cfg.style, cfg.opt || {});
 const t0 = performance.now(); while (true) { const r = H.run(Math.min(cfg.until, g.time + 300), cfg.every); if (r.over || r.err || r.t >= cfg.until - .1) break; }
 const rep = H.report(); rep.kw = cfg; rep.real = Math.round(performance.now() - t0); rep.heroKind = g.heroKind;

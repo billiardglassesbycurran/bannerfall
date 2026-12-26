@@ -9,7 +9,7 @@ drop into the battle in 1st or 3rd person as your Commander, your Wizard or any 
 Franks, Romans, Chinese, Norse and Mongols: each with their own look, strengths, a weakness and a soldier of their own.
 
 ## Ways to play
-- **Tutorial** and a **campaign** of twelve missions in two stories: The Warlord, and Skyfall, told from both sides.
+- **Tutorial** and a **campaign** of twelve missions in two stories: The Warlord, and Skyfall, told from both sides, with spoken scenes and four villains of their own.
 - **Skirmish** — grow from one peasant to a kingdom and burn the enemy Town Hall.
 - **Skyfall** — knights against starships: lead the Skyborn, whose buildings drop from the sky, or defend the Middle Ages against them. Also online against a friend.
 - **Castle** — raise a Castle and hold it for five minutes.

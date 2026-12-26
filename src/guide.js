@@ -58,7 +58,7 @@ export class Guide {
       else { // out of sight: at the edge of the free part of the screen, on the side to move to
         const sx = dx * c - dz * s, sy = (dx * s + dz * c) * .8, cx = (B.l + B.r) / 2, cy = (B.t + B.b) / 2, k = Math.min(((B.r - B.l) / 2 - 26) / (Math.abs(sx) || .01), ((B.b - B.t) / 2 - 34) / (Math.abs(sy) || .01));
         x = cx + sx * k; y = cy + sy * k - 8; turn = Math.atan2(sy, sx) * 57.3 - 90;
-        for (const r of this.R) if (x > r.left - 26 && x < r.right + 26 && y > r.top - 42 && y < r.bottom + 26 && r.width < W / 2) x = r.left + r.right < W ? r.right + 28 : r.left - 28;
+        for (let i = 0; i < 4; i++) { const r = this.R.find(r => x > r.left - 26 && x < r.right + 26 && y > r.top - 42 && y < r.bottom + 26); if (!r) break; if (i < 2 && r.width < W / 2) x = r.left + r.right < W ? r.right + 28 : r.left - 28; else { x = Math.min(W - 40, Math.max(40, x)); y = r.top + r.bottom < H ? r.bottom + 30 : r.top - 46; } } // (beside a box; no room there: below or above it)
       }
     }
     if (!this.on) { this.on = true; this.el.classList.remove('hide'); }
