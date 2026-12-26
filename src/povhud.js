@@ -2,14 +2,15 @@
 // enemy you are aiming at (over his head), sparks that warn of a coming blow, damage numbers, where a hit came from, and what
 // to do when you fall. The controls behind the buttons are in pov.js.
 import * as THREE from 'three';
-import { iconHtml, picture } from './icons.js';
+import { medal, picture } from './icons.js';
+import { TEAM, TEAM_CSS } from './models.js';
 import { ABIL, abilsOf } from './game.js';
 import { heightAt } from './world.js';
 import { NAME } from './pov.js';
 import { PARRY } from './duel.js';
 import { angDiff, dist } from './util.js';
 
-const $ = id => document.getElementById(id), sym = s => iconHtml({ sym: s });
+const $ = id => document.getElementById(id), sym = medal;
 const SHORT = { spin: 'Whirl', slam: 'Quake', spear: 'Spear', fireball: 'Fire', frost: 'Frost', chain: 'Chain' }, SYM = { spin: 'spin', slam: 'quake', spear: 'throw', fireball: 'fire', frost: 'frost', chain: 'bolt' };
 const ABTN = ['bSpin', 'bSlam', 'bSpear'], WARN = .62; // a warning spark shows this long before a blow would land
 const _v = new THREE.Vector3();
@@ -50,6 +51,7 @@ export class PovHud {
   /** You take over a unit. */
   enter(u) {
     const a = this.a, d = u.d; this.u = u; this.type = ''; $('hud').classList.add('hide'); $('pov').classList.remove('hide'); $('povfall').classList.add('hide'); $('pov').append($('miniw')); $('miniw').classList.remove('wide'); document.body.classList.add('povon'); $('joyIdle').classList.toggle('hide', !this.touch);
+    $('pov').style.setProperty('--team', '#' + new THREE.Color(TEAM[u.team]).getHexString()); $('pov').style.setProperty('--team2', TEAM_CSS[u.team].map); $('pvname').style.setProperty('--tick', (u.maxHp > 400 ? 100 : u.maxHp > 150 ? 50 : 20) / u.maxHp * 100 + '%'); // (your people's colour; the bar of life is marked every 100, 50 or 20)
     $('pvn').textContent = d.name; $('pvpic').classList.toggle('hide', !picture($('pvpic'), 'u:' + u.type, u.team, a.game.civKeys[u.team])); this.lag = u.hp / u.maxHp; this.hp0 = null; this.hurtK = 0; $('pov').classList.remove('fell');
     const help = $('povhelp'), n = seen('hero'); help.innerHTML = this.touch ? '<b>Left thumb</b> move &nbsp; <b>Right thumb</b> look &nbsp; <b>Two fingers</b> zoom' : '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Mouse</b> look (click the picture first, Esc lets go)<br><b>Click</b> strike &nbsp; <b>Right click / C</b> block &nbsp; <b>Space</b> dodge' + (d.hero ? ' &nbsp; <b>R T Y</b> special attacks' : '') + '<br><b>O</b> orders &nbsp; <b>F</b> follow me &nbsp; <b>G</b> enter or board &nbsp; <b>V</b> 1st / 3rd person &nbsp; <b>Tab</b> back';
     help.classList.toggle('hide', n > 3); clearTimeout(this.helpT); this.helpT = setTimeout(() => help.classList.add('hide'), 9000);
@@ -58,9 +60,9 @@ export class PovHud {
   /** The buttons that fit this unit. */
   buttons(u) {
     const d = u.d, key = u.type + (u.onShip?.type || '') + (this.p.room ? 'r' : ''); if (key === this.type) return; this.type = key; const out = u.onShip || this.p.room, f = this.p.room ? null : this.p.fighter, sh = f?.d.ship ? f.d : null, fight = !!f && (f.d.dmg > 0 || !!f.d.heal);
-    $('bStrike').classList.toggle('hide', !fight); $('bStrike').innerHTML = sym(sh ? (sh.cannon || sh.fire ? 'fire' : 'bow') : d.heal ? 'heart' : d.magic ? 'bolt' : d.fire ? 'fire' : d.cls === 'siege' && !d.bolt ? 'stone' : d.ranged ? 'bow' : 'sword') + `<small>${sh || d.fire ? 'Fire' : d.heal ? 'Heal' : d.magic ? 'Cast' : d.ranged ? 'Shoot' : 'Strike'}</small>` + (this.touch ? '' : '<i class="k">Click</i>');
+    $('bStrike').classList.toggle('hide', !fight); $('bStrike').innerHTML = sym(sh ? (sh.cannon || sh.fire ? 'fire' : 'bow') : d.heal ? 'heart' : d.magic ? 'cast' : d.fire ? 'fire' : d.cls === 'siege' && !d.bolt ? 'stone' : d.ranged ? 'bow' : 'sword') + `<small>${sh || d.fire ? 'Fire' : d.heal ? 'Heal' : d.magic ? 'Cast' : d.ranged ? 'Shoot' : 'Strike'}</small>` + (this.touch ? '' : '<i class="k">Click</i>');
     $('bBlock').classList.toggle('hide', !fight || !!sh || d.ranged || d.fly || d.beast || d.heal || !(d.dmg > 0)); $('bDodge').classList.toggle('hide', !fight || !!sh || d.horse || d.fly || d.cls === 'siege'); $('povabil').classList.toggle('hide', !d.hero || !!out);
-    if (d.hero) abilsOf(u).forEach((k, i) => { $(ABTN[i]).innerHTML = `${sym(SYM[k])}<small>${SHORT[k]}</small><b></b>` + (this.touch ? '' : `<i class="k">${ABIL[k].key}</i>`); $(ABTN[i]).setAttribute('aria-label', ABIL[k].name); });
+    if (d.hero) abilsOf(u).forEach((k, i) => { $(ABTN[i]).innerHTML = `${sym(SYM[k])}<small>${SHORT[k]}</small><b></b>` + (this.touch ? '' : `<i class="k">${ABIL[k].key}</i>`); $(ABTN[i]).setAttribute('aria-label', ABIL[k].name); $(ABTN[i]).dataset.k = k; });
     const mk = d.hero && !d.magic && !out; $('bMount').classList.toggle('hide', !mk); if (mk) $('bMount').innerHTML = sym('horse') + `<small>${d.horse ? 'Dismount' : 'Mount'}</small>` + (this.touch ? '' : '<i class="k">M</i>');
   }
   /** Screen place of a point in the world (null when it is behind you). */
