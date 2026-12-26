@@ -30,6 +30,7 @@ const MODELS = {
   // the creatures of God mode: bought models (private, see assets/paid); without them the free dragon flies and the others stay away
   mdragon: { file: '../paid/creature_mdragon.glb', animal: 1, lazy: 1, optional: 1, height: 3.4, fall: 1 }, griffon: { file: '../paid/creature_griffon.glb', animal: 1, lazy: 1, optional: 1, height: 2.5, fall: 1 },
   centaur: { file: '../paid/creature_centaur.glb', animal: 1, lazy: 1, optional: 1, height: 2.45 }, barghest: { file: '../paid/creature_barghest.glb', animal: 1, lazy: 1, optional: 1, height: 1.35 },
+  ironclad: { file: 'creature_ironclad.glb', animal: 1, lazy: 1, height: 1.92, maps: 1, team: [[.7, .985, .1, 1, 1]] }, // the walking suit of armour (tools/blender/ironclad.py). maps: it brings its own pictures of relief and shine
   dragon: { file: 'creature_dragon.glb', animal: 1, lazy: 1, height: 4.0, spare: 'mdragon' }, // "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY)
   brute: { file: 'mx_brute.glb', mixamo: 1, team: [DYED] },    // bare-chested, tattooed; trousers dyed
   cguard1: { file: 'mx_guard01.glb', mixamo: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
@@ -97,6 +98,7 @@ Object.assign(KINDS, {
   dragon: { model: 'mdragon', clips: { idle: 'Hover', walk: 'Fly', run: 'Glide', portrait: 'Idle', death: 'Crash' }, hits: [['HoverFire', .62, 1.55, 1.1]], hurts: [['HoverHit', .05, .6]], pace: { walk: 5, run: 7, runAt: 6.6 }, minRate: .85 }, // (flying fast it glides)
   griffon: { model: 'griffon', need: 1, clips: { idle: 'Hover', walk: 'Fly', run: 'Glide', portrait: 'Idle', death: 'Crash' }, hits: [['Claws', .36, 1, 1.05]], hurts: [['FlyHit', .05, .6]], pace: { walk: 6, run: 9, runAt: 7.8 }, minRate: .85 },
   centaur: { model: 'centaur', need: 1, ranged: 'bow', clips: { idle: 'Rest', guard: 'Idle', walk: 'Walk', run: 'Gallop', portrait: 'Idle', death: 'Death' }, hits: [['Shoot', .12, 1.16, .77]], hurts: [['Hurt', .05, .6]], pace: { walk: 1, run: 3.9, runAt: 2.2 } }, // (looses, then takes the next arrow and draws)
+  ironclad: { model: 'ironclad', need: 1, ranged: 'gun', clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', portrait: 'Guard', death: 'DeathFall' }, hits: [['Shoot', .3, 1.2, 1]], hurts: [['Hurt', .02, .58]], pace: { walk: 1.13, run: 1.97, runAt: 1.62 }, minRate: .6 },
   barghest: { model: 'barghest', need: 1, clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Bite', .3, .78, 1], ['Leap', .46, .98, 1.15]], hurts: [['Hurt', .05, .6]], pace: { walk: 1.07, run: 4.8, runAt: 2.4 } },
   dragon0: { model: 'dragon', clips: { idle: 'Flying', walk: 'Flying', run: 'Flying', death: 'Flying' }, pace: { walk: 2.6, run: 99, runAt: 99 } },
 });
@@ -280,7 +282,7 @@ function bakeAnimal(gltf, names, M) {
   }
   if (crash) { let o = table.Crash.start; for (const [n, a, z] of FALL) { const t = table[n], f0 = Math.round(a * FPS), f1 = Math.min(t.n, Math.round(z * FPS)); data.copyWithin(o * B, (t.start + f0) * B, (t.start + f1) * B); o += f1 - f0; } } // shot out of the sky: three clips in a row
   const half = new Uint16Array(data.length); toHalf(data, half, 0);
-  return rigOf(gltf, parts, skel, table, half, rows, { sc, raw: { back, wide }, seatY: (back - lo) * sc, nmap: null });
+  const mt = parts[0].material; return rigOf(gltf, parts, skel, table, half, rows, { sc, raw: { back, wide }, seatY: (back - lo) * sc, nmap: M.maps && mt.normalMap || null, mr: M.maps && mt.roughnessMap || null });
 }
 /** The pieces of a light model, fitted to the detailed one's skeleton: same bones in the same order, two influences per point at most. */
 function lodParts(gltf, rig) {
@@ -509,7 +511,7 @@ function undress(g, rig, def) {
 }
 /** From the rest pose of a figure to the space of one of its bones, in metres. */
 const metres = (rig, bone) => { const b = rig.bind[rig.boneIdx[bone]], s = new THREE.Vector3().setFromMatrixScale(b).x; return new THREE.Matrix4().makeScale(s, s, s).multiply(b.clone().invert()); };
-const horses = new Map();
+const horses = new Map(), GLOW = { Glow: 0x3fd8ff };
 /** light = the light model; bare = without the cloak (live.js hangs a real one on him). */
 export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = false) {
   if (def.tack) { const k = [def.tack, def.coat, teamColor, light].join(); let g = horses.get(k); if (!g) horses.set(k, g = mergeGeometries(horseGeo(rig, def, teamColor, light, withAttrs), false)); return g.clone(); } // (sewing one takes a while: once for the button's picture and the horse itself)
@@ -518,7 +520,8 @@ export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = fa
   for (const m of light ? rig.lod : rig.parts) {
     if ((def.parts && !is(m, def.parts)) || (def.hide && is(m, def.hide))) continue;
     const g = m.geometry.clone(); g.applyMatrix4(m.bindMatrix); if (def.helm || def.hood) undress(g, rig, def); for (const b in grip) fist(g, grip[b]);
-    list.push(withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, rig.map ? null : m.material.color.clone()));
+    if (m.name === 'Glow') g.userData.glow = 1; // (lamps and coils: they shine by themselves)
+    list.push(withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, rig.map && !g.userData.glow ? null : GLOW[m.name] || m.material.color.clone()));
   }
   const add = (name, tool) => {
     for (const [bone, geo, color, mat] of GEAR[name]()) {
@@ -530,6 +533,14 @@ export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = fa
   if (def.cape && !bare) { const b = rig.bind[rig.boneIdx.mixamorigSpine2], s = 1 / new THREE.Vector3().setFromMatrixScale(b).x; list.push(...capeGeo(b.clone().multiply(new THREE.Matrix4().makeScale(s, s, s)), rig.boneIdx, teamColor, def.cape === 2, light)); }
   for (const name of def.gear || []) add(name, 0); (def.tools || []).forEach((name, i) => add(name, i + 1));
   return mergeGeometries(list, false);
+}
+
+/** One arm of a figure on its own, for 1st person: the triangles that hang on these bones, as they stand in the file (metres), and what it is painted with. */
+export function limb(kind, teamColor, bones) {
+  const def = KINDS[kind], rig = ANIM.rigs[def.model]; if (!rig) return null; const g = unitGeo(rig, def, teamColor), I = g.attributes.aSkinI, uv = g.attributes.uv, X = g.index, on = new Set(bones.map(b => rig.boneIdx[b])), body = [], glow = [];
+  for (let i = 0; i < X.count; i += 3) { const a = X.getX(i); if (on.has(I.getX(a))) (uv.getY(a) < -2 ? glow : body).push(a, X.getX(i + 1), X.getX(i + 2)); }
+  g.deleteAttribute('aSkinI'); g.deleteAttribute('aSkinW'); const part = l => { const h = g.clone(); h.setIndex(l); return h; };
+  return { body: part(body), glow: part(glow), map: teamMap(rig, teamColor, def.look), nmap: rig.nmap, mr: rig.mr, nscale: rig.nscale };
 }
 
 /** A still copy of an animated unit standing idle (for button portraits and the Unity export). */
@@ -596,7 +607,7 @@ export function patch(mat, depth, rig, live) {
 /** The look of a unit type: the character's own texture in the team colour, with steel, bronze or cloth sheen. */
 export function unitMaterial(rig, def, teamColor, live) {
   const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.38, .55], arcane: [.55, .22], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || (def.tack ? [.5, 0] : [.62, .08]);
-  return patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: look[0], metalness: look[1], ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig, live);
+  return patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: look[0], metalness: look[1], ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}), ...(rig.mr ? { roughnessMap: rig.mr, metalnessMap: rig.mr, roughness: 1, metalness: 1 } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig, live);
 }
 export const shadowMaterial = (rig, live) => (live ? patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig, live) : rig.depthMat || (rig.depthMat = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig)));
 

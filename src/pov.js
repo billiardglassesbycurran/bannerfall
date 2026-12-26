@@ -37,7 +37,7 @@ export class POVView {
   /** Where your own shots and spells leave from: the tip of the staff; in 1st person just ahead of your eyes, so they never fill the view. */
   muzzle(u) {
     if (u !== this.unit || u.d.ship || u.d.fly || u.d.cls === 'siege') return null; const cam = this.a.camera; let p = null;
-    if (this.first) p = cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(u.d.magic ? 2.1 : 1.1).add(new THREE.Vector3(u.d.magic ? .3 : .08, u.d.magic ? .1 : -.12, 0).applyQuaternion(cam.quaternion)).add(cam.position);
+    if (this.first) p = cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(u.d.magic ? 2.1 : 1.1).add(new THREE.Vector3(u.d.pulse ? .3 : u.d.magic ? .3 : .08, u.d.pulse ? -.27 : u.d.magic ? .1 : -.12, 0).applyQuaternion(cam.quaternion)).add(cam.position);
     else if (this.fig && u.d.magic) p = this.fig.hold(.87, new THREE.Vector3());
     return p && Math.hypot(p.x - u.x, p.z - u.z) < 4 ? p : null; // (never from where he stood before he was moved somewhere else)
   }

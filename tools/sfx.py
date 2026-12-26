@@ -60,6 +60,11 @@ CLIPS = {
     # riding: a hoof on turf = a deep soft thump, a touch of hard edge, and the grass
     'hoof': [[(KEN + f'footstep0{n}.ogg', 0, b, 1, .62, {'lp': 1500, 'fo': .04}), (P100 + f'wooden_0{w}.ogg', .03, .2, .35, .7, {'lp': 1100}), ('=grass', (20 + n, .18), None, .22, 1, {'at': .02})]
              for n, w, b in ((1, 1, .11), (6, 2, .2), (7, 1, .2), (8, 2, .2))],
+    # the Ironclad (God mode): his cannon, where it strikes, his motors, his tread
+    'pulse': [[('=pulse', (n, 1.0, f), None, 1, 1)] for n, f in ((1, 1500), (2, 1350), (3, 1650))],
+    'surge': [[('=surge', (n,), None, 1, 1)] for n in (4, 5, 6)],
+    'servo': [[('=servo', (n,), None, 1, 1)] for n in (7, 8, 9)],
+    'stomp': [[('=stomp', (n,), None, 1, 1)] for n in (10, 11, 12, 13)],
     # our own horns: danger = low and long; good news = a short bright call; the end = a full fanfare or a slow falling lament
     'horn': [[('=horns', ((-10, 0, .22), (-10, .3, 1.05), (-3, .32, 1.02, .8)), {'bright': .8, 'seed': 3}, 1, 1)],
              [('=horns', ((-12, 0, .22), (-12, .3, 1.1), (-5, .32, 1.07, .8)), {'bright': .8, 'seed': 4}, 1, 1)]],

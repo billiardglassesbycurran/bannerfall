@@ -35,7 +35,7 @@ function plainMat(m, img) {
 }
 const photos = type => Object.keys(GM).filter(k => k === type || k.startsWith(type + '@')).flatMap(k => GM[k].parts.map(p => p.mat)).filter(m => !tiny.has(m));
 /** Creatures: where the head is and how much of them fits in the picture (x, y, z, radius); dark coats need more light. */
-const FACE = { dragon: [0, 1.5, 2, 1.9], griffon: [0, 1.5, .6, 1.15], barghest: [0, .72, .4, .72] };
+const FACE = { dragon: [0, 1.5, 2, 1.9], griffon: [0, 1.5, .6, 1.15], barghest: [0, .72, .4, .72], ironclad: [0, 1.3, .2, .62] };
 /** Draw the model into `rt`. */
 function draw(key, team, style, look) {
   const [kind, type] = key.split(':'), obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { civ: style, ...look, plain: 1 });
@@ -46,7 +46,7 @@ function draw(key, team, style, look) {
   let r = Math.max(s.x, s.y * 1.05, s.z) * .5;
   const ud = kind === 'u' && UD[type]; if (ud?.fly) r *= .75; // (wings may run out of the picture)
   if (ud && !ud.ship && !ud.fly && ud.cls !== 'siege' && type !== 'warwagon' && type !== 'battlecar') { const horse = ud.horse; c = new THREE.Vector3(0, horse ? 1.75 : 1.2, 0); r = horse ? 1.05 : .62; } // frame the body, not the spear tip
-  const face = kind === 'u' && FACE[type]; if (face && ANIM.rigs.mdragon) { c.set(...face); r = face[3]; hemi.intensity *= 1.7; sun.intensity *= 1.7; }
+  const face = kind === 'u' && FACE[type]; if (face && (type === 'ironclad' ? ANIM.rigs.ironclad : ANIM.rigs.mdragon)) { c.set(...face); r = face[3]; hemi.intensity *= 1.7; sun.intensity *= 1.7; }
   const d = r / Math.tan(THREE.MathUtils.degToRad(14)) * (kind === 'u' ? 1.12 : 1.05);
   const dir = kind === 'u' ? new THREE.Vector3(.5, .32, 1) : new THREE.Vector3(.75, .7, 1); dir.normalize();
   cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld();

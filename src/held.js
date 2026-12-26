@@ -2,7 +2,7 @@
 // you carry one, and a bow that really draws. Everything is placed in the camera's own space (x right, y up, z towards you),
 // as a chain of poses: where the grip is, which way the weapon points, and how it is rolled.
 import * as THREE from 'three';
-import { ANIM, gearGeo } from './anim.js';
+import { ANIM, gearGeo, limb } from './anim.js';
 import { M } from './geo.js';
 import { TEAM } from './models.js';
 
@@ -28,7 +28,7 @@ const ease = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))
 
 /** Which weapon a kind of soldier holds, and whether he has a shield. */
 function kit(u) {
-  const d = ANIM.kinds[ANIM.mounts[u.type]?.[1] || u.type]; if (u.d.ship || u.d.fly || u.d.beast || u.d.cls === 'siege' || (!d && !u.d.hero)) return null;
+  const d = ANIM.kinds[ANIM.mounts[u.type]?.[1] || u.type]; if (u.d.ship || u.d.fly || u.d.beast || u.d.cls === 'siege' || (!d && !u.d.hero)) return null; if (u.d.pulse) return ANIM.rigs.ironclad ? { w: 'arm', shield: '' } : null;
   const all = [...(d?.gear || []), ...(d?.tools || [])], w = d?.ranged === 'bow' ? 'bow' : all.find(n => SWORDS[n] || SET[n] || n === 'axe' || n === 'bigaxe' || n === 'xbow') || (d?.model === 'brute' ? 'bigaxe' : 'greatsword');
   return { w, more: all.includes('magazine') ? 'magazine' : '', shield: d?.parts?.includes('Shield') ? (u.type === 'legion' ? 'scutum' : 'heater') : '', arm: u.d.magic || u.d.heal ? 'cloth' : u.type === 'peasant' || u.type === 'berserker' || u.type === 'centaur' || u.type === 'troll' || u.type === 'demon' ? 'bare' : (u.d.arm || 0) >= 2 || u.d.hero ? 'steel' : 'leather' };
 }
@@ -53,6 +53,10 @@ export class HeldWeapon {
     const king = k.w === 'kingsword', steel = S(0xd6ccb8, .9, .34, { envMapIntensity: 1 }), brass = S(0xb58d3d, .9, .36), dark = S(0x33241a, 0, .75), wood = S(0x6d4b2d, 0, .7), team = S(TEAM[u.team] ?? 0x888888, 0, .8);
     const hero = u.d.hero && !u.d.magic, glove = k.arm === 'bare' ? S(0xb98a68, 0, .62) : k.arm === 'steel' ? S(hero ? 0x3f444f : 0x8d9299, .85, .4) : S(0x4a3221, 0, .78), leather = S(0x3e2a1c, 0, .8);
     const sw = SWORDS[k.w]; g.add(w);
+    if (k.w === 'arm') { // the Ironclad: his own cannon, cut out of the figure and seen from behind; the barrel slides on its own
+      const cut = (bones, to) => { const L = limb('ironclad', TEAM[u.team] ?? 0x888888, bones), pics = pbr ? { roughnessMap: L.mr, metalnessMap: L.mr, normalMap: L.nmap, normalScale: L.nscale, roughness: 1, metalness: 1 } : {}; add(to, L.body, S(0xffffff, 1, 1, { map: L.map, vertexColors: true, ...pics })); const m = new THREE.MeshBasicMaterial({ vertexColors: true }); mats.push(m); add(to, L.glow, m); return m; };
+      const turn = new THREE.Group(), b = this.barrel = new THREE.Group(); turn.rotation.y = Math.PI; turn.scale.setScalar(.6); turn.position.set(-.79 * .6, -1.7 * .6, 0); w.add(turn); cut(['foreR', 'gFore'], turn); turn.add(b); this.coils = cut(['barrel', 'gBarrel'], b); g.traverse(o => { o.castShadow = o.receiveShadow = false; o.frustumCulled = false; }); this.hands = []; this.sh = null; this.a.scene.add(g); return;
+    }
     if (sw) { // sword: blade, guard with down-swept arms, bound grip, pommel
       const [L, W, G] = sw; add(w, bladeGeo(L, W), steel, 0, .1, 0); add(w, new THREE.BoxGeometry(.1, .032, .042), brass, 0, .085, 0); const gw = king || k.w === 'greatsword' ? .19 : .1;
       if (k.w !== 'gladius') for (const s of [-1, 1]) { add(w, new THREE.CylinderGeometry(.011, .016, gw, 8), brass, s * (gw / 2 + .04), .075, 0, 0, 0, s * 1.42); add(w, new THREE.SphereGeometry(.02, 10, 8), brass, s * (gw + .045), .062, 0); }
@@ -92,7 +96,10 @@ export class HeldWeapon {
     const cam = this.a.camera, g = this.g, T = this.a.game.time, set = SET[k.w] || SWORD, C = this.cur, e = 1 - Math.exp(-dt * 10), sp = u.speedNow || 0; g.position.copy(cam.position); g.quaternion.copy(cam.quaternion);
     this.sway.x += (Math.max(-.09, Math.min(.09, dyaw * 1.6)) - this.sway.x) * e; this.sway.y += (Math.max(-.07, Math.min(.07, -dpitch * 1.4)) - this.sway.y) * e; // it trails a little behind as you turn
     this.step = (this.step || 0) + sp * dt * 2.1; const bob = Math.min(1, sp / 4), bx = Math.sin(this.step) * .014 * bob, by = -Math.abs(Math.cos(this.step)) * .018 * bob + Math.sin(T * 1.7) * .003; this.blk += ((u.blocking ? 1 : 0) - this.blk) * (1 - Math.exp(-dt * 18));
-    if (k.w === 'bow') {
+    if (k.w === 'arm') { // the coils charge up, the barrel runs back, the whole arm is thrown up and settles again
+      const t = u.swingT, up = t < 0 ? 1 + t / (u.blowW || .28) : 0, kick = t >= 0 && t < 1.2 ? Math.min(1, t / .04) * Math.exp(-Math.max(0, t - .04) * 5) : 0, back = t < 0 ? 0 : t < .1 ? Math.min(1, t / .035) : 1 - ease(.1, .55, t), low = ease(.6, 1, sp / (u.d.spd * 1.45)) * .4, heat = t < 0 ? 1 + 1.6 * up : .28 + 1.9 * Math.exp(-t * 14) + .72 * ease(.45, 1, u.drawK ?? 1);
+      this.w.position.set(.4 + bx * 1.6 + this.sway.x, -.36 + by * 1.8 + this.sway.y + kick * .05 - low * .14, -.3 + kick * .13); this.w.rotation.set(kick * .16 - low * .35, .06 + low * .12, -kick * .04); this.barrel.position.z = -.24 * back; this.coils.color.setScalar(heat);
+    } else if (k.w === 'bow') {
       const t = u.swingT, draw = u.cd > u.d.cd * .72 ? 0 : (u.drawK || 0) * (.35 + .65 * (u.aimK || 0)), pull = this.pullK = (this.pullK || 0) + (draw - (this.pullK || 0)) * (t < .12 ? 1 : 1 - Math.exp(-dt * 14)), z = this.nockZ + .02 + pull * .2; this.w.position.set(-.17 + bx + this.sway.x, -.13 + by + this.sway.y, -.7 + (t >= 0 && t < .12 ? -.03 : 0)); this.w.rotation.set(0, 0, -.3);
       this.str.forEach((s, i) => { const y = (i ? -1 : 1) * this.nockY, dy = -y, dz = z - this.nockZ, l = Math.hypot(dy, dz); s.position.set(0, y / 2, (this.nockZ + z) / 2); s.scale.y = l; s.rotation.x = Math.atan2(dz, dy); }); this.arrow.position.set(.012, .012, z); this.arrow.visible = pull > .02 || u.cd <= 0; this.pull.position.set(.012, 0, z + .015);
     } else if (k.w === 'xbow') { const t = u.swingT, kick = t >= 0 && t < .25 ? (1 - t / .25) ** 2 : 0, r = u.d.cd > 1.5 ? u.drawK ?? 1 : 1, low = ease(.12, .3, r) * (1 - ease(.62, .86, r)), tug = Math.max(0, Math.sin((r - .3) / .3 * Math.PI)) * (r > .3 && r < .6 ? 1 : 0); // after a shot he spans it again: nose down, a haul on the string, and up

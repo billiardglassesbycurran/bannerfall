@@ -125,6 +125,29 @@ export class FX {
     for (let i = 0; i < 7; i++) this.glow.add(x, y, z, dx * R(2, 7) + R(-.6, .6), R(-.2, .8), dz * R(2, 7) + R(-.6, .6), R(.08, .18), R(.5, .9), .2, 1, R(.6, .85), .25, 1, 0, 3);
     for (let i = 0; i < 9; i++) this.soft.add(x + dx * R(.2, 1.4), y + R(-.1, .3), z + dz * R(.2, 1.4), dx * R(.8, 2.6) + R(-.3, .3), R(.2, .7), dz * R(.8, 2.6) + R(-.3, .3), R(1.8, 3.2), .6, 2.4, .84, .83, .8, .55, 0, .9);
   }
+  /** The Ironclad's cannon (God mode): a flash of cold light, a ring of it round the muzzle, a breath of steam. (dx, dz) = the way it points. */
+  pulse(x, y, z, dx, dz) {
+    for (let i = 0; i < 6; i++) this.glow.add(x, y, z, dx * R(1, 6), R(-.3, .3), dz * R(1, 6), R(.07, .16), R(.7, 1.15), .2, .4, R(.8, 1), 1.2, 1, 0, 3);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, s = R(3, 4), c = Math.cos(a) * s; this.glow.add(x, y, z, dz * c + dx, Math.sin(a) * s, -dx * c + dz, R(.14, .22), .26, .06, .35, .85, 1.1, 1, 0, 4); }
+    for (let i = 0; i < 4; i++) this.soft.add(x + dx * R(.1, .7), y, z + dz * R(.1, .7), dx * R(.5, 1.6) + R(-.2, .2), R(.3, .8), dz * R(.5, 1.6) + R(-.2, .2), R(.7, 1.2), .3, 1.3, .78, .86, .9, .34, 0, 1);
+  }
+  /** One unbroken streak from where the bolt was a moment ago to where it is now, with a hot head and a few sparks: as dense at 30 pictures a second as at 120. */
+  pulseTrail(p, was) {
+    const dx = p.x - was.x, dy = p.y - was.y, dz = p.z - was.z, l = Math.hypot(dx, dy, dz); if (l < .01) return; const n = Math.min(12, Math.ceil(l / .15));
+    for (let i = 0; i < n; i++) { const k = (i + 1) / n; this.glow.add(was.x + dx * k, was.y + dy * k, was.z + dz * k, 0, 0, 0, .09 + .07 * k, .36, .04, .16, .62, 1, .5, 0, 0); }
+    this.glow.add(p.x, p.y, p.z, 0, 0, 0, .05, .8, .5, .3, .8, 1.1, .8, 0, 0);
+    if (Math.random() < l * .8) this.glow.add(p.x, p.y, p.z, R(-.9, .9), R(-.6, .9), R(-.9, .9), R(.2, .4), .1, .03, .6, .95, 1.2, 1, 1, 1);
+  }
+  /** Its shell bursts at (x, y, z), `h` = the ground there: a ball of light, a ring along the ground, arcs and glowing bits. */
+  surge(x, y, z, h) {
+    this.glow.add(x, y, z, 0, 0, 0, .16, 3.4, 1.2, .5, .9, 1.2, 1, 0, 0);
+    for (let i = 0; i < 16; i++) { const a = R(0, 6.28), s = R(1, 4.5); this.glow.add(x, y, z, Math.cos(a) * s, R(-.5, 3.4), Math.sin(a) * s, R(.2, .42), R(.7, 1.1), .15, .22, R(.6, .85), 1.1, 1, 1, 2.8); }
+    for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, s = R(6, 7.5); this.glow.add(x, h + .2, z, Math.cos(a) * s, R(0, .3), Math.sin(a) * s, R(.22, .32), .45, .1, .3, .8, 1.1, 1, 0, 3.5); }
+    for (let i = 0; i < 12; i++) this.glow.add(x, y, z, R(-3.5, 3.5), R(2, 6), R(-3.5, 3.5), R(.4, .8), .13, .04, .7, .97, 1.2, 1, 9, .5);
+    for (let i = 0; i < 2; i++) { const a = R(0, 6.28), r = R(1.2, 2.1); this.lightning([[x, y, z], [x + Math.cos(a) * r, h + .1, z + Math.sin(a) * r]], 1); }
+    this.dust(x, h, z, 9, 1.8); for (let i = 0; i < 3; i++) this.smoke(x, h + .3, z, .24, .9);
+    if (this.hAt) { const Z = this.zones || (this.zones = []); while (Z.length > 24) this.dropZone(Z.shift()); Z.push({ kind: 'scorch', x, z, y: h, r: 1.1, t: 0, burn: 0, life: 18, op: .7, mesh: this.patch(x, z, 1.1, 0x15110c, .7) }); }
+  }
   ember(x, y, z) { this.glow.add(x, y, z, R(-.5, .5), R(1, 2.5), R(-.5, .5), R(.8, 1.4), .12, .05, 1, .6, .2, 1, .5, .5); }
   sparks(x, y, z, n = 6) { for (let i = 0; i < n; i++) this.glow.add(x, y, z, R(-2, 2), R(.5, 3), R(-2, 2), R(.15, .35), .14, .04, 1, R(.75, .95), .4, 1, 9, 2); }
   dust(x, y, z, n = 10, spread = 1.5, tint = [.55, .48, .38]) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), s = R(.5, 1) * spread; this.soft.add(x + Math.cos(a) * .3, y + .2, z + Math.sin(a) * .3, Math.cos(a) * s, R(.2, .9), Math.sin(a) * s, R(1, 2), .6, 2.2, tint[0], tint[1], tint[2], .5, -.1, 1.5); } }
@@ -146,16 +169,16 @@ export class FX {
   /** Ice on a frozen soldier. */
   ice(x, y, z) { for (let i = 0; i < 4; i++) this.glow.add(x + R(-.35, .35), y + R(.1, 1.7), z + R(-.35, .35), 0, R(-.1, .2), 0, R(.4, .8), .22, .08, .6, .85, 1, .9, 0, 1); }
   /** Chain Lightning: a jagged white-blue arc through the points [[x,y,z],...], fading in a fraction of a second. */
-  lightning(pts) {
+  lightning(pts, small) {
     if (!this.zaps) { this.zaps = []; this.zapMat = new THREE.LineBasicMaterial({ color: 0xbfe4ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); }
     for (let k = 0; k < 2; k++) { // two strands, each a different jagged path
       const v = [];
       for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], n = 7; for (let j = 0; j <= n; j++) { const f = j / n, w = j === 0 || j === n ? 0 : .45; v.push(a[0] + (b[0] - a[0]) * f + R(-w, w), a[1] + (b[1] - a[1]) * f + R(-w, w), a[2] + (b[2] - a[2]) * f + R(-w, w)); } }
-      if (!k) for (let i = 0; i < v.length; i += 3) this.glow.add(v[i], v[i + 1], v[i + 2], 0, 0, 0, R(.2, .3), .5, .2, .7, .85, 1, .9, 0, 0); // a glowing core along the bolt (lines are only a pixel wide)
+      if (!k && !small) for (let i = 0; i < v.length; i += 3) this.glow.add(v[i], v[i + 1], v[i + 2], 0, 0, 0, R(.2, .3), .5, .2, .7, .85, 1, .9, 0, 0); // a glowing core along the bolt (lines are only a pixel wide)
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
       const line = new THREE.Line(geo, this.zapMat.clone()); line.frustumCulled = false; this.scene.add(line); this.zaps.push({ line, t: 0, life: .35 + k * .1 });
     }
-    for (const p of pts.slice(1)) for (let i = 0; i < 5; i++) this.glow.add(p[0], p[1], p[2], R(-2, 2), R(0, 2), R(-2, 2), R(.15, .3), .4, .05, .75, .9, 1, 1, 0, 2);
+    if (!small) for (const p of pts.slice(1)) for (let i = 0; i < 5; i++) this.glow.add(p[0], p[1], p[2], R(-2, 2), R(0, 2), R(-2, 2), R(.15, .3), .4, .05, .75, .9, 1, 1, 0, 2);
   }
   /** A patch painted on the ground that follows the terrain (same grid as the land), fading at a ragged edge. `hAt` = heightAt (set by main.js). */
   patch(x, z, r, hex, opacity) {

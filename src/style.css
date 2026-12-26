@@ -253,6 +253,7 @@ label.set input:disabled { opacity:.35; }
   #top { gap:7px; font-size:12.5px; } .res { min-width:0; gap:3px; } #clock, #ver, #info { display:none; }
   #top #bGod { margin-left:auto; } #top .btn.sm { min-width:44px; padding:0 6px; }
 }
+#godN .btn { min-width:44px; min-height:44px; } #godFor { display:inline-flex; gap:6px; margin-left:8px; } #godFor.hide { display:none; } #godFor .btn.on[data-side='1'] { background:linear-gradient(#a03a2a, #6a1f16); border-color:#ff9a7a; }
 #godU { display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-top:4px; }
 #godU .btn { min-width:0; min-height:58px; padding:3px; font-size:11px; flex-direction:column; } #godU .btn.on { border-color:#ffe066; box-shadow:0 0 0 2px rgba(255,224,102,.45); }
 #godU .btn .bi { width:28px; height:28px; }

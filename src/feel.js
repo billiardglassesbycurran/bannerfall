@@ -8,7 +8,7 @@ import { heightAt, WL } from './world.js';
 
 const STONEWORK = { castle: 1, tower: 1, walltower: 1 }, EARTH = [.45, .35, .24], GRIT = [.6, .58, .54];
 // Seconds from the last blow until the body reaches the ground, for every way to fall (measured; the falls themselves are in anim.js).
-const LANDS = { d_back: .66, d_fwd: .78, d_left: .56, d_right: .76, gs_death: .86, gs_death2: 1.06, ss_death: 1.22 };
+const LANDS = { d_back: .66, d_fwd: .78, d_left: .56, d_right: .76, gs_death: .86, gs_death2: 1.06, ss_death: 1.22, DeathFall: 1.76 };
 function lands(u) { const B = u.batch, L = B.D?.[u.fell || ''], d = L?.length && L[(u.slot * 5 + B.ci[u.slot]) % L.length]; return LANDS[d?.c?.name] ?? (u.d.horse ? .55 : .4); }
 export class Feel {
   constructor(app) {
@@ -59,7 +59,7 @@ export class Feel {
     const a = this.a, g = a.game, fx = a.fx; if (!src) return; // (burning ground)
     if (src.kind !== 'res' && (t.team === 0 || src.team === 0 || g.puppet)) { this.heat = Math.min(40, this.heat + 1); a.lastFight = g.time; } // the music warms up (not for a hunt)
     if (this.far(t.x, t.z) > (a.mode === 'pov' ? 45 : 30 + a.rts.dist) || (t.team && this.unseen(t.x, t.z))) return;
-    const d = src.d || {}, melee = d.melee || src.kind === 'res', own = d.stone || d.cannon || d.fire || d.magic; // stones, cannon balls, flames and spells bring their own sounds
+    const d = src.d || {}, melee = d.melee || src.kind === 'res', own = d.stone || d.cannon || d.fire || d.magic || d.pulse; // stones, cannon balls, flames and spells bring their own sounds
     if (t.kind === 'bld') { // on the wall that faces the attacker, not in the middle of the house
       const dx = (src.x ?? t.x) - t.x, dz = (src.z ?? t.z) - t.z, k = Math.min(1, (t.size || 2) * .5 / (Math.max(Math.abs(dx), Math.abs(dz)) || 1)), x = t.x + dx * k, z = t.z + dz * k, y = t.y + .7 + Math.random() * .8;
       const L = t.d.wall ? g.look(t.team) : null, stone = STONEWORK[t.type] || (L && !t.d.fence && (L.stone || L.castle));
@@ -75,10 +75,11 @@ export class Feel {
   }
   /** Somebody falls. The body is heard when it reaches the ground. */
   death(u) {
-    const a = this.a, fx = a.fx, big = u.d.fly || u.scale > 1.5; if (this.unseen(u.x, u.z)) return;
+    const a = this.a, fx = a.fx, big = u.d.fly || u.scale > 1.4; if (this.unseen(u.x, u.z)) return;
     if (u.d.ship) { a.sfx('collapse', u.x, u.z, .6); a.sfx('splash', u.x, u.z); fx.splash(u.x, WL, u.z, 24); }
     else if (u.d.cls === 'siege') { a.sfx('collapse', u.x, u.z, .5); fx.dust(u.x, u.y, u.z, 12, 1.4); }
     else setTimeout(() => { a.sfx(big ? 'collapse' : 'fall', u.x, u.z, big ? .7 : .9); if (this.far(u.x, u.z) < 50) fx.dust(u.x, u.y, u.z, big ? 20 : u.d.horse ? 8 : 4, big ? 2 : .6); if (big) a.shake(.4, u.x, u.z); }, u.d.fly ? 900 : lands(u) * 1000);
+    if (u.d.pulse) for (const [s, n] of [[.1, 9], [.45, 6], [.8, 10], [1.76, 14]]) setTimeout(() => { if (this.far(u.x, u.z) > 60) return; fx.sparks(u.x, u.y + (s > 1 ? .5 : 1.9), u.z, n); fx.smoke(u.x, u.y + 1, u.z, .18, .8); if (s === .8) a.sfx('stomp', u.x, u.z, 1); }, s * 1000); // (his furnace gives out, he goes down on his knees, and then on his face)
     if (!u.d.hero) return; a.shake(.5, u.x, u.z);
     if (u === a.game.hero) { a.hud.ping(u.x, u.z); a.lastAlert = { x: u.x, z: u.z, kind: 'danger', pri: 2, t: performance.now() }; a.sfx('toll', undefined, undefined, .8); this.buzz([60, 50, 150]); }
   }
@@ -113,6 +114,11 @@ export class Feel {
     if (me?.alive && me.hp < me.maxHp * .28 && (this.beat = (this.beat || 0) - real) <= 0) { this.beat = .75 + 1.8 * me.hp / me.maxHp; a.sfx('heart'); }
     // hooves under you: an even trot, or the three beats and a leap of a gallop, by the ground covered (on foot: app.onStep, from the feet themselves)
     if (me?.alive && me.d.horse && !me.onShip && me.speedNow > .8 && (this.hoof -= real * me.speedNow) <= 0) { this.beatN = (this.beatN + 1) % 3; this.hoof = me.speedNow > 4 ? (this.beatN ? .75 : 1.9) : .95; a.sfx('hoof', me.x, me.z, .3 + me.speedNow * .04); }
+    // an Ironclad's footfalls, from the feet themselves: the left one lands as his walk begins, the right one half way through
+    for (const u of g.units) if (u.d.pulse && u.alive && u.speedNow > .3) {
+      const c = u.batch.was?.[u.slot], p = c?.pace === 0 && u.batch.cur[u.slot] === c.start ? (u.batch.t[u.slot] / c.dur * 2 | 0) : -1; if (p === u.footP) continue; u.footP = p; const d = this.far(u.x, u.z); if (p < 0 || d > 60 || this.unseen(u.x, u.z)) continue;
+      a.sfx('stomp', u.x, u.z, u === me ? .8 : .6); a.fx.dust(u.x, u.y, u.z, 3, .8); if (d < 14) a.shake(u === me ? .07 : .05, u.x, u.z);
+    }
     if ((this.t -= real) > 0) return; this.t = .25;
     if ((this.wingT = (this.wingT || 0) - .25) <= 0) { const u = g.units.find(u => u.air && u.alive && !u.fowHidden && this.far(u.x, u.z) < 35); if (u) { this.wingT = 1; a.sfx('wing', u.x, u.z, .5); } } // great wings beating
     // night falls: one soft stroke of a bell, then crickets instead of birds

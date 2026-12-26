@@ -30,7 +30,7 @@ export function later(color, shadows, more) {
   const d = [false, true].map(tinted => many(cast(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), M.cloth), tinted)); d.push(one(cast(dark(), M.cloth)), one(cast(dark(), { map, side: THREE.FrontSide, alphaTest: 0 })), many(cast(dark(), { map, side: THREE.FrontSide, alphaTest: 0 })), many(cast(dark(), planks)));
   for (const m of [...models(), ...Object.values(NAT.props || {}).flat().map(p => p.mat), ...(NAT.stump ? [NAT.stump.mat] : [])]) add(m); l.push(...solid); d.push(...cut);
   const seen = new Set(); for (const k in ANIM.kinds) { // one unit for each sort of figure (with or without a picture, a relief picture, cut-out hair...)
-    const def = ANIM.kinds[k], rig = ANIM.rigs[def.model], sort = rig && [!!rig.map, !!rig.nmap, rig.alphaTest, rig.double].join(); if (!rig || seen.has(sort)) continue; seen.add(sort);
+    const def = ANIM.kinds[k], rig = ANIM.rigs[def.model], sort = rig && [!!rig.map, !!rig.nmap, !!rig.mr, rig.alphaTest, rig.double].join(); if (!rig || seen.has(sort)) continue; seen.add(sort);
     const m = unitMaterial(rig, def, color); l.push(many(m)); d.push(many(cast(shadowMaterial(rig), m)));
     l.push(one(unitMaterial(rig, def, color, { bones: { value: null }, tool: { value: 0 } }))); // (the same one when you play as him: live.js)
   }

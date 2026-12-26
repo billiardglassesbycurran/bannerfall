@@ -39,7 +39,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.61.0';
+  window.BF_VERSION = '0.62.0';
   // The server is busy for a moment and one file doesn't come: start over by itself, twice at most, before the player is told. False = no more tries.
   window.BF_AGAIN = function () {
     try {
@@ -114,7 +114,7 @@
   <button class="btn" id="godAge">&#9733; Next age now</button>
   </div></div><div class="gcol">
   <div class="gsec">Summon <small>pick, then tap the map</small></div>
-  <div class="row" id="godN"><button class="btn sb on" data-n="1">&times;1</button><button class="btn sb" data-n="5">&times;5</button><button class="btn sb" data-n="10">&times;10</button></div>
+  <div class="row" id="godN"><button class="btn sb on" data-n="1">&times;1</button><button class="btn sb" data-n="5">&times;5</button><button class="btn sb" data-n="10">&times;10</button><span id="godFor"><button class="btn sb on" data-side="0">Mine</button><button class="btn sb" data-side="1">Enemy</button></span></div>
   <div id="godU"></div>
   </div></div>
 </div>

@@ -6,12 +6,12 @@ const MUSIC = { menu: ['menu'], calm: ['calm_0', 'calm_1', 'calm_2'], war: ['war
 // How much every track is turned up or down (measured: the peaceful ones were up to 8 dB louder than the battle ones).
 const TRACK = { menu: 2.2, calm_0: .6, calm_1: .27, calm_2: .42, war_0: 1.05, war_1: 1.3, war_2: 1.15 };
 const LAYER = { cannon: 1, boom: 1, collapse: 1 }; // recorded clip + the generated low rumble underneath
-const SFX_RATE = { arrow: [.9, 1.15], clang: [.92, 1.1], thud: [.9, 1.1], chop: [.9, 1.12], knock: [.9, 1.12], stone: [.9, 1.1], step: [.9, 1.12], hoof: [.92, 1.1], fall: [.88, 1.08], thunk: [.88, 1.15], swing: [.93, 1.08], victory: [1, 1], defeat: [1, 1], bells: [1, 1], toll: [1, 1] };
+const SFX_RATE = { arrow: [.9, 1.15], clang: [.92, 1.1], thud: [.9, 1.1], chop: [.9, 1.12], knock: [.9, 1.12], stone: [.9, 1.1], step: [.9, 1.12], hoof: [.92, 1.1], stomp: [.9, 1.08], pulse: [.95, 1.06], surge: [.92, 1.08], servo: [.94, 1.1], fall: [.88, 1.08], thunk: [.88, 1.15], swing: [.93, 1.08], victory: [1, 1], defeat: [1, 1], bells: [1, 1], toll: [1, 1] };
 // How loud each sound should be (dB; the rest: -19), and the least time between two of the same name (s; the rest: .15).
 const LOUD = { clang: -18, crash: -15, bite: -19, growl: -17, wing: -21, thud: -18, fall: -17, thunk: -20, arrow: -21, chop: -20, knock: -20, stone: -20, click: -26, gold: -22, heavy: -17, parry: -14, kick: -15, dodge: -20, cast: -17, step: -20,
-  horn: -15, fanfare: -14, victory: -13, defeat: -14, toll: -15, bells: -17, ready: -20, deny: -22, thunder: -13, cannon: -13, boom: -13, collapse: -14, breath: -15, whoosh: -16, zap: -17, splash: -18, animal: -24, voice: -14 };
+  horn: -15, fanfare: -14, victory: -13, defeat: -14, toll: -15, bells: -17, ready: -20, deny: -22, thunder: -13, cannon: -13, boom: -13, collapse: -14, breath: -15, whoosh: -16, zap: -17, pulse: -14, surge: -14, stomp: -19, servo: -21, splash: -18, animal: -24, voice: -14 };
 const DUCK = { horn: 1.2, fanfare: 1.3, victory: 4.2, defeat: 3.4, toll: 2, bells: 5, thunder: 1.5 }; // the music steps back for these (s)
-const GAP = { thunder: 3, crash: .25, bite: .1, growl: .8, wing: .5, zap: .06, clang: .05, thud: .05, arrow: .07, knock: .09, chop: .09, click: .02, swing: .06, heavy: .1, step: .09, hoof: .07, fall: .12, thunk: .06, horn: 1.5, fanfare: 1.5, ready: .4, deny: .12 };
+const GAP = { thunder: 3, crash: .25, bite: .1, growl: .8, wing: .5, zap: .06, pulse: .06, surge: .07, stomp: .11, servo: .4, clang: .05, thud: .05, arrow: .07, knock: .09, chop: .09, click: .02, swing: .06, heavy: .1, step: .09, hoof: .07, fall: .12, thunk: .06, horn: 1.5, fanfare: 1.5, ready: .4, deny: .12 };
 /** Evens out a clip once, when it is loaded: buf.g brings its loudest fifth of a second to the loudness its name should have
  *  (rumble below 200 Hz left out: a phone cannot play it, and the ear hardly counts it). */
 function even(buf, name) {
@@ -225,9 +225,9 @@ export class Sound {
       case 'horn': for (const [f, dt] of [[196, 0], [233, .35]]) { const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.connect(out); this.tone('sawtooth', f, t + dt, .12, .5, lp); } break;
       case 'cannon': this.burst(t, .7, .9, 'lowpass', 1800, .6, out, 90); this.tone('sine', 62, t, .55, .7, out, 34); this.burst(t + .02, .3, .12, 'highpass', 2500, .5, out); break;
       case 'thunder': this.burst(t, .6, 2.6, 'lowpass', 500, .4, out, 60); this.tone('sine', 40, t + .05, .4, 2, out); break;
-      case 'zap': this.tone('sine', 1400 * r, t, .1, .14, out, 420); this.burst(t, .08, .12, 'bandpass', 2600, 2, out, 1200); break; // a magic bolt
+      case 'pulse': case 'zap': this.tone('sine', 1400 * r, t, .1, .14, out, 420); this.burst(t, .08, .12, 'bandpass', 2600, 2, out, 1200); break; // a magic bolt
       case 'whoosh': this.burst(t, .3, .55, 'bandpass', 500, 1.2, out, 1800); this.tone('sine', 140, t, .12, .5, out, 260); break; // a fireball on its way
-      case 'boom': this.burst(t, .55, .8, 'lowpass', 1400, .6, out, 110); this.tone('sine', 75, t, .4, .6, out, 40); break; // the fireball bursts
+      case 'surge': case 'boom': this.burst(t, .55, .8, 'lowpass', 1400, .6, out, 110); this.tone('sine', 75, t, .4, .6, out, 40); break; // the fireball bursts
       case 'freeze': for (const [f, a] of [[2100, .07], [3150, .05], [4700, .04]]) this.tone('sine', f * r, t, a, .6, out, f * .7); this.burst(t, .22, .5, 'highpass', 4000, .7, out); break; // ice cracking outward
       case 'crack': this.burst(t, .6, .35, 'highpass', 1800, .5, out, 500); this.burst(t + .03, .35, .9, 'lowpass', 700, .5, out, 80); break; // a lightning strike
       case 'swing': case 'heavy': { const h = name === 'heavy'; this.burst(t, h ? .4 : .3, h ? .3 : .2, 'bandpass', h ? 420 : 750, 1.1, out, h ? 1300 : 2300); break; } // a blade through the air
@@ -235,7 +235,7 @@ export class Sound {
       case 'kick': this.burst(t, .4, .1, 'lowpass', 420, .8, out); this.tone('sine', 120, t, .35, .13, out, 60); break;
       case 'dodge': this.burst(t, .16, .22, 'bandpass', 1600, .8, out, 700); break;
       case 'cast': this.tone('sine', 330 * r, t, .1, .5, out, 990); this.tone('sine', 495 * r, t, .06, .5, out, 1480); this.burst(t, .08, .45, 'bandpass', 900, 1.5, out, 3200); break; // magic gathering
-      case 'step': this.burst(t, .25, .07, 'lowpass', 700 * r, .7, out); break;
+      case 'stomp': case 'step': this.burst(t, .25, .07, 'lowpass', 700 * r, .7, out); break;
       case 'hoof': this.burst(t, .3, .08, 'lowpass', 500 * r, .9, out); this.tone('sine', 130 * r, t, .2, .06, out, 75); break;
       case 'fall': this.burst(t, .4, .2, 'lowpass', 420 * r, .8, out); this.tone('sine', 90, t, .25, .15, out, 50); this.burst(t + .06, .06, .1, 'highpass', 3000, .7, out); break; // a body in armour
       case 'thunk': this.tone('triangle', 330 * r, t, .2, .05, out, 170); this.burst(t, .14, .04, 'bandpass', 1500, 1, out); break; // an arrow strikes home

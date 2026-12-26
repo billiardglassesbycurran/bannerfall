@@ -249,7 +249,7 @@ app.fx = fx; app.sound = sound;
 // sound volume falls off with distance from what you're looking at
 const earDist = (x, z) => { const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; return Math.hypot(x - f.x, z - f.z); };
 /** Blood & gore: who bleeds (people, horses, beasts; not ships, siege engines or war machines). */
-const bleeds = u => !u.d.ship && u.d.cls !== 'siege' && !['warwagon', 'battlecar', 'skeleton'].includes(u.type);
+const bleeds = u => !u.d.ship && u.d.cls !== 'siege' && !['warwagon', 'battlecar', 'skeleton', 'ironclad'].includes(u.type);
 /** Animal calls: louder the closer they are, and panned left/right by where they are on screen. */
 const earPan = (x, z) => { const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus, e = camera.matrixWorld.elements, dx = x - f.x, dz = z - f.z; return (dx * e[0] + dz * e[2]) / Math.max(8, Math.hypot(dx, dz)); };
 app.call = (name, x, z, vol = 1) => { const R = app.mode === 'pov' ? 55 : 45 + rts.dist, k = Math.max(0, 1 - earDist(x, z) / R); sound.animal(name, vol * k * k * 1.4, earPan(x, z)); };
@@ -324,7 +324,7 @@ function voiceRole(u) {
 }
 function speak(u, kind) {
   if (!u || !app.settings.voice) return;
-  if (u.type === 'griffon') { app.call('eagle', u.x, u.z); return; } if (u.type === 'barghest') { app.sfx('growl', u.x, u.z); return; }
+  if (u.type === 'griffon') { app.call('eagle', u.x, u.z); return; } if (u.type === 'barghest') { app.sfx('growl', u.x, u.z); return; } if (u.type === 'ironclad') { app.sfx('servo', u.x, u.z); return; }
   const role = voiceRole(u); if (role && sound.voice(role, kind)) return; // recorded voices; the device's speech is the fallback
   if (u.d.god) return; // never a human voice for creatures
   const set = u.d.hero ? LINES.hero : u.type === 'peasant' || u.d.ship ? LINES.civ : LINES.mil, list = set[kind] || set.select;
@@ -342,7 +342,7 @@ app.order = (ent, x, z) => {
 app.setPending = p => {
   app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
   $('ptxt').classList.remove('bad'); $('pok').classList.remove('dis'); offerAnother(null);
-  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? `${isTouch ? 'Tap' : 'Click'} where to attack` : p.type === 'patrol' ? `${isTouch ? 'Tap' : 'Click'} the far end of the patrol` : p.type === 'repair' ? `${isTouch ? 'Tap' : 'Click'} a damaged building` : p.type === 'unload' ? `${isTouch ? 'Tap' : 'Click'} the shore to land your troops` : p.type === 'spawn' ? `${isTouch ? 'Tap' : 'Click'} the map to summon ${godN > 1 ? godN + ' ' + UD[p.unit].plural : an(UD[p.unit].name)} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
+  $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? `${isTouch ? 'Tap' : 'Click'} where to attack` : p.type === 'patrol' ? `${isTouch ? 'Tap' : 'Click'} the far end of the patrol` : p.type === 'repair' ? `${isTouch ? 'Tap' : 'Click'} a damaged building` : p.type === 'unload' ? `${isTouch ? 'Tap' : 'Click'} the shore to land your troops` : p.type === 'spawn' ? `${isTouch ? 'Tap' : 'Click'} the map to summon ${godN > 1 ? godN + (p.foe ? ' enemy ' : ' ') + UD[p.unit].plural : p.foe ? 'an enemy ' + UD[p.unit].name : an(UD[p.unit].name)} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
 };
 /** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
 app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
@@ -463,7 +463,7 @@ app.pendingAt = (x, z, ent, shift) => {
     const peas = app.sel.filter(e => e.kind === 'unit' && e.type === 'peasant' && e.alive);
     if (ent && ent.kind === 'bld' && ent.team === 0 && ent.built && ent.hp < ent.maxHp) { for (const u of peas) g.setTask(u, { type: 'repair', b: ent }); showMarker(x, z, 0x9dff8a); }
     else app.toast('Pick one of your damaged buildings.', 2);
-  } else if (p.type === 'spawn') { const t = p.unit, n = godN; loadLazy().then(() => app.game === g && g.cheatSpawn(0, t, x, z, n)); showMarker(x, z, 0xffe066); app.sfx('horn'); return; // keep summoning until ✕
+  } else if (p.type === 'spawn') { const t = p.unit, n = godN, side = p.foe && !g.pvp ? 1 : 0; loadLazy().then(() => app.game === g && g.cheatSpawn(side, t, x, z, n)); showMarker(x, z, side ? 0xff6a4a : 0xffe066); app.sfx('horn'); return; // keep summoning until ✕
   } else if (p.type === 'unload') { g.setTask(p.ship, { type: 'unload', x, z }); showMarker(x, z, 0x8ab4ff);
   } else if (p.type === 'rally') { if (!rally.set(p.b, x, z, ent)) return; }
   app.cancelPending();
@@ -551,11 +551,12 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (kind === 'cannon') app.shake(.2, src.x, src.z);
     if (kind === 'cannon' && f && !src.d.ship) { fx.muzzle(f.x, f.y, f.z, Math.sin(src.yaw), Math.cos(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // bombard: flash and smoke from the muzzle
     if (kind === 'cannon' && f) { fx.muzzle(f.x, f.y, f.z, Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * Math.cos(src.yaw), Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * -Math.sin(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // BOOM: flash and smoke from the gun port
+    if (kind === 'pulse' && f) { const l = Math.hypot(t.x - f.x, t.z - f.z) || 1; app.shake(.1, src.x, src.z); if (!(src === pov.unit && pov.first)) fx.pulse(f.x, f.y, f.z, (t.x - f.x) / l, (t.z - f.z) / l); app.sfx('pulse', f.x, f.z, 1); return; }
     if (kind === 'magic') { app.sfx('zap', src.x, src.z, .7); if (f) fx.trail(f.x, f.y, f.z); return; }
     if (kind === 'stone') app.sfx('thud', src.x, src.z, .6); else if (Math.random() < .5) app.sfx('arrow', src.x, src.z, .5);
   };
-  g.onTrail = (kind, p) => fx.trail(p.x, p.y, p.z, kind === 'fireball');
-  g.onSplash = (x, z, kind) => { app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
+  g.onTrail = (kind, p, was) => kind === 'pulse' ? fx.pulseTrail(p, was) : fx.trail(p.x, p.y, p.z, kind === 'fireball');
+  g.onSplash = (x, z, kind, y) => { if (kind === 'pulse') { const h = Math.max(heightAt(x, z), WL); app.shake(.3, x, z); fx.surge(x, Math.max(h + .5, y ?? 0), z, h); app.sfx('surge', x, z, 1); return; } app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
   g.onDestroyed = b => { fx.ruins.fall(b, g.time - (b.hitT ?? -99) < 8, g.look(b.team)); feel.down(b); app.shake(b.d.walk ? 0 : .12 + b.size * .05, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
   g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) { if (b.d.wall && !b.d.gate) app.sfx('knock', b.x, b.z); else app.sfx('chime'); } };
@@ -869,10 +870,11 @@ function begin() {
 refreshMenu();
 
 // ---------------- God mode (cheats; see Game.cheat*) ----------------
-const GOD_UNITS = ['dragon', 'griffon', 'centaur', 'barghest', 'troll', 'demon', 'skeleton', 'warwagon', 'battlecar', 'knight', 'sword', 'archer', 'catapult', 'crusader', 'legion'];
-app.godUI = {}; let godN = 1;
+const GOD_UNITS = ['ironclad', 'dragon', 'griffon', 'centaur', 'barghest', 'troll', 'demon', 'skeleton', 'warwagon', 'battlecar', 'knight', 'sword', 'archer', 'catapult', 'crusader', 'legion'];
+app.godUI = {}; let godN = 1, godSide = 0; // how many, and for whom: 0 = you, 1 = the enemy (to stage a fight; not in online games)
+const godFor = s => { godSide = s; for (const b of document.querySelectorAll('#godFor [data-side]')) b.classList.toggle('on', +b.dataset.side === s); };
 function godReset() {
-  app.godUI = {}; godN = 1; const on = !!app.game?.god?.on;
+  app.godUI = {}; godN = 1; godFor(0); const on = !!app.game?.god?.on;
   $('bGod').classList.toggle('hide', !on); $('godp').classList.add('hide');
   for (const el of document.querySelectorAll('[data-cheat]')) el.checked = false;
   for (const b of document.querySelectorAll('#godN [data-n]')) b.classList.toggle('on', b.dataset.n === '1');
@@ -882,13 +884,13 @@ function godUnits() {
   const box = $('godU'); box.innerHTML = '';
   for (const t of GOD_UNITS) {
     if (ANIM.lazy && ANIM.kinds[t]?.need && !ANIM.rigs[ANIM.kinds[t].model]) continue; // (a bought creature whose model is not here)
-    const b = document.createElement('button'); b.className = 'btn'; const p = portraitSoon('u:' + t, 0, app.game?.civKeys?.[0] || 'franks', app.game?.look ? app.game.look(0) : { age: 2 });
+    const b = document.createElement('button'); b.className = 'btn'; const p = portraitSoon('u:' + t, godSide, app.game?.civKeys?.[godSide] || 'franks', app.game?.look ? app.game.look(godSide) : { age: 2 });
     b.innerHTML = iconHtml(p) + `<span>${UD[t].name}</span>`; b.title = UD[t].desc || '';
-    b.addEventListener('click', e => { e.stopPropagation(); app.setPending({ type: 'spawn', unit: t }); $('godp').classList.add('hide'); });
+    b.addEventListener('click', e => { e.stopPropagation(); app.setPending({ type: 'spawn', unit: t, foe: godSide }); $('godp').classList.add('hide'); });
     box.appendChild(b);
   }
 }
-onBtn('bGod', () => { const p = $('godp'); const show = p.classList.contains('hide'); p.classList.toggle('hide', !show); if (show) godUnits(); });
+onBtn('bGod', () => { const p = $('godp'); const show = p.classList.contains('hide'); p.classList.toggle('hide', !show); if (show) { $('godFor').classList.toggle('hide', !!app.game?.pvp); godUnits(); } });
 onBtn('godX', () => $('godp').classList.add('hide'));
 $('godp').addEventListener('pointerdown', e => e.stopPropagation());
 for (const el of document.querySelectorAll('[data-cheat]')) el.addEventListener('change', () => {
@@ -906,6 +908,7 @@ function godShow(d) {
 }
 onBtn('godAge', () => { if (app.game?.god?.on) app.game.cheatAge(0); });
 for (const b of document.querySelectorAll('#godN [data-n]')) b.addEventListener('click', e => { e.stopPropagation(); godN = +b.dataset.n; for (const o of document.querySelectorAll('#godN [data-n]')) o.classList.toggle('on', o === b); });
+for (const b of document.querySelectorAll('#godFor [data-side]')) b.addEventListener('click', e => { e.stopPropagation(); godFor(+b.dataset.side); godUnits(); });
 $('godOn').addEventListener('change', e => { app.cfg.god = e.target.checked; try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } });
 
 // ---------------- online play (lobby, waiting for a friend, coming back: online.js; what travels between the two: net.js) ----------------

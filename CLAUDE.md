@@ -184,8 +184,11 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - Tutorial (`tutorial.js`): `STEPS` (words, `done`, `glow` = the button to light up, `mark` = where the arrow points, `always` = set up again after loading); the words follow what the player is doing, and nothing is
   ever in a hurry. `panel('Name')` finds a button by its label: a button renamed in hud.js must be renamed there too.
   `nudge.js` = reminders for beginners in the line at the bottom (Squire and mission I only; one at a time, quiet for 25 s after an alarm; a tap does it; what you have done in three games never comes again: `bf.known`).
-- God mode: `game.god` (`cheat`, `cheatAge`, `cheatSpawn`), summoned units (`god: 1` in data.js; their models are `lazy`: only loaded when such a game starts). Online only if both ticked it; never in the tutorial or the campaign.
+- God mode: `game.god` (`cheat`, `cheatAge`, `cheatSpawn`), summoned units (`god: 1` in data.js; their models are `lazy`: only loaded when such a game starts), for yourself or, not online, for the enemy (they go for your nearest man at once; `waitT` = the computer leaves them alone for 45 s). Online only if both ticked it; never in the tutorial or the campaign.
   The dragon, griffon, centaur and barghest are bought models (`../paid/creature_*.glb` in `MODELS`). Without them the free dragon flies instead (`spare`) and the others are left out of the ⚡ page (`need`).
+  `ironclad` = the high-tech trooper (a test, Dec 2026: the owner tries him against knights before deciding on a whole high-tech side; own design, never StarCraft's or Warhammer's). Built by
+  `tools/blender/ironclad.py` (shape, pictures, bones, clips; `--look DIR`, `--clips DIR` for pictures; then `lod.py`). `pulse` in data.js = his cannon (shot kind 'pulse' in game.js; `gun` = where the muzzle is: measure
+  again when the model changes), `Glow` = material that shines by itself, `maps: 1` = brings its own relief and shine, footfalls in feel.js, `limb()` in anim.js = his arm in 1st person. Meant to beat 5 swordsmen, not 7, and to lose to 3 knights.
   Flyers: `u.air` = metres above the ground right now (`alt` in data.js; claws come down to strike), use it wherever something is aimed at, drawn over or measured to them. `Crash` = their fall, spliced from three clips (`FALL`).
 
 ## Art: where it comes from and the tools that make it

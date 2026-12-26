@@ -48,7 +48,9 @@ const PACE = .5, TAU = Math.PI * 2;
 const RAZE = .34; // blades do little to timber and stone (a hero's and your own in hero view, except against a Town Hall, and any against a wall: .6): a town must not be gone before its owner has turned round, and siege engines are made for it
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
-const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }) }; // the Wizard's bolts and fireballs glow
+const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }), pulse: new THREE.MeshBasicMaterial({ color: 0xe6fcff }) }; // the Wizard's bolts and fireballs glow, and what the Ironclad's cannon fires
+/** Where the muzzle of a figure with a gun is (`gun` in data.js). */
+const gunTip = u => { const [l, h, a] = u.d.gun, k = u.scale || 1, s = Math.sin(u.yaw) * k, c = Math.cos(u.yaw) * k; return new THREE.Vector3(u.x + c * l + s * a, u.y + h * k, u.z - s * l + c * a); };
 const foot = u => u.d.ship ? WL : groundY(u.x, u.z); // how high somebody stands (u.y is only for drawing)
 export function counterMul(a, t) {
   let m = 1;
@@ -141,7 +143,8 @@ export class Game {
   /** Drop n units of any type (including dragons and war machines) at a spot. */
   cheatSpawn(team, type, x, z, n = 1) {
     if (!this.god?.on || !UD[type]) return 0; let k = 0;
-    for (let i = 0; i < n; i++) { const a = i * 2.4, d = n > 1 ? .8 + i * .25 : 0; if (this.spawnUnit(team, type, x + Math.cos(a) * d, z + Math.sin(a) * d)) k++; }
+    let goal = null, bd = 1e9; if (team && !this.pvp) for (const o of [...this.units, ...this.blds]) if (o.alive && o.team !== team && !o.boarded && (o.kind === 'unit' || o.type === 'hall')) { const d = Math.hypot(o.x - x, o.z - z); if (d < bd) { bd = d; goal = o; } }
+    for (let i = 0; i < n; i++) { const a = i * 2.4, d = n > 1 ? .8 + i * .25 : 0, u = this.spawnUnit(team, type, x + Math.cos(a) * d, z + Math.sin(a) * d); if (!u) continue; k++; if (goal) { u.waitT = this.time + 45; if (u.d.acq) this.amove(u, goal.x, goal.z); } } // (summoned as an enemy: he goes for the nearest of your men at once; the computer calls him to its army later)
     this.recount?.(); return k;
   }
   applyTech(team, key) {
@@ -762,17 +765,17 @@ export class Game {
 
   // ---------------- projectiles ----------------
   shoot(src, t, dmg, from, as) {
-    const kind = as === 'fireball' ? 'fireball' : src?.d?.fire ? 'fire' : src?.d?.cannon ? 'cannon' : src?.d?.stone ? 'stone' : src?.d?.bolt ? 'bolt' : src?.d?.magic ? 'magic' : 'arrow';
-    const f = from || (src.possessed && this.muzzle?.(src)) || new THREE.Vector3(src.x, src.y + (src.d?.fly ? (src.air || 5) + (src.d.jaw?.[0] ?? .6) : src.d?.horse ? 2.4 : src.d?.cannon ? .9 : src.d?.ship ? 1.8 : 1.5) * (src.scale || 1), src.z);
+    const kind = as === 'fireball' ? 'fireball' : src?.d?.fire ? 'fire' : src?.d?.cannon ? 'cannon' : src?.d?.stone ? 'stone' : src?.d?.bolt ? 'bolt' : src?.d?.magic ? 'magic' : src?.d?.pulse ? 'pulse' : 'arrow';
+    const f = from || (src.possessed && this.muzzle?.(src)) || (src.d?.gun && gunTip(src)) || new THREE.Vector3(src.x, src.y + (src.d?.fly ? (src.air || 5) + (src.d.jaw?.[0] ?? .6) : src.d?.horse ? 2.4 : src.d?.cannon ? .9 : src.d?.ship ? 1.8 : 1.5) * (src.scale || 1), src.z);
     if (kind === 'fire') f.addScaledVector(new THREE.Vector3(Math.sin(src.yaw), 0, Math.cos(src.yaw)), src.d.ship ? 3 : src.d.jaw?.[1] ?? 2.2); // from the dragon's jaws / the fire ship's bow
     if (kind === 'cannon' && !src.d.ship) { f.x += Math.sin(src.yaw) * 1.5; f.z += Math.cos(src.yaw) * 1.5; } // a bombard: out of the muzzle
     else if (kind === 'cannon') { const sx = Math.cos(src.yaw), sz = -Math.sin(src.yaw), side = (t.x - src.x) * sx + (t.z - src.z) * sz > 0 ? 1 : -1, al = (Math.random() - .5) * 4; f.x += sx * side * 1.5 + Math.sin(src.yaw) * al; f.z += sz * side * 1.5 + Math.cos(src.yaw) * al; } // a gun port on the side facing the target
     this.onShoot?.(src, kind, f, t);
-    const orb = kind === 'magic' || kind === 'fireball';
-    const mesh = new THREE.Mesh(orb ? orbGeo : kind === 'stone' || kind === 'fire' || kind === 'cannon' ? stoneGeo : kind === 'bolt' ? boltGeo : arrowGeo, orb ? orbMat[kind] : kind === 'cannon' ? cannonMat : M.vc); mesh.castShadow = kind === 'stone'; mesh.visible = kind !== 'fire'; if (kind === 'cannon') mesh.scale.setScalar(.45); if (kind === 'fireball') mesh.scale.setScalar(2.2); this.scene.add(mesh);
-    const d = Math.hypot(t.x - f.x, t.z - f.z), speed = kind === 'stone' ? 13 : kind === 'fire' ? 24 : kind === 'cannon' ? 28 : kind === 'bolt' ? 30 : kind === 'fireball' ? 14 : kind === 'magic' ? 20 : 22;
+    const orb = kind === 'magic' || kind === 'fireball' || kind === 'pulse';
+    const mesh = new THREE.Mesh(orb ? orbGeo : kind === 'stone' || kind === 'fire' || kind === 'cannon' ? stoneGeo : kind === 'bolt' ? boltGeo : arrowGeo, orb ? orbMat[kind] : kind === 'cannon' ? cannonMat : M.vc); mesh.castShadow = kind === 'stone'; mesh.visible = kind !== 'fire'; if (kind === 'cannon') mesh.scale.setScalar(.45); if (kind === 'fireball') mesh.scale.setScalar(2.2); if (kind === 'pulse') mesh.scale.set(.5, .5, 5); this.scene.add(mesh);
+    const d = Math.hypot(t.x - f.x, t.z - f.z), speed = kind === 'stone' ? 13 : kind === 'fire' ? 24 : kind === 'cannon' ? 28 : kind === 'bolt' ? 30 : kind === 'pulse' ? 36 : kind === 'fireball' ? 14 : kind === 'magic' ? 20 : 22;
     const miss = kind === 'cannon' ? (Math.random() - .5) * 1.6 : 0; // cannons aren't sniper rifles
-    this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, homing: kind !== 'stone' && kind !== 'fire' && kind !== 'cannon' && kind !== 'fireball', tx: t.x + miss, tz: t.z - miss, ty: (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0 + (t.air || 0)), k: 0, dur: Math.max(.25, d / speed), dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' ? 0 : kind === 'cannon' ? .08 : kind === 'bolt' ? .04 : orb ? .03 : .12) });
+    this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, homing: kind !== 'stone' && kind !== 'fire' && kind !== 'cannon' && kind !== 'fireball' && kind !== 'pulse', tx: t.x + miss, tz: t.z - miss, ty: (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0 + (t.air || 0)), k: 0, dur: Math.max(.25, d / speed), dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' ? 0 : kind === 'cannon' ? .08 : kind === 'pulse' ? 0 : kind === 'bolt' ? .04 : orb ? .03 : .12) });
   }
   /** Catapult stone lands: hurts everything nearby (friendly fire excluded) and any building it hits. */
   splash(s) {
@@ -781,7 +784,7 @@ export class Game {
     for (const b of this.blds) if (b.alive && (b.team !== s.team || s.any) && this.edgeDist({ x: s.tx, z: s.tz }, b) < .6) { this.damage(b, s.dmg, src); break; }
     if (s.kind === 'fire' || s.kind === 'fireball') for (const a of animals) if (a.alive && a.hp > 0 && Math.hypot(a.x - s.tx, a.z - s.tz) < r) hurtAnimal(a, s.dmg, src, this.time); // dragon fire catches deer too
     if (s.kind === 'fireball' && heightAt(s.tx, s.tz) > WL + .05) this.addZone('fire', s.tx, s.tz, 2.6, 6, src, s.dmg * .1); // the grass keeps burning
-    this.onSplash?.(s.tx, s.tz, s.kind);
+    this.onSplash?.(s.tx, s.tz, s.kind, s.ty);
   }
   updateShots(dt) {
     const p = new THREE.Vector3(), q = new THREE.Vector3();
@@ -791,9 +794,9 @@ export class Game {
       const k = Math.min(1, s.k), arc = Math.sin(k * Math.PI) * s.arc;
       p.set(s.f.x + (s.tx - s.f.x) * k, s.f.y + (s.ty - s.f.y) * k + arc, s.f.z + (s.tz - s.f.z) * k);
       const k2 = Math.min(1, k + .02); q.set(s.f.x + (s.tx - s.f.x) * k2, s.f.y + (s.ty - s.f.y) * k2 + Math.sin(k2 * Math.PI) * s.arc, s.f.z + (s.tz - s.f.z) * k2);
-      s.mesh.position.copy(p); s.mesh.lookAt(q); if (s.kind === 'magic' || s.kind === 'fireball') this.onTrail?.(s.kind, p);
+      if (s.kind === 'magic' || s.kind === 'fireball' || s.kind === 'pulse') this.onTrail?.(s.kind, p, s.mesh.position); s.mesh.position.copy(p); s.mesh.lookAt(q);
       if (s.k >= 1) {
-        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (!s.homing) this.onSplash?.(s.tx, s.tz, s.kind); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
+        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (!s.homing) this.onSplash?.(s.tx, s.tz, s.kind, s.ty); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball' || s.kind === 'pulse') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
         s.mesh.removeFromParent(); this.shots.splice(i, 1);
       }
     }
@@ -1209,7 +1212,7 @@ export class Game {
       const T = this.time, held = u.frozenT > T, tk = u.task, o = POSE, job = u.type !== 'peasant' ? null : tk.type === 'gather' ? (tk.res?.animal ? (tk.res.hp > 0 ? 'hunt' : 'butcher') : JOB[tk.res?.rt]) : tk.type === 'farm' ? 'farm' : tk.type === 'build' || tk.type === 'repair' ? 'build' : null;
       o.x = u.x; o.y = y; o.z = u.z; o.yaw = u.yaw; o.scale = u.scale; o.s = Math.sin(u.phase) * .7 * k; o.swing = sw; o.tilt = tilt; o.roll = roll; if (u.d.cls === 'siege') o.odo = u.odo = (u.odo || 0) + (held ? 0 : u.speedNow) * dt; o.hidden = u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.lastFoes && !this.fow.see(u.x, u.z));
       o.aim = u.aimK || 0; o.draw = u.drawK || 0; o.fl = u.d.fly ? T * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0; o.dt = held ? 0 : dt; o.spd = held ? 0 : u.speedNow; // frozen by Frost Nova: held still
-      o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && !u.d.ranged ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
+      o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && (!u.d.ranged || (u.d.pulse && u.aimK > .5)) ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
       o.fight = T - (u.engT ?? -99) < 2.5 || T - (u.hitT ?? -99) < 3; o.job = job; o.work = !!job && job !== 'hunt' && u.speedNow === 0; o.beat = WORK_BEAT; o.load = tk.type === 'return' ? u.carry?.rt : null;
       if (!u.possessed || !this.onPose?.(u, o, dt)) u.batch.set(u.slot, o); // (the unit you play as is posed bone by bone: live.js)
       if (u.d.ship) {
