@@ -9,6 +9,8 @@ piece) into one light animated model for Bannerfall.
 mesh with one colour picture (.webp): --tile says which part of it a material gets (x, y, width, height, 0..1 from the top left).
 Shade (the ambient occlusion map) is painted into the colours. Materials with see-through hair or feathers are "cards": they are thinned
 by --cards (share that stays), the rest shares what is left of --tris. A light version for far away is written next to it (_lo.glb, --lo triangles).
+--hang ponytail_A=.8:-.6,.3:-.95 : a chain of bones (ponytail_A_1, _2, ...) that Unreal lets hang by its own weight; here every bone gets the way it
+points, back:up, which leans with the body and keeps half of its swing.
 """
 import argparse, json, os, struct, sys
 import bpy
@@ -18,6 +20,7 @@ argv = sys.argv[sys.argv.index('--') + 1:]
 ap = argparse.ArgumentParser()
 ap.add_argument('out'); ap.add_argument('--tris', type=int, default=8000); ap.add_argument('--lo', type=int, default=1200); ap.add_argument('--tex', type=int, default=1024)
 ap.add_argument('--cards', type=float, default=.5); ap.add_argument('--body'); ap.add_argument('--add', default=''); ap.add_argument('--drop', default=''); ap.add_argument('--tile', action='append', default=[]); ap.add_argument('--light', type=float, default=1)
+ap.add_argument('--hang', action='append', default=[])
 a, rest = ap.parse_known_args(argv)
 clips = [c.split('=', 1) for c in rest]
 for_shapes = lambda o: o.data.shape_keys and o.shape_key_clear()  # (faces the game never uses; they block the thinning)
@@ -61,6 +64,41 @@ for name, path in clips:
     for x in acts[1:]: bpy.data.actions.remove(x)
     for o in new: bpy.data.objects.remove(o, do_unlink=True)
 arm.animation_data_clear(); arm.animation_data_create()
+
+
+def hang(act):
+    """Loose hair falls down the back in this movement."""
+    from mathutils import Matrix, Vector
+    ad, sc, B = arm.animation_data, bpy.context.scene, arm.data.bones; ad.action = act
+    if hasattr(ad, 'action_slot') and act.slots: ad.action_slot = act.slots[0]
+    turn = arm.matrix_world.to_quaternion().inverted(); f0, f1 = int(act.frame_range[0]), round(act.frame_range[1]); keys = {}
+    for spec in a.hang:
+        name, ways = spec.split('='); ways = [turn @ Vector((0, *map(float, w.split(':')))).normalized() for w in ways.split(',')]
+        chain = [B[f'{name}_{i + 1}'] for i in range(len(ways))]; rot = lambda b: b.matrix_local.to_quaternion(); top = chain[0].parent
+        along = [(chain[min(i, len(chain) - 2) + 1].head_local - chain[min(i, len(chain) - 2)].head_local).normalized() for i in range(len(chain))]  # (at rest, in the armature)
+        body, was = [], []
+        for f in range(f0, f1 + 1):
+            sc.frame_set(f); pb = arm.pose.bones; q = pb[top.name].matrix.to_quaternion() @ rot(top).inverted(); body.append(q)
+            was.append([q.inverted() @ (pb[b.name].matrix.to_quaternion() @ (rot(b).inverted() @ v)) for b, v in zip(chain, along)])
+        mean = [sum((w[i] for w in was), Vector()) / len(was) for i in range(len(chain))]
+        for n, f in enumerate(range(f0, f1 + 1)):
+            up, up_rest = body[n] @ rot(top), rot(top)
+            for i, b in enumerate(chain):
+                want = (body[n] @ ways[i] + ways[i] + body[n] @ (was[n][i] - mean[i])).normalized()
+                now = up @ (up_rest.inverted() @ rot(b)); q = (now @ (rot(b).inverted() @ along[i])).rotation_difference(want) @ now
+                keys.setdefault(b.name, []).append((f, now.inverted() @ q)); up, up_rest = q, rot(b)
+    for c in [c for c in act.fcurves if any(f'"{n}"' in c.data_path for n in keys) and c.data_path.endswith('rotation_quaternion')]: act.fcurves.remove(c)
+    for n, l in keys.items():
+        pb = arm.pose.bones[n]; pb.rotation_mode = 'QUATERNION'; last = None
+        for f, q in l:
+            if last and last.dot(q) < 0: q.negate()
+            pb.rotation_quaternion = last = q; pb.keyframe_insert('rotation_quaternion', frame=f)
+    ad.action = None
+
+
+if a.hang:
+    for name, _ in clips: hang(bpy.data.actions[name])
+    for b in arm.pose.bones: b.matrix_basis.identity()
 for name, _ in clips:
     act = bpy.data.actions[name]; tr = arm.animation_data.nla_tracks.new(); tr.name = name; st = tr.strips.new(name, int(act.frame_range[0]), act)
     if hasattr(st, 'action_slot') and act.slots: st.action_slot = act.slots[0]

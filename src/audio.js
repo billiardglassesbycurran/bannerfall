@@ -1,6 +1,7 @@
 // Sound with the Web Audio API. Effects are recorded clips (assets/sfx, made by tools/sfx.py from free recordings, see
 // assets/CREDITS.md) with the old generated sounds as the fallback; music is recorded tracks by Kevin MacLeod (assets/music,
 // CC BY 4.0) that cross-fade between calm and battle, with the old generated music as the fallback. Starts on the first tap.
+import { file, fileJson } from './util.js';
 const MUSIC = { menu: ['menu'], calm: ['calm_0', 'calm_1', 'calm_2'], war: ['war_0', 'war_1', 'war_2'] };
 // How much every track is turned up or down (measured: the peaceful ones were up to 8 dB louder than the battle ones).
 const TRACK = { menu: 2.2, calm_0: .6, calm_1: .27, calm_2: .42, war_0: 1.05, war_1: 1.3, war_2: 1.15 };
@@ -54,12 +55,12 @@ export class Sound {
   duck(sec, k = .5) { const t = this.ctx.currentTime, g = this.duckG.gain; if (t + sec < (this.duckT || 0)) return; this.duckT = t + sec; g.cancelScheduledValues(t); g.setTargetAtTime(k, t, .06); g.setTargetAtTime(1, t + sec, .5); }
   // ---------- recorded effects ----------
   loadSfx() {
-    const v = window.BF_VERSION || '', get = d => fetch(`assets/${d}/sfx.json?v=${v}`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    const v = window.BF_VERSION || '', get = d => fileJson(`assets/${d}/sfx.json?v=${v}`).catch(() => ({}));
     this.smp = {};
     // bought clips (assets/paid/sfx, private repo, see tools/sfx.py) replace the free ones of the same name
     Promise.all([get('paid/sfx'), get('sfx')]).then(([paid, free]) => {
-      const load = (d, name, n) => { for (let i = 0; i < Math.min(n, 14); i++)
-        fetch(`assets/${d}/${name}_${i}.m4a?v=${v}`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => this.ctx.decodeAudioData(b)).then(buf => {
+      const load = (d, name, n) => { for (let i = 0; i < Math.min(n, 24); i++)
+        file(`assets/${d}/${name}_${i}.m4a?v=${v}`).then(b => this.ctx.decodeAudioData(b)).then(buf => {
           (this.smp[name] || (this.smp[name] = [])).push(name.startsWith('amb_') ? buf : even(buf, name === 'cow' ? 'animal' : name)); if (name.startsWith('amb_')) this.ambLoops();
         }).catch(() => { /* keep the generated sound */ }); };
       for (const [name, n] of Object.entries(paid || {})) load('paid/sfx', name, n);

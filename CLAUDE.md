@@ -47,7 +47,7 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
 Every file in `src/` starts with a comment that explains it: **read that first**. This map says what belongs together and what to watch out for.
 
 **Start, menus, saving**
-- `index.html` (page, HUD and menu markup, version, import map, error box) → `boot.js` (loading bar, offline helper, "new version" note) → `start.js`
+- `index.html` (page, HUD and menu markup, version, import map, error box) → `boot.js` (loading bar, offline helper, "new version" note; a busy server: `BF_AGAIN` in index.html starts over by itself, twice at most) → `start.js`
   (what this page load is for: `#play=mode,difficulty,civ,enemy`, `#mission=N,civ`, `&map=highland`, `&wizard`, `&god`, `#resume`, or a game that was running;
   `SLOTS` = one saved game each for own game, mission, tutorial, online) → `main.js` (renderer, light, `QUALITY` low/med/high/ultra (`HI` = high or ultra),
   title menu, modes, input, main loop). `session.js` = everything round a game: resume, "replace your saved game?", full screen, phone Back gesture (up to three steps kept ready in the history, `depth`),

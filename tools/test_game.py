@@ -388,6 +388,10 @@ def main():
         check(abs(r[0] - 192) < 3 and abs(r[1] - 64) < 3 and r[2] == 512, f'tapping the minimap jumps there (whole map shown) {r}')
         r = page.evaluate("""() => { const g = bannerfall.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); let n = 0; for (let cz = 4; cz < 252; cz++) for (let cx = 4; cx < 252; cx++) if (g.canPlace('dock', cx, cz)) n++; return n; }""")
         check(r > 200, f'plenty of shore where a Dock fits ({r} spots)')
+        page.touchscreen.tap(400, 150); page.wait_for_timeout(6000)
+        r = page.evaluate("""async () => { const out = [], S = bannerfall.sound, get = d => fetch(`assets/${d}/sfx.json`).then(r => r.ok ? r.json() : {}).catch(() => ({})), all = { ...await get('sfx'), ...await get('paid/sfx') };
+            for (const k in all) if ((S.smp?.[k]?.length || 0) !== all[k]) out.push(`${k} ${S.smp?.[k]?.length || 0}/${all[k]}`); return { kinds: Object.keys(all).length, missing: out, on: S.ctx?.state }; }""")
+        check(r['kinds'] > 20 and (not r['missing'] or r['on'] is None), f'every recorded sound has arrived {r}')
         check(not err_box(page) and not errors, 'phone: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
 

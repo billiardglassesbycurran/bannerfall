@@ -115,8 +115,9 @@ export class FX {
   /** A dragon's breath: a roaring cone of flame from the jaws to the target. */
   breath(x, y, z, tx, ty, tz) {
     const dx = tx - x, dy = ty - y, dz = tz - z, d = Math.hypot(dx, dy, dz) || 1, sp = 24;
-    for (let i = 0; i < 46; i++) { const k = R(.75, 1.15), life = d / sp * R(.85, 1.1);
-      this.glow.add(x, y, z, dx / d * sp * k + R(-1.6, 1.6), dy / d * sp * k + R(-1, 1.4), dz / d * sp * k + R(-1.6, 1.6), life, R(.3, .6), R(1.4, 2.6), 1, R(.35, .75), R(.05, .2), .95, -1.5, .4); }
+    const jet = n => { for (let i = 0; i < n; i++) { const k = R(.7, 1.15), q = Math.random() * .3, life = d * (1 - q) / sp * R(.85, 1.1), w = .5 + q; // (narrow at the jaws, wide where it lands)
+      this.glow.add(x + dx * q, y + dy * q, z + dz * q, dx / d * sp * k + R(-1.6, 1.6), dy / d * sp * k + R(-1, 1.4), dz / d * sp * k + R(-1.6, 1.6), life, R(.35, .6) * w, R(1.4, 2.5), 1, R(.35, .75), R(.05, .2), .95, -1.5, .4); } };
+    jet(20); for (const ms of [70, 140, 210, 280]) setTimeout(() => jet(12), ms); // a jet that lasts, not one ball
     for (let i = 0; i < 10; i++) this.soft.add(tx + R(-1, 1), ty, tz + R(-1, 1), R(-.3, .3), R(.8, 1.6), R(-.3, .3), R(1.5, 2.5), .8, 3, .2, .18, .16, .5, 0, .3);
   }
   /** A cannon firing out of a gun port: a bright flash and a thick gout of smoke blown out sideways (dx, dz). */

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { file } from './util.js';
+import { file, fileJson } from './util.js';
 import { paint, ownShape, SKIP } from './looks.js';
 
 const V = window.BF_VERSION || 'dev';
@@ -64,8 +64,7 @@ export async function loadModels(pbr, all) {
   const manifest = {};
   for (const dir of ['assets/models', 'assets/paid']) {
     try {
-      const r = await fetch(`${dir}/manifest.json?v=${V}`); if (!r.ok) continue;
-      for (const [slot, info] of Object.entries(await r.json()))
+      for (const [slot, info] of Object.entries(await fileJson(`${dir}/manifest.json?v=${V}`)))
         if (!SKIP.has(slot) && info && typeof info.file === 'string' && /^[\w@-]+\.glb$/.test(info.file)) manifest[slot] = { ...info, dir };
     } catch { /* no models there */ }
   }

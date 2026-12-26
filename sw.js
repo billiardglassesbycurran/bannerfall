@@ -37,7 +37,8 @@ async function page(address) {
 async function code(req, other) {
   const c = await caches.open(CODE), mine = await c.match(req); if (mine) return mine;
   const old = await caches.match(req); if (old) { if (!other) await put(CODE, req, old.clone()); return old; } // (three.js, kept by the version before)
-  const r = await fetch(req); if (r.ok && !other) await put(CODE, req, r.clone()); return r;
+  let r = await fetch(req); if (r.status >= 500) { await new Promise(ok => setTimeout(ok, 800)); r = await fetch(req); } // (the server was busy for a moment)
+  if (r.ok && !other) await put(CODE, req, r.clone()); return r;
 }
 /** Art: from the cache when we have it with the right fingerprint, else from the version before this cache existed, else from the internet. */
 async function art(req, path, v, e) {

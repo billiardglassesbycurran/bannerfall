@@ -22,6 +22,11 @@
     };
     window.addEventListener('error', function (e) {
       if (e.target && e.target.rel === 'modulepreload') return; // (only asked for early: if the game really can't load, src/boot.js says so)
+      if (e.target && e.target.rel === 'stylesheet' && (e.target.tries || 0) < 3) { // the look of the page has not arrived: ask for that one file again, in the same place
+        var old = e.target, l = document.createElement('link'); l.rel = 'stylesheet'; l.tries = (old.tries || 0) + 1; l.href = old.href.replace(/&again=\d/, '') + '&again=' + l.tries;
+        setTimeout(function () { old.parentNode.replaceChild(l, old); }, 700 * l.tries); return;
+      }
+      if (e.target && e.target.type === 'module' && window.BF_AGAIN && window.BF_AGAIN()) return; // (tries again by itself first)
       if (e.target && e.target.type === 'module') { // src/boot.js itself has not arrived: say here what it would have said
         var f = document.getElementById('lfail'), b = document.createElement('button'); if (!f) return; f.innerHTML = '<b>The game could not be loaded</b><span>Check your internet connection.</span>';
         b.className = 'btn go'; b.textContent = 'Try again'; b.onclick = function () { location.reload(); }; f.appendChild(b); f.classList.remove('hide'); document.getElementById('ltext').classList.add('hide'); document.getElementById('lbar').classList.add('hide'); return;
@@ -34,7 +39,14 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.60.0';
+  window.BF_VERSION = '0.60.1';
+  // The server is busy for a moment and one file doesn't come: start over by itself, twice at most, before the player is told. False = no more tries.
+  window.BF_AGAIN = function () {
+    try {
+      var n = +sessionStorage.getItem('bf.again') || 0; if (window.BF_TRY) return true; if (n > 1 || navigator.onLine === false) return false;
+      sessionStorage.setItem('bf.again', n + 1); window.BF_TRY = setTimeout(function () { location.reload(); }, 1000 + n * 3000); return true;
+    } catch (e) { return false; }
+  };
   // Every game file is loaded as file.js?v=VERSION so phones never mix old and new files from the browser cache.
   // (On localhost a timestamp is used instead, so edits show up immediately while developing.)
   (function () {

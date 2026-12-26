@@ -41,7 +41,7 @@ async function helper() {
 }
 /** The game is up: the helper keeps everything that was loaded, so the next start needs no internet. */
 async function keepAll() {
-  const list = performance.getEntriesByType('resource').map(e => e.name.split('#')[0]).filter(n => !/\/music\//.test(n));
+  const list = performance.getEntriesByType('resource').map(e => e.name.split('#')[0].replace(/&again=\d/, '')).filter(n => !/\/music\//.test(n));
   const r = await sw?.ready; r?.active?.postMessage({ keep: [...new Set(list)] });
 }
 
@@ -54,12 +54,13 @@ document.addEventListener('visibilitychange', async () => {
 
 await helper();
 try {
-  const game = await import('./main.js'); clearInterval(watch); try { localStorage.setItem(kind, got); } catch { /* storage blocked */ }
+  const game = await import('./main.js'); clearInterval(watch); try { localStorage.setItem(kind, got); sessionStorage.removeItem('bf.again'); } catch { /* storage blocked */ }
   got = 0; all = 1e12; // (should the bar come back, main.js says how far it is)
   Promise.race([game.settled, wait(60000)]).then(() => wait(3000)).then(keepAll);
 } catch (e) {
   console.error(e); clearInterval(watch); const m = String(e?.message || e);
   if (/webgl/i.test(m)) stuck('This browser can\'t draw 3D', 'Update your browser (Chrome works best), or switch on "Use graphics acceleration" in its settings.', m);
+  else if (/import|fetch|module/i.test(m) && window.BF_AGAIN?.()) $('ltext').textContent = 'One moment, trying again…'; // (index.html)
   else if (/import|fetch|module/i.test(m)) stuck('The game could not be loaded', 'Check your internet connection.', m);
   else stuck('The game could not start', 'Please try again. If it keeps happening, send a picture of this message.', m);
 }

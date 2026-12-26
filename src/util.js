@@ -29,3 +29,5 @@ export function oops(e) {
 /** One of the game's own files. If it doesn't come (a phone going from Wi-Fi to the mobile network), it is asked for once more. */
 export const file = (url, again = true) => fetch(url).then(r => { if (!r.ok) throw Object.assign(new Error(`${url}: ${r.status}`), { no: r.status === 404 }); return r.arrayBuffer(); })
   .catch(e => { if (!again || e.no) throw e; return new Promise(ok => setTimeout(ok, 1000)).then(() => file(url, false)); });
+/** The same for a list (JSON). */
+export const fileJson = url => file(url).then(b => JSON.parse(new TextDecoder().decode(b)));
