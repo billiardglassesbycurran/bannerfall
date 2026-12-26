@@ -88,7 +88,9 @@ Models made with Tripo (tripo.com) go here too, with the account/plan they were 
   (`assets/anim/mx_wizard.glb`, `assets/anim/mx_magic.glb`).
 - **God mode creatures:** Mixamo characters Warrok W Kurniawan (Troll), Demon T Wiezzorek (Demon) and Skeletonzombie
   T Avelange (Skeleton) — same Mixamo terms as above (`assets/anim/mx_warrok|mx_demon|mx_skeleton.glb`).
-- **Dragon:** "Animated Dragon Three Motion Loops" by **LasquetiSpice** (https://sketchfab.com/LasquetiSpice), from
+- **Mountain Dragon, Griffon, Centaur and Barghest** (God mode, v0.60): "Quadruped Fantasy Creatures" by **PROTOFACTOR INC**, via Fab (Standard License: inside the game
+  only, so the files are in the private repo). Exported with `tools/unreal/`, joined and slimmed with `tools/blender/creature.py`.
+- **Dragon** (only drawn when the bought one is missing): "Animated Dragon Three Motion Loops" by **LasquetiSpice** (https://sketchfab.com/LasquetiSpice), from
   https://sketchfab.com/3d-models/animated-dragon-three-motion-loops-eca98cf6cd084c1596cecf716e110c29 — licensed under
   **Creative Commons Attribution 4.0** (http://creativecommons.org/licenses/by/4.0/). Reduced to ~6,500 triangles with
   `tools/blender/mixamo.py creature` → `assets/anim/creature_dragon.glb`.
@@ -129,7 +131,8 @@ Cut, trimmed and re-encoded with `tools/sfx.py` (raw downloads in `assets/incomi
 | thunder | ["Rhumphries - rbh-thunder-storm.ogg"](https://commons.wikimedia.org/wiki/File:Rhumphries_-_rbh-thunder-storm.ogg) by RHumphries | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
 The horn, the fanfares and the tunes for victory and defeat were made for the game (`tools/synth.py`). The cow and many battle sounds are bought
-clips (Fusehive library, GameDev Market); they are not in this repository.
+clips (Fusehive library, GameDev Market); the ring of heavy metal in the fighting is from "METALLIC - 50 Impact Sound Effects" by Dark Fantasy Studio
+(Fab, Standard License). They are not in this repository.
 
 ## Font (assets/fonts)
 

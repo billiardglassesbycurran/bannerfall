@@ -62,6 +62,8 @@ export function counterMul(a, t) {
 /** Which side of t the other one is on: 'f' in front, 'b' behind, 'l' or 'r'. */
 export function sideOf(t, s) { if (!s || s === t || s.x === undefined) return ''; const a = angDiff(t.yaw, Math.atan2(s.x - t.x, s.z - t.z)); return Math.abs(a) < .8 ? 'f' : Math.abs(a) > 2.35 ? 'b' : a > 0 ? 'l' : 'r'; }
 const POSE = {}, JOB = { w: 'chop', g: 'mine', s: 'mine', f: 'berries' }; // (one pose object, reused: syncVisuals runs for every unit every frame)
+/** Seconds a flying creature takes to hit the ground (its 'Crash' in anim.js is cut to the same time). */
+export const FALL = .9;
 export class Game {
   constructor({ scene, figures, Q, mode, diff, civs = ['franks', 'franks'] }) {
     this.landWalk = [];
@@ -761,8 +763,8 @@ export class Game {
   // ---------------- projectiles ----------------
   shoot(src, t, dmg, from, as) {
     const kind = as === 'fireball' ? 'fireball' : src?.d?.fire ? 'fire' : src?.d?.cannon ? 'cannon' : src?.d?.stone ? 'stone' : src?.d?.bolt ? 'bolt' : src?.d?.magic ? 'magic' : 'arrow';
-    const f = from || (src.possessed && this.muzzle?.(src)) || new THREE.Vector3(src.x, src.y + (src.d?.fly ? 5.6 : src.d?.horse ? 2.4 : src.d?.cannon ? .9 : src.d?.ship ? 1.8 : 1.5) * (src.scale || 1), src.z);
-    if (kind === 'fire') f.addScaledVector(new THREE.Vector3(Math.sin(src.yaw), 0, Math.cos(src.yaw)), src.d.ship ? 3 : 2.2); // from the dragon's jaws / the fire ship's bow
+    const f = from || (src.possessed && this.muzzle?.(src)) || new THREE.Vector3(src.x, src.y + (src.d?.fly ? (src.air || 5) + (src.d.jaw?.[0] ?? .6) : src.d?.horse ? 2.4 : src.d?.cannon ? .9 : src.d?.ship ? 1.8 : 1.5) * (src.scale || 1), src.z);
+    if (kind === 'fire') f.addScaledVector(new THREE.Vector3(Math.sin(src.yaw), 0, Math.cos(src.yaw)), src.d.ship ? 3 : src.d.jaw?.[1] ?? 2.2); // from the dragon's jaws / the fire ship's bow
     if (kind === 'cannon' && !src.d.ship) { f.x += Math.sin(src.yaw) * 1.5; f.z += Math.cos(src.yaw) * 1.5; } // a bombard: out of the muzzle
     else if (kind === 'cannon') { const sx = Math.cos(src.yaw), sz = -Math.sin(src.yaw), side = (t.x - src.x) * sx + (t.z - src.z) * sz > 0 ? 1 : -1, al = (Math.random() - .5) * 4; f.x += sx * side * 1.5 + Math.sin(src.yaw) * al; f.z += sz * side * 1.5 + Math.cos(src.yaw) * al; } // a gun port on the side facing the target
     this.onShoot?.(src, kind, f, t);
@@ -770,7 +772,7 @@ export class Game {
     const mesh = new THREE.Mesh(orb ? orbGeo : kind === 'stone' || kind === 'fire' || kind === 'cannon' ? stoneGeo : kind === 'bolt' ? boltGeo : arrowGeo, orb ? orbMat[kind] : kind === 'cannon' ? cannonMat : M.vc); mesh.castShadow = kind === 'stone'; mesh.visible = kind !== 'fire'; if (kind === 'cannon') mesh.scale.setScalar(.45); if (kind === 'fireball') mesh.scale.setScalar(2.2); this.scene.add(mesh);
     const d = Math.hypot(t.x - f.x, t.z - f.z), speed = kind === 'stone' ? 13 : kind === 'fire' ? 24 : kind === 'cannon' ? 28 : kind === 'bolt' ? 30 : kind === 'fireball' ? 14 : kind === 'magic' ? 20 : 22;
     const miss = kind === 'cannon' ? (Math.random() - .5) * 1.6 : 0; // cannons aren't sniper rifles
-    this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, homing: kind !== 'stone' && kind !== 'fire' && kind !== 'cannon' && kind !== 'fireball', tx: t.x + miss, tz: t.z - miss, ty: (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0), k: 0, dur: Math.max(.25, d / speed), dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' ? 0 : kind === 'cannon' ? .08 : kind === 'bolt' ? .04 : orb ? .03 : .12) });
+    this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, homing: kind !== 'stone' && kind !== 'fire' && kind !== 'cannon' && kind !== 'fireball', tx: t.x + miss, tz: t.z - miss, ty: (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0 + (t.air || 0)), k: 0, dur: Math.max(.25, d / speed), dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' ? 0 : kind === 'cannon' ? .08 : kind === 'bolt' ? .04 : orb ? .03 : .12) });
   }
   /** Catapult stone lands: hurts everything nearby (friendly fire excluded) and any building it hits. */
   splash(s) {
@@ -785,7 +787,7 @@ export class Game {
     const p = new THREE.Vector3(), q = new THREE.Vector3();
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i]; s.k += dt / s.dur;
-      if (s.t.alive && s.homing) { s.tx = s.t.x; s.tz = s.t.z; s.ty = s.t.kind === 'bld' ? s.t.y + 1.5 : s.t.y + 1.0; }
+      if (s.t.alive && s.homing) { s.tx = s.t.x; s.tz = s.t.z; s.ty = s.t.kind === 'bld' ? s.t.y + 1.5 : s.t.y + 1.0 + (s.t.air || 0); }
       const k = Math.min(1, s.k), arc = Math.sin(k * Math.PI) * s.arc;
       p.set(s.f.x + (s.tx - s.f.x) * k, s.f.y + (s.ty - s.f.y) * k + arc, s.f.z + (s.tz - s.f.z) * k);
       const k2 = Math.min(1, k + .02); q.set(s.f.x + (s.tx - s.f.x) * k2, s.f.y + (s.ty - s.f.y) * k2 + Math.sin(k2 * Math.PI) * s.arc, s.f.z + (s.tz - s.f.z) * k2);
@@ -1195,7 +1197,10 @@ export class Game {
       else if (u.dead && u.d.cls === 'siege') { const w = Math.min(1, u.deathT * 3); tilt = .14 * w; roll = (u.id & 1 ? .4 : -.4) * w * (1.25 - .25 * w); y -= .14 * w + Math.max(0, u.deathT - 37) * .6; } // a wrecked machine slumps on a broken wheel
       else if (u.dead) { tilt = -Math.min(1, u.deathT * 2.5) * Math.PI / 2 * .95; y -= .12 * Math.min(1, u.deathT) + Math.max(0, u.deathT - 37) * .6; }
       if (u.yOver != null) y = u.yOver; // standing on a ship's deck or a building floor
-      if (u.d.fly) { y = u.y + (u.dead ? Math.max(0, 5 - u.deathT * 6) : 5 + Math.sin(this.time * 1.7 + u.id) * .35); tilt = u.dead ? Math.min(1, u.deathT) * .6 : 0; } // in the air (a slain dragon crashes down)
+      if (u.d.fly) { // in the air, u.air metres up: claws come down to their prey, and a slain creature drops like a stone (FALL seconds, as its clip has it)
+        const alt = u.d.alt || 5, q = u.task, low = u.d.melee && (u.swingT < .8 || (q.type === 'attack' && q.t?.alive && this.reachDist(u, q.t) < u.d.rng + 2)); if (!u.dead) u.air = (u.air ?? alt) + ((low ? alt * .3 : alt) - (u.air ?? alt)) * Math.min(1, dt * 3.5);
+        y = u.y + (u.dead ? Math.max(0, u.air * (1 - (u.deathT / FALL) ** 2)) : u.air + Math.sin(this.time * 1.7 + u.id) * .3); tilt = u.dead ? Math.min(1, u.deathT) * .6 : 0;
+      }
       if (u.d.ranged && !u.d.ship) { // archers raise the bow while engaging and draw in time with their shots
         const t = u.task, engaged = u.aimHold || (t.type === 'attack' && t.t.alive && this.reachDist(u, t.t) <= u.d.rng + .5);
         u.aimK = (u.aimK || 0) + ((engaged ? 1 : 0) - (u.aimK || 0)) * Math.min(1, dt * 6);

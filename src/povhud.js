@@ -59,13 +59,13 @@ export class PovHud {
   buttons(u) {
     const d = u.d, key = u.type + (u.onShip?.type || '') + (this.p.room ? 'r' : ''); if (key === this.type) return; this.type = key; const out = u.onShip || this.p.room, f = this.p.room ? null : this.p.fighter, sh = f?.d.ship ? f.d : null, fight = !!f && (f.d.dmg > 0 || !!f.d.heal);
     $('bStrike').classList.toggle('hide', !fight); $('bStrike').innerHTML = sym(sh ? (sh.cannon || sh.fire ? 'fire' : 'bow') : d.heal ? 'heart' : d.magic ? 'bolt' : d.fire ? 'fire' : d.cls === 'siege' && !d.bolt ? 'stone' : d.ranged ? 'bow' : 'sword') + `<small>${sh || d.fire ? 'Fire' : d.heal ? 'Heal' : d.magic ? 'Cast' : d.ranged ? 'Shoot' : 'Strike'}</small>` + (this.touch ? '' : '<i class="k">Click</i>');
-    $('bBlock').classList.toggle('hide', !fight || !!sh || d.ranged || d.fly || d.heal || !(d.dmg > 0)); $('bDodge').classList.toggle('hide', !fight || !!sh || d.horse || d.fly || d.cls === 'siege'); $('povabil').classList.toggle('hide', !d.hero || !!out);
+    $('bBlock').classList.toggle('hide', !fight || !!sh || d.ranged || d.fly || d.beast || d.heal || !(d.dmg > 0)); $('bDodge').classList.toggle('hide', !fight || !!sh || d.horse || d.fly || d.cls === 'siege'); $('povabil').classList.toggle('hide', !d.hero || !!out);
     if (d.hero) abilsOf(u).forEach((k, i) => { $(ABTN[i]).innerHTML = `${sym(SYM[k])}<small>${SHORT[k]}</small><b></b>` + (this.touch ? '' : `<i class="k">${ABIL[k].key}</i>`); $(ABTN[i]).setAttribute('aria-label', ABIL[k].name); });
     const mk = d.hero && !d.magic && !out; $('bMount').classList.toggle('hide', !mk); if (mk) $('bMount').innerHTML = sym('horse') + `<small>${d.horse ? 'Dismount' : 'Mount'}</small>` + (this.touch ? '' : '<i class="k">M</i>');
   }
   /** Screen place of a point in the world (null when it is behind you). */
   at(x, y, z) { _v.set(x, y, z).project(this.a.camera); return _v.z > 1 ? null : [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight]; }
-  top(t) { return t.kind === 'bld' ? t.y + t.size * .7 + 1 : (t.y ?? heightAt(t.x, t.z)) + (t.animal ? (t.farm === 'sheep' || t.sp === 'fox' ? 1.1 : 1.9) : (t.d.horse ? 3 : 2.15) * (t.scale || 1) + (t.d.fly ? 5 : 0)); }
+  top(t) { return t.kind === 'bld' ? t.y + t.size * .7 + 1 : (t.y ?? heightAt(t.x, t.z)) + (t.animal ? (t.farm === 'sheep' || t.sp === 'fox' ? 1.1 : 1.9) : (t.d.horse ? 3 : 2.15) * (t.scale || 1) + (t.air || 0)); }
   put(el, p) { el.style.transform = `translate3d(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px,0)`; }
   update(dt) {
     const u = this.u, p = this.p, g = this.a.game; if (!u) return; const T = g.time; this.buttons(u); if (!(Math.abs(p.yaw - this.yaw0) < .003)) { this.yaw0 = p.yaw; $('miniw').style.setProperty('--a', (p.yaw - Math.PI).toFixed(3) + 'rad'); } // (the round map turns with you: up is where you look)
@@ -82,7 +82,7 @@ export class PovHud {
     const aim = p.first || !!p.fighter?.d.ranged || !!p.fighter?.d.ship; if (aim !== this.aim) { this.aim = aim; $('xhair').classList.toggle('hide', !aim); }
     // a spark over an enemy who is about to strike you: amber = here it comes, white = block now and you turn it aside
     { let n = 0; if (u.alive && !u.onShip && !p.room) g.unitsNear(u.x, u.z, 6, e => { if (n >= 3 || !e.alive || e.team === u.team || e.d.ranged || !(e.engT > T - .3) || !(e.cd > 0 && e.cd < WARN) || dist(e, u) > e.d.rng + e.d.rad + 1.1 || Math.abs(angDiff(e.yaw, Math.atan2(u.x - e.x, u.z - e.z))) > .7) return; const at = this.at(e.x, e.y + 1.62 * e.scale * (e.d.horse ? 1.5 : 1), e.z); if (!at) return; const w = this.warns[n++], now = e.cd < PARRY; w.classList.remove('hide'); w.classList.toggle('now', now); w.style.transform = `translate3d(${at[0].toFixed(1)}px,${at[1].toFixed(1)}px,0) scale(${(now ? 1.15 : .55 + .6 * (1 - (e.cd - PARRY) / (WARN - PARRY))).toFixed(2)})`; });
-      if (n && !this.warned && u.d.dmg > 0 && !u.d.ranged) { this.warned = 1; if (seen('spark') < 3) this.a.toast('A spark on an enemy: his blow is coming. Press Block as it turns white to parry it!', 5); }
+      if (n && !this.warned && u.d.dmg > 0 && !u.d.ranged && !u.d.beast) { this.warned = 1; if (seen('spark') < 3) this.a.toast('A spark on an enemy: his blow is coming. Press Block as it turns white to parry it!', 5); }
       for (let i = n; i < (this.wn || 0); i++) this.warns[i].classList.add('hide'); this.wn = n; }
     for (const s of this.nums) if (s.t < .8) { s.t += dt; if (s.t >= .8) { s.e.style.opacity = 0; continue; } const at = this.at(s.x, s.y, s.z); if (at) { at[0] += s.side * (26 + s.t * 34); at[1] -= s.t * 46; this.put(s.e, at); s.e.style.opacity = Math.min(1, (0.8 - s.t) * 4).toFixed(2); } else s.e.style.opacity = 0; }
     if ((this.t2 = (this.t2 || 0) - dt) <= 0) { // the slower things, eight times a second

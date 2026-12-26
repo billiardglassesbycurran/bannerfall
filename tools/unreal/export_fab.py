@@ -1,6 +1,6 @@
 """Export the building-sized static meshes of Fab packs (in an Unreal project) to .glb files.
 
-Runs INSIDE the Unreal Editor (5.8) from the command line, e.g.
+Runs INSIDE the Unreal Editor (5.9) from the command line, e.g.
   UnrealEditor-Cmd ~/Documents/Unreal\ Projects/BannerfallExport/BannerfallExport.uproject \
       -ExecutePythonScript=tools/unreal/export_fab.py -unattended -nosplash -stdout
 Settings come from environment variables:

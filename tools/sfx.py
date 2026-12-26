@@ -81,9 +81,22 @@ PAID_OUT = os.path.join(ROOT, 'assets', 'paid', 'sfx')
 FH = 'medieval/Fusehive-RPG_Role_Playing_Game_Sound_Effects_Library-GDM/Fusehive - RPG Role Playing Game Sound Effects Library [HQ MP3]/'
 CB = 'combat/Combat Sounds - Lite/'
 MO = 'monster/Creatures, Monsters, Beasts, Dragons & Dinosaurus - Fusehive [HD WAV]/*/'
+# "METALLIC - 50 Impact Sound Effects" (Dark Fantasy Studio, bought on Fab): long film-like rings with the strikes somewhere inside; ML(number, second of the strike).
+ML = lambda n, t, long, g=1, **o: (f'../fab/METALLIC_{n:02d}.wav', t - .004, t + long, g, 1, {'hp': 260, 'fo': long * .75, **o})
 PAID = {
     'clang': [(CB + 'Weapons & Shield/Metal Weapon Clash *|8', 0, 1.2, 1, 1), (CB + 'Weapons & Shield/Shield Metal *|3', 0, 1.2, .9, 1),
-              (FH + 'Sword Attack Clash*|2', 0, 1.5, 1, 1)],
+              (FH + 'Sword Attack Clash*|2', 0, 1.5, 1, 1)]
+             # the same blades with weight behind them: a real clash, and under it the strike and ring of heavy metal
+             + [[(CB + f'Weapons & Shield/{f}', 0, 1.2, 1, sp), ML(n, t, .5, g)] for f, sp, n, t, g in (
+                 ('Metal Weapon Clash *', .92, 30, 2.227, .6), ('Shield Metal *', .95, 45, 3.093, .55), ('Metal Weapon Clash *', 1.06, 17, 2.442, .6), ('Shield Metal *', 1.05, 43, 3.755, .6),
+                 ('Metal Weapon Clash *', .98, 46, 2.075, .55), ('Shield Metal *', .9, 16, 1.991, .55), ('Metal Weapon Clash *', 1.1, 4, 3.36, .6))],
+    # a great blow on plate armour (hero's finishers, charges): the thump you feel, the strike, and a long ring after it
+    'crash': [[ML(n, t, 1.15, 1, fo=1), (CB + 'Weapons & Shield/Shield Metal *', 0, .8, .7, sp), (CB + f'Combat/Punch {p}.wav', 0, .3, .6, .8, {'hp': 120})]
+              for n, t, sp, p in ((43, 3.755, .8, '1_1'), (42, .726, .85, '2_1'), (37, 2.259, .75, '1_2'), (34, 3.017, .8, '2_2'), (30, 2.227, .72, '1_1'))],
+    # teeth, a hound's growl, and great wings (the creatures of God mode)
+    'bite': [(MO + 'Animal BITE*|4', 0, .7, 1, 1)],
+    'growl': [(FH + 'Creature Monster Voice - Rawrr*|3', 0, 1.6, 1, .9), (FH + 'Creature Monster Voice - Hurrggh*|2', 0, 1.6, 1, .9)],
+    'wing': [(FH + 'Dragon Wing Flap*|4', 0, 1.1, 1, 1)],
     'thud': [(CB + 'Combat/Generic Hit *|6', 0, 1, .9, 1), (CB + 'Combat/Stab *|3', 0, 1, .9, 1)],
     'arrow': [(CB + 'Weapons & Shield/Arrow Shot *|6', 0, 1.2, .8, 1)],
     'cannon': [(CB + 'BONUS GUNS & EXPLOSIONS/Large Explosion *|3', 0, 3, 1, 1)],
@@ -104,7 +117,8 @@ PAID = {
               for n, a in ((4, .12), (5, .22), (6, .01))],
     # steel turned aside at the right moment: the clash itself and a long bright ring
     'parry': [[(FH + f'Knife Attack Swipe*{n} *', .1, None, 1, .8, {'hp': 500}), (FH + f'Sword Attack Swipe Clash*{m} *', .09, .7, .6, 1, {'hp': 300}), ('=ring', (int(n), .95, f), None, .3, 1, {'at': .006})]
-              for n, m, f in (('01', '03', 2100), ('06', '08', 1900), ('09', '03', 2300))],
+              for n, m, f in (('01', '03', 2100), ('06', '08', 1900), ('09', '03', 2300))]
+             + [[(FH + f'Knife Attack Swipe*{n} *', .1, None, 1, .8, {'hp': 500}), ML(k, t, 1, .6, hp=500, fo=.9)] for n, k, t in (('01', 10, .706), ('06', 24, 1.696))],
     # a boot in the chest: a dull thump you feel, starting at once
     'kick': [[(CB + f'Combat/Punch {a}.wav', 0, .35, 1, .85, {'hp': 160}), (CB + f'Combat/Punch {b}.wav', 0, .35, .8, .8, {'hp': 300}), (MO + f'Body or Object HITTING*0{n}.wav', 0, .3, .5, .9, {'hp': 70})]
              for n, a, b in ((1, '1_2', '3_1'), (2, '3_2', '5_2'), (3, '5_1', '1_1'))],

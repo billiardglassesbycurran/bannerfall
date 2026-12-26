@@ -27,7 +27,10 @@ const MODELS = {
   warrok: { file: 'mx_warrok.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },        // troll
   demon: { file: 'mx_demon.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },          // demon
   skeleton: { file: 'mx_skeleton.glb', mixamo: 1, lazy: 1, team: [] },    // skeleton warriors
-  dragon: { file: 'creature_dragon.glb', animal: 1, lazy: 1, height: 4.0 }, // "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY)
+  // the creatures of God mode: bought models (private, see assets/paid); without them the free dragon flies and the others stay away
+  mdragon: { file: '../paid/creature_mdragon.glb', animal: 1, lazy: 1, optional: 1, height: 3.4, fall: 1 }, griffon: { file: '../paid/creature_griffon.glb', animal: 1, lazy: 1, optional: 1, height: 2.5, fall: 1 },
+  centaur: { file: '../paid/creature_centaur.glb', animal: 1, lazy: 1, optional: 1, height: 2.45 }, barghest: { file: '../paid/creature_barghest.glb', animal: 1, lazy: 1, optional: 1, height: 1.35 },
+  dragon: { file: 'creature_dragon.glb', animal: 1, lazy: 1, height: 4.0, spare: 'mdragon' }, // "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY)
   brute: { file: 'mx_brute.glb', mixamo: 1, team: [DYED] },    // bare-chested, tattooed; trousers dyed
   cguard1: { file: 'mx_guard01.glb', mixamo: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
   cguard2: { file: 'mx_guard02.glb', mixamo: 1, bright: 1.15, team: [] },
@@ -91,7 +94,11 @@ Object.assign(KINDS, {
   troll: { model: 'warrok', gear: ['bigaxe'], clips: GS, hits: quick([GO, G1, G2], 1.05) },
   demon: { model: 'demon', clips: GS, hits: quick([G2, G3, G1, GO], 1.15) },
   skeleton: { model: 'skeleton', gear: ['axe'], clips: { ...SS, guard: 'gs_idle' }, hits: [G1, WHIRL, GO], hurts: GHURT },
-  dragon: { model: 'dragon', clips: { idle: 'Flying', walk: 'Flying', run: 'Flying', death: 'Flying' }, pace: { walk: 2.6, run: 99, runAt: 99 } },
+  dragon: { model: 'mdragon', clips: { idle: 'Hover', walk: 'Fly', run: 'Glide', portrait: 'Idle', death: 'Crash' }, hits: [['HoverFire', .62, 1.55, 1.1]], hurts: [['HoverHit', .05, .6]], pace: { walk: 5, run: 7, runAt: 6.6 }, minRate: .85 }, // (flying fast it glides)
+  griffon: { model: 'griffon', need: 1, clips: { idle: 'Hover', walk: 'Fly', run: 'Glide', portrait: 'Idle', death: 'Crash' }, hits: [['Claws', .36, 1, 1.05]], hurts: [['FlyHit', .05, .6]], pace: { walk: 6, run: 9, runAt: 7.8 }, minRate: .85 },
+  centaur: { model: 'centaur', need: 1, ranged: 'bow', clips: { idle: 'Rest', guard: 'Idle', walk: 'Walk', run: 'Gallop', portrait: 'Idle', death: 'Death' }, hits: [['Shoot', .12, 1.16, .77]], hurts: [['Hurt', .05, .6]], pace: { walk: 1, run: 3.9, runAt: 2.2 } }, // (looses, then takes the next arrow and draws)
+  barghest: { model: 'barghest', need: 1, clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Bite', .3, .78, 1], ['Leap', .46, .98, 1.15]], hurts: [['Hurt', .05, .6]], pace: { walk: 1.07, run: 4.8, runAt: 2.4 } },
+  dragon0: { model: 'dragon', clips: { idle: 'Flying', walk: 'Flying', run: 'Flying', death: 'Flying' }, pace: { walk: 2.6, run: 99, runAt: 99 } },
 });
 // animals: pace = ground speed each clip was made for, runAt = speed where walking turns into a gallop
 const BEAST = { idle: 'Idle', walk: 'Walk', run: 'Gallop', death: 'Death' };
@@ -151,14 +158,15 @@ const namesFor = id => [...new Set(Object.values(KINDS).filter(k => k.model === 
 /** The light model that goes with a character file (none = the detailed one is used everywhere). */
 const loOf = (get, id) => id === 'dragon' ? null : get(MODELS[id].file.replace('.glb', '_lo.glb')).catch(() => null);
 const LAZY = {};
-/** Load and bake the God-mode creatures (dragon, troll, demon, skeleton) the first time a God-mode game starts. */
+/** Load and bake the God-mode creatures (dragon, griffon, centaur, hound, troll, demon, skeleton) the first time a God-mode game starts. */
 export function loadLazy() {
   if (!ANIM.on || !LAZY.get) return Promise.resolve(false);
   return LAZY.p || (LAZY.p = (async () => {
-    const ids = Object.keys(MODELS).filter(id => MODELS[id].lazy);
-    const models = await Promise.all(ids.map(id => LAZY.get(MODELS[id].file).catch(e => { console.warn('God-mode model missing', id, e); return null; }))), lows = await Promise.all(ids.map(id => loOf(LAZY.get, id)));
+    const got = {}, load = id => LAZY.get(MODELS[id].file).then(m => (got[id] = m)).catch(e => { if (!MODELS[id].optional) console.warn('God-mode model missing', id, e); return null; }), all = Object.keys(MODELS).filter(id => MODELS[id].lazy);
+    await Promise.all(all.filter(id => !MODELS[id].spare).map(load)); await Promise.all(all.filter(id => MODELS[id].spare && !got[MODELS[id].spare]).map(load)); if (!got.mdragon) KINDS.dragon = KINDS.dragon0; // (a spare is only fetched when the better one is not here)
+    const ids = all.filter(id => got[id]), models = ids.map(id => got[id]), lows = await Promise.all(ids.map(id => loOf(LAZY.get, id)));
     ids.forEach((id, i) => { if (models[i]) try { makeRig(id, models[i], lows[i]); } catch (e) { console.warn('Could not prepare', id, e); } });
-    return true;
+    ANIM.lazy = 1; return true;
   })());
 }
 function makeRig(id, model, lo) {
@@ -241,10 +249,12 @@ function graze(clips, bones) {
     return new THREE.QuaternionKeyframeTrack(t.name, T, v);
   }));
 }
+const FALL = [['ToFall', 0, .4], ['Falling', 0, .5], ['Ground', 0, 99]]; // clip, from, to (seconds)
 function bakeAnimal(gltf, names, M) {
   const root = gltf.scene; root.updateMatrixWorld(true); const parts = skinned(root), skel = parts[0].skeleton, bones = skel.bones, nB = bones.length, B = nB * 12, all = {}; for (const c of gltf.animations) all[c.name] = c; if (M.graze) all.Eat = graze(all, M.graze);
-  names = names.filter(n => all[n]); const table = {}; let rows = 0;
+  const crash = M.fall && names.includes('Crash') && FALL.every(([n]) => all[n]); if (crash) names = [...names, ...FALL.map(f => f[0])]; names = [...new Set(names)].filter(n => all[n]); const table = {}; let rows = 0;
   for (const n of names) { const k = Math.max(2, Math.round(all[n].duration * FPS) + 1); table[n] = { name: n, start: rows, n: k, dur: (k - 1) / FPS, loop: !/death|attack/i.test(n), pace: 0, phase: 0 }; rows += k; }
+  if (crash) { const k = FALL.reduce((s, [n, a, z]) => s + Math.min(table[n].n, Math.round(z * FPS)) - Math.round(a * FPS), 0); table.Crash = { name: 'Crash', start: rows, n: k, dur: (k - 1) / FPS, loop: false, pace: 0, phase: 0 }; rows += k; }
   const data = new Float32Array(rows * B), mixer = new THREE.AnimationMixer(root), m = new THREE.Matrix4(), R = M.rot && new THREE.Matrix4().makeBasis(...M.rot.map(a => new THREE.Vector3(...a))); // models exported lying on their side: rot = where the model's x, y and z axes should point
   const rest = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
   for (const n of names) {
@@ -268,6 +278,7 @@ function bakeAnimal(gltf, names, M) {
     const o0 = t.start * B + bi * 12, o1 = (t.start + t.n - 1) * B + bi * 12, dx = data[o1 + 3] - data[o0 + 3], dz = data[o1 + 11] - data[o0 + 11], D = Math.hypot(dx, dz); if (D < .05 * (M.height || 1)) continue;
     for (let f = 0; f < t.n; f++) { const k = f / (t.n - 1); for (let b = 0; b < nB; b++) { const o = (t.start + f) * B + b * 12; data[o + 3] -= dx * k; data[o + 11] -= dz * k; } } t.pace = D / t.dur;
   }
+  if (crash) { let o = table.Crash.start; for (const [n, a, z] of FALL) { const t = table[n], f0 = Math.round(a * FPS), f1 = Math.min(t.n, Math.round(z * FPS)); data.copyWithin(o * B, (t.start + f0) * B, (t.start + f1) * B); o += f1 - f0; } } // shot out of the sky: three clips in a row
   const half = new Uint16Array(data.length); toHalf(data, half, 0);
   return rigOf(gltf, parts, skel, table, half, rows, { sc, raw: { back, wide }, seatY: (back - lo) * sc, nmap: null });
 }

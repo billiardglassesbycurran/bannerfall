@@ -28,9 +28,9 @@ const ease = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))
 
 /** Which weapon a kind of soldier holds, and whether he has a shield. */
 function kit(u) {
-  const d = ANIM.kinds[ANIM.mounts[u.type]?.[1] || u.type]; if (u.d.ship || u.d.fly || u.d.cls === 'siege' || (!d && !u.d.hero)) return null;
+  const d = ANIM.kinds[ANIM.mounts[u.type]?.[1] || u.type]; if (u.d.ship || u.d.fly || u.d.beast || u.d.cls === 'siege' || (!d && !u.d.hero)) return null;
   const all = [...(d?.gear || []), ...(d?.tools || [])], w = d?.ranged === 'bow' ? 'bow' : all.find(n => SWORDS[n] || SET[n] || n === 'axe' || n === 'bigaxe' || n === 'xbow') || (d?.model === 'brute' ? 'bigaxe' : 'greatsword');
-  return { w, more: all.includes('magazine') ? 'magazine' : '', shield: d?.parts?.includes('Shield') ? (u.type === 'legion' ? 'scutum' : 'heater') : '', arm: u.d.magic || u.d.heal ? 'cloth' : u.type === 'peasant' || u.type === 'berserker' || u.type === 'troll' || u.type === 'demon' ? 'bare' : (u.d.arm || 0) >= 2 || u.d.hero ? 'steel' : 'leather' };
+  return { w, more: all.includes('magazine') ? 'magazine' : '', shield: d?.parts?.includes('Shield') ? (u.type === 'legion' ? 'scutum' : 'heater') : '', arm: u.d.magic || u.d.heal ? 'cloth' : u.type === 'peasant' || u.type === 'berserker' || u.type === 'centaur' || u.type === 'troll' || u.type === 'demon' ? 'bare' : (u.d.arm || 0) >= 2 || u.d.hero ? 'steel' : 'leather' };
 }
 /** A blade with bevelled edges and a groove down the middle: its facets catch the light as it moves. */
 function bladeGeo(L, W) {

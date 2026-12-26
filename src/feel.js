@@ -55,7 +55,7 @@ export class Feel {
   }
 
   /** A blow or a shot lands on a soldier or a building: what it sounds like, and what flies off. */
-  hit(t, src) {
+  hit(t, src, amt = 0) {
     const a = this.a, g = a.game, fx = a.fx; if (!src) return; // (burning ground)
     if (src.kind !== 'res' && (t.team === 0 || src.team === 0 || g.puppet)) { this.heat = Math.min(40, this.heat + 1); a.lastFight = g.time; } // the music warms up (not for a hunt)
     if (this.far(t.x, t.z) > (a.mode === 'pov' ? 45 : 30 + a.rts.dist) || (t.team && this.unseen(t.x, t.z))) return;
@@ -66,16 +66,19 @@ export class Feel {
       fx.puff(x, y, z, 3, stone ? GRIT : EARTH); if (!melee) { if (!own) a.sfx('thunk', x, z, .5); return; }
       if (stone && Math.random() < .6) fx.sparks(x, y, z, 3); a.sfx(stone ? 'stone' : 'chop', x, z, .7); return;
     }
-    const y = t.y + (t.d.horse ? 1.6 : 1.1);
+    const y = t.y + (t.d.horse ? 1.6 : 1.1) + (t.air || 0);
     if (!melee) { if (!own) { a.sfx('thunk', t.x, t.z, .6); fx.puff(t.x, y, t.z, 2, EARTH); } return; }
-    if ((t.d.arm || 0) >= 2) { if (Math.random() < .6) fx.sparks(t.x, y, t.z, 5); a.sfx('clang', t.x, t.z, .7); } else { fx.puff(t.x, y, t.z, 3, EARTH); a.sfx('thud', t.x, t.z, .7); }
+    if (d.beast) { fx.puff(t.x, y, t.z, 3, EARTH); a.sfx('bite', t.x, t.z, .7); return; } // teeth and claws
+    if ((t.d.arm || 0) >= 2) { // steel on steel; a great blow (a finisher, a charge, a giant's axe) on plate rings long after
+      const great = amt > 40 || (g.time - (src.blowT ?? -9) < 1 && (src.lastMove === 'last' || src.lastMove === 'leap')); if (great || Math.random() < .6) fx.sparks(t.x, y, t.z, great ? 12 : 5); a.sfx(great ? 'crash' : 'clang', t.x, t.z, great ? .9 : .7);
+    } else { fx.puff(t.x, y, t.z, 3, EARTH); a.sfx('thud', t.x, t.z, .7); }
   }
   /** Somebody falls. The body is heard when it reaches the ground. */
   death(u) {
     const a = this.a, fx = a.fx, big = u.d.fly || u.scale > 1.5; if (this.unseen(u.x, u.z)) return;
     if (u.d.ship) { a.sfx('collapse', u.x, u.z, .6); a.sfx('splash', u.x, u.z); fx.splash(u.x, WL, u.z, 24); }
     else if (u.d.cls === 'siege') { a.sfx('collapse', u.x, u.z, .5); fx.dust(u.x, u.y, u.z, 12, 1.4); }
-    else setTimeout(() => { a.sfx(big ? 'collapse' : 'fall', u.x, u.z, big ? .7 : .9); if (this.far(u.x, u.z) < 50) fx.dust(u.x, u.y, u.z, big ? 20 : u.d.horse ? 8 : 4, big ? 2 : .6); if (big) a.shake(.4, u.x, u.z); }, u.d.fly ? 800 : lands(u) * 1000);
+    else setTimeout(() => { a.sfx(big ? 'collapse' : 'fall', u.x, u.z, big ? .7 : .9); if (this.far(u.x, u.z) < 50) fx.dust(u.x, u.y, u.z, big ? 20 : u.d.horse ? 8 : 4, big ? 2 : .6); if (big) a.shake(.4, u.x, u.z); }, u.d.fly ? 900 : lands(u) * 1000);
     if (!u.d.hero) return; a.shake(.5, u.x, u.z);
     if (u === a.game.hero) { a.hud.ping(u.x, u.z); a.lastAlert = { x: u.x, z: u.z, kind: 'danger', pri: 2, t: performance.now() }; a.sfx('toll', undefined, undefined, .8); this.buzz([60, 50, 150]); }
   }
@@ -111,6 +114,7 @@ export class Feel {
     // hooves under you: an even trot, or the three beats and a leap of a gallop, by the ground covered (on foot: app.onStep, from the feet themselves)
     if (me?.alive && me.d.horse && !me.onShip && me.speedNow > .8 && (this.hoof -= real * me.speedNow) <= 0) { this.beatN = (this.beatN + 1) % 3; this.hoof = me.speedNow > 4 ? (this.beatN ? .75 : 1.9) : .95; a.sfx('hoof', me.x, me.z, .3 + me.speedNow * .04); }
     if ((this.t -= real) > 0) return; this.t = .25;
+    if ((this.wingT = (this.wingT || 0) - .25) <= 0) { const u = g.units.find(u => u.air && u.alive && !u.fowHidden && this.far(u.x, u.z) < 35); if (u) { this.wingT = 1; a.sfx('wing', u.x, u.z, .5); } } // great wings beating
     // night falls: one soft stroke of a bell, then crickets instead of birds
     const n = !!g.cycle && isNight(g.env); if (n !== this.night) { if (n && this.night === false) a.sfx('toll', undefined, undefined, .45); this.night = n; }
     const room = me && a.pov.room?.ready ? a.pov.room : null, far = room ? .2 : 1; // indoors the wind and the birds are far away, and you hear the hearth

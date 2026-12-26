@@ -91,6 +91,9 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `live.js` = the one unit you play as, posed bone by bone. `cape.js` = cloaks (real cloth for that one). `horse.js` = coats, manes, tack.
 - `regalia.js` = the Commander's own gear (closed helm with mane, wolf's fur, `kingsword`), used through GEAR in anim.js. `helm: 1` in KINDS leaves the model's
   own head out. Look 'regal' (`recolour`) keeps the gilt and turns the rest to dark steel. The owner found the bare-headed golden one dorky: keep him dark and helmeted.
+  The Wizard's are here too: `hood` (with burning eyes and beard), `cowl`, `archstaff`; look 'arcane' (dark robes, gilt seams). `userData.glow` on a shape makes it shine by itself (`uv.y = -3`).
+- Hands: `%bow`, `%staff`, `%cast`, `%stride`, `%trail` at the end of a clip name (`LEFT` in rig.js) put the left hand and what it holds where they belong; `Skel.bow` draws the string to the right
+  hand. Bows and staffs hang on `handslotl`; `grasp(def)` bends the fingers round them. The owner notices twisted hands: look at them close up after any change here.
   `~xb_load` is one of them (key poses in `XBOW`): crossbowmen span and load between shots (`LOADED` in anim.js = when they are ready again).
 - `recolour()` in anim.js dyes a body's picture in the team colour (plain arithmetic: three.js colour objects froze the game for each new kind of soldier); `coat`/`calm` in `MODELS` lighten dark fur or tone down a loud one.
   Helmet crests: `brush()` in `GEAR.plume`, `crest`, `tallcrest` ('team', 'team-' = darker). `upright` in rig.js straightens a marching back, `handOf`/`fist` close the hands.
@@ -177,6 +180,8 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   ever in a hurry. `panel('Name')` finds a button by its label: a button renamed in hud.js must be renamed there too.
   `nudge.js` = reminders for beginners in the line at the bottom (Squire and mission I only; one at a time, quiet for 25 s after an alarm; a tap does it; what you have done in three games never comes again: `bf.known`).
 - God mode: `game.god` (`cheat`, `cheatAge`, `cheatSpawn`), summoned units (`god: 1` in data.js; their models are `lazy`: only loaded when such a game starts). Online only if both ticked it; never in the tutorial or the campaign.
+  The dragon, griffon, centaur and barghest are bought models (`../paid/creature_*.glb` in `MODELS`). Without them the free dragon flies instead (`spare`) and the others are left out of the ⚡ page (`need`).
+  Flyers: `u.air` = metres above the ground right now (`alt` in data.js; claws come down to strike), use it wherever something is aimed at, drawn over or measured to them. `Crash` = their fall, spliced from three clips (`FALL`).
 
 ## Art: where it comes from and the tools that make it
 Record every asset in `assets/CREDITS.md`; only CC0 or permissively licensed things (never images from Google). Raw downloads go to `assets/incoming/` (git-ignored). Textures ≤ 1K. Budgets: buildings ≤ 10k triangles,
@@ -189,6 +194,7 @@ ships ≤ 7k, trees ≤ 700, soldiers ~3.5k with a light version of ~900.
   Tripo: the API key is only in `~/.config/bannerfall/tripo_key` (never read, print or commit it); generations cost money: ask first. Sketchfab: Download on the model page, then the one-time link from the network log
   (never call their API with the page's token).
 - **Bought packs**: Unreal (Fab) packs live in `~/Documents/Unreal Projects/BannerfallExport`: `tools/unreal/export_fab.py`, `export_bp.py`, `export_anims.py`, then `tools/blender/thumbs.py` + `tools/thumbs_sheet.py` for contact sheets.
+  Creatures: `tools/blender/creature.py OUT.glb --tris N --lo N --body body.glb Clip=file.glb ...` joins body, hair and moves into one file with one picture (read its log: Blender exits 0 even when it failed). This Mac has Unreal 5.9.
   Unity (Hivemind) packs: `tools/unity_prefabs.py import <pkg>` / `export list.txt <out>` (close the Unity editor first). `tools/unity.py export` writes our own units and buildings for Unity. Epic's Paragon and sample projects, Viking
   Village and Book of the Dead may only be used in their own engines.
 - **Nature, props, cliffs**: Poly Haven CC0 through `tools/blender/nature.py` and `props.py`.

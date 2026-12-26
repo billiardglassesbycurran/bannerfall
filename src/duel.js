@@ -83,5 +83,5 @@ export function guard(g, t, src) {
 }
 /** Raise or lower the guard. A fresh block only counts as a parry if the guard was down for a moment before (no fluttering the button). */
 export function setBlock(g, u, on) {
-  on = !!on && !u.d.ranged && u.d.dmg > 0 && u.alive && !u.blow; if (on && !u.blocking && g.time - (u.blockOff ?? -9) > .4) u.blockAt = g.time; if (!on && u.blocking) u.blockOff = g.time; u.blocking = on;
+  on = !!on && !u.d.ranged && !u.d.beast && u.d.dmg > 0 && u.alive && !u.blow; if (on && !u.blocking && g.time - (u.blockOff ?? -9) > .4) u.blockAt = g.time; if (!on && u.blocking) u.blockOff = g.time; u.blocking = on;
 }

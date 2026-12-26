@@ -7,10 +7,10 @@ const TRACK = { menu: 2.2, calm_0: .6, calm_1: .27, calm_2: .42, war_0: 1.05, wa
 const LAYER = { cannon: 1, boom: 1, collapse: 1 }; // recorded clip + the generated low rumble underneath
 const SFX_RATE = { arrow: [.9, 1.15], clang: [.92, 1.1], thud: [.9, 1.1], chop: [.9, 1.12], knock: [.9, 1.12], stone: [.9, 1.1], step: [.9, 1.12], hoof: [.92, 1.1], fall: [.88, 1.08], thunk: [.88, 1.15], swing: [.93, 1.08], victory: [1, 1], defeat: [1, 1], bells: [1, 1], toll: [1, 1] };
 // How loud each sound should be (dB; the rest: -19), and the least time between two of the same name (s; the rest: .15).
-const LOUD = { clang: -18, thud: -18, fall: -17, thunk: -20, arrow: -21, chop: -20, knock: -20, stone: -20, click: -26, gold: -22, heavy: -17, parry: -14, kick: -15, dodge: -20, cast: -17, step: -20,
+const LOUD = { clang: -18, crash: -15, bite: -19, growl: -17, wing: -21, thud: -18, fall: -17, thunk: -20, arrow: -21, chop: -20, knock: -20, stone: -20, click: -26, gold: -22, heavy: -17, parry: -14, kick: -15, dodge: -20, cast: -17, step: -20,
   horn: -15, fanfare: -14, victory: -13, defeat: -14, toll: -15, bells: -17, ready: -20, deny: -22, thunder: -13, cannon: -13, boom: -13, collapse: -14, breath: -15, whoosh: -16, zap: -17, splash: -18, animal: -24, voice: -14 };
 const DUCK = { horn: 1.2, fanfare: 1.3, victory: 4.2, defeat: 3.4, toll: 2, bells: 5, thunder: 1.5 }; // the music steps back for these (s)
-const GAP = { thunder: 3, zap: .06, clang: .05, thud: .05, arrow: .07, knock: .09, chop: .09, click: .02, swing: .06, heavy: .1, step: .09, hoof: .07, fall: .12, thunk: .06, horn: 1.5, fanfare: 1.5, ready: .4, deny: .12 };
+const GAP = { thunder: 3, crash: .25, bite: .1, growl: .8, wing: .5, zap: .06, clang: .05, thud: .05, arrow: .07, knock: .09, chop: .09, click: .02, swing: .06, heavy: .1, step: .09, hoof: .07, fall: .12, thunk: .06, horn: 1.5, fanfare: 1.5, ready: .4, deny: .12 };
 /** Evens out a clip once, when it is loaded: buf.g brings its loudest fifth of a second to the loudness its name should have
  *  (rumble below 200 Hz left out: a phone cannot play it, and the ear hardly counts it). */
 function even(buf, name) {
@@ -212,8 +212,8 @@ export class Sound {
     out = this.chan(vol, pan, this.fxb);
     switch (name) {
       case 'click': this.tone('sine', 880, t, .12, .05, out); break;
-      case 'clang': for (const [f, a] of [[1150, .14], [2650, .08], [4100, .05]]) this.tone('sine', f * r, t, a, .25, out); this.burst(t, .12, .06, 'highpass', 3000, .7, out); break;
-      case 'thud': this.burst(t, .25, .12, 'lowpass', 600 * r, .8, out); this.tone('sine', 110 * r, t, .15, .1, out); break;
+      case 'crash': case 'clang': for (const [f, a] of [[1150, .14], [2650, .08], [4100, .05]]) this.tone('sine', f * r, t, a, .25, out); this.burst(t, .12, .06, 'highpass', 3000, .7, out); break;
+      case 'bite': case 'thud': this.burst(t, .25, .12, 'lowpass', 600 * r, .8, out); this.tone('sine', 110 * r, t, .15, .1, out); break;
       case 'arrow': this.burst(t, .07, .18, 'bandpass', 3500, 2, out, 900); break;
       case 'knock': this.tone('sine', 190 * r, t, .22, .09, out); this.burst(t, .08, .03, 'bandpass', 1800, 1, out); break;
       case 'chop': this.tone('triangle', 240 * r, t, .18, .07, out); this.burst(t, .12, .05, 'bandpass', 900, 1.5, out); break;

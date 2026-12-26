@@ -147,7 +147,7 @@ export class POVView {
       if (first) { const ah = Math.max(0, Math.acos(Math.min(1, dot)) - Math.atan2(rad, l)), av = Math.atan2(clamp(eye + tp * l, y, y + h) - eye, l) - this.pitch; sc = -Math.hypot(ah, av) * 4 - d / maxD + bias * .3; }
       if (sc > bs) { bs = sc; best = e; }
     };
-    for (const e of g.units) if (e.alive && e.team !== u.team && !e.boarded && !e.fowHidden) see(e, e.d.rad, e.y, 1.8 * e.scale * (e.d.horse ? 1.4 : 1), 0);
+    for (const e of g.units) if (e.alive && e.team !== u.team && !e.boarded && !e.fowHidden) see(e, e.d.rad, e.y + (e.air || 0), 1.8 * e.scale * (e.d.horse ? 1.4 : 1), 0);
     const men = best && !u.d.vsBld;
     for (const a of animals) if (a.alive && a.hp > 0) see(a, a.r || .5, a.y ?? heightAt(a.x, a.z), a.farm === 'sheep' || a.sp === 'fox' ? .7 : 1.3, a.angry === u ? 0 : -.5); // an enemy comes before a cow
     // buildings: the one you face, measured to its body (the middle of a big one may be well aside). Soldiers come first, except for siege engines; a cow standing beside the house doesn't
@@ -281,7 +281,7 @@ export class POVView {
   }
   camera(dt) {
     if (this.room?.ready) return this.room.look(this, dt);
-    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : 1), first = this.first && u.alive, sh = u.onShip || (u.d.ship ? u : null), base = u.d.ship ? WL + .6 * u.scale : u.d.fly ? u.y + 4.4 : u.yOver ?? groundY(u.x, u.z);
+    const u = this.unit, cam = this.a.camera, sc = u.scale * (u.d.horse ? 1.55 : u.d.beast && !u.d.fly ? .72 : 1), first = this.first && u.alive, sh = u.onShip || (u.d.ship ? u : null), base = u.d.ship ? WL + .6 * u.scale : u.d.fly ? u.y + (u.air || 5) - .6 : u.yOver ?? groundY(u.x, u.z);
     if (!u.alive) { this.fell += dt; this.yaw += dt * .22; this.pitch += (-.5 - this.pitch) * Math.min(1, dt * 1.2); } // fallen: the camera draws back and circles slowly
     const cp = Math.cos(this.pitch); _d.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); const duck = u.dodgeT > this.g.time ? .22 : 0;
     _h.set(u.x, base + (u.alive ? 1.62 * sc - (first ? duck : 0) : .7), u.z); // the pivot follows him softly, the view turns at once
@@ -289,7 +289,7 @@ export class POVView {
     if (this.snap) { this.piv.copy(_h); this.snap = false; } else { const k = 1 - Math.exp(-dt * (first ? 45 : 14)), ky = 1 - Math.exp(-dt * (first ? 22 : 9)); this.piv.x += (_h.x - this.piv.x) * k; this.piv.z += (_h.z - this.piv.z) * k; this.piv.y += (_h.y - this.piv.y) * ky; }
     this.fovK = (this.fovK || 0) + ((this.running && Math.hypot(this.vx, this.vz) > u.d.spd ? 1 : 0) - (this.fovK || 0)) * Math.min(1, dt * 4); this.a.setFov?.((first ? FOV.first : FOV.third) + this.fovK * 5);
     if (first) { this.bob = (this.bob || 0) + (u.speedNow || 0) * dt * 2.1; const b = Math.min(1, (u.speedNow || 0) / 5); _w.copy(this.piv).addScaledVector(_d, .22); _w.y += -Math.abs(Math.cos(this.bob)) * .035 * b; cam.position.copy(_w); cam.lookAt(_w.add(_d)); FOW.cut.value.w = 0; this.seeThrough(this.piv, cam.position); return; }
-    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.fly ? 2.7 : u.d.cls === 'siege' ? 1.35 : u.d.horse ? 1.25 : Math.max(1, u.scale * .85))) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
+    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.fly ? (u.d.melee ? 2 : 2.9) : u.d.cls === 'siege' ? 1.35 : u.d.horse ? 1.25 : Math.max(1, u.scale * .85))) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
     // over his right shoulder, so that he never covers what he is fighting
     const side = sh ? 0 : .5 * Math.min(1, L / 4) * sc; _w.copy(this.piv).addScaledVector(_d, -L); _w.x -= Math.cos(this.yaw) * side; _w.z += Math.sin(this.yaw) * side; _w.y += .32 + L * .045; _w.y = Math.max(_w.y, heightAt(_w.x, _w.z) + .45, sh ? WL + 1.2 : -99);
     cam.position.copy(_w); const gap = _w.distanceTo(this.piv); _h.copy(this.piv); _h.x -= Math.cos(this.yaw) * side; _h.z += Math.sin(this.yaw) * side; _h.y += .2; cam.lookAt(_h.addScaledVector(_d, 6));

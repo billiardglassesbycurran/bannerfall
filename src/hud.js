@@ -359,7 +359,7 @@ export class HUD {
     const zoomK = Math.max(.6, Math.min(1.2, 30 / this.a.rts.dist));
     for (const u of g.units) {
       if (!u.alive || u.fowHidden || (!u.selected && u.hp >= u.maxHp)) continue;
-      const p = scr(u.x, u.y + (u.d.horse ? 3.0 : 2.1) * u.scale, u.z); if (!p) continue;
+      const p = scr(u.x, u.y + (u.d.horse ? 3.0 : 2.1) * u.scale + (u.air ? u.air + 1 : 0), u.z); if (!p) continue;
       if (u.vet) { c.font = `${Math.round(10 * zoomK + 2)}px sans-serif`; c.textAlign = 'center'; c.fillStyle = '#ffd34a'; c.fillText('★'.repeat(u.vet), p[0], p[1] - 3); }
       const f = u.hp / u.maxHp; bar(p[0], p[1], 24 * zoomK * (u.d.hero ? 1.5 : 1), f, u.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a');
     }

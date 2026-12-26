@@ -324,6 +324,7 @@ function voiceRole(u) {
 }
 function speak(u, kind) {
   if (!u || !app.settings.voice) return;
+  if (u.type === 'griffon') { app.call('eagle', u.x, u.z); return; } if (u.type === 'barghest') { app.sfx('growl', u.x, u.z); return; }
   const role = voiceRole(u); if (role && sound.voice(role, kind)) return; // recorded voices; the device's speech is the fallback
   if (u.d.god) return; // never a human voice for creatures
   const set = u.d.hero ? LINES.hero : u.type === 'peasant' || u.d.ship ? LINES.civ : LINES.mil, list = set[kind] || set.select;
@@ -525,7 +526,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
-  if (god) loadLazy().then(() => app.game?.refreshFigures()); // dragon, troll, demon and skeleton models (only God-mode games download them)
+  if (god) loadLazy().then(() => { if (ANIM.lazy && !ANIM.rigs.mdragon) UD.dragon.jaw = undefined; app.game?.refreshFigures(); }); // the creatures' models (only God-mode games download them); the free dragon's jaws are elsewhere
   g.onEnd = res => { if (app.campaign && res === 'win') saveProgress(app.campaign.id + 1); app.end.over(res); session.ended(); feel.ended(res); setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
   g.onUnitDeath = u => {
     feel.death(u);
@@ -537,7 +538,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onBear = (a, u) => { if (u.team !== 0) return; hud.ping(a.x, a.z, 'danger', false); if (performance.now() - (app.lastBear || 0) > 12000) { app.lastBear = performance.now(); feel.alert(a.x, a.z, 'danger', a.sp === 'wolf' ? 'Wolves are attacking your people! Send soldiers or run.' : a.sp === 'boar' ? 'A wild boar is charging your people!' : 'A bear is charging your people! Send soldiers or run.', 2, 3, false); sound.voice('troll', 'attack'); } };
   g.onAlert = (...a) => feel.alert(...a); // (x, z, kind, text, importance, seconds)
   g.onHit = (t, src, amt) => {
-    feel.hit(t, src); const y = t.y + 1.1;
+    feel.hit(t, src, amt); const y = t.y + 1.1 + (t.air || 0);
     if (app.mode === 'pov' && pov.unit) { // you feel it when you are hit (the red edges: povhud.js), and see what your own blows do
       if (src === pov.unit && t.kind) app.pvh.number(t, amt, src.lastMove === 'last' || src.lastMove === 'leap' || amt > src.d.dmg * 2.2);
       if (t === pov.unit) { app.shake(Math.min(.5, .2 + amt / 60)); app.pvh.src = src; app.buzz?.(amt > 14 ? 45 : 25); }
@@ -546,7 +547,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   };
   g.onShoot = (src, kind, f, t) => {
     if (src.team && t?.team !== 0 && feel.unseen(src.x, src.z)) return; // (nobody hears what the fog of war hides)
-    if (kind === 'fire' && f && t) { fx.breath(f.x, f.y, f.z, t.x, (t.y ?? f.y - 6) + 1, t.z); app.sfx('breath', src.x, src.z, .6); if (src.type === 'dragon' && src.team === 0 && Math.random() < .5) sound.voice('dragon', 'attack'); return; } // dragon / fire-ship fire (and a roar)
+    if (kind === 'fire' && f && t) { fx.breath(f.x, f.y, f.z, t.x, (t.y ?? f.y - 6) + 1 + (t.air || 0), t.z); app.sfx('breath', src.x, src.z, .6); if (src.type === 'dragon' && src.team === 0 && Math.random() < .5) sound.voice('dragon', 'attack'); return; } // dragon / fire-ship fire (and a roar)
     if (kind === 'cannon') app.shake(.2, src.x, src.z);
     if (kind === 'cannon' && f && !src.d.ship) { fx.muzzle(f.x, f.y, f.z, Math.sin(src.yaw), Math.cos(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // bombard: flash and smoke from the muzzle
     if (kind === 'cannon' && f) { fx.muzzle(f.x, f.y, f.z, Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * Math.cos(src.yaw), Math.sign((t.x - src.x) * Math.cos(src.yaw) - (t.z - src.z) * Math.sin(src.yaw)) * -Math.sin(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // BOOM: flash and smoke from the gun port
@@ -868,7 +869,7 @@ function begin() {
 refreshMenu();
 
 // ---------------- God mode (cheats; see Game.cheat*) ----------------
-const GOD_UNITS = ['dragon', 'troll', 'demon', 'skeleton', 'warwagon', 'battlecar', 'knight', 'sword', 'archer', 'catapult', 'crusader', 'legion'];
+const GOD_UNITS = ['dragon', 'griffon', 'centaur', 'barghest', 'troll', 'demon', 'skeleton', 'warwagon', 'battlecar', 'knight', 'sword', 'archer', 'catapult', 'crusader', 'legion'];
 app.godUI = {}; let godN = 1;
 function godReset() {
   app.godUI = {}; godN = 1; const on = !!app.game?.god?.on;
@@ -880,6 +881,7 @@ function godReset() {
 function godUnits() {
   const box = $('godU'); box.innerHTML = '';
   for (const t of GOD_UNITS) {
+    if (ANIM.lazy && ANIM.kinds[t]?.need && !ANIM.rigs[ANIM.kinds[t].model]) continue; // (a bought creature whose model is not here)
     const b = document.createElement('button'); b.className = 'btn'; const p = portraitSoon('u:' + t, 0, app.game?.civKeys?.[0] || 'franks', app.game?.look ? app.game.look(0) : { age: 2 });
     b.innerHTML = iconHtml(p) + `<span>${UD[t].name}</span>`; b.title = UD[t].desc || '';
     b.addEventListener('click', e => { e.stopPropagation(); app.setPending({ type: 'spawn', unit: t }); $('godp').classList.add('hide'); });
