@@ -68,10 +68,10 @@ const KINDS = {
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear', 'plume'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
   legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius', 'plume'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
-  hero: { model: 'uriel', look: 'regal', cape: 1, helm: 1, gear: ['kingsword', 'helm', 'mantle'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'ss_walk*bow_walk|idle%side&L', jog: JOG + '*gs_run', run: 'ss_run*gs_run', block: 'gs_guard_idle' },
+  hero: { model: 'uriel', look: 'regal', cape: 1, helm: 1, gear: ['kingsword', 'helm', 'mantle'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'm_walk%drag&L', jog: 'm_run%drag&L', run: 'sprint_run%drag&L', block: 'gs_guard_idle' },
     // a five-blow combo: the single slash, the three cuts of the great-sword combo clip, and an overhead finish
     hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
-  wizard: { model: 'ganfaul', look: 'arcane', cape: 1, hood: 1, gear: ['archstaff', 'hood', 'cowl'], clips: { idle: 'idle%staff', guard: 'm_idle%cast', walk: 'm_walk*idle%stride&R', jog: UPJOG + '*idle%trail&R', run: 'm_run*idle%trail&R', block: 'm_guard_idle%cast' },
+  wizard: { model: 'ganfaul', look: 'arcane', cape: 1, hood: 1, gear: ['archstaff', 'hood', 'cowl'], clips: { idle: 'idle%staff', guard: 'm_idle%cast', walk: 'm_walk*idle%stride&R', jog: UPJOG + '*idle%trail&R', run: 'm_run*idle%trail&R', sprint: 'sprint_run*idle%trail&R', block: 'm_guard_idle%cast' },
     hits: [['m_bolt%cast', .93, 1.7, 1.45], ['m_bolt2%cast', .85, 1.6, 1.45], ['m_bolt3%cast', .95, 1.75, 1.45]], inTurn: 1, hurts: [['h_front', .05, .7], ['h_left', .05, .7]], spec: { fireball: ['m_fire%cast', .9, 2, 1.5], frost: ['m_nova%cast', .9, 2, 1.5], chain: ['m_chain%cast', .9, 2, 1.5] }, size: 1.02 },
   guard: { model: 'cguard1', look: 'steel', gear: ['greatsword', 'tallcrest'], clips: GS, hits: [G1, G2, GO, G3], hurts: GHURT, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', gear: ['halberd', 'crest'], clips: GS, hits: [GO, G1, G2], hurts: GHURT },

@@ -29,7 +29,7 @@ export class LiveFigure {
     for (const k of ['Q', 'B', 'A', 'F', 'W']) this[k] = new Float32Array(n * 4); // output, base pose, action pose, the pose faded from, work
     this.H = new Float32Array(3); this.HB = new Float32Array(3); this.HA = new Float32Array(3); this.HF = new Float32Array(3); this.HW = new Float32Array(3);
     const c = def.clips, one = k => (c[k] ? this.clip(c[k]) : null);
-    this.idle = one('idle'); this.guard = one('guard') || this.idle; this.walk = one('walk'); this.gaits = { f: ['walk', 'jog', 'run'].map(one).filter((g, i, l) => g && g.pace > .3 && l.indexOf(g) === i).sort((a, b) => a.pace - b.pace) }; for (const d in LEGS) this.gaits[d] = LEGS[d].map(x => this.clip(x)).filter(Boolean);
+    this.idle = one('idle'); this.guard = one('guard') || this.idle; this.walk = one('walk'); this.gaits = { f: ['walk', 'jog', 'run', 'sprint'].map(one).filter((g, i, l) => g && g.pace > .3 && l.indexOf(g) === i).sort((a, b) => a.pace - b.pace) }; for (const d in LEGS) this.gaits[d] = LEGS[d].map(x => this.clip(x)).filter(Boolean);
     this.block = one('block') || this.clip('gs_guard_idle'); this.weapon = [...(def.gear || []), ...(def.tools || [])].find(g => BLADE[g]) || (def.model === 'brute' && !def.hide ? 'axe' : null);
     this.ph = 0; this.tm = 0; this.move = 0; this.fight = 0; this.vx = this.vz = 0; this.fade = 0; this.fadeT = .1; this.lean = 0; this.roll = 0; this.w = 0; this.sink = 0; this.foot = [0, 0]; this.jolt = [0, 0, 0, 0]; this.look = [0, 0]; this.lag = 0; this.up = 0; this.key = '';
     this.trail = this.weapon ? new Trail(scene) : null; this.first = true; this.cape = def.cape ? new Cape(scene, color, civ, ANIM.pbr, shadows, this.mounted, groundY) : null;

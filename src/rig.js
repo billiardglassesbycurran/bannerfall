@@ -21,7 +21,9 @@ const ARMS = /Shoulder|Arm|Hand|Sword|Shield|arch|arrow/; // 'a*b' mixes: only t
 // ... and what the left hand holds: a bow at ease or a staff (hand = where [to his left, up, ahead, metres], dir = which way the weapon's top points; swing = how far it goes along with his steps).
 // cast = the arm does what the clip says, and the staff leans the way the forearm goes instead of lying along it
 const LEFT = { bow: { hand: [.31, .97, .2], dir: [.12, .82, .56] }, staff: { hand: [.36, 1.1, .3], dir: [.03, 1, .05] }, stride: { hand: [.35, 1.1, .3], dir: [.05, 1, .14], swing: .1 }, trail: { hand: [.33, 1.02, .16], dir: [.1, .72, .69], swing: .16 }, cast: {} };
-const CARRY = { low: [-.3, -.58, .76], side: [-.68, -.48, .55] }; // the weapon's direction (x = to his left, y = up, z = ahead)
+const CARRY = { low: [-.3, -.58, .76], side: [-.68, -.48, .55], // the weapon's direction (x = to his left, y = up, z = ahead)
+  // ... and with the arm put in its place too (hand, as in LEFT; swing = how far it goes along with his steps, bob = how far it rises and falls; pole = where the elbow points)
+  drag: { hand: [-.46, .92, -.1], dir: [-.72, -.3, -.62], swing: .1, pole: [-.6, -.2, -.8] } };
 /** 'seat+a>b@pace*arms|left%carry&swinging arms' → its parts. */
 export function parseClip(n) {
   const m = /^(?:([^+*|>@%&]+)\+)?([^+*|>@%&]+)(?:>([^+*|>@%&]+)@([\d.]+))?(?:\*([^+*|%&]+))?(?:\|([^+*|%&]+))?(?:%(\w+))?(?:&([LRP]+))?$/.exec(n) || [];
@@ -182,22 +184,51 @@ export function sample(sk, all, name) {
     if (seat) { for (let i = 0; i < nB; i++) if (!sk.up[i]) for (let j = i * 4; j < i * 4 + 4; j++) Q[j] = seatQ[j]; H.set(seatH); }
     else if (!loop && BLOW.test(P.main)) { H[0] = h0[0] + (H[0] - h0[0]) * KEEP; H[2] = h0[2] + (H[2] - h0[2]) * KEEP; }
     if (arms) arms.pose(mate(arms, P.arms, u), Q, sk.arm); if (left) left.pose(mate(left, P.left, u), Q, sk.larm);
-    if (loop && !S && !(seat && P.seat !== 'idle')) upright(sk, Q, H, pace ? .07 + .055 * pace : seat ? .07 : .2);
+    if (loop && !S && !(seat && P.seat !== 'idle')) upright(sk, Q, H, pace ? (P.carry?.hand ? .04 + .03 * pace : Math.min(.07 + .055 * pace, .32)) : seat ? .07 : .2);
+    if (pace && (P.carry?.hand || P.hold?.swing)) level(sk, Q, H);
     if (P.main === 'sit') astride(sk, Q, H);
     if (P.reach) { sk.solve(Q, H); reach(sk, seat ? 0 : .3); for (const i of sk.order) sk.local(i, Q); }
     else if (P.free) { sk.solve(Q, H); const g = Math.min(1, Math.max(0, (pace - 1.3) / 2.8)), s = Math.cos((u - A.phase + .25) * 6.28319); for (const side of P.free) swingArm(sk, side, side === 'Left' ? -s : s, g); for (const i of sk.order) if (sk.arm[i]) sk.local(i, Q); }
     if (P.hold) { sk.solve(Q, H); holdLeft(sk, P.hold, P.hold.swing ? Math.cos((u - A.phase + .25) * 6.28319) * P.hold.swing : 0, !!seat); for (const i of sk.order) if (sk.larm[i]) sk.local(i, Q); }
     if (/^xb_/.test(P.arms || P.main)) { sk.solve(Q, H); brace(sk); for (const i of sk.order) if (sk.larm[i]) sk.local(i, Q); }
-    if (P.carry) { sk.solve(Q, H); aimHand(sk, P.carry); sk.local(sk.id.mixamorigRightHand, Q); }
+    if (P.carry?.hand) { sk.solve(Q, H); const c = P.carry, a = (u - A.phase + .25) * 6.28319; holdRight(sk, c, -Math.cos(a) * (c.swing || 0), Math.cos(a * 2) * (c.bob || 0)); for (const i of sk.order) if (sk.arm[i] && !sk.larm[i]) sk.local(i, Q); }
+    else if (P.carry) { sk.solve(Q, H); aimHand(sk, P.carry); sk.local(sk.id.mixamorigRightHand, Q); }
     if (S) { sk.solve(Q, H); place(sk, S.at(u * S.dur), !!seat); for (const i of sk.order) sk.local(i, Q); }
     q.set(Q, f * nB * 4); h.set(H, f * 3);
   }
+  if (A && pace && !P.reach) tall(sk, q, h, n, pace);
   return { name, n, dur: D, loop: loop || !!seat && LOOP.test(P.main), q, h, pace, phase: A ? A.phase : 0 };
 }
 /** The packs' people walk, run and stand bent double over their weapons: raise the back to a natural lean (radians), the eyes still ahead. */
 function upright(sk, q, h, want) {
   sk.solve(q, h); const V = () => new THREE.Vector3(), n = sk.at('mixamorigNeck', V()).sub(sk.at('mixamorigSpine', V())), d = Math.atan2(n.z, n.y) - want; if (d < .02) return;
   for (const [b, k] of [['Spine', -.6], ['Spine1', -.4], ['Head', 1]]) { sk.spin(sk.below('mixamorig' + b), sk.at('mixamorig' + b, V()), _qc.setFromAxisAngle(_ve.set(1, 0, 0), d * k).clone()); sk.local(sk.id['mixamorig' + b], q); }
+}
+/** The heroes hold their heads up on the march: the chin comes up until he looks (almost) straight ahead. */
+function level(sk, q, h) {
+  const i = sk.id.mixamorigHead, V = () => new THREE.Vector3(); if (!sk.ahead) { sk.solve(sk.q0, h); sk.ahead = V().set(0, 0, 1).applyQuaternion(_qa.fromArray(sk.wq, i * 4).invert()); } // which way the face looks, seen from the head bone
+  sk.solve(q, h); const f = sk.ahead.clone().applyQuaternion(_qa.fromArray(sk.wq, i * 4)), d = Math.atan2(-f.y, Math.hypot(f.x, f.z)) - .06; if (d < .02) return;
+  sk.spin(sk.below('mixamorigHead'), sk.at('mixamorigHead', V()), _qc.setFromAxisAngle(V().set(f.z, 0, -f.x).normalize(), -d).clone()); sk.local(i, q);
+}
+/** The packs' people creep along with bent knees, ready to fight. On the march they stand tall: the hips come up until the leg that carries
+ *  the weight is almost straight (a runner's stays a little bent), while both feet stay exactly where they were. */
+function tall(sk, q, h, n, pace) {
+  const N = sk.n * 4, m = n - 1, V = () => new THREE.Vector3(), part = f => q.subarray(f * N, f * N + N), hip = f => h.subarray(f * 3, f * 3 + 3), names = ['Left', 'Right'].map(s => ['UpLeg', 'Leg', 'Foot'].map(b => `mixamorig${s}${b}`));
+  const long = pace > 2.6 ? .955 : .988, room = new Float32Array(m), a = V(), b = V(), c = V(), was = [];
+  for (let f = 0; f < m; f++) {
+    sk.solve(part(f), hip(f)); const L = names.map(([u, l, t]) => { sk.at(u, a); sk.at(l, b); sk.at(t, c); const len = (a.distanceTo(b) + b.distanceTo(c)) * long, d = Math.hypot(c.x - a.x, c.z - a.z); return { y: c.y, free: Math.sqrt(Math.max(0, len * len - d * d)) - (a.y - c.y), foot: c.clone(), turn: new THREE.Quaternion().fromArray(sk.wq, sk.id[t] * 4) }; });
+    was.push(L); const low = Math.min(L[0].y, L[1].y); room[f] = Math.min(.13 * sk.m, Math.max(0, Math.min(...L.filter(l => l.y < low + .03 * sk.m).map(l => l.free)))); // (only a leg that stands on the ground sets the limit)
+  }
+  let up = room.map((_, f) => Math.min(...[-2, -1, 0, 1, 2].map(k => room[(f + k + m) % m]))); for (let i = 0; i < 3; i++) up = up.map((v, f) => (up[(f + m - 1) % m] + v * 2 + up[(f + 1) % m]) / 4); // smooth: no jerk in his step
+  for (let f = 0; f < n; f++) {
+    const Q = part(f), H = hip(f), k = f % m; H[1] += up[k]; sk.solve(Q, H);
+    names.forEach(([u, l, t], s) => {
+      const w = was[k][s]; sk.at(u, a); sk.at(l, b); sk.at(t, c); const knee = bend(a, b, c, w.foot.clone(), b.clone().sub(a.clone().add(c).multiplyScalar(.5)), V()), foot = w.foot.clone();
+      sk.spin(sk.below(u), a.clone(), new THREE.Quaternion().setFromUnitVectors(b.sub(a).normalize(), knee.clone().sub(a).normalize())); const b2 = sk.at(l, V()), c2 = sk.at(t, V());
+      sk.spin(sk.below(l), b2, new THREE.Quaternion().setFromUnitVectors(c2.sub(b2).normalize(), foot.sub(b2).normalize())); const c3 = sk.at(t, V()); sk.spin(sk.below(t), c3, w.turn.clone().multiply(new THREE.Quaternion().fromArray(sk.wq, sk.id[t] * 4).invert()));
+      for (const j of [u, l, t]) sk.local(sk.id[j], Q);
+    });
+  }
 }
 /** The packs only have a chair pose: spread the thighs round a horse and let the boots hang by its sides. */
 function astride(sk, q, h) {
@@ -234,6 +265,12 @@ function holdLeft(sk, o, s, seated) {
   }
   const f = sk.at(W, V()).sub(sk.at(F, V())).normalize(), X = o.dir ? new THREE.Vector3(...o.dir) : new THREE.Vector3(f.x * .7, 1 + f.y * .4, f.z * .7); X.normalize().negate();
   f.addScaledVector(X, -X.dot(f)); if (f.lengthSq() < .02) f.set(0, 0, 1).addScaledVector(X, -X.z); f.normalize(); _qa.setFromRotationMatrix(_mb.makeBasis(X, f, new THREE.Vector3().crossVectors(X, f))).toArray(sk.wq, sk.id[W] * 4);
+}
+/** The right arm with a weapon carried on the run (CARRY): the hand goes to its place beside the chest, which moves with the body. */
+function holdRight(sk, o, s, bob) {
+  const m = sk.m, V = () => new THREE.Vector3(), A = 'mixamorigRightArm', F = 'mixamorigRightForeArm', W = 'mixamorigRightHand', turn = (n, from, to) => sk.spin(sk.below(n), sk.at(n, V()), new THREE.Quaternion().setFromUnitVectors(from.normalize(), to.normalize()));
+  const c = sk.at('mixamorigSpine2', V()), t = new THREE.Vector3(c.x + o.hand[0] * m, c.y + (o.hand[1] - 1.3 + bob) * m, c.z + (o.hand[2] + s) * m), a = sk.at(A, V()), b = sk.at(F, V()), e = bend(a, b, sk.at(W, V()), t, new THREE.Vector3(...o.pole), V());
+  turn(A, b.clone().sub(a), e.clone().sub(a)); const b2 = sk.at(F, V()); turn(F, sk.at(W, V()).sub(b2), t.clone().sub(b2)); aimHand(sk, o.dir);
 }
 /** A crossbow lies on the palm of the left hand, a forearm's length ahead of the right one (which holds its handle: +X = its top side, +Y = where it points). */
 function brace(sk) {
