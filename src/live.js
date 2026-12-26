@@ -91,7 +91,7 @@ export class LiveFigure {
       if (sum > 0) {
         const p0 = this.ph; this.ph = (this.ph + v * dt / (far * Math.max(.45, m) || 1)) % 1; if (sp > .8 && ((p0 < .5) !== (this.ph < .5))) this.onStep?.(this.ph < .5 ? 0 : 1); const side = 1 - wf / sum, arms = Math.max(G, 0); // sideways and backwards the arms come from his own stance
         if (side > .02 && G < .98) { this.read(this.walk, ((this.ph + this.walk.phase) % 1) * this.walk.dur, this.W, this.HW); this.mix(B, HB, this.W, null, side * (1 - G), sk.arm); }
-        if (arms > .02) { this.read(this.guard, this.tm % this.guard.dur, this.W, this.HW); this.mix(B, HB, this.W, null, arms * (1 - step01(3.6, 5, v) * .75), sk.arm); }
+        if (arms > .02) { this.read(this.guard, this.tm % this.guard.dur, this.W, this.HW); this.mix(B, HB, this.W, null, arms * (1 - step01(3.6, 5, v)), sk.arm); }
         this.mix(Q, H, B, HB, m);
       }
     }
