@@ -80,7 +80,7 @@ body:has(#title:not(.hide)) #toasts, body:has(#settings:not(.hide)) #toasts { z-
 #povact .pb small { position:absolute; left:50%; bottom:-5px; z-index:2; transform:translateX(-50%); padding:2px 8px 3px; font:700 10px/1 var(--cz); opacity:1; color:var(--gilt2); text-shadow:0 1px 1px #000; background:linear-gradient(#a8762a 0 1px, #2b3645 1px, #0d131c calc(100% - 1px), #a8762a 0); clip-path:polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%, 5px 50%); } /* (its motto, on a scroll) */
 #povact.held { opacity:.4; } #povact #povabil { display:contents; } #povact #povabil.hide { display:none; }
 #bStrike { --s:88px !important; --e1:#d2412a !important; --e2:#430c06 !important; right:16px; bottom:16px; } #bStrike::after { inset:-10px !important; background-image:var(--sun) !important; } #bStrike .bi { width:58px !important; height:58px !important; } #povact #bStrike small { font-size:13px; padding:3px 13px 4px; bottom:-6px; }
-#bStrike.rip { animation:rip .5s ease-in-out infinite alternate; } @keyframes rip { to { box-shadow:0 0 0 5px rgba(255,220,130,.55), 0 0 22px 6px rgba(255,190,80,.75); } }
+#bStrike.rip { animation:rip .5s ease-in-out infinite alternate; } @keyframes rip { to { box-shadow:0 0 0 13px rgba(255,220,130,.6), 0 0 26px 18px rgba(255,190,80,.7); } }
 #bBlock { right:116px; bottom:14px; } #bBlock.on { --e1:#c9e0ff !important; --e2:#3a5880 !important; } #povact #bDodge { --e1:#39806c; --e2:#071b16; }
 #bDodge { right:98px; bottom:88px; }
 #povabil .pb { --s:58px !important; } #bSpin { right:31px; bottom:117px; } #bSlam { right:190px; bottom:22px; } #bSpear { right:172px; bottom:98px; }
@@ -267,6 +267,7 @@ body.bigui #povact, body.bigui #povbar { zoom:1.12; }
 #tutor #bTutSkip { min-height:30px; font-size:11px; float:right; margin-top:-4px; }
 .btn.glow { animation:glow 1s ease-in-out infinite alternate; border-color:#b8ffb0; }
 @keyframes glow { from { box-shadow:0 0 0 2px rgba(150,255,140,.3), 0 0 6px rgba(150,255,140,.4); } to { box-shadow:0 0 0 3px rgba(150,255,140,.9), 0 0 18px rgba(150,255,140,.9); } }
+#povact .pb.glow { animation:glowpb 1s ease-in-out infinite alternate; } #povact #bStrike.glow { --g:13px; } @keyframes glowpb { from { box-shadow:0 0 0 calc(var(--g,5px)) rgba(150,255,140,.35), 0 0 6px var(--g,5px) rgba(150,255,140,.4); } to { box-shadow:0 0 0 calc(var(--g,5px) + 2px) rgba(150,255,140,.95), 0 0 20px calc(var(--g,5px) + 4px) rgba(150,255,140,.9); } } /* (outside the medal's gilt rim) */
 @media (max-height:460px) { #tutor { font-size:11.5px; top:calc(38px + var(--st)); padding:5px 10px; } }
 
 #joinCode { width:110px; min-height:44px; font-size:20px; letter-spacing:4px; text-align:center; text-transform:uppercase; border-radius:8px; border:1px solid var(--gold); background:#1a130c; color:var(--ink); }
