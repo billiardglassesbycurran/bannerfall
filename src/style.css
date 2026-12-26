@@ -286,7 +286,7 @@ body.bigui #povact, body.bigui #povbar { zoom:1.12; }
 /* game setup: header (back · title · mode tabs), two columns of choices, footer (summary · Begin) */
 #title { padding:max(10px,var(--st)) max(10px,var(--sr)) max(10px,var(--sb)) max(10px,var(--sl)); }
 .setup { width:min(960px,100%); max-height:100%; display:flex; flex-direction:column; overflow:hidden; border-radius:14px;
-  background:linear-gradient(180deg, rgba(36,25,14,.95), rgba(16,11,6,.96)); border:1px solid rgba(216,180,90,.55);
+  background:linear-gradient(180deg, rgba(36,25,14,.66), rgba(16,11,6,.84)); border:1px solid rgba(216,180,90,.55);
   box-shadow:0 18px 50px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,232,170,.14); }
 .shead { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid rgba(216,180,90,.28); background:rgba(0,0,0,.22); }
 #setupT { margin:0; color:var(--gold2); font-size:21px; letter-spacing:.08em; white-space:nowrap; }
@@ -309,7 +309,7 @@ body.bigui #povact, body.bigui #povbar { zoom:1.12; }
 .chips .btn { flex:1 1 auto; min-height:44px; padding:3px 12px; font-size:14px; }
 .sdesc { margin:6px 0 0; font-size:12.5px; line-height:1.4; opacity:.9; min-height:2.8em; }
 #civInfo .pro { color:#9fe08a; } #civInfo .con { color:#ff9a7a; } #civInfo b { color:var(--gold2); }
-#maps .btn { flex-basis:30%; }
+#maps .btn { flex-basis:30%; } #maps.four .btn { flex-basis:45%; }
 #civs { flex-wrap:nowrap; } #civs .btn[data-civ] { flex:1 1 0; min-width:0; padding:3px 4px 6px; overflow:hidden; }
 #civs .btn[data-civ]::before { left:18%; right:18%; top:auto; bottom:5px; width:auto; height:4px; margin:0; border-radius:2px; border:none; box-shadow:0 0 0 1px rgba(0,0,0,.5); }
 #diffSec .seg .btn { min-height:46px; font-size:14px; }
@@ -361,6 +361,7 @@ body.bigui #povact, body.bigui #povbar { zoom:1.12; }
   .sgrid { grid-template-columns:1fr; }
   .shead { flex-wrap:wrap; } .shead .seg { margin-left:0; width:100%; } .shead .seg .btn { min-width:0; }
   #maps .btn { gap:6px; padding:4px 5px; font-size:13px; } .mthumb { width:34px; height:34px; }
+  #civs { gap:4px; } #civs .btn[data-civ] { padding-left:1px; padding-right:1px; font-size:clamp(10.5px, 3.1vw, 13px); letter-spacing:0; }
   .btn.hcard { gap:7px; padding:5px 7px; } .hcard img { width:40px; height:40px; } .hcard b { font-size:14px; }
 }
 
@@ -369,7 +370,7 @@ body.bigui #povact, body.bigui #povbar { zoom:1.12; }
 
 /* v0.56 medieval lettering for titles, menu buttons and section headings (Cinzel, SIL Open Font License, assets/fonts) */
 @font-face { font-family:'Cinzel'; src:url('../assets/fonts/cinzel.woff2') format('woff2'); font-weight:400 900; font-display:swap; }
-.scr h1, .scr h2, #home h1, #home h2, #loading h1, #loading h2, .homemenu .btn.mbtn .mt, .sec h4, .seg .btn { font-family:'Cinzel',Georgia,'Noto Serif',serif; }
+.scr h1, .scr h2, #home h1, #home h2, #loading h1, #loading h2, .homemenu .btn.mbtn .mt, .sec h4, .seg .btn, .shead h3, .bhead h3, .hcard b, .sfoot .btn.go { font-family:'Cinzel',Georgia,'Noto Serif',serif; }
 #home h1, .scr h1, #loading h1 { font-weight:700; }
 .homefoot a { pointer-events:auto; color:inherit; text-decoration:underline; padding:27px 6px 6px; } /* (a big spot for the finger, all of it on the screen) */
 /* hero view: messages sit under the button row, narrow enough to leave the fight in sight */

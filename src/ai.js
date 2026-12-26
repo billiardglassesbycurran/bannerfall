@@ -693,7 +693,7 @@ export class AI {
       }
       if (this.wave === 5 || this.wave === 10) { const h = g.spawnUnit(this.team, g.heroType(this.team), B.x, B.z - 2); const t = this.attackTarget(h); if (t) g.amove(h, t.x, t.z); }
       g.recount();
-      g.toast(this.wave === 10 ? 'The final wave is here! Hold the line!' : `Wave ${this.wave} of 10 is attacking!`);
+      g.big(this.wave === 10 ? 'The last wave' : `Wave ${this.wave} of 10`, { sub: this.wave === 10 ? 'Everything they have left is coming. Hold the line!' : this.wave === 5 ? 'Their hero leads them.' : 'Raiders are marching on your town.', kind: 'bad', pic: this.wave % 5 ? null : 'u:' + g.heroType(this.team), team: 1, sfx: 'horn' });
       if (this.wave === 10) g.wavesDone = true;
     }
     for (const u of this.my(u => u.task.type === 'idle')) { const t = this.attackTarget(u); if (t) g.amove(u, t.x, t.z); }

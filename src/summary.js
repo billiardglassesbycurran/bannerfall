@@ -32,7 +32,7 @@ const KEYS = ['men', 'pea', 'hero', 'out', 'bld', 'got', 'ups', 'age', 'best'], 
 const unpack = l => (Array.isArray(l) && l.length === KEYS.length + 1 && l.every(v => Number.isInteger(v) && v >= -1 && v < 1e7) ? { ...Object.fromEntries(KEYS.map((k, i) => [k, Math.max(0, l[i])])), age: Math.min(3, Math.max(0, l[7])), who: WHO[l[9]] || '' } : null);
 
 /** One sentence: why it is over. */
-function why(g, win, wave) {
+export function why(g, win, wave) {
   const m = g.mission, foe = g.pvp ? 'Your friend\'s' : 'The enemy', f = g.field; if (win && m) return m.won;
   if (g.mode === 'battle') return win ? (f?.broken === 1 ? 'You held all three banners, and the enemy army broke.' : 'The last enemy on the field has fallen.') : f?.broken === 0 ? 'The enemy held all three banners, and your army broke.' : 'The last of your soldiers has fallen.';
   if (g.mode === 'survival') return win ? 'All ten waves are beaten and your town still stands.' : `Your Town Hall fell in wave ${wave} of 10.`;

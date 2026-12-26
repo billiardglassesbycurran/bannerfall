@@ -48,7 +48,7 @@ export const HERO_KINDS = ['hero', 'wizard'];
 export const WORK_BEAT = 1.15;
 const WINDUP = .28, WINDUP_BOW = .45; // a soldier who has just come into reach needs this long to raise his weapon / draw before the first blow
 export const RANKS = ['', 'Veteran', 'Elite', 'Champion'];
-const CASTLE_HOLD = 300; // seconds a Castle must stand to win Castle mode
+export const CASTLE_HOLD = 300; // seconds a Castle must stand to win Castle mode
 const PACE = .5, TAU = Math.PI * 2;
 const RAZE = .34; // blades do little to timber and stone (a hero's and your own in hero view, except against a Town Hall, and any against a wall: .6): a town must not be gone before its owner has turned round, and siege engines are made for it
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
@@ -84,7 +84,7 @@ export class Game {
     for (const t of [0, 1]) { if (this.civ[t].sky) Object.assign(this.T[t], { f: 200, g: 220, w: 0, s: 0, power: 1, dropK: 1, guns: 0, gunRng: 0 }); this.figures?.setAge?.(t, this.T[t].age); }
     this.time = 0; this.over = null; this.hero = null; this.heroRespawn = 0; this.heroKind = ['hero', 'hero']; // per side: the Commander or the Wizard (setup screen)
     this.god = { on: false, T: [{}, {}] }; // God mode: cheats (only when chosen on the setup screen; online, only if every player agreed)
-    this.toast = () => {}; this.onEnd = () => {};
+    this.toast = () => {}; this.big = () => {}; this.onEnd = () => {};
     this.hash = new Map();
   }
 
@@ -634,7 +634,7 @@ export class Game {
     const arm = Math.max(0, (t.d.arm || 0) - (t.kind === 'bld' && src?.d?.ranged ? Math.min(4, (src.d.pierce || 0) + 3) : src?.d?.pierce || 0)); // (arrows stick in timber and thatch; the stone of walls and castles shrugs them off)
     const amt = Math.max(1, (dmg * m - arm) * (t.kind === 'bld' && src?.kind === 'unit' && !src.d.ranged && !src.d.god ? (src.d.hero || src.possessed) && t.type !== 'hall' || t.d.wall ? .6 : RAZE : 1));
     if (t.kind === 'unit' && t.morale !== undefined) this.shake(t, amt / t.maxHp * 55 + (rear ? 6 : 0));
-    t.hp -= amt; t.hitT = this.time; this.onHit?.(t, src, amt);
+    t.hp -= amt; t.hitT = this.time; if (t.d.alt && src?.kind === 'unit' && !src.d.ranged && !src.d.fly) t.downT = this.time; this.onHit?.(t, src, amt);
     if (t.kind === 'unit') { t.fell = sideOf(t, src); if (amt > t.maxHp * .03 && this.time - (t.flinchAt ?? -9) > 1.1) { t.flinchAt = this.time; t.flinchN = Math.random() * 8 | 0; } } // reel from a real blow now and then; fall away from the last one
     if (t.team === 0 && src?.team !== 0 && (t.type !== 'peasant' || src?.kind === 'unit')) this.warn(t); // (wild animals: onBear)
     if (t.kind === 'unit' && src && src.alive && !t.possessed) {
@@ -1191,8 +1191,8 @@ export class Game {
       this.castleHold = this.castleHold || [0, 0];
       for (const t of [0, 1]) {
         const c = this.blds.find(b => b.alive && b.built && b.team === t && b.type === 'castle');
-        if (c) { if (this.castleHold[t] === 0) this.onAlert?.(c.x, c.z, t === 0 ? 'good' : 'danger', t === 0 ? 'Your Castle stands! Keep it standing for 5:00 to win.' : 'The enemy has built a Castle! Destroy it within 5:00 or you lose!', 3, 5); this.castleHold[t] += dt; }
-        else if (this.castleHold[t] > 0) { this.toast(t === 0 ? 'Your Castle has fallen! The clock is reset.' : 'The enemy Castle has fallen!', 4); this.castleHold[t] = 0; }
+        if (c) { if (this.castleHold[t] === 0) { this.onAlert?.(c.x, c.z, t === 0 ? 'good' : 'danger', '', 3); this.big(t === 0 ? 'Your Castle stands' : 'An enemy Castle stands', { sub: t === 0 ? 'Keep it standing for 5:00 to win.' : 'Destroy it within 5:00 or you lose!', kind: t === 0 ? 'good' : 'bad', pic: 'b:castle', team: t, secs: 4 }); } this.castleHold[t] += dt; }
+        else if (this.castleHold[t] > 0) { this.big(t === 0 ? 'Your Castle has fallen' : 'The enemy Castle has fallen', { sub: t === 0 ? 'The clock is set back. Build another!' : 'Their clock is set back.', kind: t === 0 ? 'bad' : 'good' }); this.castleHold[t] = 0; }
       }
       if ((this.castleCheck = (this.castleCheck || 0) + dt) > .5) {
         this.castleCheck = 0; this.checkEnd(); const left = this.over || this.blds.some(b => b.alive && b.built && b.team === 1 && b.d.trains) ? 0 : this.remnant(1).length, was = this.lastFoes; this.lastFoes = left > 0 && left < 5; // the last few have nowhere left to hide
@@ -1228,7 +1228,7 @@ export class Game {
       else if (u.d.hover) y += (u.d.hover + Math.sin(this.time * 2.1 + u.id) * .06) * u.scale;
       if (u.yOver != null) y = u.yOver; // standing on a ship's deck or a building floor
       if (u.d.fly) { // in the air, u.air metres up: claws come down to their prey, and a slain creature drops like a stone (FALL seconds, as its clip has it)
-        const alt = u.d.alt || 5, q = u.task, low = u.d.melee && (u.swingT < .8 || (q.type === 'attack' && q.t?.alive && this.reachDist(u, q.t) < u.d.rng + 2)); if (!u.dead) u.air = (u.air ?? alt) + ((low ? alt * .3 : alt) - (u.air ?? alt)) * Math.min(1, dt * 3.5);
+        const alt = u.d.alt || 5, q = u.task, low = this.time - (u.downT ?? -9) < 1.6 || (u.d.melee && (u.swingT < .8 || (q.type === 'attack' && q.t?.alive && this.reachDist(u, q.t) < u.d.rng + 2))); /* (or men with swords have got at him) */ if (!u.dead) u.air = (u.air ?? alt) + ((low ? alt * .3 : alt) - (u.air ?? alt)) * Math.min(1, dt * 3.5);
         y = u.y + (u.dead ? Math.max(0, u.air * (1 - (u.deathT / FALL) ** 2)) : u.air + Math.sin(this.time * 1.7 + u.id) * .3); tilt = u.dead ? Math.min(1, u.deathT) * .6 : 0; if (u.dead && u.d.mech) y -= Math.max(0, u.deathT - 37) * .6;
       }
       if (u.d.ranged && !u.d.ship) { // archers raise the bow while engaging and draw in time with their shots
@@ -1239,7 +1239,7 @@ export class Game {
       const T = this.time, held = u.frozenT > T, tk = u.task, o = POSE, job = u.type !== 'peasant' ? null : tk.type === 'gather' ? (tk.res?.animal ? (tk.res.hp > 0 ? 'hunt' : 'butcher') : JOB[tk.res?.rt]) : tk.type === 'farm' ? 'farm' : tk.type === 'build' || tk.type === 'repair' ? 'build' : null;
       o.x = u.x; o.y = y; o.z = u.z; o.yaw = u.yaw; o.scale = u.scale; o.s = Math.sin(u.phase) * .7 * k; o.swing = sw; o.tilt = tilt; o.roll = roll; if (u.d.cls === 'siege') o.odo = u.odo = (u.odo || 0) + (held ? 0 : u.speedNow) * dt; o.hidden = u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.lastFoes && !this.fow.see(u.x, u.z));
       o.aim = u.aimK || 0; o.draw = u.drawK || 0; o.fl = u.d.fly ? T * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0; o.dt = held ? 0 : dt; o.spd = held ? 0 : u.speedNow; // frozen by Frost Nova: held still
-      o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && (!u.d.ranged || (u.d.pulse && u.aimK > .5)) ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
+      o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && (!u.d.ranged || (u.d.pulse && u.aimK > .5)) ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.flies = !!u.d.fly; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
       o.fight = T - (u.engT ?? -99) < 2.5 || T - (u.hitT ?? -99) < 3; o.job = job; o.work = !!job && job !== 'hunt' && u.speedNow === 0; o.beat = WORK_BEAT; o.load = tk.type === 'return' ? u.carry?.rt : null;
       if (!u.possessed || !this.onPose?.(u, o, dt)) u.batch.set(u.slot, o); // (the unit you play as is posed bone by bone: live.js)
       if (u.d.ship) {

@@ -15,11 +15,19 @@ export class Groups {
     });
   }
   clear() { this.g = {}; }
+  /** A guest of an online match gets everything from the host, also after his page was loaded anew: his groups are noted here, by number and kind. */
+  note() { if (!this.a.game?.puppet) return; try { sessionStorage.setItem('bf.groups', JSON.stringify([this.a.online.code, Object.entries(this.g).map(([n, l]) => [n, l.map(u => [u.id, u.type])])])); } catch { /* no storage */ } }
+  recall() {
+    try {
+      const [code, l] = JSON.parse(sessionStorage.getItem('bf.groups') || '[]'), U = this.a.game.units; if (!code || code !== this.a.online.code) return;
+      for (const [n, ids] of l) if (n >= 0 && n <= 9) this.g[n] = ids.map(([id, type]) => U.find(u => u.id === id && u.type === type && u.team === 0 && u.alive)).filter(Boolean); this.update();
+    } catch { /* unreadable: no groups */ }
+  }
   picked() { return this.a.sel.filter(u => u.kind === 'unit' && u.team === 0 && u.alive); }
   of(n) { return this.g[n] = (this.g[n] || []).filter(u => u.alive); }
   keep(n) {
     const l = this.picked(); if (!l.length) { this.a.toast(`Select some soldiers first, then ${this.a.isTouch ? `tap ${n}` : `press Ctrl+${n}`} to keep them as group ${n}.`, 3); return; }
-    this.g[n] = l; this.a.toast(`Group ${n}: ${l.length} ${l.length > 1 ? 'troops' : l[0].d.name}. ${this.a.isTouch ? 'Tap' : 'Press'} ${n} to call them.`, 2.2); this.update();
+    this.g[n] = l; this.a.toast(`Group ${n}: ${l.length} ${l.length > 1 ? 'troops' : l[0].d.name}. ${this.a.isTouch ? 'Tap' : 'Press'} ${n} to call them.`, 2.2); this.note(); this.update();
   }
   call(n, jump) {
     const l = this.of(n), now = performance.now(), L = this.last; if (!l.length) return; this.a.select(l);

@@ -83,11 +83,16 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `effects.js`: particles in two point clouds and a flame cloud (`Cloud.add`, last argument = rotation), blood, ground patches for spells (`zone`). `fx.setHide` keeps them out of the fog.
 - Post-processing: none on Low; GTAO (High+; `aoFar`: nothing beyond 90 m, 34 m in hero view, or far slopes get dotted), bloom, colour grade with sharpening. `GRADE.uniforms` is the pass's own copy.
 
+- `moments.js` = the great moments in big letters (`g.big(title, { sub, kind, pic, team, secs, sfx })` in the rules, `app.moments.show`; it blocks no tap and waits behind pages and scenes) and the camera's glide down to the town when a match
+  begins (`fly`; any touch, key or somebody else moving the camera ends it). `lastLook()` in main.js = the end of every match: the place that decided it (`app.fell`), then the results; a mission won has its own words (story.js `finish`).
+
 **Soldiers and animals**
 - `anim.js`: every frame of every clip is baked into a bone texture and each unit type is one instanced mesh posed on the graphics card (`AnimBatch`, riders `MountBatch`,
   machine crews `CrewBatch`). Tables: `MODELS` (files; `team` = hues dyed in the team colour), `KINDS` (which body, pieces, gear, clips, blows `hits`, deaths, specials), `GEAR` (weapons and
   tools we build ourselves, on the slots handslotr, handslotl, gripr, stafl, chest, head), `MOUNTS`, `CREWS`. `<file>_lo.glb` = light version for far figures and shadows
   (lod.py shares out triangles by size too: check a new one from 9 m and 16 m away, the peasant once lost his trousers).
+- `XRAY` in anim.js = soldiers behind a tree or a house show as a shape in their side's colour (from above only; Settings switch). It needs the drawing order: land and houses, then the shapes (`renderOrder` 1), then everybody (2): give a new kind of figure
+  mesh `renderOrder` 2, or men shine through each other.
 - `rig.js`: clip mixes, e.g. `ss_walk*bow_walk|idle%side&L` (legs*arms|left arm, how the weapon is carried, loose arm; the header explains the signs), `~name` = moves we made.
 - `live.js` = the one unit you play as, posed bone by bone. `cape.js` = cloaks (real cloth for that one). `horse.js` = coats, manes, tack.
 - `regalia.js` = the Commander's own gear (closed helm with mane, wolf's fur, `kingsword`), used through GEAR in anim.js. `helm: 1` in KINDS leaves the model's
@@ -152,7 +157,7 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `rts.js`: camera, picking (by distance on the screen, with a finger margin), selection, orders. Touch: drag pans, hold still then drag = box, two fingers turn and zoom.
   Mouse: a press is still a click if the hand slides up to 24 px within a quarter of a second (10 px later), always while an order is pending; the wheel button only turns the view. While the pause page is open no key reaches the game;
   Ctrl/Cmd belong to the browser, except with A and the digits. `rally.js` flags, `place.js`
-  building preview, `groups.js` numbered groups, `tips.js` info card (hold a button), `help.js` help pages and Settings tabs, `hud.js` bars, panels and command card (buttons have a `grp`).
+  building preview, `groups.js` numbered groups (a guest's are noted in his tab, so a reload keeps them), `tips.js` info card (hold a button), `help.js` help pages and Settings tabs, `hud.js` bars, panels and command card (buttons have a `grp`).
 - One word for the same person everywhere: **peasant** (never "villager"). Text from outside (other players, saved data) never goes into innerHTML.
 
 **Hero view**
@@ -164,7 +169,7 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 
 **Sound**
 - `audio.js`: recorded clips (`assets/sfx`, then the private `assets/paid/sfx`, which wins), generated sounds as the fallback; buses `fxb`, `amb`, `duckG`; `LOUD` levels, `GAP` between two of the same.
-  Sound may only start on a tap (`init()` on every tap). Music = Kevin MacLeod tracks that cross-fade (menu, calm, war); not kept by sw.js.
+  Sound may only start on a tap (`init()` on every tap). Music = Kevin MacLeod tracks that cross-fade (menu, calm, war); not kept by sw.js. `settings.mus` = how loud, `settings.music` false = off.
 - `feel.js`: what the player is told by sound, vibration or a mark on the map: `alert(x, z, kind, text, pri 0-3, secs, horn)`; `app.lastAlert` = the place to jump to; `app.buzz(ms)`. Guard new sounds of places with
   `feel.unseen(x, z)`. Recorded voices: `assets/voices/<role>_<kind>_<n>.m4a` and the story's `story_<line>.m4a` (tools/voices.py; `sound.line(id)`: the others are quiet while somebody tells the story).
 
@@ -181,7 +186,7 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `MODES` and `DIFF` in data.js (every number is explained there; `desc`, `field`, `quest` = the line on the setup page). Every mode but Battle begins with ONE idle peasant and the hero by each Town Hall:
   what to do first is up to the player.
 - Skirmish: burn the enemy Town Hall. Castle: Bronze Age start, hold a finished Castle for `CASTLE_HOLD` (300 s) or wipe them out. Battle (`battle.js`): two armies, reserves and waves, three banners; whoever
-  holds all three breaks the other army. Survival: ten waves (`waveSize`). Online: Skirmish rules, `game.pvp`. `summary.js` = the page
+  holds all three breaks the other army. Survival: ten waves (`waveSize`; `app.waveText` = the line under the top bar). Online: Skirmish rules, `game.pvp`. `summary.js` = the page
   after a match: why it is over, both sides compared (from `T.sum`, a small tally kept while you play), stars or a tip, what to do next. Online the host sends the guest his numbers (`sum`).
 - `ai.js` = the opponent in all of them: a town that grows, bands that march together (`launch`, `march`, `goHome`), `defend`, raids, landings. On Knight and Warlord it picks one of five war plans (`STYLES`; `setStyle` bends
   the `DIFF` numbers into `ai.D`); a Squire takes its measure from the player (`wantArmy`, small `party()`s) and tires after 20 minutes. `sites()` = camps and far
@@ -207,7 +212,7 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   `ironclad` = the first of the Skyborn (see Skyfall), also to be summoned here. Built by
   `tools/blender/ironclad.py` (shape, pictures, bones, clips; `--look DIR`, `--clips DIR` for pictures; then `lod.py`). `pulse` in data.js = his cannon (shot kind 'pulse' in game.js; `gun` = where the muzzle is: measure
   again when the model changes), `Glow` = material that shines by itself, `maps: 1` = brings its own relief and shine, footfalls in feel.js, `limb()` in anim.js = his arm in 1st person. Meant to beat 5 swordsmen, not 7, and to lose to 3 knights.
-  Flyers: `u.air` = metres above the ground right now (`alt` in data.js; claws come down to strike), use it wherever something is aimed at, drawn over or measured to them. `Crash` = their fall, spliced from three clips (`FALL`).
+  Flyers: `u.air` = metres above the ground right now (`alt` in data.js; claws come down to strike; men with swords who reach one bring it low, `downT`), use it wherever something is aimed at, drawn over or measured to them. `Crash` = their fall, spliced from three clips (`FALL`).
 
 ## Art: where it comes from and the tools that make it
 Record every asset in `assets/CREDITS.md`; only CC0 or permissively licensed things (never images from Google). Raw downloads go to `assets/incoming/` (git-ignored). Textures ≤ 1K. Budgets: buildings ≤ 10k triangles,

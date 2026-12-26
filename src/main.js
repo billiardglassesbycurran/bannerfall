@@ -8,8 +8,9 @@ import { FX, BloodPools } from './effects.js';
 import { Ruins } from './ruins.js';
 import { Tutorial } from './tutorial.js';
 import { Guide } from './guide.js';
-import { Summary } from './summary.js';
+import { Summary, why } from './summary.js';
 import { Story } from './story.js';
+import { Moments } from './moments.js';
 import { missionCards, showMissions } from './missions.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
@@ -20,8 +21,8 @@ import { MISSIONS, CHAPTERS, chapterOf, progress, saveWon, isOpen, nextIn } from
 import { initSession, cleanCfg, cleanSettings } from './session.js';
 import { Sound } from './audio.js';
 import { Feel } from './feel.js';
-import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN, TEAM } from './models.js';
-import { Game, ABIL, abilsOf, HERO_KINDS } from './game.js';
+import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN, TEAM, TEAM_CSS } from './models.js';
+import { Game, ABIL, abilsOf, HERO_KINDS, CASTLE_HOLD } from './game.js';
 import { AI } from './ai.js';
 import { SkyAI } from './skyai.js';
 import { arrive } from './skyborn.js';
@@ -38,7 +39,7 @@ import { oops } from './util.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
 import { loadModels, loadRest, MODELS, GM } from './gltfmodels.js';
-import { loadAnim, loadLazy, ANIM, AnimBatch, setView } from './anim.js';
+import { loadAnim, loadLazy, ANIM, AnimBatch, setView, XRAY } from './anim.js';
 import { loadNature } from './nature.js';
 import { Clutter, firePoints, chimneyOf } from './props.js';
 import { paintGhost, Footprint, spotOK, freeSpot, whyNot } from './place.js';
@@ -236,11 +237,11 @@ const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene);
 const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low'); // barrels, crates, camp fires, gate doors, farm fields, cobbled yards (props.js)
 const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity, hemi: hemi.intensity }, low: qLevel === 'low', sound });
 // ---------------- player settings (saved on this device) ----------------
-const SET_DEFAULT = { look: 1, cam: 1, vol: .7, music: true, voice: true, big: false, auto: true, fog: true, mapBot: false, mapOff: false, cycle: true, animOn: true,
-  bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, gore: false, full: true, pace: true }; // the last row is the Look panel (+ team rings, blood & gore)
+const SET_DEFAULT = { look: 1, cam: 1, vol: .7, music: true, mus: .7, voice: true, big: false, auto: true, fog: true, mapBot: false, mapOff: false, cycle: true, animOn: true,
+  bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, xray: true, gore: false, full: true, pace: true }; // the last row is the Look panel (+ team rings, blood & gore)
 app.settings = { ...SET_DEFAULT }; try { app.settings = cleanSettings(localStorage.getItem('bf.settings'), SET_DEFAULT); } catch { /* storage blocked */ }
 function applySettings() {
-  sound.setMusic?.(app.settings.music !== false); sound.voiceOn = app.settings.voice !== false;
+  sound.setMusic?.(app.settings.music === false ? 0 : app.settings.mus); sound.voiceOn = app.settings.voice !== false;
   document.body.classList.toggle('bigui', !!app.settings.big); sound.setVolume?.(app.settings.vol);
   const mw = document.getElementById('miniw'); mw.classList.toggle('bottom', !!app.settings.mapBot); mw.classList.toggle('off', !!app.settings.mapOff); document.getElementById('bMap').classList.toggle('on', !app.settings.mapOff);
   // Look panel: brightness / colour / haze / bloom / valley mist, Film look (cinematic ACES tone curve), contact shadows
@@ -252,7 +253,7 @@ function applySettings() {
   pace.set(S.pace !== false && (!navigator.webdriver || /[?&]pace/.test(location.search))); // (test pictures must not depend on how busy the machine is: there only with ?pace)
   try { localStorage.setItem('bf.settings', JSON.stringify(app.settings)); } catch { /* ignore */ }
 }
-app.fx = fx; app.sound = sound;
+app.fx = fx; app.sound = sound; app.figures = figures;
 // sound volume falls off with distance from what you're looking at
 const earDist = (x, z) => { const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; return Math.hypot(x - f.x, z - f.z); };
 /** Blood & gore: who bleeds (people, horses, beasts; not ships, siege engines or war machines). */
@@ -283,6 +284,7 @@ const rts = new RTSView(app), pov = new POVView(app), hud = new HUD(app); app.ti
 Object.assign(app, { rts, pov, hud });
 app.toast = (m, s, at, who) => hud.toast(m, s, at, who); const an = n => (/^[AEIOU]/i.test(n) ? 'an ' : 'a ') + n;
 app.story = new Story(app); // what people say in the campaign (story.js)
+app.moments = new Moments(app); // a new age, the next wave ... in big letters (moments.js)
 app.guide = new Guide(app); // the gold arrow: where a lesson or a mission wants you to go
 const feel = app.feel = new Feel(app); // warnings, music mood, vibration, the sound of blows and deaths (feel.js)
 
@@ -349,13 +351,13 @@ app.order = (ent, x, z) => {
   showMarker(on ? on.x : x, on ? on.z : z, r === 'attack' ? 0xff6a4a : r === 'gather' || r === 'build' ? 0x9dff8a : 0xf3d78a, on);
 };
 app.setPending = p => {
-  app.pending = p; hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
+  app.pending = p; document.body.classList.add('aim'); hud.sig = ''; hud.updateCard(); $('place').classList.remove('hide'); $('pok').classList.toggle('hide', !(p.type === 'place' && isTouch));
   $('ptxt').classList.remove('bad'); $('pok').classList.remove('dis'); offerAnother(null);
   $('ptxt').textContent = p.type === 'place' && LINE[p.btype] ? (isTouch ? `Press and drag to draw the ${p.btype} (or tap the start, then ✓)` : `Drag to draw the ${p.btype} (or click the start, then the end)`) : p.type === 'place' ? placeHelp(p) : p.type === 'amove' ? `${isTouch ? 'Tap' : 'Click'} where to attack` : p.type === 'patrol' ? `${isTouch ? 'Tap' : 'Click'} the far end of the patrol` : p.type === 'repair' ? `${isTouch ? 'Tap' : 'Click'} a damaged building` : p.type === 'unload' ? `${isTouch ? 'Tap' : 'Click'} the shore to land your troops` : p.type === 'spawn' ? `${isTouch ? 'Tap' : 'Click'} the map to summon ${godN > 1 ? godN + (p.foe ? ' enemy ' : ' ') + UD[p.unit].plural : p.foe ? 'an enemy ' + UD[p.unit].name : an(UD[p.unit].name)} · ✕ when done` : `${isTouch ? 'Tap' : 'Click'} where new ${p.b.d.dock ? 'ships' : 'troops'} should gather`;
 };
 /** One step back (the panel's ✕ button and Esc): stop placing, leave a build page, or deselect. */
 app.back = () => { if (app.pending) app.cancelPending(); else if (hud.page) { hud.page = null; hud.sig = ''; hud.updateCard(); } else app.select([]); };
-app.cancelPending = () => { clearLineGhosts(); squares.hide(); app.pending = null; if (ghost) { ghost.removeFromParent(); ghost = null; } $('place').classList.add('hide'); hud.sig = ''; hud.updateCard(); };
+app.cancelPending = () => { clearLineGhosts(); squares.hide(); app.pending = null; document.body.classList.remove('aim'); if (ghost) { ghost.removeFromParent(); ghost = null; } $('place').classList.add('hide'); hud.sig = ''; hud.updateCard(); };
 
 let ghost = null;
 const squares = new Footprint(scene); // the ground it will stand on
@@ -502,9 +504,14 @@ app.resClick = res => {
   g.gather(u, res); if (g.farT === g.time) return; // (told already that nobody can get there)
   app.toast(`A ${hud.folk(1)} is on the way to ${jobAt(res)}.`, 2); showMarker(res.x, res.z, 0x9dff8a, res);
 };
+/** Survival: the line under the top bar (hud.js). */
+app.waveText = () => {
+  const g = app.game, ai = app.ai; if (g?.mode !== 'survival') return ''; let n = 0; for (const u of g.units) if (u.alive && u.team === 1) n++;
+  const s = Math.max(0, Math.ceil(ai.nextWave - g.time)), left = n ? ` · ${n} raider${n > 1 ? 's' : ''} left` : '';
+  return ai.wave >= 10 ? `<b>The last wave</b>${left}` : (ai.wave ? `Wave <b>${ai.wave}</b> of 10${left} · next` : 'The first of 10 waves comes') + ` in <b>${s / 60 | 0}:${String(s % 60).padStart(2, '0')}</b>`;
+};
 app.infoText = () => {
   const g = app.game; if (!g) return '';
-  if (g.mode === 'survival') { const ai = app.ai; return ai.wave >= 10 ? 'Final wave!' : `Wave ${ai.wave}/10 · next in ${Math.max(0, Math.ceil(ai.nextWave - g.time))}s`; }
   if (g.mode === 'battle') { const n = t => g.units.filter(u => u.alive && u.team === t).length; return `${g.civ[0].name} ${n(0)} · ${g.civ[1].name} ${n(1)}` + envIcon(g); }
   return `${ageNames(g.civKeys[0])[g.T[0].age]} · ${g.civ[0].name} vs ${g.civ[1].name}` + ` (${g.pvp ? 'your friend' : DIFF[g.diff].name})` + envIcon(g);
 };
@@ -542,10 +549,10 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
   if (saga) loadSky(qLevel !== 'low').then(() => { if (app.game === g) { g.newModels(GM); g.refreshFigures(); } });
   if (god) loadLazy().then(() => { if (ANIM.lazy && !ANIM.rigs.mdragon) UD.dragon.jaw = undefined; app.game?.refreshFigures(); }); // the creatures' models (only God-mode games download them); the free dragon's jaws are elsewhere
-  g.onEnd = res => { if (app.campaign && res === 'win') saveWon(app.campaign.id); app.end.over(res); session.ended(); feel.ended(res); if (app.campaign && res === 'win') app.story.finish(app.lastFall, () => showEnd(res)); else setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
-  g.onSay = (id, at, kind) => app.story.say(id, at, kind); app.lastFall = null; // (a line of the story: lines.js)
+  g.onEnd = res => { if (app.campaign && res === 'win') saveWon(app.campaign.id); app.end.over(res); session.ended(); feel.ended(res); lastLook(g, res); }; // (progress is kept at once: the page may be closed before the end screen is up)
+  g.onSay = (id, at, kind) => app.story.say(id, at, kind); app.fell = [null, null]; const fell = o => { app.fell[o.team] = o; o.fellT = g.time; }; app.moments.clear(); g.big = (title, o) => app.moments.show(title, o); // (a line of the story: lines.js)
   g.onUnitDeath = u => {
-    feel.death(u); if (u.team === 1 && (u.d.hero || u.d.ship)) app.lastFall = u;
+    feel.death(u); if (u.d.hero || u.d.ship || mode === 'battle' || mode === 'survival') fell(u);
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }
     if (u.d.cls === 'siege') { for (let i = 0; i < 4; i++) fx.smoke(u.x, u.y + .8, u.z, .2, 1); app.shake(.2, u.x, u.z); } // a machine breaks up (its crash and dust: feel.js)
     if (app.sel.includes(u)) app.select(app.sel.filter(e => e !== u));
@@ -576,7 +583,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   };
   g.onTrail = (kind, p, was) => kind === 'pulse' ? fx.pulseTrail(p, was) : kind === 'rocket' ? drops?.wake(p, was) : fx.trail(p.x, p.y, p.z, kind === 'fireball');
   g.onSplash = (x, z, kind, y) => { if (kind === 'rocket') { drops?.burstAt(x, Math.max(Math.max(heightAt(x, z), WL) + .3, y ?? 0), z); return; } if (kind === 'fire' && drops) return; if (kind === 'pulse') { const h = Math.max(heightAt(x, z), WL); app.shake(.3, x, z); fx.surge(x, Math.max(h + .5, y ?? 0), z, h); app.sfx('surge', x, z, 1); return; } app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
-  g.onDestroyed = b => { if (b.team === 1) app.lastFall = b; fx.ruins.fall(b, g.time - (b.hitT ?? -99) < 8, g.look(b.team)); feel.down(b); app.shake(b.d.walk ? 0 : .12 + b.size * .05, b.x, b.z); };
+  g.onDestroyed = b => { if (!b.d.wall || b.d.gate) fell(b); fx.ruins.fall(b, g.time - (b.hitT ?? -99) < 8, g.look(b.team)); feel.down(b); app.shake(b.d.walk ? 0 : .12 + b.size * .05, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
   g.onBuilt = b => { if (b.d.sky) { if (b.team === 0) setTimeout(() => app.sfx('chime'), 500); return; } fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) { if (b.d.wall && !b.d.gate) app.sfx('knock', b.x, b.z); else app.sfx('chime'); } };
   g.onWork = (u, kind) => { if (kind && kind !== 'dig' && !feel.unseen(u.x, u.z)) app.sfx(kind, u.x, u.z, .45); };
@@ -584,7 +591,8 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onTech = (team, key) => {
     const t = TECH[key]; if (!g.time) return; // (what a mission or Castle mode starts with is no news)
     const an = ageNames(g.civKeys[team])[t.toAge];
-    if (team === 0) { if (t.toAge) { hud.prep(); app.toast(g.civ[0].sky ? `${an}! New buildings, troops and upgrades unlocked.` : `Your people enter the ${an}! New buildings, units and upgrades unlocked.`, 5); app.sfx('fanfare'); for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
+    if (team === 0) { if (t.toAge) { hud.prep(); const hall = g.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'); app.moments.show(an, { sub: 'New: ' + (/Unlocks (?:the )?(.*)/.exec(t.desc)?.[1] || 'buildings, units and upgrades') + '.', pic: 'b:hall', secs: 4.5, sfx: 'fanfare' });
+      for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); if (hall) for (let i = 0; i < 26; i++) { const w = i / 26 * 6.283, r = hall.size * (.45 + .2 * Math.random()); setTimeout(() => app.game === g && fx.glints(hall.x + Math.cos(w) * r, hall.y + Math.random() * 3, hall.z + Math.sin(w) * r, 3), i * 45); } } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
     else if (t.toAge) app.toast(`The enemy has reached ${g.civ[team].sky ? '' : 'the '}${an}.`, 3);
   };
   g.onZone = z => { if (!feel.unseen(z.x, z.z)) fx.zone(z); };
@@ -629,7 +637,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     g.hero = g.spawnUnit(0, g.heroType(0), cx + 40, cz + 88); g.spawnUnit(1, g.heroType(1), cx + 88, cz + 40);
     for (const u of g.units) u.yaw = u.team === 0 ? Math.PI * .75 : -Math.PI * .25;
     g.field = new Field(g, scene, [130, [90, 130, 150][diff]]);
-    rts.lookAt(cx + 52, cz + 78); rts.dist = rts.distT = 34;
+    rts.lookAt(cx + 45, cz + 83); rts.dist = rts.distT = 40;
   } else {
     const HS = BD.hall.size, hh = HS >> 1, down = t => arrive(g, t, t ? SIZE - B0.x - BD.lander.size + (BD.lander.size >> 1) : B0.x - (BD.lander.size >> 1), t ? SIZE - B0.z - BD.lander.size + (BD.lander.size >> 1) : B0.z - (BD.lander.size >> 1)), ho = HS / 2 + 1.5; // the Town Hall sits centred on the town's spot; the first people stand just outside it
     const hall = g.civ[0].sky ? down(0) : g.placeBuilding(0, 'hall', B0.x - hh, B0.z - hh, true);
@@ -662,10 +670,17 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   pace.fresh(); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
   for (const k of 'fwgs') $('r' + k).parentElement.classList.toggle('hide', mode === 'battle' || (!!g.civ[0].sky && 'ws'.includes(k))); // (nothing to pay for in a battle)
-  if (!tut && !mis && !app.multi) app.toast(MODES[saga ? 'sky' : mode].name + ': ' + (saga ? (g.civ[0].sky ? 'your ship is coming down. Destroy the enemy Town Hall!' : 'something is falling from the sky, far beyond the hills. Destroy their Command Ship!') : mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'hold all three banners or wipe out the enemy army!' : 'survive 10 waves!'), 5);
+  if (!tut && !mis && !app.opening) app.moments.begin([[g.civ[0].name, TEAM_CSS[0].dot], [' against '], [g.civ[1].name, TEAM_CSS[1].dot]], { secs: 4.6, sub: app.multi ? `Your friend leads the ${g.civ[1].name}. Destroy their ${g.bd(1, 'hall').name}!`
+    : saga ? (g.civ[0].sky ? 'Your ship is coming down. Destroy the enemy Town Hall!' : 'Something is falling from the sky, far beyond the hills. Destroy their Command Ship!') : { skirmish: 'Raise an army and destroy the enemy Town Hall!', castle: 'Reach the Castle Age, build a Castle and hold it for 5:00!', battle: 'Hold all three banners, or wipe out the enemy army!', survival: 'Ten waves of raiders are coming for your town. Build and hold out!' }[mode] });
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
 let drops = null; // buildings on their way down, their beacons, beams and turning parts (dropfx.js)
+/** The match is decided: the camera looks at what decided it, then the page with the results. */
+function lastLook(g, res) {
+  const win = res === 'win', t = win ? 1 : 0, own = (type, team) => g.blds.find(b => b.alive && b.team === team && b.type === type); let at = app.fell[t]; if (!win && at && g.time - at.fellT > 12) at = null; // (a mission can be lost for other reasons)
+  if (g.mode === 'castle' && g.castleHold?.[1 - t] >= CASTLE_HOLD) at = own('castle', 1 - t) || at; else if (g.field?.broken === t) at = g.field.flags[1]; else if (g.T[t].hallLost && at?.type !== 'hall') at = feel.fell || at;
+  app.moments.clear(); app.story.finish(at, () => showEnd(res), [win ? 'Victory' : 'Defeat', why(g, win, Math.max(1, app.ai?.wave | 0)), !win]);
+}
 /** The page after a match, a moment after it is decided. */
 function showEnd(res) {
   session.ended(); // (an online match leaves the game behind "Continue" alone)
@@ -805,7 +820,7 @@ function refreshMenu() {
   const dry = app.cfg.mode === 'sky' || (app.cfg.mode === 'online' && app.cfg.osky); if (dry && app.cfg.map === 'sea') app.cfg.map = 'riverlands'; // (no ships in Skyfall)
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('hide', dry && b.dataset.map === 'sea');
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('on', b.dataset.map === (app.cfg.map || 'riverlands'));
-  $('mapDesc').textContent = MAP_LIST[app.cfg.map || 'riverlands'].desc;
+  $('mapDesc').textContent = MAP_LIST[app.cfg.map || 'riverlands'].desc.replace(dry ? / Docks[^.]*\./ : '', ''); $('maps').classList.toggle('four', dry);
   const onl = app.cfg.mode === 'online'; $('online').classList.toggle('hide', !onl); $('bStart').classList.toggle('hide', onl); $('diffSec').classList.toggle('hide', onl);
   $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
   document.querySelector('.setup').classList.toggle('camp', camp); $('chaps').classList.toggle('hide', !camp); if (camp) { showMissions(app.cfg.mission); $('modeDesc').textContent = MISSIONS[app.cfg.mission].brief; }
@@ -851,17 +866,18 @@ onBtn('hOnline', () => showSetup('online'));
 onBtn('hTut', () => session.replace('tut', () => { try { localStorage.setItem('bf.tutSeen', '1'); } catch { /* ignore */ } goFullscreen(); app.withTown(() => setupGame('tutorial', 0, app.cfg.civ)); }));
 onBtn('bBack', () => { online.cancel(); showHome(); });
 const openSettings = () => {
-  const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').checked = S.music; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
-  for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_buzz').checked = S.buzz !== false; $('s_nudge').checked = S.nudge !== false; $('rowBuzz').classList.toggle('hide', !isTouch || !navigator.vibrate); $('s_ao').checked = !!S.ao; $('s_ao').disabled = !HI;
+  const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').value = S.music === false ? 0 : S.mus; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
+  for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_xray').checked = S.xray !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_buzz').checked = S.buzz !== false; $('s_nudge').checked = S.nudge !== false; $('rowBuzz').classList.toggle('hide', !isTouch || !navigator.vibrate); $('s_ao').checked = !!S.ao; $('s_ao').disabled = !HI;
   $('s_pace').checked = S.pace !== false;
   if ($('settings').classList.contains('hide')) { $('settings').classList.remove('hide'); document.querySelector('[data-set=controls]').click(); }
 };
 $('s_pace').addEventListener('input', e => { app.settings.pace = e.target.checked; applySettings(); });
 onBtn('bSettings', openSettings); onBtn('bSettings2', openSettings);
 onBtn('bSetBack', () => { $('settings').classList.add('hide'); });
-for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol', 'vol', 1], ['sMusic', 'music'], ['sVoice', 'voice'], ['sBig', 'big'], ['sAuto', 'auto'], ['sFog', 'fog'], ['sMapBot', 'mapBot'], ['sCycle', 'cycle'], ['sAnim', 'animOn'],
-  ['s_bright', 'bright', 1], ['s_sat', 'sat', 1], ['s_haze', 'haze', 1], ['s_bloom', 'bloom', 1], ['s_mist', 'mist', 1], ['s_film', 'film'], ['s_ao', 'ao'], ['s_rings', 'rings'], ['s_gore', 'gore'], ['s_shake', 'shake'], ['s_buzz', 'buzz'], ['s_nudge', 'nudge']])
+for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol', 'vol', 1], ['sVoice', 'voice'], ['sBig', 'big'], ['sAuto', 'auto'], ['sFog', 'fog'], ['sMapBot', 'mapBot'], ['sCycle', 'cycle'], ['sAnim', 'animOn'],
+  ['s_bright', 'bright', 1], ['s_sat', 'sat', 1], ['s_haze', 'haze', 1], ['s_bloom', 'bloom', 1], ['s_mist', 'mist', 1], ['s_film', 'film'], ['s_ao', 'ao'], ['s_rings', 'rings'], ['s_xray', 'xray'], ['s_gore', 'gore'], ['s_shake', 'shake'], ['s_buzz', 'buzz'], ['s_nudge', 'nudge']])
   $(id).addEventListener('input', e => { app.settings[key] = num ? +e.target.value : e.target.checked; applySettings(); });
+$('sMusic').addEventListener('input', e => { const S = app.settings; S.mus = +e.target.value; S.music = S.mus > 0; applySettings(); }); // (off = all the way to the left)
 $('sAnim').addEventListener('change', () => { if (!app.game) location.reload(); else app.toast('Animated soldiers: applies after you return to the main menu.', 3); }); // models load at start-up
 onBtn('s_reset', () => { Object.assign(app.settings, { bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch }); applySettings(); openSettings(); });
 $('sBig').addEventListener('change', () => resize()); // bigger panels: centre the picture again
@@ -1045,7 +1061,7 @@ function frame() {
   const g = app.game;
   if (g) try { g.update(dt); } catch (e) { oops(e); }
   if (g) try { app.multi?.sync?.update(dt); if (app.multi) { /* the other side is a person */ } else if (!app.tut || app.tut.done) app.ai.update(dt); else if ((app.tutAi = (app.tutAi || 0) + dt) > 1) { app.tutAi = 0; app.ai.update(1.01); app.ai.nextAttack = 1e9; } app.tut?.update(); } catch (e) { oops(e); }
-  updateViewOffset();
+  updateViewOffset(); if (g) app.moments.update(real);
   if (app.mode === 'pov') { pov.update(dt); if (app.story.on) app.story.update(real); }
   else if (app.mode === 'rts' && app.story.on) app.story.update(app.paused || app.hold ? 0 : real);
   else if (app.mode === 'rts') rts.update($('pause').classList.contains('hide') ? real : 0); // (the map stands still behind the pause page)
@@ -1085,7 +1101,7 @@ function frame() {
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   feel.update(real);
-  RINGS.hide = app.story.on && app.mode === 'rts'; RINGS.w = app.mode === 'rts' ? Math.min(.28, Math.max(.07, rts.dist * .0046)) : .07;
+  XRAY.on = app.mode === 'rts' && !!g && app.settings.xray !== false && !app.story.on; RINGS.hide = app.story.on && app.mode === 'rts'; RINGS.w = app.mode === 'rts' ? Math.min(.28, Math.max(.07, rts.dist * .0046)) : .07;
   atmo.update(dt, app.mode === 'rts' || app.mode === 'pov' ? (g?.cycle ? g.env : null) : MENU_ENV, camera, f); SUN_DIR.copy(atmo.dir);
   if (marker.visible) {
     markerT += real; const life = markerOn ? 1.1 : .8, k = markerT / life;

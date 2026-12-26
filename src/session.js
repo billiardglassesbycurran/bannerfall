@@ -16,7 +16,7 @@ export function cleanCfg(c) {
   const r = { mode: pick(o.mode, MODES, 'skirmish'), diff: [0, 1, 2].includes(o.diff) ? o.diff : 1, civ: CIV_LIST.includes(o.civ) ? o.civ : 'franks', sky: o.sky !== false, osky: o.osky === true, map: pick(o.map, MAP_LIST, 'riverlands'), hero: HERO_KINDS.includes(o.hero) ? o.hero : 'hero', god: o.god === true };
   if (Number.isInteger(o.mission) && MISSIONS[o.mission]) r.mission = o.mission; return r;
 }
-const RANGE = { look: [.4, 2], cam: [.4, 2], vol: [0, 1], bright: [.7, 1.4], sat: [.6, 1.5], haze: [.3, 2.5], bloom: [0, 3], mist: [0, 2] };
+const RANGE = { look: [.4, 2], cam: [.4, 2], vol: [0, 1], mus: [0, 1], bright: [.7, 1.4], sat: [.6, 1.5], haze: [.3, 2.5], bloom: [0, 3], mist: [0, 2] };
 /** The settings: each keeps the kind of value its default has, numbers stay on their slider. */
 export function cleanSettings(raw, defaults) {
   const r = { ...defaults }; let s = {}; try { s = JSON.parse(raw || '{}') || {}; } catch { /* unreadable: the defaults */ }

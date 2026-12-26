@@ -433,7 +433,7 @@ export class GuestSync {
     for (const r of rows(m.a)) if (row(r, 6) && r.length === 6) this.beast(r);
     if (this.started) for (const f of rows(m.fx, 300)) try { this.event(f); } catch (e) { oops(e); }
     for (const u of this.fallen) this.fall(u); this.fallen.length = 0; for (const id of rows(m.ux)) { const u = this.ents.get(id); if (u?.kind === 'unit') this.bury(u); }
-    if (this.pop) [g.T[0].pop, g.T[0].cap] = this.pop; if (!this.started) { this.started = true; g.fow?.refresh(); }
+    if (this.pop) [g.T[0].pop, g.T[0].cap] = this.pop; if (!this.started) { this.started = true; g.fow?.refresh(); if (!this.met) { this.met = true; this.a.groups?.recall(); } }
     if ((m.o === 1 || m.o === 2) && !g.over) { g.over = m.o === 1 ? 'win' : 'lose'; g.onEnd?.(g.over); }
     if (!this.framed) { const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); if (h) { this.framed = true; this.a.rts.yaw = this.a.rts.home = Math.PI * .75; this.a.rts.lookAt(h.x - 6, h.z + 6); } } // look at my own village first
   }

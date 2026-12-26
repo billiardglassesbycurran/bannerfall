@@ -629,6 +629,13 @@ export function unitMaterial(rig, def, teamColor, live) {
 }
 export const shadowMaterial = (rig, live) => (live ? patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig, live) : rig.depthMat || (rig.depthMat = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig)));
 
+// ---------- soldiers behind a tree or a house: a faint shape in the colour of their side (only from above; main.js sets XRAY.on) ----------
+export const XRAY = { on: false, gap: 1.3 }; // gap: metres between a man and what hides him (else every tuft of grass would count)
+/** Drawn after the land and the houses and before the soldiers, wherever something stands in front. The dead and whatever flies are left out (aPose.w, see AnimBatch.set). */
+export const ghostMaterial = (rig, color) => new THREE.ShaderMaterial({ uniforms: { uBones: rig.uBones, uCol: { value: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .02) }, uGap: { value: XRAY.gap } }, depthFunc: THREE.GreaterDepth, depthWrite: false, blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, fog: false, toneMapped: false,
+  vertexShader: '#define PLAIN\nuniform float uGap;\n' + HEAD + 'void main() { if (aPose.w > 32.) { gl_Position = vec4(2., 2., 2., 1.); return; } vec4 p = modelViewMatrix * instanceMatrix * vec4((animM() * vec4(position, 1.)).xyz, 1.); p.xyz *= 1. - uGap / max(uGap * 2., length(p.xyz)); gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'uniform vec3 uCol; void main() { gl_FragColor = vec4(uCol, .55);\n#include <colorspace_fragment>\n}' });
+
 // ---------- what the camera sees (main.js sets it once a frame) ----------
 export const VIEW = { on: false, near2: 1e9, mix2: 1e9, cam: new THREE.Vector3(), fr: new THREE.Frustum(),
   sees(x, y, z, r) { for (const p of this.fr.planes) { const n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < -r) return false; } return true; } };
@@ -651,10 +658,11 @@ export class AnimBatch {
     const def = this.def = KINDS[kind], rig = this.rig = ANIM.rigs[def.model]; this.kind = kind; this.cap = cap; this.used = 0; this.free = []; this.metal = []; this.parts = []; this.anim = true;
     this.size = def.size || 1; this.R = Math.max(1.6, (MODELS[def.model].height || 0) * 1.5); const mat = unitMaterial(rig, def, teamColor);
     const layer = (geo, sh) => {
-      const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = false; m.userData.noAO = true; if (sh) m.customDepthMaterial = shadowMaterial(rig);
+      const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = false; m.renderOrder = 2; if (sh) m.customDepthMaterial = shadowMaterial(rig);
       this.room(m, cap); scene.add(m); return m;
     };
-    this.near = layer(unitGeo(rig, def, teamColor), shadows && !rig.lod); this.far = rig.lod ? layer(unitGeo(rig, def, teamColor, true), shadows) : null; this.meshes = this.far ? [this.near, this.far] : [this.near];
+    this.near = layer(unitGeo(rig, def, teamColor), shadows && !rig.lod); this.far = rig.lod ? layer(unitGeo(rig, def, teamColor, true), shadows) : null; this.meshes = this.far ? [this.near, this.far] : [this.near]; // (renderOrder: the land and the houses first, then the shapes behind them, then the men)
+    const G = this.ghost = new THREE.InstancedMesh((this.far || this.near).geometry, ghostMaterial(rig, def.dye ?? teamColor), 0); G.count = 0; G.visible = false; G.frustumCulled = false; G.renderOrder = 1; G.layers.set(1); scene.add(G); this.ghosts = [G]; // (layer 1: not in the mirror of the water)
     if (this.far && shadows) { const f = this.far; f.onBeforeShadow = () => { f.count = f.all; }; f.onAfterShadow = () => { f.count = f.some; }; } // near units are at the end of the light mesh's list: they only cast their shadow there
     // the clips by use
     const T = rig.table, c = n => T[def.clips[n]] || null, idle = c('idle') || Object.values(T)[0], blow = ([n, at, end, rate = 1]) => T[n] && { c: T[n], at, end: Math.min(end, T[n].dur), rate, from: Math.max(0, at - WIND * rate) }, list = l => (l || []).map(blow).filter(Boolean);
@@ -719,7 +727,7 @@ export class AnimBatch {
     if (this.ft[i] > 0) { const w = smooth(this.ft[i] / this.fd[i]); this.ft[i] -= dt; P[p] = _c.start + Math.round(f); P[p + 1] = this.fr[i]; P[p + 2] = w; this.row[i] = w > .5 ? this.fr[i] : P[p]; }
     else if (blend) { const a = f | 0; P[p] = _c.start + a; P[p + 1] = _c.start + Math.min(a + 1, _c.n - 1); P[p + 2] = f - a; this.row[i] = P[p]; }
     else { P[p] = this.row[i] = _c.start + Math.round(f); P[p + 2] = 0; }
-    P[p + 3] = this.def.tools ? LOAD[o.load] || (o.fight ? 1 : TOOL[o.job] || 0) : 0;
+    P[p + 3] = o.dead || o.flies ? 64 : this.def.tools ? LOAD[o.load] || (o.fight ? 1 : TOOL[o.job] || 0) : 0;
     const M = this.M, m = i * 16, cy = Math.cos(o.yaw) * s, sy = Math.sin(o.yaw) * s; M[m] = cy; M[m + 1] = 0; M[m + 2] = -sy; M[m + 3] = 0; M[m + 4] = 0; M[m + 5] = s; M[m + 6] = 0; M[m + 7] = 0; M[m + 8] = sy; M[m + 9] = 0; M[m + 10] = cy; M[m + 11] = 0; M[m + 12] = o.x; M[m + 13] = o.y; M[m + 14] = o.z; M[m + 15] = 1;
   }
   /** Pack the units the camera sees into the meshes. */
@@ -727,8 +735,9 @@ export class AnimBatch {
     const { vis, near, far, used, M, P } = this, put = (mesh, k, i) => { const A = mesh.instanceMatrix.array, B = mesh.pose.array; for (let j = 0; j < 16; j++) A[k * 16 + j] = M[i * 16 + j]; for (let j = 0; j < 4; j++) B[k * 4 + j] = P[i * 4 + j]; };
     const send = (mesh, n) => { mesh.visible = n > 0; for (const [a, k] of [[mesh.instanceMatrix, 16], [mesh.pose, 4]]) { a.clearUpdateRanges(); if (n) { a.addUpdateRange(0, n * k); a.needsUpdate = true; } } };
     let a = 0, b = 0; if (far) for (let i = 0; i < used; i++) if (vis[i] === 1) put(far, b++, i); const some = b;
-    for (let i = 0; i < used; i++) if (vis[i] === 2) { put(near, a++, i); if (far?.castShadow) put(far, b++, i); }
+    for (let i = 0; i < used; i++) if (vis[i] === 2) { put(near, a++, i); if (far && (far.castShadow || XRAY.on)) put(far, b++, i); }
     near.count = a; send(near, a); if (far) { far.count = far.some = some; far.all = b; send(far, b); }
+    const g = this.ghost, n = far ? b : a; g.visible = XRAY.on && n > 0; if (g.visible) { g.count = n; g.instanceMatrix = (far || near).instanceMatrix; }
   }
   /** Dev tools (tools/animsheet.html): show slot i in an exact baked row. */
   raw(i, mtx, row, tool = 0) { this.vis[i] = 2; this.M.set(mtx.elements, i * 16); this.P.set([row, row, 0, tool], i * 4); }
@@ -738,7 +747,7 @@ export class AnimBatch {
 export class MountBatch {
   constructor(scene, team, kind, cap, shadows, teamColor) {
     const [hk, rk] = MOUNTS[kind]; this.h = new AnimBatch(scene, team, hk, cap, shadows, teamColor); this.r = new AnimBatch(scene, team, rk, cap, shadows, teamColor);
-    this.meshes = [...this.h.meshes, ...this.r.meshes]; this.metal = []; this.parts = []; this.anim = true;
+    this.meshes = [...this.h.meshes, ...this.r.meshes]; this.ghosts = [this.h.ghost, this.r.ghost]; this.metal = []; this.parts = []; this.anim = true;
     const hr = ANIM.rigs.horse, rr = ANIM.rigs[KINDS[rk].model];
     this.hr = hr; this.back0 = hr.jointY('Torso2', hr.table.Idle.start);
     this.seat = hr.seatY - rr.jointY(rr.hips, rr.table[KINDS[rk].clips.idle].start) + .1; // lift the rider so the hips rest on the saddle
@@ -761,7 +770,7 @@ export class MountBatch {
 export class CrewBatch {
   constructor(inner, scene, team, kind, cap, shadows, teamColor) {
     this.m = inner; this.crew = CREWS[kind].map(c => ({ ...c, b: new AnimBatch(scene, team, c.k, cap, shadows, teamColor), at: new Float32Array(inner.cap * 2).fill(NaN) }));
-    this.meshes = [...inner.meshes, ...this.crew.flatMap(c => c.b.meshes)]; this.parts = inner.parts || []; this.metal = inner.metal || []; this.anim = true;
+    this.meshes = [...inner.meshes, ...this.crew.flatMap(c => c.b.meshes)]; this.ghosts = this.crew.map(c => c.b.ghost); this.parts = inner.parts || []; this.metal = inner.metal || []; this.anim = true;
   }
   get used() { return this.m.used; } get free() { return this.m.free; } get cap() { return this.m.cap; }
   setTint(hex) { this.m.setTint(hex); }

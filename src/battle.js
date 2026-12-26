@@ -54,7 +54,7 @@ export class Field {
     }
     // holding every banner breaks the other army
     for (const t of [0, 1]) {
-      if (this.held(t) === 3) { this.hold[t] += dt; if (Math.round(this.hold[t]) === BREAK - 15 && Math.round(this.hold[t] - dt) !== BREAK - 15) g.toast(t === 0 ? 'Hold all three banners 15 more seconds and the enemy breaks!' : 'The enemy holds every banner! Retake one or your army breaks in 15 s!', 4); }
+      if (this.held(t) === 3) { this.hold[t] += dt; if (Math.round(this.hold[t]) === BREAK - 15 && Math.round(this.hold[t] - dt) !== BREAK - 15) g.big(t === 0 ? '15 seconds more' : 'Take back a banner!', { sub: t === 0 ? 'Hold all three banners and the enemy breaks!' : 'The enemy holds all three. In 15 seconds your army breaks!', kind: t === 0 ? 'good' : 'bad' }); }
       else this.hold[t] = 0;
       if (this.hold[t] >= BREAK) { this.broken = 1 - t; g.toast(t === 0 ? 'The enemy army breaks and flees!' : 'Your army breaks!', 4); g.checkEnd(); }
     }

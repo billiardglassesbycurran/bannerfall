@@ -63,7 +63,7 @@ export class Cape {
     this.nu = nu; this.nv = nv; this.riding = riding; this.pos = new THREE.BufferAttribute(new Float32Array(nu * nv * 3), 3).setUsage(THREE.DynamicDrawUsage); this.nor = new THREE.BufferAttribute(new Float32Array(nu * nv * 3), 3).setUsage(THREE.DynamicDrawUsage);
     for (let j = 0, i = 0; j < nv; j++) for (let k = 0; k < nu; k++, i++) { uv[i * 2] = k / (nu - 1); uv[i * 2 + 1] = 1 - j / (nv - 1); if (j < nv - 1 && k < nu - 1) ix.push(i, i + 1, i + nu, i + 1, i + nu + 1, i + nu); }
     g.setAttribute('position', this.pos); g.setAttribute('normal', this.nor); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(ix);
-    this.meshes = capeMaterials(team, civ, pbr).map((m, i) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.castShadow = shadows && !i; o.receiveShadow = !i; o.userData.noAO = true; scene.add(o); return o; });
+    this.meshes = capeMaterials(team, civ, pbr).map((m, i) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.castShadow = shadows && !i; o.receiveShadow = !i; o.renderOrder = 2; /* (with the men: anim.js) */ scene.add(o); return o; });
     const n = C * R; this.P = new Float32Array(n * 3); this.O = new Float32Array(n * 3); this.rest = new Float32Array(n * 3); this.floor = new Float32Array(n); this.X = new THREE.Matrix4(); this.k = 0; this.t = 0; this.h0 = 1 / 60;
     for (let j = 0, i = 0; j < R; j++) for (let c = 0; c < C; c++, i++) shape(c / (C - 1), j / (R - 1), riding, _v).toArray(this.rest, i * 3);
     // threads: [point, point, length, give]

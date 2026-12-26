@@ -50,7 +50,7 @@ export class Sound {
   wake() { if (!this.asleep) return; this.asleep = false; this.ctx.resume().catch(() => {}); this.mixMusic(); }
   /** While the game is paused the world falls silent and the music steps back. */
   setPaused(v) { this.paused = v; if (!this.ctx) return; const t = this.ctx.currentTime; this.amb.gain.setTargetAtTime(v ? 0 : 1, t, .15); this.mus?.gain.setTargetAtTime(this.musLevel(), t, .2); }
-  musLevel() { return this.musicOn === false ? 0 : this.paused ? .22 : .55; }
+  musLevel() { return this.musicOn === false ? 0 : (this.paused ? .32 : .8) * (this.musVol ?? .7); }
   /** The music makes room while something important is heard (a voice, a horn). */
   duck(sec, k = .5) { const t = this.ctx.currentTime, g = this.duckG.gain; if (t + sec < (this.duckT || 0)) return; this.duckT = t + sec; g.cancelScheduledValues(t); g.setTargetAtTime(k, t, .06); g.setTargetAtTime(1, t + sec, .5); }
   // ---------- recorded effects ----------
@@ -74,7 +74,7 @@ export class Sound {
     const p = c.createStereoPanner(); p.pan.value = Math.max(-.8, Math.min(.8, pan)); g.connect(p); p.connect(bus); return g;
   }
   // ---------- music: calm in peace, drums and brass in battle ----------
-  setMusic(on) { this.musicOn = on; if (this.mus) this.mus.gain.setTargetAtTime(this.musLevel(), this.ctx.currentTime, .05); this.mixMusic(); }
+  setMusic(v) { this.musicOn = v > 0; this.musVol = v; if (this.mus) this.mus.gain.setTargetAtTime(this.musLevel(), this.ctx.currentTime, .05); this.mixMusic(); }
   startMusic() {
     if (!this.ctx || this.mus) return; const c = this.ctx;
     this.mus = c.createGain(); this.mus.gain.value = this.musLevel(); this.mus.connect(this.duckG);

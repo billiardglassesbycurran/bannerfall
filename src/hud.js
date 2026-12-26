@@ -103,7 +103,7 @@ export class HUD {
 
   // ---------------- selection panel ----------------
   updateSel() {
-    const bb = document.getElementById('battlebar'), F = this.a.game?.field, CT = this.a.game?.castleText?.(), show = (!!F || !!CT) && this.a.mode === 'rts'; bb.classList.toggle('hide', !show); document.body.classList.toggle('battle', show); if (F) bb.innerHTML = F.hudText(); else if (CT) bb.innerHTML = CT;
+    const bb = document.getElementById('battlebar'), F = this.a.game?.field, CT = this.a.game?.castleText?.() || this.a.waveText?.(), show = (!!F || !!CT) && this.a.mode === 'rts'; bb.classList.toggle('hide', !show); document.body.classList.toggle('battle', show); if (F) bb.innerHTML = F.hudText(); else if (CT) bb.innerHTML = CT;
     const sel = this.a.sel, name = $('selname'), desc = $('seldesc');
     { const c = $('bClose'), open = !!(this.a.pending || this.page || sel.length); c.classList.toggle('hide', !open); // the ✕ / back button: only when there is something to back out of
       const lab = this.a.pending ? 'cancel' : this.page ? 'back' : 'close'; if (c.dataset.l !== lab) { c.dataset.l = lab; c.innerHTML = (lab === 'back' ? '&#9664;' : '&#10005;') + `<small>${lab}</small>`; } }

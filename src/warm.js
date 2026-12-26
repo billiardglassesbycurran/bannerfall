@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { M } from './geo.js';
 import { GM } from './gltfmodels.js';
 import { NAT } from './nature.js';
-import { ANIM, unitMaterial, shadowMaterial } from './anim.js';
+import { ANIM, unitMaterial, shadowMaterial, ghostMaterial } from './anim.js';
 import { shadeMaterials } from './scenery.js';
 import { paint } from './looks.js';
 import { hullMat } from './models.js';
@@ -32,6 +32,7 @@ export function later(color, shadows, more) {
   const seen = new Set(); for (const k in ANIM.kinds) { // one unit for each sort of figure (with or without a picture, a relief picture, cut-out hair...)
     const def = ANIM.kinds[k], rig = ANIM.rigs[def.model], sort = rig && [!!rig.map, !!rig.nmap, !!rig.mr, rig.alphaTest, rig.double].join(); if (!rig || seen.has(sort)) continue; seen.add(sort);
     const m = unitMaterial(rig, def, color); l.push(many(m)); d.push(many(cast(shadowMaterial(rig), m)));
+    if (seen.size === 1) l.push(many(ghostMaterial(rig, color))); // (soldiers behind trees)
     l.push(one(unitMaterial(rig, def, color, { bones: { value: null }, tool: { value: 0 } }))); // (the same one when you play as him: live.js)
   }
   const def = ANIM.kinds.hero, rig = ANIM.rigs[def.model]; if (rig) { const live = { bones: { value: null }, tool: { value: 0 } }, m = unitMaterial(rig, def, color, live); l.push(one(m)); d.push(one(cast(shadowMaterial(rig, live), m))); } // the figure you play as (live.js)

@@ -45,7 +45,7 @@ export class Story {
   }
   shot() { const [p, id] = this.list[this.i]; this.p = this.side(p); this.t = 0; this.out = false; this.black.classList.remove('on'); this.caption(id); this.place(0); }
   caption(id) {
-    const [who, text] = LINES[id], f = this.face(who); this.who.textContent = f.name; this.text.textContent = text; this.cap.classList.toggle('foe', f.team === 1); f.put(this.img); this.cap.classList.remove('in'); void this.cap.offsetWidth; this.cap.classList.add('in');
+    const [who, text] = LINES[id], f = this.face(who); this.who.textContent = f.name; this.text.textContent = text; this.cap.classList.toggle('foe', f.team === 1); this.cap.classList.remove('plain'); f.put(this.img); this.cap.classList.remove('in'); void this.cap.offsetWidth; this.cap.classList.add('in');
     this.len = Math.max(3.4, 1.7 + text.length * .062); this.a.sound.line(id).then(s => { if (s && this.on) this.len = Math.max(this.len, s + 1.1); });
   }
   /** The camera at moment k (0..1) of this picture: a slow push in and a little turn. */
@@ -72,13 +72,16 @@ export class Story {
     const a = this.a, g = a.game, L = LINES[id]; if (!L || g.over || this.on) return; if (this.gSaid !== g) { this.gSaid = g; this.said.clear(); } if (this.said.has(id)) return; this.said.add(id);
     const f = this.face(L[0]), secs = Math.max(5, 2 + L[1].length * .07); if (at) a.feel.alert(at.x, at.z, kind, L[1], 2, secs, false, f); else a.toast(L[1], secs, null, f); a.sound.line(id);
   }
-  /** A mission is won: a last look at the place, the last words, then ready() (the page with the results). In hero view the view stays his. */
-  finish(at, ready) {
-    const a = this.a, g = a.game, id = a.campaign?.id, S = SCENES[id]; if (this.on) this.close(); if (!S?.end) return setTimeout(ready, 1600);
-    let p = null; try { p = S.end[1]?.(g); } catch { /* the place is gone */ } p = p || (at && { x: at.x, z: at.z, dist: 22, turn: .22 }); this.g = g; this.free = a.mode !== 'rts' || !p; a.slow(1.1, .3);
+  /** Words nobody says: how a match ended. */
+  words(title, text, lost) { this.who.textContent = title; this.text.textContent = text; this.cap.classList.toggle('foe', lost); this.cap.classList.add('plain'); this.len = 3.6; }
+  /** It is decided: a last look at the place, the last words (a mission has its own, else `end` = [title, text, lost]), then ready() (the page with the results).
+   *  In hero view the view stays his. */
+  finish(at, ready, end) {
+    const a = this.a, g = a.game, id = a.campaign?.id, S = end[2] ? null : SCENES[id]; if (this.on) this.close();
+    let p = null; try { p = S?.end?.[1]?.(g); } catch { /* the place is gone */ } p = p || (at && { x: at.x, z: at.z, dist: at.size ? 16 + at.size : 20, turn: .22 }); this.g = g; this.free = a.mode !== 'rts' || !p; a.slow(1.1, .3);
     setTimeout(() => {
       if (a.game !== g) return; this.on = this.ending = true; document.body.classList.add('cine'); this.box.classList.remove('hide'); this.bSkip.classList.add('hide');
-      if (!this.free) { a.select([]); this.black.classList.add('on'); this.p = this.side(p); if (g.fow) { g.fow.show = [{ x: p.x, z: p.z, r: 18 }]; g.fow.refresh(true); } } this.t = 0; this.caption(S.end[0]); if (!this.free) this.place(0); requestAnimationFrame(() => this.black.classList.remove('on'));
+      if (!this.free) { a.select([]); this.black.classList.add('on'); this.p = this.side(p); if (g.fow) { g.fow.show = [{ x: p.x, z: p.z, r: 18 }]; g.fow.refresh(true); } } this.t = 0; if (S?.end) this.caption(S.end[0]); else this.words(...end); if (!this.free) this.place(0); requestAnimationFrame(() => this.black.classList.remove('on'));
       let over = false; const go = () => { if (over) return; over = true; this.box.removeEventListener('click', go); this.close(); if (a.game === g) ready(); }; setTimeout(() => this.box.addEventListener('click', go), 700); const wait = () => (this.t < this.len && a.game === g ? setTimeout(wait, 120) : go()); wait();
     }, 900);
   }

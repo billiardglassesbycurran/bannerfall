@@ -332,6 +332,24 @@ def main():
         check(0 < r['blocked'] < r['open2'] * .5, 'blocking turns most of a blow from the front')
         check(not err_box(page) and not errors, 'orders: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
+        print('Great moments: the opening, a new age, a wave, men behind a house, the last look')
+        page, errors = open_game(p, base + 'index.html', 'play=survival,1,franks,romans', viewport={'width': 740, 'height': 360})
+        r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, M = a.moments, R = a.rts, w = ms => new Promise(r => setTimeout(r, ms)), out = {}, box = document.getElementById('moment');
+          const till = async (f, ms = 9000) => { for (let t = 0; t < ms && !f(); t += 60) await w(60); return !!f(); }; M.clear(); R.dist = R.distT = 30; R.pitch = .92;
+          M.begin('Franks against Romans', {}); out.title = await till(() => M.now && box.textContent.includes('against')); await till(() => R.pitch < .91 && R.dist > 32); out.high = R.distT > 31; out.home = await till(() => !M.fly); out.at = [R.distT, R.pitch];
+          M.begin('Again', {}); await till(() => M.fly?.dist); dispatchEvent(new PointerEvent('pointerdown')); out.touch = !M.fly && R.distT === 30; M.clear();
+          out.free = getComputedStyle(box).pointerEvents === 'none'; g.time = Math.max(1, g.time); g.applyTech(0, 'kingdom'); out.age = await till(() => /Iron Age/.test(box.textContent) && /Siege Workshop/.test(box.textContent)); M.clear();
+          a.ai.nextWave = g.time; for (let i = 0; i < 60 && !a.ai.wave; i++) { g.update(.05); a.ai.update(.05); } out.wave = await till(() => /Wave 1 of 10/.test(box.textContent)); out.bar = await till(() => /Wave 1 of 10/.test(document.getElementById('battlebar').textContent));
+          const G = [...a.figures.batches.values()].flatMap(b => b.ghosts || []); out.ghosts = G.some(m => m.visible && m.count > 0); a.settings.xray = false; await w(300); out.off = !G.some(m => m.visible); a.settings.xray = true;
+          const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); g.damage(h, 1e9, g.units.find(u => u.team === 1)); out.look = await till(() => a.story.on); out.words = document.querySelector('#story .scap').textContent; out.plain = !!document.querySelector('#story .plain');
+          out.end = await till(() => document.getElementById('end').offsetParent !== null || !document.getElementById('end').classList.contains('hide')); out.done = !a.story.on; return out; }""")
+        print('   ', r)
+        check(r['title'] and r['high'] and r['home'] and r['at'] == [30, .92] and r['touch'] and r['free'], 'a match opens with its title while the camera glides down; a touch ends that at once')
+        check(r['age'] and r['wave'] and r['bar'], 'a new age and the next wave are told in big letters, and Survival counts its waves')
+        check(r['ghosts'] and r['off'], 'soldiers behind trees and houses show through, and Settings can switch that off')
+        check(r['look'] and r['plain'] and 'Defeat' in r['words'] and r['end'] and r['done'], 'a match ends with a last look before the results')
+        check(not err_box(page) and not errors, 'moments: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+        page.context.browser.close()
         print('Campaign: all twelve missions')
         L = re.findall(r"^  (\w+): \['\w+', '[^']+'\],$", (ROOT / 'src/lines.js').read_text(), re.M); V = json.loads((ROOT / 'assets/voices/voices.json').read_text()).get('story', {})
         check(len(L) > 40 and all(k in V and (ROOT / f'assets/voices/story_{k}.m4a').exists() for k in L), 'every line of the story has its recording (else: tools/voices.py --story)')

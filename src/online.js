@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id), now = () => performance.now(), show
 const WAIT = 120, KEEP = 180e3, SILENCE = 3000; // seconds the match waits for a friend; how long (ms) it can be returned to after a reload; silence (ms) that means something is wrong
 const CODE = /^[A-Z2-9]{5}$/, TOKEN = /^[a-z0-9]{12,40}$/, LOOP = /[?&]loop/.test(location.search), SAVE = 'bf.match.save';
 const VER = () => String(window.BF_VERSION), has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
-const SKY = 'skyborn', civ = k => (k === SKY || CIV_LIST.includes(k) ? k : 'romans'), folk = k => (CIV_LIST.includes(k) ? k : 'franks'), mine = c => (c.osky ? SKY : folk(c.civ)), home = k => (CIVS[k].sky ? 'Command Ship' : 'Town Hall'), hero = k => (HERO_KINDS.includes(k) ? k : 'hero');
+const SKY = 'skyborn', civ = k => (k === SKY || CIV_LIST.includes(k) ? k : 'romans'), folk = k => (CIV_LIST.includes(k) ? k : 'franks'), mine = c => (c.osky ? SKY : folk(c.civ)), hero = k => (HERO_KINDS.includes(k) ? k : 'hero');
 const text = v => (typeof v === 'string' ? v : ''), secret = v => TOKEN.test(text(v));
 const ver = v => text(v).replace(/[^\w.]/g, '').slice(0, 12); // (what the other side says it is: letters, digits and dots only)
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(36).padStart(2, '0')).join('');
@@ -121,14 +121,14 @@ export class Online {
     if (!secret(m.token) || !secret(m.gen) || !Array.isArray(m.civs) || !Array.isArray(m.heroes)) return;
     if (this.phase === 'play') { if (m.token !== this.token) return; this.away = false; if (m.gen !== this.gen) { this.gen = m.gen; this.a.multi.sync.wipe(); } if (document.hidden) this.link.send({ k: 'away' }); return; } // back in the match (gen: the host's page was reloaded, everything has a new number)
     if (this.phase !== 'lobby') return; const fow = this.token === m.token ? this.fow : null; if (this.token && this.token !== m.token) return;
-    this.token = m.token; this.gen = m.gen; this.begin([civ(m.civs[0]), civ(m.civs[1])], [hero(m.heroes[0]), hero(m.heroes[1])], m.god === true && !!(this.a.cfg.god || fow !== null), m.cyc === true, m.asked === true && !m.resume); if (fow) this.a.game.fow?.load(fow);
+    this.token = m.token; this.gen = m.gen; this.begin([civ(m.civs[0]), civ(m.civs[1])], [hero(m.heroes[0]), hero(m.heroes[1])], m.god === true && !!(this.a.cfg.god || fow !== null), m.cyc === true, m.asked === true && !m.resume); if (m.resume) this.a.moments.clear(); if (fow) this.a.game.fow?.load(fow);
   }
   bad(m) { const t = text(m.msg).slice(0, 300) || 'That game is not available.', v = ver(m.ver); if (this.phase === 'play') this.refused = t; else { mem.del(); this.stop(t); if (v && v !== VER()) this.h.otherVersion(v, 'join=' + this.code); } }
   begin(civs, heroes, god, cyc, asked) {
     const a = this.a, host = this.role === 'host', L = this.link; waiting.set(); Object.assign(this, { phase: 'play', civs, heroes, god, cyc }); a.multi = { role: this.role, link: L };
     if (this.h.isTouch && !document.fullscreenElement) this.h.goFullscreen();
     this.h.setupGame('skirmish', 1, civs[0], civs[1], god, heroes); const g = a.game; g.pvp = true; g.cycle = cyc; L.heard = now(); // (both players see the same day and night)
-    a.multi.sync = host ? new HostSync(a, L) : new GuestSync(a, L); a.toast(`${host ? 'Your friend has joined' : 'Connected'}! ${CIVS[civs[1]].sky ? `They lead the Skyborn: destroy their ${home(civs[1])}!` : `Destroy their ${home(civs[1])}!`}`, 4);
+    a.multi.sync = host ? new HostSync(a, L) : new GuestSync(a, L); a.toast(host ? 'Your friend has joined!' : 'Connected!', 3); // (who fights whom, and what for: the title in main.js)
     if (!host && a.cfg.osky && civs[0] !== SKY) a.toast(`The Skyborn have no ships. On the Inland Sea you lead the ${CIVS[civs[0]].name}.`, 5);
     if (asked && !god) a.toast('God mode is off: both players have to tick it.', 4); this.say(''); if (document.hidden) L.send({ k: 'away' }); // (still in the app he sent the invite with)
   }

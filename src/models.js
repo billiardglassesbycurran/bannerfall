@@ -650,7 +650,7 @@ class FigureBatch {
       const ms = [];
       for (const [geo, mat] of [[p.c, M.cloth], [p.m, M.metal], ...(p.extra || []).map(e => [e.geo, e.mat])]) {
         if (!geo) continue;
-        const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.frustumCulled = false; m.castShadow = shadows; if (mat === M.metal) this.metal.push(m);
+        const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.frustumCulled = false; m.castShadow = shadows; m.renderOrder = 2; if (mat === M.metal) this.metal.push(m);
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); ms.push(m); this.meshes.push(m);
       }
       return { ...p, ms };
@@ -717,16 +717,16 @@ export const AGE_TINT = [0x9a8a74, 0xe0a466, 0xffffff, 0xf2f6ff];
 export class Figures {
   constructor(scene, shadows) { this.scene = scene; this.shadows = shadows; this.batches = new Map(); this.styles = ['franks', 'franks']; this.ages = [2, 2]; }
   /** Throw away every batch (e.g. the team colours changed): they are rebuilt on demand in the new colours. */
-  reset() { for (const b of this.batches.values()) for (const m of [...(b.meshes || []), ...(b.parts || []).map(p => p.mesh || p).filter(o => o?.isObject3D)]) m.removeFromParent?.(); this.batches.clear(); }
+  reset() { for (const b of this.batches.values()) for (const m of [...(b.meshes || []), ...(b.ghosts || []), ...(b.parts || []).map(p => p.mesh || p).filter(o => o?.isObject3D)]) m.removeFromParent?.(); this.batches.clear(); }
   /** A model has arrived after the start (ships, gltfmodels.js): those already afloat in the built-in shape change into it. */
   renew(kind, units) {
-    for (const team of [0, 1]) { const b = this.batches.get(team + kind); if (!b) continue; for (const m of b.meshes) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); } this.batches.delete(team + kind); for (const u of units) if (u.batch === b) { u.batch = this.get(team, kind); u.slot = u.batch.alloc(); } }
+    for (const team of [0, 1]) { const b = this.batches.get(team + kind); if (!b) continue; for (const m of b.ghosts || []) { m.removeFromParent(); m.material.dispose(); } for (const m of b.meshes) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); } this.batches.delete(team + kind); for (const u of units) if (u.batch === b) { u.batch = this.get(team, kind); u.slot = u.batch.alloc(); } }
   }
   /** Each age changes how soldiers' metal gear looks. */
   setAge(team, age) { this.ages[team] = age; for (const [k, b] of this.batches) if (k.startsWith(String(team))) b.setTint(AGE_TINT[age] ?? 0xffffff); }
   get(team, kind) {
     const k = team + kind; let b = this.batches.get(k); const model = ANIM.on && ANIM.kinds[kind]?.model;
-    if (b?.standIn && ANIM.rigs[model]) { for (const m of b.meshes) m.removeFromParent(); this.batches.delete(k); b = null; } // a creature's model has arrived: stop using the stand-in
+    if (b?.standIn && ANIM.rigs[model]) { for (const m of [...b.meshes, ...(b.ghosts || [])]) m.removeFromParent(); this.batches.delete(k); b = null; } // a creature's model has arrived: stop using the stand-in
     if (!b && ANIM.on && ANIM.mounts[kind]) { b = new MountBatch(this.scene, team, kind, kind === 'herohorse' ? 4 : 32, this.shadows, TEAM[team]); this.batches.set(k, b); } // rider on an animated horse
     if (!b && ANIM.on && ANIM.kinds[kind] && ANIM.rigs[ANIM.kinds[kind].model]) { b = new AnimBatch(this.scene, team, kind, 48, this.shadows, TEAM[team]); this.batches.set(k, b); } // animated model (see anim.js)
     if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' || UD[kind].boss ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god || UD[kind].sky ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); b.standIn = !!(model && (UD[kind].god || UD[kind].sky));
