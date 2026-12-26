@@ -86,12 +86,15 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 **Soldiers and animals**
 - `anim.js`: every frame of every clip is baked into a bone texture and each unit type is one instanced mesh posed on the graphics card (`AnimBatch`, riders `MountBatch`,
   machine crews `CrewBatch`). Tables: `MODELS` (files; `team` = hues dyed in the team colour), `KINDS` (which body, pieces, gear, clips, blows `hits`, deaths, specials), `GEAR` (weapons and
-  tools we build ourselves, on the slots handslotr, handslotl, gripr, stafl, chest, head), `MOUNTS`, `CREWS`. `<file>_lo.glb` = light version for far figures and shadows.
+  tools we build ourselves, on the slots handslotr, handslotl, gripr, stafl, chest, head), `MOUNTS`, `CREWS`. `<file>_lo.glb` = light version for far figures and shadows
+  (lod.py shares out triangles by size too: check a new one from 9 m and 16 m away, the peasant once lost his trousers).
 - `rig.js`: clip mixes, e.g. `ss_walk*bow_walk|idle%side&L` (legs*arms|left arm, how the weapon is carried, loose arm; the header explains the signs), `~name` = moves we made.
 - `live.js` = the one unit you play as, posed bone by bone. `cape.js` = cloaks (real cloth for that one). `horse.js` = coats, manes, tack.
 - `regalia.js` = the Commander's own gear (closed helm with mane, wolf's fur, `kingsword`), used through GEAR in anim.js. `helm: 1` in KINDS leaves the model's
   own head out. Look 'regal' (`recolour`) keeps the gilt and turns the rest to dark steel. The owner found the bare-headed golden one dorky: keep him dark and helmeted.
   The Wizard's are here too: `hood` (with burning eyes and beard), `cowl`, `archstaff`; look 'arcane' (dark robes, gilt seams). `userData.glow` on a shape makes it shine by itself (`uv.y = -3`).
+- Walking: `tall()` in rig.js straightens the legs of every walk and run (the packs only have a crouched creep). The Commander's `%drag` = blade low and trailing at his right, `level()` = he looks ahead; `sprint` in KINDS = his
+  fastest gait in hero view. The owner found the old two-handed charge (bent double, sword before his face) funny-looking.
 - Hands: `%bow`, `%staff`, `%cast`, `%stride`, `%trail` at the end of a clip name (`LEFT` in rig.js) put the left hand and what it holds where they belong; `Skel.bow` draws the string to the right
   hand. Bows and staffs hang on `handslotl`; `grasp(def)` bends the fingers round them. The owner notices twisted hands: look at them close up after any change here.
   `~xb_load` is one of them (key poses in `XBOW`): crossbowmen span and load between shots (`LOADED` in anim.js = when they are ready again).
@@ -143,6 +146,8 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 **Hero view**
 - `pov.js` = controls and camera, `duel.js` = the rules of fighting by hand (blows, combos, dodge, block, parry; also run by the online host), `povhud.js` = buttons, target, damage numbers, `held.js` = hands and
   weapon in 1st person. Deck heights of the ships and where you stand in 1st person (`deckY`, `BOW`) are in pov.js: check with a picture when a ship model changes. A horse needs 1.25 m of free ground ahead (no head in a wall).
+- Look: forged like the Commander's armour (blackened steel, gilt, enamel). `medal()` in icons.js = the drawn pictures, style.css "hero view" = `--plate`, `--ring`, `--sun`, `--stick` (drawings inside the style sheet), `data-k` = the colour
+  of a special attack, `--team`/`--team2` = your people's colour. Lettering is Cinzel, so it is as wide on every phone.
 - The round map shows the land about the hero (`NEAR` metres) and turns with him (`--a`, set by povhud.js); what lies further off sits on its rim. A tap opens the whole map.
 
 **Sound**
