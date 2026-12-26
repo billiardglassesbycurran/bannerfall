@@ -38,10 +38,11 @@ export function paint(mat, civ) {
 
 // ---------------- shared pieces ----------------
 const box = (b, col, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => b.add(P.box, col, x, y, z, rx, ry, rz, sx, sy, sz);
+const LACQUER = 0x7d3a2b; TEXMAT.set(LACQUER, 5); // the boarded gable ends of Chinese roofs (bare plaster looked like a roof without tiles)
 /** A roof that sweeps down in a curve and turns up at the four corners. Ridge along x, eaves at y = 0. */
 function sweep(w, h, d, lift) {
   const nx = 8, nt = 5, W = w / 2, D = d / 2, L = Math.hypot(h, D), v = [], uv = [];
-  const rise = t => h * (.42 * t + .58 * t * t);
+  const rise = t => h * (.42 * t + .58 * t * t), IN = .82, SKIRT = .5; // (how far in the gable wall stands; how far up the slope the skirt reaches)
   const pt = (s, i, j, drop) => { const u = i / nx * 2 - 1, t = j / nt, c = Math.abs(u) ** 4 * (1 - t) ** 2; return [u * W * (1 + .06 * c), rise(t) + lift * c - drop, s * D * (1 - t) * (1 + .06 * c)]; };
   const tri = (a, b, c, ua, ub, uc) => { v.push(...a, ...b, ...c); uv.push(...ua, ...ub, ...uc); };
   for (const s of [1, -1]) for (let i = 0; i < nx; i++) for (let j = 0; j < nt; j++) for (const drop of j ? [0] : [0, .07]) { // (the lowest row also gets an underside)
@@ -51,11 +52,18 @@ function sweep(w, h, d, lift) {
   }
   const make = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v.splice(0), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv.splice(0), 2)); g.computeVertexNormals(); return g; };
   const slopes = make();
+  for (const e of [1, -1]) for (let i = 0; i < nx; i++) for (let j = 0; j < 3; j++) for (const drop of j ? [0] : [0, .07]) { // a skirt of tiles across each end, joined to the slopes at the corners
+    const at = (i, j) => { const u = i / nx * 2 - 1, k = j / 3, c = u ** 4, lo = [W * (1 + .06 * c), lift * c, D * (1 + .06 * c) * u], f = k * (.75 + .25 * k); return [e * (lo[0] + (IN * W - lo[0]) * k), lo[1] * (1 - k) ** 2 + rise(SKIRT) * f - drop, lo[2] + (D * (1 - SKIRT) * u - lo[2]) * k]; };
+    const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), f = at(i, j + 1), m = (k, l) => [k / nx * d, l / 3 * .7];
+    if ((e < 0) === !drop) { tri(a, b, c, m(i, j), m(i + 1, j), m(i + 1, j + 1)); tri(a, c, f, m(i, j), m(i + 1, j + 1), m(i, j + 1)); }
+    else { tri(b, a, c, m(i + 1, j), m(i, j), m(i + 1, j + 1)); tri(a, f, c, m(i, j), m(i, j + 1), m(i + 1, j + 1)); }
+  }
+  const skirts = make();
   for (const e of [1, -1]) for (let j = 0; j < nt; j++) { // the gable walls, a little way in
-    const X = e * W * .88, y0 = rise(j / nt), y1 = rise((j + 1) / nt), z0 = D * (1 - j / nt), z1 = D * (1 - (j + 1) / nt), q = [[X, y0, z0], [X, y0, -z0], [X, y1, -z1], [X, y1, z1]], o = [0, 0];
+    const X = e * W * IN, y0 = rise(j / nt), y1 = rise((j + 1) / nt), z0 = D * (1 - j / nt), z1 = D * (1 - (j + 1) / nt), q = [[X, y0, z0], [X, y0, -z0], [X, y1, -z1], [X, y1, z1]], o = [0, 0];
     if (e < 0) q.reverse(); tri(q[0], q[1], q[2], o, o, o); tri(q[0], q[2], q[3], o, o, o);
   }
-  return [slopes, make()];
+  return [slopes, skirts, make(), [...Array(nt + 1).keys()].map(j => pt(1, nx, j, 0))]; // (last: the edge of a slope, for the boards along it)
 }
 // outlines cut from a board: a dragon's head with open jaws, and Odin's raven
 const DRAGON = [[0, -.052], [.13, -.06], [.2, -.15], [.36, -.21], [.27, -.1], [.45, -.1], [.42, .01], [.29, .06], [.2, .19], [.15, .07], [0, .052]];
@@ -66,7 +74,11 @@ export function roofStyle(b, civ, w, h, d, col, x, y, z, gable) {
   const L = CIV_LOOK[civ]; if (!L || w < .9) return false;
   const k = Math.min(1.2, Math.max(.4, w / 3)), D = d / 2;
   if (civ === 'chinese') {
-    const [slopes, ends] = sweep(w * 1.06, h, d * 1.1, .3 * k); b.add(slopes, col, x, y, z); b.add(ends, gable, x, y, z);
+    const [slopes, skirts, ends, edge] = sweep(w * 1.06, h, d * 1.1, .3 * k); b.add(slopes, col, x, y, z); b.add(skirts, col, x, y, z); b.add(ends, LACQUER, x, y, z);
+    for (const e of [-1, 1]) for (const s of [-1, 1]) for (let j = 0; j + 1 < edge.length; j++) { // red boards along the edges of the roof
+      const p = edge[j], q = edge[j + 1], dy = q[1] - p[1], dz = q[2] - p[2]; box(b, L.timber, x + e * ((p[0] + q[0]) / 2 - .03), y + (p[1] + q[1]) / 2 - .05 * k, z + s * (p[2] + q[2]) / 2, .07 * k, .15 * k, Math.hypot(dy, dz) * 1.04, s * Math.atan2(dy, -dz));
+    }
+    for (const e of [-1, 1]) { const X = x + e * w * .53 * .82; box(b, L.trim, X + e * .03, y + h * .55, z, .05, .2 * k, .2 * k, Math.PI / 4); box(b, L.trim, x + e * w * .53, y + h - .2 * k, z, .06, .3 * k, .12 * k); } // a gilt lozenge on the gable, a pendant under the ridge
     box(b, L.trim, x, y + h + .03, z, w * .96, .1 * k, .12 * k); // gilded ridge, its ends turned up like fish tails
     for (const e of [-1, 1]) { box(b, L.trim, x + e * w * .47, y + h + .14 * k, z, .1 * k, .3 * k, .13 * k, 0, 0, -e * .5); b.add(P.ball(.09 * k, 6, 5), LANTERN, x + e * w * .36, y - .22 * k, z + D * .98, 0, 0, 0, 1, 1.25, 1); box(b, L.trim, x + e * w * .36, y - .08 * k, z + D * .98, .05 * k, .05 * k, .05 * k); }
     return true;
