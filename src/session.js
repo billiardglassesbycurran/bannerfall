@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id), own = (o, k) => Object.prototype.ha
 /** The choices of the setup page: every value that isn't one of today's choices is replaced by the usual one. */
 export function cleanCfg(c) {
   const o = c && typeof c === 'object' ? c : {}, pick = (v, list, d) => (typeof v === 'string' && own(list, v) ? v : d);
-  const r = { mode: pick(o.mode, MODES, 'skirmish'), diff: [0, 1, 2].includes(o.diff) ? o.diff : 1, civ: pick(o.civ, CIVS, 'franks'), map: pick(o.map, MAP_LIST, 'riverlands'), hero: HERO_KINDS.includes(o.hero) ? o.hero : 'hero', god: o.god === true };
+  const r = { mode: pick(o.mode, MODES, 'skirmish'), diff: [0, 1, 2].includes(o.diff) ? o.diff : 1, civ: CIV_LIST.includes(o.civ) ? o.civ : 'franks', sky: o.sky !== false, map: pick(o.map, MAP_LIST, 'riverlands'), hero: HERO_KINDS.includes(o.hero) ? o.hero : 'hero', god: o.god === true };
   if (Number.isInteger(o.mission) && MISSIONS[o.mission]) r.mission = o.mission; return r;
 }
 const RANGE = { look: [.4, 2], cam: [.4, 2], vol: [0, 1], bright: [.7, 1.4], sat: [.6, 1.5], haze: [.3, 2.5], bloom: [0, 3], mist: [0, 2] };
@@ -25,7 +25,7 @@ export function cleanSettings(raw, defaults) {
 }
 
 const clock = s => `${s / 60 | 0}:${String(s % 60 | 0).padStart(2, '0')}`;
-const gameName = i => (i.slot === 'mission' ? MISSIONS[i.mission]?.name || 'Mission' : i.slot === 'tut' ? 'Tutorial' : i.slot === 'online' ? 'Online game' : own(MODES, i.mode) ? MODES[i.mode].name : 'Game');
+const gameName = i => (i.slot === 'mission' ? MISSIONS[i.mission]?.name || 'Mission' : i.slot === 'tut' ? 'Tutorial' : i.slot === 'online' ? 'Online game' : i.civs?.includes?.('skyborn') ? MODES.sky.name : own(MODES, i.mode) ? MODES[i.mode].name : 'Game');
 const label = i => [gameName(i), i.slot === 'tut' ? null : i.civs?.[0] && own(CIVS, i.civs[0]) ? CIVS[i.civs[0]].name : null, clock(i.time)].filter(Boolean).join(' · ');
 
 /** ui: what main.js lends us (setupGame, showHome, setPause, exitPOV, applySettings). */
@@ -62,7 +62,7 @@ export function initSession(app, ui) {
   /** Opens a saved game on the page as it is now (the right map is loaded). */
   const open = (slot, paused) => {
     try {
-      tab.set('try', slot); const d = loadSave(slot), S = app.settings, was = [S.fog, S.cycle]; app.opening = true; S.fog = d.fog ?? !!d.fow; app.missionId = d.mission ?? 0; app.cfg = cleanCfg({ ...app.cfg, map: MAP.id, civ: d.civs[0], diff: d.diff });
+      tab.set('try', slot); const d = loadSave(slot), S = app.settings, was = [S.fog, S.cycle]; app.opening = true; S.fog = d.fog ?? !!d.fow; app.missionId = d.mission ?? 0; app.cfg = cleanCfg({ ...app.cfg, map: MAP.id, civ: CIV_LIST.includes(d.civs[0]) ? d.civs[0] : app.cfg.civ, diff: d.diff });
       try { ui.setupGame(slot === 'tut' ? 'tutorial' : slot === 'mission' ? 'campaign' : d.mode, d.diff, d.civs[0], d.civs[1], !!d.god, d.heroKind); } finally { [S.fog, S.cycle] = was; app.opening = false; $('toasts').replaceChildren(); } // (without the words that open a new game)
       applySave(app, d); ui.godShow?.(d.god); // (nothing is written over the save until it has been read well)
       app.game.update(.05); app.ai.update(.05); app.game.syncVisuals(.05, -1); // a trial step: whatever is wrong with it shows now
@@ -71,7 +71,7 @@ export function initSession(app, ui) {
     } catch (e) { broken(slot, e); }
   };
   /** Continue: at once when this page already shows the right map, otherwise by loading it. */
-  const resume = i => { if (!app.game && i.map === MAP.id && (i.map !== 'random' || i.seed === MAP.seed)) { full(); app.withTown(() => open(i.slot, false)); } else go(`resume=${i.slot}&map=${own(MAP_LIST, i.map) ? i.map : 'riverlands'},${i.seed}`); };
+  const resume = i => { if (!app.game && i.map === MAP.id && (i.map !== 'random' || i.seed === MAP.seed)) { full(); app.withTown(() => open(i.slot, false), !!i.civs?.includes?.('skyborn')); } else go(`resume=${i.slot}&map=${own(MAP_LIST, i.map) ? i.map : 'riverlands'},${i.seed}`); };
   const refreshContinue = () => {
     const L = savedGames(); show('bContinue', L.length > 0); if (L.length) $('contInfo').textContent = label(L[0]) + (L.length > 1 ? ` (and ${L.length - 1} more)` : '');
   };

@@ -11,7 +11,7 @@ import { PARRY } from './duel.js';
 import { angDiff, dist } from './util.js';
 
 const $ = id => document.getElementById(id), sym = medal;
-const SHORT = { spin: 'Whirl', slam: 'Quake', spear: 'Spear', fireball: 'Fire', frost: 'Frost', chain: 'Chain' }, SYM = { spin: 'spin', slam: 'quake', spear: 'throw', fireball: 'fire', frost: 'frost', chain: 'bolt' };
+const SHORT = { spin: 'Whirl', slam: 'Quake', spear: 'Spear', fireball: 'Fire', frost: 'Frost', chain: 'Chain', rocket: 'Rocket', stasis: 'Stasis', strike: 'Orbital' }, SYM = { spin: 'spin', slam: 'quake', spear: 'throw', fireball: 'fire', frost: 'frost', chain: 'bolt', rocket: 'rocket', stasis: 'stasis', strike: 'strike' };
 const ABTN = ['bSpin', 'bSlam', 'bSpear'], WARN = .62; // a warning spark shows this long before a blow would land
 const _v = new THREE.Vector3();
 
@@ -53,21 +53,21 @@ export class PovHud {
     const a = this.a, d = u.d; this.u = u; this.type = ''; $('hud').classList.add('hide'); $('pov').classList.remove('hide'); $('povfall').classList.add('hide'); $('pov').append($('miniw')); $('miniw').classList.remove('wide'); document.body.classList.add('povon'); $('joyIdle').classList.toggle('hide', !this.touch);
     $('pov').style.setProperty('--team', '#' + new THREE.Color(TEAM[u.team]).getHexString()); $('pov').style.setProperty('--team2', TEAM_CSS[u.team].map); $('pvname').style.setProperty('--tick', (u.maxHp > 400 ? 100 : u.maxHp > 150 ? 50 : 20) / u.maxHp * 100 + '%'); // (your people's colour; the bar of life is marked every 100, 50 or 20)
     $('pvn').textContent = d.name; $('pvpic').classList.toggle('hide', !picture($('pvpic'), 'u:' + u.type, u.team, a.game.civKeys[u.team])); this.lag = u.hp / u.maxHp; this.hp0 = null; this.hurtK = 0; $('pov').classList.remove('fell');
-    const help = $('povhelp'), n = seen('hero'); help.innerHTML = this.touch ? '<b>Left thumb</b> move &nbsp; <b>Right thumb</b> look &nbsp; <b>Two fingers</b> zoom' : '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Mouse</b> look (click the picture first, Esc lets go)<br><b>Click</b> strike &nbsp; <b>Right click / C</b> block &nbsp; <b>Space</b> dodge' + (d.hero ? ' &nbsp; <b>R T Y</b> special attacks' : '') + '<br><b>O</b> orders &nbsp; <b>F</b> follow me &nbsp; <b>G</b> enter or board &nbsp; <b>V</b> 1st / 3rd person &nbsp; <b>Tab</b> back';
+    const help = $('povhelp'), n = seen('hero'); help.innerHTML = this.touch ? '<b>Left thumb</b> move &nbsp; <b>Right thumb</b> look &nbsp; <b>Two fingers</b> zoom' : '<b>W A S D</b> move &nbsp; <b>Shift</b> run &nbsp; <b>Mouse</b> look (click the picture first, Esc lets go)<br><b>Click</b> ' + (d.ranged ? 'shoot' : 'strike') + (d.ranged || d.mech || d.fly || d.beast || d.heal ? '' : ' &nbsp; <b>Right click / C</b> block') + (d.horse || d.fly || d.hover || d.cls === 'siege' ? '' : ' &nbsp; <b>Space</b> dodge') + (d.hero ? ' &nbsp; <b>R T Y</b> special attacks' : '') + '<br><b>O</b> orders &nbsp; <b>F</b> follow me &nbsp; <b>G</b> enter or board &nbsp; <b>V</b> 1st / 3rd person &nbsp; <b>Tab</b> back';
     help.classList.toggle('hide', n > 3); clearTimeout(this.helpT); this.helpT = setTimeout(() => help.classList.add('hide'), 9000);
   }
   leave() { this.u = null; this.tOn = this.aim = this.actKey = undefined; this.tKey = ''; $('pov').classList.add('hide'); $('hud').classList.remove('hide'); const w = $('miniw'); w.classList.remove('wide'); $('hud').append(w); document.body.classList.remove('povon'); this.orders(false); $('hurtfx').style.opacity = 0; for (const w of this.warns) w.classList.add('hide'); $('pvtgt').classList.add('hide'); }
   /** The buttons that fit this unit. */
   buttons(u) {
     const d = u.d, key = u.type + (u.onShip?.type || '') + (this.p.room ? 'r' : ''); if (key === this.type) return; this.type = key; const out = u.onShip || this.p.room, f = this.p.room ? null : this.p.fighter, sh = f?.d.ship ? f.d : null, fight = !!f && (f.d.dmg > 0 || !!f.d.heal);
-    $('bStrike').classList.toggle('hide', !fight); $('bStrike').innerHTML = sym(sh ? (sh.cannon || sh.fire ? 'fire' : 'bow') : d.heal ? 'heart' : d.magic ? 'cast' : d.fire || d.pulse ? 'fire' : d.cls === 'siege' && !d.bolt ? 'stone' : d.ranged ? 'bow' : 'sword') + `<small>${sh || d.fire || d.pulse ? 'Fire' : d.heal ? 'Heal' : d.magic ? 'Cast' : d.ranged ? 'Shoot' : 'Strike'}</small>` + (this.touch ? '' : '<i class="k">Click</i>');
-    $('bBlock').classList.toggle('hide', !fight || !!sh || d.ranged || d.fly || d.beast || d.heal || !(d.dmg > 0)); $('bDodge').classList.toggle('hide', !fight || !!sh || d.horse || d.fly || d.cls === 'siege'); $('povabil').classList.toggle('hide', !d.hero || !!out);
+    $('bStrike').classList.toggle('hide', !fight); $('bStrike').innerHTML = sym(sh ? (sh.cannon || sh.fire ? 'fire' : 'bow') : d.heal ? 'heart' : d.magic ? 'cast' : d.sky && !d.flame ? 'gun' : d.fire || d.pulse ? 'fire' : d.cls === 'siege' && !d.bolt ? 'stone' : d.ranged ? 'bow' : 'sword') + `<small>${sh || d.fire || d.pulse ? 'Fire' : d.heal ? 'Heal' : d.magic ? 'Cast' : d.ranged ? 'Shoot' : 'Strike'}</small>` + (this.touch ? '' : '<i class="k">Click</i>');
+    $('bBlock').classList.toggle('hide', !fight || !!sh || d.ranged || d.mech || d.fly || d.beast || d.heal || !(d.dmg > 0)); $('bDodge').classList.toggle('hide', !fight || !!sh || d.horse || d.fly || d.hover || d.cls === 'siege'); $('povabil').classList.toggle('hide', !d.hero || !!out);
     if (d.hero) abilsOf(u).forEach((k, i) => { $(ABTN[i]).innerHTML = `${sym(SYM[k])}<small>${SHORT[k]}</small><b></b>` + (this.touch ? '' : `<i class="k">${ABIL[k].key}</i>`); $(ABTN[i]).setAttribute('aria-label', ABIL[k].name); $(ABTN[i]).dataset.k = k; });
-    const mk = d.hero && !d.magic && !out; $('bMount').classList.toggle('hide', !mk); if (mk) $('bMount').innerHTML = sym('horse') + `<small>${d.horse ? 'Dismount' : 'Mount'}</small>` + (this.touch ? '' : '<i class="k">M</i>');
+    const mk = (u.type === 'hero' || u.type === 'herohorse') && !out; $('bMount').classList.toggle('hide', !mk); if (mk) $('bMount').innerHTML = sym('horse') + `<small>${d.horse ? 'Dismount' : 'Mount'}</small>` + (this.touch ? '' : '<i class="k">M</i>');
   }
   /** Screen place of a point in the world (null when it is behind you). */
   at(x, y, z) { _v.set(x, y, z).project(this.a.camera); return _v.z > 1 ? null : [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight]; }
-  top(t) { return t.kind === 'bld' ? t.y + t.size * .7 + 1 : (t.y ?? heightAt(t.x, t.z)) + (t.animal ? (t.farm === 'sheep' || t.sp === 'fox' ? 1.1 : 1.9) : (t.d.horse ? 3 : 2.15) * (t.scale || 1) + (t.air || 0)); }
+  top(t) { return t.kind === 'bld' ? t.y + t.size * .7 + 1 : (t.y ?? heightAt(t.x, t.z)) + (t.animal ? (t.farm === 'sheep' || t.sp === 'fox' ? 1.1 : 1.9) : (t.d.horse ? 3 : t.type === 'hovertank' ? 2.7 : 2.15) * (t.scale || 1) + (t.air || 0)); }
   put(el, p) { el.style.transform = `translate3d(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px,0)`; }
   update(dt) {
     const u = this.u, p = this.p, g = this.a.game; if (!u) return; const T = g.time; this.buttons(u); if (!(Math.abs(p.yaw - this.yaw0) < .003)) { this.yaw0 = p.yaw; $('miniw').style.setProperty('--a', (p.yaw - Math.PI).toFixed(3) + 'rad'); } // (the round map turns with you: up is where you look)
@@ -108,7 +108,7 @@ export class PovHud {
   fallen(u) {
     const g = this.a.game, pick = this.heir = this.next(u);
     if (document.pointerLockElement) document.exitPointerLock(); // the buttons need the mouse
-    $('pov').classList.add('fell'); $('fallsub').textContent = u.d.hero ? (g.heroRespawn > 0 ? `Your ${u.d.magic ? 'Wizard' : 'Commander'} will be back in your town in ${Math.ceil(g.heroRespawn)} seconds.` : 'Your army fights on without you.') : `The ${u.d.name} is dead. The fight goes on.`; $('bHeir').classList.toggle('hide', !pick); if (pick) $('bHeir').innerHTML = `Fight on<small>as ${/^[AEIOU]/.test(pick.d.name) ? 'an' : 'a'} ${pick.d.name}</small>`; $('povfall').classList.remove('hide');
+    $('pov').classList.add('fell'); $('fallsub').textContent = u.d.hero ? (g.heroRespawn > 0 ? `Your ${u.d.name} will be back ${u.d.sky ? 'at your Command Ship' : 'in your town'} in ${Math.ceil(g.heroRespawn)} seconds.` : 'Your army fights on without you.') : `The ${u.d.name} is dead. The fight goes on.`; $('bHeir').classList.toggle('hide', !pick); if (pick) $('bHeir').innerHTML = `Fight on<small>as ${/^[AEIOU]/.test(pick.d.name) ? 'an' : 'a'} ${pick.d.name}</small>`; $('povfall').classList.remove('hide');
     clearTimeout(this.fallT); this.fallT = setTimeout(() => { if (this.u === u && !u.alive) this.a.exitPOV(); }, pick ? 7000 : 3200);
   }
 }

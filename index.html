@@ -39,7 +39,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.62.0';
+  window.BF_VERSION = '0.63.0';
   // The server is busy for a moment and one file doesn't come: start over by itself, twice at most, before the player is told. False = no more tries.
   window.BF_AGAIN = function () {
     try {
@@ -52,7 +52,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'rooms', 'furnish', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'oldmap', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals', 'nudge', 'summary', 'missions', 'raise', 'regalia'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'rooms', 'furnish', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'oldmap', 'campaign', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals', 'nudge', 'summary', 'missions', 'raise', 'regalia', 'skydata', 'skyborn', 'skylooks', 'dropfx', 'skyai'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -109,7 +109,7 @@
   <label class="set"><span>Endless resources</span><input type="checkbox" data-cheat="res"></label>
   <label class="set"><span>Instant build &amp; train</span><input type="checkbox" data-cheat="build"></label>
   <label class="set"><span>No population limit</span><input type="checkbox" data-cheat="pop"></label>
-  <label class="set"><span>Invincible Commander</span><input type="checkbox" data-cheat="hero"></label>
+  <label class="set"><span>Invincible hero</span><input type="checkbox" data-cheat="hero"></label>
   <label class="set"><span>Reveal the map</span><input type="checkbox" data-cheat="reveal"></label>
   <button class="btn" id="godAge">&#9733; Next age now</button>
   </div></div><div class="gcol">
@@ -175,7 +175,7 @@
   </div>
   <div class="homemenu">
     <button class="btn go mbtn hide" id="bContinue"><span class="mi" data-sym="play"></span><span class="mt">Continue<small id="contInfo"></small></span></button>
-    <button class="btn mbtn primary" id="hPlay"><span class="mi" data-sym="swords"></span><span class="mt">Play<small>Skirmish · Castle · Battle · Survival</small></span></button>
+    <button class="btn mbtn primary" id="hPlay"><span class="mi" data-sym="swords"></span><span class="mt">Play<small>Skirmish · Skyfall · Castle · Battle</small></span></button>
     <button class="btn mbtn" id="hCamp"><span class="mi" data-sym="castle"></span><span class="mt">Campaign<small id="campInfo">7 missions</small></span></button>
     <button class="btn mbtn" id="hOnline"><span class="mi" data-sym="globe"></span><span class="mt">Online<small>play a friend</small></span></button>
     <button class="btn mbtn" id="hTut"><span class="mi" data-sym="book"></span><span class="mt">Tutorial<small>new? start here</small></span></button>
@@ -209,7 +209,7 @@
 </div>
 <div id="help" class="scr hide">
   <div class="panel text book" role="dialog" aria-labelledby="helpT">
-    <div class="bhead"><h3 id="helpT">Help</h3><div class="tabs" role="tablist"><button class="btn on" role="tab" data-help="basics">Basics</button><button class="btn" role="tab" data-help="fight">Fighting</button><button class="btn" role="tab" data-help="hero">Hero view</button><button class="btn" role="tab" data-help="troops">Soldiers</button><button class="btn" role="tab" data-help="houses">Buildings</button><button class="btn" role="tab" data-help="keys">Keyboard</button></div><button class="btn x" id="bHelpBack" aria-label="Close">&#10005;</button></div>
+    <div class="bhead"><h3 id="helpT">Help</h3><div class="tabs" role="tablist"><button class="btn on" role="tab" data-help="basics">Basics</button><button class="btn" role="tab" data-help="fight">Fighting</button><button class="btn" role="tab" data-help="hero">Hero view</button><button class="btn" role="tab" data-help="troops">Soldiers</button><button class="btn" role="tab" data-help="houses">Buildings</button><button class="btn" role="tab" data-help="sky">Skyborn</button><button class="btn" role="tab" data-help="keys">Keyboard</button></div><button class="btn x" id="bHelpBack" aria-label="Close">&#10005;</button></div>
     <div class="bbody" id="helpBody"></div>
   </div>
 </div>

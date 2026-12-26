@@ -2,7 +2,7 @@
    python3 tools/matches/run.py SUITES TAG [ROOT] [how many at once]     e.g.  python3 tools/matches/run.py S0x16,K1x20,K2x20,W2x20 mine
    python3 tools/matches/run.py SUITES TAG show                          (the summary again)
 Suites: strength (S = Squire, K = Knight, W = Warlord), who plays (0 = first match ever, 1 = average, 2 = good, 3 = does little, 4 = expert), xN = matches;
-C10 = Castle mode on Knight with player 0, V10 = the same in Survival; R = other maps. ROOT = a copy of the game with other numbers (default: this one).
+MK1x20 = Skyfall, you lead the Skyborn; FK1x20 = Skyfall, you fight against them; C10 = Castle mode on Knight with player 0, V10 = the same in Survival; R = other maps. ROOT = a copy of the game with other numbers (default: this one).
 The people (when they build, train, attack) are described in people.js. Results: tools/test-output/matches/TAG/*.json"""
 import sys, json, os, subprocess, concurrent.futures as cf, statistics as st
 D = os.path.dirname(os.path.abspath(__file__)) + '/'; WT = os.path.dirname(os.path.dirname(D[:-1])); OUT = WT + '/tools/test-output/matches/'
@@ -13,6 +13,9 @@ def suite(n):
     if d is not None and n[1:].split('x')[0].isdigit():   # e.g. S0, K2, W4, K2x20 (matches)
         b, k = (n[1:].split('x') + ['8' if d == 0 else '20'])[:2]
         for i in range(int(k)): add(diff=d, bot='human' + b, map=M[i % 4], style=None if d == 0 else S[(i + i // 5) % 5])
+    if n[0] in 'MF' and n[1] in 'SKW':   # Skyfall. MK1x20 = you are the Skyborn (Knight, average player), FK1x20 = they are your foe
+        b, k = n[2:].split('x'); d = 'SKW'.index(n[1])
+        for i in range(int(k)): add(diff=d, bot='human' + b, map=['riverlands', 'highland', 'forest', 'random,3', 'random,11'][i % 5], style=S[(i + i // 5) % 5] if d and n[0] == 'M' else None); J[-1]['civ' if n[0] == 'M' else 'eciv'] = 'skyborn'
     if n[:2] == 'SN': [add(diff=int(n[2:] or 0), bot='none', map=M[i % 4], until=2700) for i in range(4)]
     if n[:1] == 'P': [add(diff=int(n[1]), bot='human' + n[2], map=M[i % 4], opt={'passive': 1}, until=2700, style='balanced') for i in range(4)]
     if n == 'R': [add(diff=d_, bot=b, map=m, style=None if d_ == 0 else S[(i + d_) % 5]) for i, m in enumerate(M[4:]) for d_, b in ((0, 'human1'), (1, 'human2'), (2, 'human2'))]

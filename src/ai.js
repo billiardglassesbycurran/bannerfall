@@ -334,7 +334,7 @@ export class AI {
   /** How many soldiers to keep. A Squire takes its measure from you: a handful against a beginner, up to two for every three of somebody who arms
    *  quickly; and after twenty minutes it slowly grows tired of the war. */
   wantArmy() {
-    const A = this.D.army, t = this.g.time, n = A[0] + t / A[1]; if (this.g.diff) return Math.min(n, A[2] + Math.max(0, t - 1500) / 40); // (no match drags on for ever)
+    const A = this.D.army, t = this.g.time, n = (A[0] + t / A[1]) * (this.g.sky && this.g.diff === 1 ? .7 : 1); if (this.g.diff) return Math.min(n, A[2] + Math.max(0, t - 1500) / 40); // (no match drags on for ever)
     const f = this.s.foes.length, q = f / clamp(t / 60 * 4 - 4, 4, 48); return Math.min(Math.max(n, f * clamp((q - .7) * 2.2, .1, .67)), A[2] - clamp((t - 1200) / 60, 0, A[2] - 7));
   }
   /** What a building could train now, each with how much we want it. */
@@ -366,8 +366,8 @@ export class AI {
   /** Favour units that beat what the player is fielding (spears vs riders, light cavalry vs archers, ...). */
   counterW(t) {
     if (!this.mixT || this.g.time - this.mixT > 10) { // what the player's army is made of, refreshed every 10 s
-      const f = this.s.foes, n = f.length || 1, c = { cav: 0, arch: 0, sword: 0, spear: 0, siege: 0 };
-      for (const u of f) { if (u.d.stone) c.siege++; else if (u.d.horse && !u.d.hero) c.cav++; else if (u.d.ranged) c.arch++; else if (u.d.vsHorse) c.spear++; else c.sword++; }
+      const f = this.s.foes, n = f.length || 1, c = { cav: 0, arch: 0, sword: 0, spear: 0, siege: 0, air: 0 };
+      for (const u of f) { if (u.d.high) c.air++; else if (u.d.stone) c.siege++; else if (u.d.horse && !u.d.hero) c.cav++; else if (u.d.ranged) c.arch++; else if (u.d.vsHorse) c.spear++; else c.sword++; }
       for (const k in c) c[k] /= n; this.foeMix = c; this.mixT = this.g.time;
     }
     const c = this.foeMix, d = UD[t]; let m = 1;
@@ -376,6 +376,7 @@ export class AI {
     if (d.ranged && !d.horse) m += c.sword * 1.4 + c.spear * 1.6;       // arrows thin out slow infantry
     if (!d.ranged && !d.horse && !d.vsHorse) m += c.spear * 1.6;        // swordsmen beat spearmen
     if (d.ranged && !d.horse) m -= c.cav * .5;                          // archers fear cavalry
+    if (c.air) m *= d.ranged && !d.stone ? 1 + c.air * 4 : 1 - c.air * .6; // only arrows reach a gunship
     return Math.max(.25, m);
   }
 
@@ -501,8 +502,9 @@ export class AI {
     for (const h of U) if (h.d.hero && h.hp < h.maxHp * .3 && pU < pN * 1.6) { h.band = null; g.moveTo(h, hall.x + 5, hall.z + 5); } // a badly wounded hero leaves the field
     if (!b.target?.alive) { b.target = this.weakSpot(hall, s, C); b.route = null; if (!b.target) return this.goHome(b); }
     const E = b.target, dE = dist(C, E) - (E.size || 1) / 2;
-    if (near.length) { // enemies: fight them here, together
-      b.stage = 'fight'; let f0 = near[0], fd = 1e9; for (const f of near) { const d = dist(f, C); if (d < fd) { fd = d; f0 = f; } }
+    const foes = near.some(f => f.d.high) && !U.some(u => u.d.ranged) ? near.filter(f => !f.d.high) : near; // (what flies out of everybody's reach holds nobody up)
+    if (foes.length) { // enemies: fight them here, together
+      b.stage = 'fight'; let f0 = foes[0], fd = 1e9; for (const f of foes) { const d = dist(f, C); if (d < fd) { fd = d; f0 = f; } }
       for (const u of U) if (!busy(u)) { if (u.d.hero && u.d.magic && fd < 5) { const l = dist(u, f0) || 1; g.moveTo(u, u.x + (u.x - f0.x) / l * 5, u.z + (u.z - f0.z) / l * 5); } else g.amove(u, f0.x, f0.z); }
       return;
     }
@@ -529,7 +531,7 @@ export class AI {
   hop(b, u, to, r) { if (near2(u, to, r)) return to; const P = this.roadP; if (!P) return to; let k = 0, bd = 1e9; for (let i = 0; i < P.length; i++) { const d = dist(P[i], u); if (d < bd) { bd = d; k = i; } } let left = r; while (k > 0 && left > 0) { left -= dist(P[k], P[k - 1]); k--; } return P[k]; }
   /** A battle line round (x, z) facing (dx, dz): infantry in front, archers behind, siege at the back, riders on the wings, the hero in the second row. */
   line(men, x, z, dx, dz, walk) {
-    const g = this.g, px = -dz, pz = dx, rows = [[], [], [], [], []]; for (const u of men) rows[u.d.hero ? 4 : u.d.stone || u.d.cannon ? 2 : u.d.horse ? 3 : u.d.ranged ? 1 : 0].push(u);
+    const g = this.g, px = -dz, pz = dx, rows = [[], [], [], [], []]; for (const u of men) rows[u.d.hero ? 4 : u.d.stone || u.d.cannon || (u.d.hover && u.d.pulse) ? 2 : u.d.horse || u.type === 'skimmer' ? 3 : u.d.ranged && !u.d.flame && u.type !== 'ironclad' ? 1 : 0].push(u);
     const put = (u, side, back) => { let tx = x + px * side - dx * back, tz = z + pz * side - dz * back; if (!walk(tx | 0, tz | 0)) { tx = x - dx * back * .5 + (Math.random() - .5) * 2; tz = z - dz * back * .5 + (Math.random() - .5) * 2; if (!walk(tx | 0, tz | 0)) { tx = x; tz = z; } } g.amove(u, tx, tz); };
     [[0, 1.3], [4, 1.3], [9, 2.4]].forEach(([back, gap], r) => { const L = rows[r], w = Math.max(5, Math.ceil(L.length / 2)); L.sort((a, b) => (a.x - b.x) * px + (a.z - b.z) * pz); L.forEach((u, i) => put(u, (i % w - (Math.min(w, L.length) - 1) / 2) * gap, back + (i / w | 0) * 1.4)); });
     const wing = Math.max(3, Math.ceil(rows[0].length / 2)) * .65 + 2; rows[3].forEach((u, i) => put(u, (i % 2 ? -1 : 1) * (wing + (i >> 1) * 1.4), 1)); rows[4].forEach((u, i) => put(u, i * 2, u.d.ranged ? 6 : 2.4));
@@ -538,7 +540,7 @@ export class AI {
   // ---------- raids, scouts, ships ----------
   /** Fast riders hit the player's woodcutters and miners, then run before soldiers arrive. */
   raid(hall, s) {
-    const g = this.g, time = g.time, raider = u => u.type === 'lightcav' || u.type === 'horsearcher' || (this.S.raids && u.d.horse);
+    const g = this.g, time = g.time, raider = u => u.type === 'lightcav' || u.type === 'skimmer' || u.type === 'horsearcher' || (this.S.raids && u.d.horse);
     this.wantRaiders = this.nextAttack < 1e8 && time > 240;
     const R = s.mil.filter(u => u.raider);
     if (R.length) {

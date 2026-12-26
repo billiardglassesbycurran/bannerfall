@@ -28,7 +28,7 @@ const ease = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))
 
 /** Which weapon a kind of soldier holds, and whether he has a shield. */
 function kit(u) {
-  const d = ANIM.kinds[ANIM.mounts[u.type]?.[1] || u.type]; if (u.d.ship || u.d.fly || u.d.beast || u.d.cls === 'siege' || (!d && !u.d.hero)) return null; if (u.d.pulse) return ANIM.rigs.ironclad ? { w: 'arm', shield: '' } : null;
+  const d = ANIM.kinds[ANIM.mounts[u.type]?.[1] || u.type]; if (u.d.ship || u.d.fly || u.d.beast || u.d.cls === 'siege' || (!d && !u.d.hero)) return null; if (u.d.sky && (u.d.hover || u.type === 'peasant')) return null; if (u.d.pulse) return ANIM.rigs.ironclad ? { w: 'arm', shield: '' } : null; if (u.d.sky) return ANIM.rigs[u.type] ? { w: u.d.flame ? 'burners' : 'rifle', shield: '', of: u.type } : null;
   const all = [...(d?.gear || []), ...(d?.tools || [])], w = d?.ranged === 'bow' ? 'bow' : all.find(n => SWORDS[n] || SET[n] || n === 'axe' || n === 'bigaxe' || n === 'xbow') || (d?.model === 'brute' ? 'bigaxe' : 'greatsword');
   return { w, more: all.includes('magazine') ? 'magazine' : '', shield: d?.parts?.includes('Shield') ? (u.type === 'legion' ? 'scutum' : 'heater') : '', arm: u.d.magic || u.d.heal ? 'cloth' : u.type === 'peasant' || u.type === 'berserker' || u.type === 'centaur' || u.type === 'troll' || u.type === 'demon' ? 'bare' : (u.d.arm || 0) >= 2 || u.d.hero ? 'steel' : 'leather' };
 }
@@ -56,6 +56,12 @@ export class HeldWeapon {
     if (k.w === 'arm') { // the Ironclad: his own cannon, cut out of the figure and seen from behind; the barrel slides on its own
       const cut = (bones, to) => { const L = limb('ironclad', TEAM[u.team] ?? 0x888888, bones), pics = pbr ? { roughnessMap: L.mr, metalnessMap: L.mr, normalMap: L.nmap, normalScale: L.nscale, roughness: 1, metalness: 1 } : {}; add(to, L.body, S(0xffffff, 1, 1, { map: L.map, vertexColors: true, ...pics })); const m = new THREE.MeshBasicMaterial({ vertexColors: true }); mats.push(m); add(to, L.glow, m); return m; };
       const turn = new THREE.Group(), b = this.barrel = new THREE.Group(); turn.rotation.y = Math.PI; turn.scale.setScalar(.6); turn.position.set(-.79 * .6, -1.7 * .6, 0); w.add(turn); cut(['foreR', 'gFore'], turn); turn.add(b); this.coils = cut(['barrel', 'gBarrel'], b); g.traverse(o => { o.castShadow = o.receiveShadow = false; o.frustumCulled = false; }); this.hands = []; this.sh = null; this.a.scene.add(g); return;
+    }
+    if (k.w === 'rifle' || k.w === 'burners') { // the Skyborn: their own weapon and fists, cut out of the figure; the rifle points ahead in it, the burners hang down
+      const L = limb(k.of, TEAM[u.team] ?? 0x888888, k.w === 'rifle' ? ['gun', 'handL', 'handR', 'G_gun'] : ['foreL', 'foreR', 'G_gun', 'G_gunL']), turn = new THREE.Group(), pics = pbr ? { roughnessMap: L.mr, metalnessMap: L.mr, normalMap: L.nmap, normalScale: L.nscale, roughness: 1, metalness: 1 } : {}, m = this.coils = new THREE.MeshBasicMaterial({ vertexColors: true }); mats.push(m);
+      if (k.w === 'rifle') { turn.rotation.y = Math.PI; turn.scale.setScalar(.72); turn.position.set(0, -1.2 * .72, .9 * .72); for (const [x, y, z, rx, ry] of [[.06, -.17, .26, 1.0, .25], [-.13, -.20, -.02, .75, -.85]]) add(w, new THREE.CylinderGeometry(.052, .078, .42, 9), S(0x3b434d, .8, .45), x, y, z, rx, 0, ry); }
+      else { turn.rotation.set(Math.PI / 2, Math.PI, 0, 'YXZ'); turn.scale.setScalar(.8); turn.position.set(0, 0, -.95 * .8); }
+      w.add(turn); add(turn, L.body, S(0xffffff, 1, 1, { map: L.map, vertexColors: true, ...pics })); add(turn, L.glow, m); g.traverse(o => { o.castShadow = o.receiveShadow = false; o.frustumCulled = false; }); this.hands = []; this.sh = null; this.a.scene.add(g); return;
     }
     if (sw) { // sword: blade, guard with down-swept arms, bound grip, pommel
       const [L, W, G] = sw; add(w, bladeGeo(L, W), steel, 0, .1, 0); add(w, new THREE.BoxGeometry(.1, .032, .042), brass, 0, .085, 0); const gw = king || k.w === 'greatsword' ? .19 : .1;
@@ -99,6 +105,9 @@ export class HeldWeapon {
     if (k.w === 'arm') { // the coils charge up, the barrel runs back, the whole arm is thrown up and settles again
       const t = u.swingT, up = t < 0 ? 1 + t / (u.blowW || .28) : 0, kick = t >= 0 && t < 1.2 ? Math.min(1, t / .04) * Math.exp(-Math.max(0, t - .04) * 5) : 0, back = t < 0 ? 0 : t < .1 ? Math.min(1, t / .035) : 1 - ease(.1, .55, t), low = ease(.6, 1, sp / (u.d.spd * 1.45)) * .4, heat = t < 0 ? 1 + 1.6 * up : .28 + 1.9 * Math.exp(-t * 14) + .72 * ease(.45, 1, u.drawK ?? 1);
       this.w.position.set(.4 + bx * 1.6 + this.sway.x, -.36 + by * 1.8 + this.sway.y + kick * .05 - low * .14, -.3 + kick * .13); this.w.rotation.set(kick * .16 - low * .35, .06 + low * .12, -kick * .04); this.barrel.position.z = -.24 * back; this.coils.color.setScalar(heat);
+    } else if (k.w === 'rifle' || k.w === 'burners') { // three short kicks, or a steady shudder while the flames are out
+      const t = u.swingT, gun = k.w === 'rifle'; let kick = 0; if (t >= 0 && t < .6) kick = gun ? [0, .075, .15].reduce((s, d) => s + (t >= d ? Math.exp(-(t - d) * 22) : 0), 0) : Math.sin(T * 80) * .12 * (1 - t / .6); const low = ease(.6, 1, sp / (u.d.spd * 1.45)) * .4;
+      this.w.position.set((gun ? .20 : 0) + bx * 1.4 + this.sway.x, (gun ? -.17 : -.27) + by * 1.6 + this.sway.y - low * .1, (gun ? -.50 : -.12) + kick * .035); this.w.rotation.set(kick * .025 - low * .35, (gun ? .05 : 0) + low * .3, 0); this.coils.color.setScalar(t >= 0 && t < .3 ? 2.2 - t * 4 : 1);
     } else if (k.w === 'bow') {
       const t = u.swingT, draw = u.cd > u.d.cd * .72 ? 0 : (u.drawK || 0) * (.35 + .65 * (u.aimK || 0)), pull = this.pullK = (this.pullK || 0) + (draw - (this.pullK || 0)) * (t < .12 ? 1 : 1 - Math.exp(-dt * 14)), z = this.nockZ + .02 + pull * .2; this.w.position.set(-.17 + bx + this.sway.x, -.13 + by + this.sway.y, -.7 + (t >= 0 && t < .12 ? -.03 : 0)); this.w.rotation.set(0, 0, -.3);
       this.str.forEach((s, i) => { const y = (i ? -1 : 1) * this.nockY, dy = -y, dz = z - this.nockZ, l = Math.hypot(dy, dz); s.position.set(0, y / 2, (this.nockZ + z) / 2); s.scale.y = l; s.rotation.x = Math.atan2(dz, dy); }); this.arrow.position.set(.012, .012, z); this.arrow.visible = pull > .02 || u.cd <= 0; this.pull.position.set(.012, 0, z + .015);

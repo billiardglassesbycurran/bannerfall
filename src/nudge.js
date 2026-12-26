@@ -1,7 +1,7 @@
 // Gentle reminders for somebody who is new (the Squire's strength, and mission I): when something has stood still for a while, the line at the bottom
 // (#hint) says so, and a tap on it does it or selects the right thing. One at a time and with long pauses. One you have let pass twice stays away
 // for the rest of the game, and what you have done in three games you know: it never comes again. Settings, Game: "Reminders".
-import { BD, UD, TECH, AGES, MAX_POP } from './data.js';
+import { BD, UD, TECH, AGES, SKY_AGES, MAX_POP } from './data.js';
 import { panel } from './tutorial.js';
 
 const $ = id => document.getElementById(id), KEY = 'bf.known', ENOUGH = 3, STAY = 14, NEXT = ['feudal', 'kingdom', 'castleage'];
@@ -32,6 +32,19 @@ const KINDS = [
   { id: 'smith', wait: 20, when: (S, g) => S.T.age > 0 && !has(S, 'smith', 1) && S.men.length > 7 && g.afford(0, BD.smith.cost), say: (S, a) => ['A Blacksmith makes all your soldiers stronger.', `${verb(a)} here to build one (${BD.smith.cost.w} wood).`], act: (a, S) => build(a, S, 'smith') },
   { id: 'army', wait: 40, when: (S, g, a) => S.men.length >= (g.mission ? 7 : 12) && S.men.filter(u => u.task.type === 'idle').length > S.men.length * .8 && (S.aim = aim(g, a)), say: (S, a) => [`Your ${S.men.length} soldiers are waiting for you.`, `${verb(a)} here to choose them all, then ${order(a)} where the gold arrow points.`], act: (a, S, N) => { $('bAll').click(); N.to = S.aim; N.toT = a.game.time + 40; }, lit: () => $('bAll') },
 ];
+// the same for the Skyborn
+const orders = S => S.blds.some(b => b.queue?.some(q => TECH[q.tech]?.toAge));
+const down = (a, S, t) => { a.select([S.hall]); a.rts.lookAt(S.hall.x, S.hall.z); a.rts.update(0); a.camera.updateMatrixWorld(); a.startPlace(t); };
+const SKY_KINDS = [
+  { id: 'sIdle', wait: 12, when: S => S.idle.length, say: (S, a) => [many(S.idle.length, 'A robot has', 'robots have') + ' nothing to do.', `${verb(a)} here to ${S.idle.length === 1 ? 'find it' : 'choose them all'}, then ${order(a)} a gold vein or a grey rock.`], act: (a, S) => { const u = S.idle[0]; a.select(S.idle); a.rts.lookAt(u.x, u.z); }, lit: () => $('bIdle') },
+  { id: 'sPower', wait: 6, when: (S, g) => (S.T.pop + S.coming >= S.T.cap - 2 || S.T.f < 40 || (g.time > 40 && !has(S, 'reactor', 1))) && S.T.cap < MAX_POP && S.blds.filter(b => b.type === 'reactor').length < BD.reactor.max && !S.blds.some(b => b.type === 'reactor' && !b.built) && g.afford(0, BD.reactor.cost), say: (S, a) => [S.T.pop + S.coming >= S.T.cap - 2 ? 'There is no room for more troops.' : 'You need more energy.', `${verb(a)} here to call down a Reactor (${BD.reactor.cost.g} ore).`], act: (a, S) => down(a, S, 'reactor') },
+  { id: 'sPeople', wait: 16, when: (S, g) => quiet(S.hall) && S.peas.length < 14 && S.T.pop < S.T.cap && g.afford(0, g.stat(0, 'peasant').cost), say: (S, a) => ['No robots are being built.', `${verb(a)} here, then on Robot: more robots dig more ore.`], act: (a, S) => pick(a, S.hall), after: () => panel('Robot') },
+  { id: 'sBay', wait: 12, when: (S, g) => !has(S, 'dropbay', 1) && S.peas.length > 2 && g.time > 45 && g.afford(0, BD.dropbay.cost), say: (S, a) => ['Nobody protects your ship yet.', `${verb(a)} here to call down a Drop Bay (${BD.dropbay.cost.g} ore).`], act: (a, S) => down(a, S, 'dropbay') },
+  { id: 'sMen', wait: 20, when: (S, g) => quiet(has(S, 'dropbay')) && S.men.length < 10 && S.T.pop < S.T.cap && g.afford(0, UD.trooper.cost), say: (S, a) => ['Your Drop Bay stands idle.', `${verb(a)} here, then on Trooper.`], act: (a, S) => pick(a, has(S, 'dropbay')), after: () => panel('Trooper') },
+  { id: 'sAge', wait: 15, when: (S, g) => S.T.age < 2 && S.hall.queue.length < 2 && !orders(S) && S.men.length > 1 && g.afford(0, TECH[['foothold', 'fullpower'][S.T.age]].cost), say: (S, a) => [`You are ready for ${SKY_AGES[S.T.age + 1]}!`, `New troops and buildings. ${verb(a)} here, then on the button with the star.`], act: (a, S) => pick(a, S.hall), after: (a, S) => star(SKY_AGES[S.T.age + 1]) },
+  { id: 'sLab', wait: 20, when: (S, g) => S.T.age > 0 && !has(S, 'lab', 1) && S.men.length > 6 && g.afford(0, BD.lab.cost), say: (S, a) => ['A Lab makes all your troops stronger.', `${verb(a)} here to call one down (${BD.lab.cost.g} ore, ${BD.lab.cost.f} energy).`], act: (a, S) => down(a, S, 'lab') },
+  { id: 'sArmy', wait: 40, when: (S, g, a) => S.men.length >= 9 && S.men.filter(u => u.task.type === 'idle').length > S.men.length * .8 && (S.aim = aim(g, a)), say: (S, a) => [`Your ${S.men.length} troops are waiting for you.`, `${verb(a)} here to choose them all, then ${order(a)} where the gold arrow points.`], act: (a, S, N) => { $('bAll').click(); N.to = S.aim; N.toT = a.game.time + 40; }, lit: () => $('bAll') },
+];
 const star = age => [...document.querySelectorAll('#card .btn:not(.dis)')].find(b => b.textContent.includes(age.split(' ')[0])) || null;
 /** Whom an army should go for: the place the mission points at, if it is the enemy's; in a free game his town. */
 const aim = (g, a) => { const m = g.mission ? a.guide.goals.mark() : g.mode === 'survival' ? null : g.blds.find(b => b.alive && b.team === 1 && b.type === 'hall'); return m && m.team === 1 && !(m.d.ship) ? m : null; };
@@ -39,7 +52,7 @@ const aim = (g, a) => { const m = g.mission ? a.guide.goals.mark() : g.mode === 
 export class Nudge {
   constructor(app) {
     this.a = app; this.g = null; this.t = 0; this.cur = this.lit = this.next = this.to = null; this.el = $('hint'); this.known = {};
-    try { const k = JSON.parse(localStorage.getItem(KEY)); for (const { id } of KINDS) this.known[id] = +k?.[id] || 0; } catch { /* unreadable: start afresh */ }
+    try { const k = JSON.parse(localStorage.getItem(KEY)); for (const { id } of [...KINDS, ...SKY_KINDS]) this.known[id] = +k?.[id] || 0; } catch { /* unreadable: start afresh */ }
     this.el.addEventListener('pointerdown', e => { if (this.cur) e.stopPropagation(); });
     this.el.addEventListener('click', e => { const k = this.cur; if (!k) return; e.stopPropagation(); app.sfx?.('click'); const S = this.S; this.end(true); k.act(app, S, this); if (k.after) this.next = { f: () => k.after(app, S), t: app.game.time + 9 }; this.glow(); });
   }
@@ -60,10 +73,10 @@ export class Nudge {
     const L = this.a.lastAlert; if (L !== this.heard) { this.heard = L; if (L.kind === 'danger' && L.pri > 0) this.busy = g.time + 25; } // (a raid, or something at home is hit: no moment for advice)
     if (this.to && (g.time > this.toT || !this.to.alive)) this.to = null; if (this.next && g.time > this.next.t) this.next = null;
     const S = this.ok(g) ? this.survey(g) : null; if (!S || S.foe || g.time < this.busy) { if (this.cur) this.end(null); this.glow(); return; }
-    this.S = S; for (const k of KINDS) if (!k.when(S, g, this.a)) this.since[k.id] = null; else this.since[k.id] ??= g.time;
+    const kinds = g.civ[0].sky ? SKY_KINDS : KINDS; this.S = S; for (const k of kinds) if (!k.when(S, g, this.a)) this.since[k.id] = null; else this.since[k.id] ??= g.time;
     const c = this.cur; if (c) { if (this.since[c.id] === null) this.end(true); else if (g.time > this.until) this.end(false); else this.write(c); } // (done meanwhile, without the tap: just as good)
     else if (g.time > this.free) { // of all that is due: what has not come up yet in this game, then what came up longest ago
-      let k = null; for (const o of KINDS) if (this.since[o.id] !== null && g.time - this.since[o.id] >= o.wait && (this.known[o.id] < ENOUGH || this.did[o.id]) && !(this.pass[o.id] > 1) && !(g.time - this.last[o.id] < 45) && (!k || (this.last[o.id] ?? 0) < (this.last[k.id] ?? 0))) k = o; if (k) this.show(k); }
+      let k = null; for (const o of kinds) if (this.since[o.id] !== null && g.time - this.since[o.id] >= o.wait && (this.known[o.id] < ENOUGH || this.did[o.id]) && !(this.pass[o.id] > 1) && !(g.time - this.last[o.id] < 45) && (!k || (this.last[o.id] ?? 0) < (this.last[k.id] ?? 0))) k = o; if (k) this.show(k); }
     this.glow();
   }
   show(k) { this.cur = k; this.last[k.id] = this.g.time; this.until = this.g.time + STAY; this.el.className = 'ask'; this.el.setAttribute('role', 'button'); this.was = ''; this.write(k); }

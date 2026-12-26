@@ -37,7 +37,7 @@ export class POVView {
   /** Where your own shots and spells leave from: the tip of the staff; in 1st person just ahead of your eyes, so they never fill the view. */
   muzzle(u) {
     if (u !== this.unit || u.d.ship || u.d.fly || u.d.cls === 'siege') return null; const cam = this.a.camera; let p = null;
-    if (this.first) p = cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(u.d.magic ? 2.1 : 1.1).add(new THREE.Vector3(u.d.pulse ? .3 : u.d.magic ? .3 : .08, u.d.pulse ? -.27 : u.d.magic ? .1 : -.12, 0).applyQuaternion(cam.quaternion)).add(cam.position);
+    if (this.first) p = cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(u.d.magic ? 2.1 : 1.1).add(new THREE.Vector3(u.d.pulse ? .3 : u.d.magic ? .3 : u.d.sky ? .2 : .08, u.d.pulse ? -.27 : u.d.magic ? .1 : -.12, 0).applyQuaternion(cam.quaternion)).add(cam.position);
     else if (this.fig && u.d.magic) p = this.fig.hold(.87, new THREE.Vector3());
     return p && Math.hypot(p.x - u.x, p.z - u.z) < 4 ? p : null; // (never from where he stood before he was moved somewhere else)
   }
@@ -48,7 +48,7 @@ export class POVView {
     this.body(); this.setFirst(this.first); this.updateFollowBtn();
   }
   /** The figure on the screen that follows your every move (made anew when you mount or dismount). */
-  body() { const u = this.unit, F = this.g.figures; this.fig?.dispose(); this.fig = u && canLive(u.type) ? new LiveFigure(this.a.scene, u.type, TEAM[u.team] ?? 0x888888, F.shadows, this.g.civKeys?.[u.team]) : null; if (this.fig) { this.fig.onStep = s => this.a.onStep?.(u, s); } this.bodyType = u?.type; }
+  body() { const u = this.unit, F = this.g.figures; this.fig?.dispose(); const type = u && (u.d.fig || u.type); this.fig = u && canLive(type) ? new LiveFigure(this.a.scene, type, TEAM[u.team] ?? 0x888888, F.shadows, this.g.civKeys?.[u.team]) : null; if (this.fig) { this.fig.onStep = s => this.a.onStep?.(u, s); } this.bodyType = u?.type; }
   /** Called instead of drawing this unit among the others (game.syncVisuals). Riders: the horse is still drawn with the other horses. */
   pose(u, o, dt) {
     if (u !== this.unit) return false; if (u.type !== this.bodyType) this.body(); const f = this.fig, T = this.g.time; if (!f) return false;
@@ -77,7 +77,7 @@ export class POVView {
     for (const s of g.units) if (s.alive && s.team === u.team && s.d.ship && !s.possessed) { const d = toHull(s, u.x, u.z); if (d < 3.2 && d < bd) { bd = d; best = s; } }
     if (best) return { label: 'Board', sub: best.d.name.replace(' Ship', ''), run: () => this.board(best) };
     if (u.d.horse || u.d.cls === 'siege' || u.d.cls === 'monster' || g.time - (u.hitT ?? -9) < 4) return null;
-    for (const b of g.blds) if (b.alive && b.built && b.team === u.team && ENTERABLE[b.type] && g.edgeDist(u, b) < 1.6 && !b.d.wall) { this.a.rooms.prepare(b); return { label: 'Go inside', sub: b.d.name, run: () => this.enterRoom(b) }; }
+    for (const b of g.blds) if (b.alive && b.built && b.team === u.team && ENTERABLE[b.type] && !b.d.sky && g.edgeDist(u, b) < 1.6 && !b.d.wall) { this.a.rooms.prepare(b); return { label: 'Go inside', sub: b.d.name, run: () => this.enterRoom(b) }; }
     return null;
   }
   landNear(sh) { const r = Math.max(6.5, (SHIP_LEN[sh.type] || 4) / 2 + 2.6), p = nearestWalkable(sh.x, sh.z, Math.ceil(r)); return p && Math.hypot(p.x - sh.x, p.z - sh.z) < r ? p : null; }
@@ -95,7 +95,7 @@ export class POVView {
   autoEnter(dx, dz) {
     const u = this.unit, g = this.g; if (g.time < (this.noEnterT || 0) || g.time - (u.hitT ?? -9) < 4 || u.d.horse || u.d.cls === 'siege' || u.d.cls === 'monster') return;
     for (const b of g.blds) {
-      if (!b.alive || !b.built || b.team !== u.team || !ENTERABLE[b.type] || g.edgeDist(u, b) > 1.3) continue;
+      if (!b.alive || !b.built || b.team !== u.team || !ENTERABLE[b.type] || b.d.sky || g.edgeDist(u, b) > 1.3) continue;
       const ry = b.mesh.rotation.y, s = b.size / 2, fx = Math.sin(ry), fz = Math.cos(ry); if (dx * fx + dz * fz > -.6) continue; // walking straight at the front
       if (Math.hypot(u.x - (b.x + fx * s), u.z - (b.z + fz * s)) < 1.5) { this.enterRoom(b); return; }
     }

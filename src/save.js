@@ -128,7 +128,7 @@ export function applySave(app, d) {
     if (g.mode === 'survival' && d.ai?.wave >= 10) g.wavesDone = true;
     if (g.mode !== 'battle') { if (!g.hero.alive && g.heroRespawn <= 0) g.heroRespawn = 5; g.eHeroSeen = g.time > 5; }
   }
-  if (Array.isArray(d.heroKind)) g.heroKind = d.heroKind.map(k => (k === 'wizard' ? 'wizard' : 'hero')); // the Commander or the Wizard comes back after falling
+  if (Array.isArray(d.heroKind)) g.heroKind = d.heroKind.map(k => (k === 'wizard' ? 'wizard' : 'hero')); // the Commander or the Wizard comes back after falling (the Skyborn always have their Captain)
   if (d.god && g.god.on) g.god.T = [0, 1].map(i => ({ ...d.god.T?.[i] }));
   for (const t of [0, 1]) g.refreshLooks(t);
   if (d.ai && app.ai) { Object.assign(app.ai, dec(d.ai, at)); app.ai.resume(); }

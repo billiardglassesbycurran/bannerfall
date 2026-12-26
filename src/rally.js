@@ -4,10 +4,11 @@
 import * as THREE from 'three';
 import { SIZE, WL, cellWalk, heightAt, navCell } from './world.js';
 import { TEAM_CSS } from './models.js';
+import { RN } from './hud.js';
 import { nearestWalkable } from './path.js';
 
 /** What villagers do at a resource or an animal, for "…will chop wood here". */
-export const jobAt = r => r.fish ? 'fish' : r.animal ? 'hunt' : { f: 'gather berries', w: 'chop wood', g: 'mine gold', s: 'quarry stone' }[r.rt];
+export const jobAt = r => r.fish ? 'fish' : r.animal ? 'hunt' : { f: 'gather berries', w: 'chop wood', g: RN.g === 'gold' ? 'mine gold' : 'dig ore', s: RN.g === 'gold' ? 'quarry stone' : 'dig ore' }[r.rt];
 const W = 1.2, H = .74, v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), at = { x: 0, z: 0 };
 
 export class RallyFlag {
@@ -50,7 +51,7 @@ export class RallyFlag {
     const a = this.a, tr = b.d.trains, res = ent?.kind === 'res' && ent.alive && (ent.fish ? tr.includes('fishboat') : tr.includes('peasant')) ? ent : null;
     const p = res || nearestWalkable(x, z, 4, b.d.dock ? navCell : cellWalk); if (!p) { a.toast(b.d.dock ? 'Ships gather on the water: pick a spot there.' : 'Nobody can stand there: pick another spot.', 2); return false; } x = p.x; z = p.z;
     a.game.setRally(b, x, z, res); this.t = 0; a.sfx?.('click');
-    a.toast(`New ${ent?.fish && res ? 'fishing boats' : b.d.dock ? 'ships' : tr.includes('peasant') ? 'peasants' : 'troops'} will ${res ? jobAt(res) : 'gather'} here.`, 2); a.showMarker(x, z, 0x8ab4ff, res); return true;
+    a.toast(`New ${ent?.fish && res ? 'fishing boats' : b.d.dock ? 'ships' : tr.includes('peasant') ? a.hud.folk() : 'troops'} will ${res ? jobAt(res) : 'gather'} here.`, 2); a.showMarker(x, z, 0x8ab4ff, res); return true;
   }
   // taking hold of the flag
   over(sx, sy, allow) { const g = this.g; return !!this.b && !this.a.pending && !!g?.visible && this.a.rts.hitScore(sx, sy, g.position.x, g.position.y, g.position.z, 2.7 * g.scale.x, .3, allow, v1, v2) <= 1; }

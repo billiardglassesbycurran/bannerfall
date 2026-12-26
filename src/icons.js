@@ -35,25 +35,29 @@ function plainMat(m, img) {
 }
 const photos = type => Object.keys(GM).filter(k => k === type || k.startsWith(type + '@')).flatMap(k => GM[k].parts.map(p => p.mat)).filter(m => !tiny.has(m));
 /** Creatures: where the head is and how much of them fits in the picture (x, y, z, radius); dark coats need more light. */
-const FACE = { dragon: [0, 1.5, 2, 1.9], griffon: [0, 1.5, .6, 1.15], barghest: [0, .72, .4, .72], ironclad: [0, 1.3, .2, .62] };
+const FACE = { dragon: [0, 1.5, 2, 1.9], griffon: [0, 1.5, .6, 1.15], barghest: [0, .72, .4, .72], ironclad: [0, 1.3, .2, .62], trooper: [0, 1.42, .05, .52], scorcher: [0, 1.38, .02, .56], captain: [0, 1.46, .02, .54], miner: [0, .66, .05, .74], skimmer: [0, .66, .05, 1.28], hovertank: [0, .85, .1, 1.75], gunship: [0, .72, 0, 1.55] };
 /** Draw the model into `rt`. */
+/** A creature of God mode, or one of the Skyborn: its model may still be on its way, so ask again later. */
+const late = (key, style) => { const t = key.slice(2); return !!UD[t]?.god || style === 'skyborn' || !!UD[t]?.sky; };
 function draw(key, team, style, look) {
-  const [kind, type] = key.split(':'), obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { civ: style, ...look, plain: 1 });
+  const [kind, type] = key.split(':'); if (style === 'skyborn' && (kind === 'b' ? !modelFor(type, style) : (type === 'peasant' || UD[type].sky) && !ANIM.rigs[type === 'peasant' ? 'miner' : type])) throw 0; // (no picture of the stand-in)
+  const obj = kind === 'u' ? figureGroup(team, type, style) : buildingMesh(type, team, false, { civ: style, ...look, plain: 1 });
   for (const m of photos(type)) plainMat(m, m.map && shrink(m.map.image)); // (not prepared: a picture that could not wait)
   obj.traverse(o => { if (o.isMesh && (tiny.has(o.material) || small.has(o.material.map?.source))) o.material = plainMat(o.material); });
+  const feet = kind === 'b' && style === 'skyborn'; if (feet) obj.traverse(o => { if (o.isMesh) { const p = (o.geometry = o.geometry.clone()).attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, 0); } }); // (what is made to stand in the ground)
   scene.add(obj); hemi.intensity = kind === 'b' ? 2.5 : 1.9; sun.intensity = kind === 'b' ? 3.6 : 2.8; // dark timber needs more light to read at this size
   const box = new THREE.Box3().setFromObject(obj); let c = box.getCenter(new THREE.Vector3()); const s = box.getSize(new THREE.Vector3());
   let r = Math.max(s.x, s.y * 1.05, s.z) * .5;
   const ud = kind === 'u' && UD[type]; if (ud?.fly) r *= .75; // (wings may run out of the picture)
   if (ud && !ud.ship && !ud.fly && ud.cls !== 'siege' && type !== 'warwagon' && type !== 'battlecar') { const horse = ud.horse; c = new THREE.Vector3(0, horse ? 1.75 : 1.2, 0); r = horse ? 1.05 : .62; } // frame the body, not the spear tip
-  const face = kind === 'u' && FACE[type]; if (face && (type === 'ironclad' ? ANIM.rigs.ironclad : ANIM.rigs.mdragon)) { c.set(...face); r = face[3]; hemi.intensity *= 1.7; sun.intensity *= 1.7; }
+  const who = style === 'skyborn' && type === 'peasant' ? 'miner' : type, face = kind === 'u' && FACE[who]; if (face && (UD[who]?.sky ? ANIM.rigs[who] : ANIM.rigs.mdragon)) { c.set(...face); r = face[3]; const k = UD[who]?.sky && who !== 'ironclad' ? .9 : 1.7; hemi.intensity *= k; sun.intensity *= k; }
   const d = r / Math.tan(THREE.MathUtils.degToRad(14)) * (kind === 'u' ? 1.12 : 1.05);
   const dir = kind === 'u' ? new THREE.Vector3(.5, .32, 1) : new THREE.Vector3(.75, .7, 1); dir.normalize();
   cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld();
   const prevT = R.getRenderTarget(), prevC = R.getClearColor(new THREE.Color()), prevA = R.getClearAlpha(), prevTone = R.toneMapping, prevFog = scene.fog;
   R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(scene, cam);
   R.setRenderTarget(prevT); R.setClearColor(prevC, prevA); R.toneMapping = prevTone; scene.fog = prevFog;
-  scene.remove(obj); obj.traverse(o => { if (o.isMesh && o.geometry && kind === 'u') o.geometry.dispose(); });
+  scene.remove(obj); obj.traverse(o => { if (o.isMesh && o.geometry && (kind === 'u' || feet)) o.geometry.dispose(); });
 }
 function toCanvas(buf) {
   const cv = document.createElement('canvas'); cv.width = cv.height = PX; const cx = cv.getContext('2d', { willReadFrequently: true }), img = cx.createImageData(PX, PX); // (in ordinary memory: from the graphics card toBlob would have to wait until it has drawn everything else)
@@ -64,7 +68,7 @@ function toCanvas(buf) {
 export function portrait(key, team = 0, style = 'franks', look = { age: 1 }) {
   const id = name(key, team, style, look); if (cache.has(id)) return cache.get(id);
   if (!R) return null;
-  try { draw(key, team, style, look); } catch { if (!UD[key.slice(2)]?.god) cache.set(id, null); return null; } // (a God-mode creature may still be loading: ask again later)
+  try { draw(key, team, style, look); } catch { if (!late(key, style)) cache.set(id, null); return null; } // (a God-mode creature may still be loading: ask again later)
   const buf = new Uint8Array(PX * PX * 4); R.readRenderTargetPixels(rt, 0, 0, PX, PX, buf);
   const url = toCanvas(buf).toDataURL('image/png'); cache.set(id, url); return url;
 }
@@ -92,7 +96,7 @@ async function work() {
       const buf = new Uint8Array(PX * PX * 4), gl = R.getContext(), read = R.readRenderTargetPixelsAsync(rt, 0, 0, PX, PX, buf); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); // the graphics card hands it over when it is done; nothing waits
       await read;
       const blob = await new Promise(ok => toCanvas(buf).toBlob(ok)), url = blob && URL.createObjectURL(blob); cache.set(j.id, url); if (url) old.set(j.a[0] + j.a[2] + j.a[1], url);
-    } catch { if (!UD[j.a[0].slice(2)]?.god) cache.set(j.id, null); } // (no picture then: the stand-in stays)
+    } catch { if (!late(j.a[0], j.a[2])) cache.set(j.id, null); } // (no picture then: the stand-in stays)
     const url = cache.get(j.id); if (url) for (const el of document.querySelectorAll('img[data-pic]')) if (el.dataset.pic === j.id) { el.src = url; if (el.dataset.k) el.dataset.k = url; delete el.dataset.pic; }
     await new Promise(ok => setTimeout(ok, jobs.length ? 20 : 120));
   }
@@ -162,11 +166,17 @@ const P = {
   rotl: '<path d="M5.5 14a7 7 0 107-8.5H6"/><path d="M9.5 2L6 5.5 9.5 9"/>',
   rotr: '<path d="M18.5 14a7 7 0 11-7-8.5H18"/><path d="M14.5 2L18 5.5 14.5 9"/>',
   door: '<path d="M12 4h7v16h-7M3 12h11M10 8l4 4-4 4"/>',
+  // the Skyborn
+  drop: '<path d="M7 9l5-4 5 4v5l-2 2H9l-2-2z"/><path d="M9 16l-2 4M15 16l2 4M12 17v3M4 5V2M20 5V2M12 2v.01"/>',
+  ore: '<path d="M8 3l4 5-2 13H6L4 9z"/><path d="M12 8l5-3 3 6-3 10h-7M4 9l8-1M12 8l5 13"/>',
+  rocket: '<path d="M14 10c0-4 2-6 7-7-1 5-3 7-7 7zM14 10l-6 1-3 4 4 .5M14 10l-1 6-4 3-.5-4M8.5 15.500l-4 4M12 14l-2-2"/>',
+  stasis: '<circle cx="12" cy="12" r="9"/><path d="M8.500 6.500h7M8.500 17.500h7M9.500 6.500c0 4 5 7 5 11M14.500 6.500c0 4-5 7-5 11"/>',
+  strike: '<path d="M10 2v13M14 2v13M12 2v11"/><path d="M4 17c2 5 14 5 16 0M7.500 14c-2 .5-3.500 1.600-3.500 3M16.500 14c2 .5 3.500 1.600 3.500 3"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.star}</svg>`;
 /** Symbol for an upgrade, by what it does. */
 export function techSymbol(key, t) {
-  if (t.toAge) return 'star'; const e = t.eff || {};
+  if (t.toAge) return 'star'; const e = t.eff || {}; if (t.sky) return { drills: 'pick', drills2: 'pick', overcharge: 'bolt', fastdrop: 'drop', hulls: 'house', suits: 'heart', thrusters: 'dodge', plates: 'shield', plates2: 'shield', coils: 'fire', coils2: 'fire', sights: 'eye' }[key] || 'up';
   if (e.melee || key === 'forging' || key === 'veterans' || key === 'pikemen' || key === 'champions') return 'sword';
   if (e.armor) return 'shield'; if (e.ranged || key === 'marksmen' || key === 'royalbows') return 'bow';
   if (key === 'chivalry' || key === 'paladins') return 'horse'; if (e.gather?.w) return 'wood'; if (e.gather?.g) return 'pick';
@@ -180,7 +190,7 @@ export function actionSymbol(label, sub = '') {
   const m = [[/^Attack/, 'attack'], [/^Patrol/, 'patrol'], [/^Stop/, 'stop'], [/^(Aggressive|Defensive|Hold)/, 'stance'], [/^Food/, 'wheat'], [/^Hunt/, 'hunt'], [/^Wood/, 'wood'], [/^Gold/, 'coin'], [/^Stone/, 'stone'],
     [/^Build/, /econ/.test(S) ? 'house' : /milit/.test(S) ? 'sword' : 'wall'], [/^Economy/, 'house'], [/^Military/, 'sword'], [/^Defences/, 'wall'], [/^Repair/, 'hammer'], [/^Return/, 'unload'], [/^(Mount|Dismount)/, 'horse'], [/^Whirlwind/, 'spin'], [/^Earthshaker/, 'quake'], [/^Spear Throw/, 'throw'], [/^Fireball/, 'fire'], [/^Frost Nova/, 'frost'], [/^Chain Lightning/, 'bolt'], [/^Charge/, 'horse'],
     [/^Rally$/, /point/.test(S) ? 'flag' : 'heart'], [/^Rally/, 'flag'], [/^Follow/, 'flag'], [/Bell|All Clear/, 'bell'], [/^(Demolish|Sure)/, 'demolish'], [/^Buy/, 'coin'], [/^Sell/, 'scales'], [/^Fish/, 'fish'],
-    [/^Unload/, 'unload'], [/^Land/, 'anchor'], [/^Fireball/, 'fire'], [/^Frost Nova/, 'frost'], [/^Chain Lightning/, 'bolt'], [/^Board/, 'ship'], [/^\+\d/, 'people'], [/^Peasant ×/, 'people']];
+    [/^Unload/, 'unload'], [/^Land/, 'anchor'], [/^Fireball/, 'fire'], [/^Frost Nova/, 'frost'], [/^Chain Lightning/, 'bolt'], [/^Board/, 'ship'], [/^\+\d/, 'people'], [/^(Peasant|Robot) ×/, 'people'], [/^Call down/, 'drop'], [/^Dig ore/, 'ore'], [/^Rocket/, 'rocket'], [/^Stasis/, 'stasis'], [/^Orbital/, 'strike']];
   for (const [re, k] of m) if (re.test(L)) return k;
   if (/back/.test(S) || /^◀/.test(L)) return 'back'; if (/cancel/.test(S)) return 'cancel';
   return null;
@@ -216,6 +226,10 @@ const MEDAL = {
   eye: `<path d="M1.5 24C7 13.5 15 8.5 24 8.5S41 13.5 46.5 24C41 34.5 33 39.5 24 39.5S7 34.5 1.5 24z" ${G}/><path d="M7 24c4.5-7 10.5-10.5 17-10.5S36.5 17 41 24c-4.5 7-10.5 10.5-17 10.5S11.5 31 7 24z" fill="#f4ecd8" stroke="#120c05" stroke-width="1"/><circle cx="24" cy="24" r="8.3" ${TC}/><circle cx="24" cy="24" r="3.6" fill="#120c05"/><circle cx="21" cy="20.7" r="2" fill="#fff"/>`,
   map: `<path d="M3 10l14-5v33L3 43z" fill="#f0dfb4" ${O}/><path d="M17 5l14 5v33l-14-5z" fill="#cdb279" ${O}/><path d="M31 10l14-5v33l-14 5z" fill="#f0dfb4" ${O}/><path d="M8 34c3-8 8-3 11-9s8-2 12-8" stroke="#a62419" stroke-width="2.4" stroke-dasharray="3.5 2.6" fill="none"/><path d="M34 11l6 6M40 11l-6 6" stroke="#a62419" stroke-width="2.8" stroke-linecap="round"/>`,
   pause: `<path d="M11 6h9v3l-1.5 2v26l1.5 2v3h-9v-3l1.5-2V11L11 9zM28 6h9v3l-1.5 2v26l1.5 2v3h-9v-3l1.5-2V11L28 9z" ${G}/>`,
+  gun: `<g transform="rotate(-24 24 24)"><path d="M2 17h23l3 3h14v3h4v5h-4v3H27l-3 4h-6l-2 9h-8l2-10-8-2z" ${L}/><path d="M6 20.500h16v5H6z" ${G}/><path d="M29 24.200h12" stroke="#5fe6ff" stroke-width="2.600"/><path d="M12 11h13v5H12z" ${G}/></g><path d="M41 6l4-3M44 12h4M36 4l1-4" stroke="#c8f8ff" stroke-width="2.600" stroke-linecap="round"/>`,
+  rocket: `<g transform="rotate(45 24 24)"><path d="M24-4c6 5 8 12 8 19v16H16V15c0-7 2-14 8-19z" ${L}/><path d="M16 21L9 31v7l7-5zM32 21l7 10v7l-7-5z" ${TC}/><path d="M16 27h16v5H16z" ${G}/><circle cx="24" cy="14" r="4.200" fill="#5fe6ff" ${O}/><path d="M18.500 33h11L24 50z" fill="url(#mFire)" ${O}/></g>`,
+  stasis: `<circle cx="24" cy="24" r="21" fill="#12384a" ${O}/><path d="M24 3a21 21 0 0121 21h-3.500A17.500 17.500 0 0024 6.500zM24 45A21 21 0 013 24h3.500A17.500 17.500 0 0024 41.500z" ${G}/><path d="M13 10h22v4c0 6-7 7-7 10s7 4 7 10v4H13v-4c0-6 7-7 7-10s-7-4-7-10z" fill="url(#mIce)" ${O}/><path d="M12 8.500h24v4H12zM12 35.500h24v4H12z" ${G}/><path d="M24 21v13" stroke="#fff" stroke-width="2" stroke-dasharray="2 2.500"/>`,
+  strike: `<path d="M17-2h14l3 33H14z" fill="url(#mIce)" ${O}/><path d="M22-2h4l1 33h-6z" fill="#fff"/><ellipse cx="24" cy="35" rx="21" ry="9.500" fill="none" stroke="#120c05" stroke-width="6"/><ellipse cx="24" cy="35" rx="21" ry="9.500" fill="none" stroke="url(#mGilt)" stroke-width="3.400"/><path d="M10 32l-6-7M38 32l6-7M14 28l-3-8M34 28l3-8" stroke="#c8f8ff" stroke-width="2.600" stroke-linecap="round"/><ellipse cx="24" cy="34" rx="9" ry="4" fill="#fff"/>`,
   door: `<path d="M7 46V21C7 10 14 3 24 3s17 7 17 18v25z" fill="url(#mRock)" ${O}/><path d="M12 46V22c0-8.5 5-14 12-14s12 5.5 12 14v24z" ${W}/><path d="M24 8v38M12 22h24M12 35h24" stroke="#2c1806" stroke-width="1.6"/><circle cx="28.5" cy="29" r="2.5" ${G}/>`,
 };
 /** A picture for the hero view (falls back to the plain symbol). */

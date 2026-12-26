@@ -36,22 +36,23 @@ SWEEP = r"""async () => {
     }
     return names;
   };
+  const sky = !!g.civ[0].sky; for (let i = 0; i < 240 && g.sky; i++) { g.update(.05); a.ai.update(.05); } // (Skyfall: their ship has to land first)
   Object.assign(g.T[0], { f: 99999, w: 99999, g: 99999 });
-  await step('advance to Castle Age', () => { g.applyTech(0, 'feudal'); g.applyTech(0, 'kingdom'); g.applyTech(0, 'castleage'); g.T[0].s = 99999; });
-  const h = g.blds[0], placed = {};
+  await step('advance to Castle Age', () => { for (const k of sky ? ['foothold', 'fullpower'] : ['feudal', 'kingdom', 'castleage']) g.applyTech(0, k); g.T[0].s = 99999; });
+  const h = g.blds.find(b => !b.team && b.type === 'hall'), placed = {};
   const place = t => { for (let r = 6; r < 30; r++) for (let k = 0; k < 24; k++) { const cx = Math.round(h.x + Math.cos(k / 24 * 6.28 + r) * r - 2), cz = Math.round(h.z + Math.sin(k / 24 * 6.28 + r) * r - 2); if (g.canPlace(t, cx, cz)) return g.placeBuilding(0, t, cx, cz, true); } };
-  for (const t of ['house', 'farm', 'store', 'mill', 'lumber', 'mining', 'market', 'temple', 'barracks', 'range', 'stable', 'workshop', 'smith', 'tower', 'wall', 'gate', 'walltower', 'castle']) await step('place ' + t, () => { placed[t] = place(t); if (!placed[t]) throw new Error('no room for ' + t); });
-  await step('place dock', () => { for (let cz = 4; cz < 124 && !placed.dock; cz++) for (let cx = 4; cx < 124 && !placed.dock; cx++) if (g.canPlace('dock', cx, cz)) placed.dock = g.placeBuilding(0, 'dock', cx, cz, true); });
+  for (const t of sky ? ['reactor', 'silo', 'dropbay', 'sentry', 'hoverbay', 'lab'] : ['house', 'farm', 'store', 'mill', 'lumber', 'mining', 'market', 'temple', 'barracks', 'range', 'stable', 'workshop', 'smith', 'tower', 'wall', 'gate', 'walltower', 'castle']) await step('place ' + t, () => { placed[t] = place(t); if (!placed[t]) throw new Error('no room for ' + t); });
+  if (!sky) await step('place dock', () => { for (let cz = 4; cz < 124 && !placed.dock; cz++) for (let cx = 4; cx < 124 && !placed.dock; cx++) if (g.canPlace('dock', cx, cz)) placed.dock = g.placeBuilding(0, 'dock', cx, cz, true); });
   g.recount();
   const report = { buildings: {}, units: {} };
   for (const [t, b] of Object.entries({ hall: h, ...placed })) if (b) report.buildings[t] = await pressAll(t, () => [b]);
-  const types = ['peasant', 'healer', 'sword', 'spear', 'archer', 'crossbow', 'knight', 'lightcav', 'horsearcher', 'catapult', g.civ[0].unique.type, 'fishboat', 'transport', 'warship', 'wizard'];
+  const types = sky ? ['peasant', 'trooper', 'scorcher', 'skimmer', 'hovertank', 'gunship', 'ironclad'] : ['peasant', 'healer', 'sword', 'spear', 'archer', 'crossbow', 'knight', 'lightcav', 'horsearcher', 'catapult', g.civ[0].unique.type, 'fishboat', 'transport', 'warship', 'wizard'];
   const made = {};
   for (const t of types) await step('spawn ' + t, () => { made[t] = g.spawnUnit(0, t, h.x + 6, h.z - 6); if (!made[t]) throw new Error('spawn failed'); });
   for (const t of types) if (made[t]) report.units[t] = await pressAll(t, () => [made[t]]);
   report.units.hero = await pressAll('hero', () => [g.hero]);
-  report.units.mixed = await pressAll('peasants+soldiers', () => [made.peasant, made.sword, made.archer]);
-  const tree = g.nearestRes(h.x, h.z, 'w', 60); report.resource = await pressAll('tree', () => [tree]);
+  report.units.mixed = await pressAll('peasants+soldiers', () => [made.peasant, made.sword || made.trooper, made.archer || made.gunship]);
+  const tree = g.nearestRes(h.x, h.z, sky ? 'g' : 'w', 60); report.resource = await pressAll('tree', () => [tree]);
   // play as every unit type
   for (const t of [...types, 'hero']) {
     const u = t === 'hero' ? g.hero : made[t]; if (!u || !u.alive) continue;
@@ -77,8 +78,8 @@ def main():
     base = T.serve(); old = art.stale(); bad = 1 if old else 0
     if old: print(f'assets/files.json is out of date ({", ".join(old[:4])}): run python3 tools/art.py before publishing')
     with sync_playwright() as p:
-        for civ in ['franks', 'romans', 'chinese', 'norse', 'mongols']:
-            page, errors = T.open_game(p, base, f'play=skirmish,1,{civ},franks', viewport={'width': 1280, 'height': 720})
+        for civ in ['franks', 'romans', 'chinese', 'norse', 'mongols', 'skyborn', 'romans against the Skyborn']:
+            page, errors = T.open_game(p, base, f'play={"sky" if "kybo" in civ else "skirmish"},1,{civ.split()[0]},franks', viewport={'width': 1280, 'height': 720})
             r = page.evaluate(SWEEP)
             probs = r['problems'] + [{'what': 'console', 'err': e} for e in errors]
             print(f'\n== {civ}: {len(probs)} problem(s)')

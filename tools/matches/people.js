@@ -10,10 +10,30 @@ H.human = (lv, opt = {}) => {
     2: { apm: 45, gap: 6, peas: 38, bar: 110, a: [230, 520, 1150], first: 420, atkN: 22, grow: 1.25, wait: 110, yards: ['barracks', 'range', 'stable', 'barracks', 'range', 'workshop'], batch: 3, look: 6, camps: 1, techs: 2, order: 'amove', stage: 1, quit: .5, spells: 1, bell: 1 },
     3: { apm: 7, gap: 35, peas: 10, bar: 300, a: [700, 1700], first: 1000, atkN: 12, grow: 1.3, wait: 300, yards: ['barracks'], batch: 1, look: 40, order: 'tap' },
     4: { apm: 150, gap: 0, peas: 60, bar: 95, a: [195, 420, 860], first: 390, atkN: 26, grow: 1.2, wait: 70, yards: ['barracks', 'range', 'stable', 'barracks', 'range', 'workshop', 'stable', 'barracks'], batch: 4, look: 3, camps: 1, techs: 3, order: 'amove', stage: 1, quit: .6, spells: 1, bell: 1, counter: 1 },
-  }[lv], ...(opt.P || {}) };
+  }[lv], ...(opt.P || {}) }, SKY = !!g.civ[0].sky; if (SKY) { P.peas = Math.round(P.peas * .45 + 4); P.atkN = Math.round(P.atkN * .62); P.bar *= .6; P.a = P.a.map(t => t * .85); P.yards = ['dropbay', 'hoverbay', 'dropbay', 'hoverbay', 'dropbay'].slice(0, [2, 3, 4, 1, 5][lv]); } // (Skyfall: few people, dear troops)
   const ai = new H.Old(g, 0, 'balanced'), CAMP = { w: 'lumber', f: 'mill', g: 'mining' }; let t = 0, B = 2, next = P.first, atkN = P.atkN, A = null, idleAt = 0, defAt = -99, campAt = 0, wasUnder = 0;
   const say = m => H.log.push([Math.round(g.time), m]), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), pow = l => { let p = 0; for (const u of l) if (u.alive) p += H.might(u); return p; };
   const seenE = new Map(), notice = b => { if (b.queue.length) { seenE.delete(b); return true; } if (!seenE.has(b)) seenE.set(b, g.time + P.gap * (.5 + Math.random())); return g.time >= seenE.get(b); };
+  // somebody who plays the Skyborn (Skyfall mode): robots to the ore, Reactors, buildings called down, troops, the next step
+  const sky = SKY && new H.SkyAI(g, 0); if (sky) sky.keep = { f: 0, w: 0, g: 0, s: 0 };
+  const skyTown = ({ T, time, hall, peas, mil, foes, blds, guests, nOf, act }) => {
+    if (!hall.built) return; const s = sky.look(), age = ['foothold', 'fullpower'][T.age], saving = age && P.a[T.age] !== undefined && time > P.a[T.age] && !g.queuedTech(0, age) && !guests.length ? TECH[age].cost : null; sky.scare = [];
+    const can = c => g.afford(0, { f: (c.f || 0) + (saving?.f || 0), g: (c.g || 0) + (saving?.g || 0) }), coming = blds.some(b => !b.built), call = (k, at, a, b) => can(BD[k].cost) && act(2) && sky.call(k, at, a, b);
+    if (saving && g.afford(0, saving) && act(1)) { g.research(hall, age); return; }
+    const idle = peas.filter(p => p.task.type === 'idle' && !p.boarded); if (idle.length && time > idleAt && act(1)) { idleAt = time + P.look * .5; const L = sky.ore(hall, s); for (const p of idle.slice(0, lv ? 8 : 2)) { const c = L.filter(c => c.r.alive).sort((a, b) => a.d + a.n * 2 + dist(p, a.r) * .3 - b.d - b.n * 2 - dist(p, b.r) * .3)[0]; if (c) { c.n++; g.gather(p, c.r); } } }
+    if (peas.length < P.peas && hall.queue.length < (P.gap > 4 ? 1 : 2) && notice(hall) && T.pop < T.cap && T.f >= 50 && act(1)) g.train(hall, 'peasant');
+    const rs = nOf('reactor'); if ((T.pop + (lv ? 4 : 1) >= T.cap || (lv && rs < time / [200, 110, 75, 400, 60][lv])) && rs < BD.reactor.max && (!coming || lv > 1) && g.afford(0, BD.reactor.cost) && act(2)) { sky.call('reactor', hall, 6, 26); return; }
+    if (!nOf('dropbay')) { if (time > P.bar) call('dropbay', { x: hall.x + 9, z: hall.z - 9 }, 2, 16); return; }
+    if (P.camps && !coming && peas.length > 6 && nOf('silo') < (lv > 1 ? 3 : 1)) { const c = sky.ore(hall, s).filter(c => c.d > 12 && c.d < 60 && g.units.some(u => u.alive && u.team === 0 && near(u, c.r, 20)))[0]; if (c && call('silo', c.r, 2, 8)) return; }
+    { const have = {}; let want = null; for (const k of P.yards) { have[k] = (have[k] || 0) + 1; if (nOf(k) < have[k]) { want = k; break; } } if (want && !coming && g.ageOK(0, BD[want]) && time > P.bar + nOf('dropbay') * [200, 120, 80, 400, 60][lv]) call(want, hall, 7, 30); }
+    if (P.techs && T.age && mil.length > 5 && !nOf('lab')) call('lab', hall, 7, 28);
+    if (lv && T.age && nOf('sentry') < lv && mil.length > 6 && !coming) call('sentry', { x: hall.x + 10, z: hall.z - 10 }, 2, 12);
+    if (T.pop < T.cap && (!saving || mil.length < P.atkN * .4 || guests.length)) for (const b of blds) if (b.built && b.d.trains && b !== hall && b.queue.length < (P.gap > 4 ? 1 : 2) && notice(b)) {
+      const o = g.trainsFor(b).filter(k => g.ageOK(0, g.stat(0, k)) && g.afford(0, g.stat(0, k).cost)); if (!o.length) continue; if (!act(1)) break;
+      if (P.techs >= 2) { const n = foes.length || 1, ar = foes.filter(f => f.d.cls === 'arch').length / n, w = { trooper: 1.2, scorcher: 1.6 - ar * 2, skimmer: .6 + ar * 2, ironclad: 1.5, hovertank: .8, gunship: 1.6 - ar * 1.8 }; o.sort((a, b) => w[b] * (.6 + Math.random() * .8) - w[a] * (.6 + Math.random() * .8)); } else o.sort(() => Math.random() - .5);
+      for (let k = 0; k < Math.min(2, P.batch); k++) if (g.train(b, o[0]) !== 'ok') break; }
+    if (P.techs && !saving && T.age && time > (P.tAt || 0)) { P.tAt = time + (P.techs > 1 ? 6 : 30); for (const k of ['drills', 'overcharge', 'suits', 'coils', 'plates', 'drills2', 'coils2', 'plates2', 'sights', 'thrusters'].slice(0, [0, 4, 7, 10][P.techs])) { const b = blds.find(b => b.built && b.queue.length < 3 && g.techsFor(b).includes(k)); if (b && (TECH[k].age || 0) <= T.age && g.afford(0, TECH[k].cost) && act(1)) { g.research(b, k); break; } } }
+  };
   H.hum = { get next() { return next; }, get atkN() { return atkN; }, get A() { return A; } };
   return dt => {
     B = Math.min(B + dt * P.apm / 60, 3 + P.apm / 12); if ((t += dt) < .5) return; t = 0; const T = g.T[0], time = g.time, mine = g.units.filter(u => u.alive && u.team === 0), blds = g.blds.filter(b => b.alive && b.team === 0), hall = blds.find(b => b.type === 'hall'); if (!hall) return;
@@ -30,7 +50,7 @@ H.human = (lv, opt = {}) => {
       if (T.bell && act(1)) g.ringBell(0);
       if (P.counter || lv === 2) if (wasUnder && time - wasUnder > 4) { wasUnder = 0; if (!A && time > P.first * .8 && pow(mil) > pow(foes) * 1.15 && mil.length > 8) next = Math.min(next, time); } // they have just lost their attackers: now
     }
-    if (P.spells && g.hero?.alive && B >= 1) { let c = 0, far = 0; g.unitsNear(g.hero.x, g.hero.z, 14, o => { if (o.alive && o.team === 1 && o.d.acq) { far++; if (near(o, g.hero, 3.5)) c++; } }); if (far) { const m = g.hero.d.magic; if (c >= 2 && g.useAbility(g.hero, m ? 'frost' : 'spin')) B--; else if (c && !m && g.useAbility(g.hero, 'slam')) B--; else if (g.useAbility(g.hero, m ? 'fireball' : 'spear') || (m && g.useAbility(g.hero, 'chain'))) B--; } }
+    if (P.spells && g.hero?.alive && B >= 1) { let c = 0, far = 0; g.unitsNear(g.hero.x, g.hero.z, 14, o => { if (o.alive && o.team === 1 && o.d.acq) { far++; if (near(o, g.hero, 3.5)) c++; } }); if (far) { const m = g.hero.d.magic, by = g.hero.d.abil === 'captain' && foes.filter(f => near(f, g.hero, 16)); if (by) { if (c >= 2 && g.useAbility(g.hero, 'stasis')) B--; else if (by.length > 3 && g.useAbility(g.hero, 'strike', by[by.length >> 1])) B--; else if (by.length && g.useAbility(g.hero, 'rocket', by[0])) B--; } else if (c >= 2 && g.useAbility(g.hero, m ? 'frost' : 'spin')) B--; else if (c && !m && g.useAbility(g.hero, 'slam')) B--; else if (g.useAbility(g.hero, m ? 'fireball' : 'spear') || (m && g.useAbility(g.hero, 'chain'))) B--; } }
     // ---- the attack
     const fit = mil.filter(u => !u.routed); if (!opt.passive && foeHall) {
       if (!A && !guests.length && time > next && fit.length >= Math.min(atkN, 60) && (!P.counter || pow(fit) > pow(foes) * .9 || fit.length > 45) && act(2)) {
@@ -44,7 +64,7 @@ H.human = (lv, opt = {}) => {
         else if (A.stage === 'gather') { const there = fit.filter(u => near(u, A.at, 15)).length; if (there > A.n * .75 || time - A.t0 > 110 || close.length > 2) { A.stage = 'in'; g.formation(out, foeHall.x - 5, foeHall.z + 5, true); } }
         else {
           // a person watching the fight: enemy soldiers first (tap on one: who has no opponent goes for him), then the Town Hall, not every fence and farm on the way
-          const f = close.length ? close.reduce((a, b) => (dist(a, M) < dist(b, M) ? a : b)) : null, loose = out.filter(u => !(u.task.type === 'attack' && u.task.t.alive && u.task.t.kind === 'unit' && u.task.t.type !== 'peasant'));
+          const cl = SKY && close.some(f => !f.d.hero) ? close.filter(f => !f.d.hero) : close, f = cl.length ? cl.reduce((a, b) => (dist(a, M) < dist(b, M) ? a : b)) : null, loose = out.filter(u => !(u.task.type === 'attack' && u.task.t.alive && u.task.t.kind === 'unit' && u.task.t.type !== 'peasant'));
           if (f && close.length > 1 && (pF > pO * .25 || dist(M, foeHall) > 30)) { if (loose.length > out.length * .25) g.command(loose, f, f.x, f.z); A.seen -= P.look * .5; }
           else if (dist(M, foeHall) < 48) { const l = out.filter(u => !(u.task.type === 'attack' && (u.task.t === foeHall || u.task.t.kind === 'unit'))); if (l.length > out.length * .2) g.command(l, foeHall, foeHall.x, foeHall.z); }
           else if (idle.length) { if (P.order === 'tap') g.command(idle, foeHall, foeHall.x, foeHall.z); else g.formation(idle, foeHall.x - 5, foeHall.z + 5, true); }
@@ -53,6 +73,7 @@ H.human = (lv, opt = {}) => {
     }
     if (!A && !guests.length) { const L = mil.filter(u => u.task.type === 'idle' && !near(u, R, 14) && !u.routed); if (L.length > 2 && time > (P.back || 0) && act(1)) { P.back = time + 15; g.formation(L, R.x, R.z); } }
     // ---- the town. (Whoever has more to do than he can manage gets no further than the first few lines)
+    if (SKY) return void skyTown({ T, time, hall, peas, mil, foes, blds, guests, nOf, act });
     const age = ['feudal', 'kingdom', 'castleage'][T.age], saving = age && P.a[T.age] !== undefined && time > P.a[T.age] && !g.queuedTech(0, age) && !guests.length ? TECH[age].cost : null;
     if (T.pop + (lv ? 4 : 1) >= T.cap && T.cap < 150 && T.w >= 30 && !blds.some(b => b.type === 'house' && !b.built) && act(2)) ai.tryBuild('house', hall);
     if (peas.length < P.peas && hall.queue.length < (P.gap > 4 ? 1 : 2) && notice(hall) && T.pop < T.cap && T.f >= 50 && !(saving && peas.length > P.peas * .8) && act(1)) for (let k = 0; k < Math.max(1, P.batch); k++) if (hall.queue.length < 5) g.train(hall, 'peasant');

@@ -2,7 +2,7 @@
 // phone was locked or lost the connection, the way back into a running match (also after reloading the page), and the online menu.
 // The connection and the pictures that travel over it are in net.js. Text from the other player is only ever shown as plain text.
 import { Link, HostSync, GuestSync, newCode } from './net.js';
-import { CIVS } from './data.js';
+import { CIV_LIST } from './data.js';
 import { HERO_KINDS } from './game.js';
 import { MAP, MAP_LIST } from './world.js';
 import { saveGame, loadSave, applySave } from './save.js';
@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id), now = () => performance.now(), show
 const WAIT = 120, KEEP = 180e3, SILENCE = 3000; // seconds the match waits for a friend; how long (ms) it can be returned to after a reload; silence (ms) that means something is wrong
 const CODE = /^[A-Z2-9]{5}$/, TOKEN = /^[a-z0-9]{12,40}$/, LOOP = /[?&]loop/.test(location.search), SAVE = 'bf.match.save';
 const VER = () => String(window.BF_VERSION), has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
-const civ = k => (has(CIVS, k) ? k : 'romans'), hero = k => (HERO_KINDS.includes(k) ? k : 'hero');
+const civ = k => (CIV_LIST.includes(k) ? k : 'romans'), hero = k => (HERO_KINDS.includes(k) ? k : 'hero');
 const text = v => (typeof v === 'string' ? v : ''), secret = v => TOKEN.test(text(v));
 const ver = v => text(v).replace(/[^\w.]/g, '').slice(0, 12); // (what the other side says it is: letters, digits and dots only)
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(36).padStart(2, '0')).join('');

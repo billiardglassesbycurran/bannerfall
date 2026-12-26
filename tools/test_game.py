@@ -122,6 +122,34 @@ def saved_games(p, base):
     check(not err_box(page) and not errors, 'saved games: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
 
 
+def skyfall(p, base):
+    """The Skyfall mode: a ship lands, buildings are called down, robots dig, a reload brings all of it back, and the computer can lead them too."""
+    print('Skyfall'); go = "(n) => { const a = bannerfall; for (let i = 0; i < n * 20 && !a.game.over; i++) { a.game.update(.05); a.ai.update(.05); if (i % 20 === 0) { a.game.syncVisuals(.05, -1); a.hud.update(.05); } } }"
+    page, errors = open_game(p, base, 'play=sky,1,skyborn&map=highland', viewport={'width': 915, 'height': 412}, has_touch=True, is_mobile=True)
+    r = page.evaluate("() => { const g = bannerfall.game, h = g.blds.find(b => !b.team); return { type: h.type, built: h.built, aboard: h.cargo.length, foe: !g.civ[1].sky }; }")
+    page.evaluate(go, 12); q = page.evaluate("() => { const g = bannerfall.game; return { built: g.blds.find(b => !b.team).built, out: g.units.filter(u => !u.team && !u.boarded).map(u => u.type).sort().join() }; }")
+    check([k for k in 'fwgs' if page.is_visible(f'#r{k}')] == ['f', 'g'], 'the Skyborn see energy and ore')
+    check(not r['built'] and r['aboard'] == 2 and r['foe'] and q['built'] and q['out'] == 'captain,peasant', f'the Command Ship comes down with a robot and the Captain aboard {r} {q}')
+    r = page.evaluate("""() => { const a = bannerfall, g = a.game, h = g.blds.find(b => !b.team), R = {}; Object.assign(g.T[0], { f: 9000, g: 9000 }); for (const k of ['foothold', 'fullpower']) g.applyTech(0, k);
+      const call = t => { for (let r = 6; r < 24; r++) for (let k = 0; k < 24; k++) { const b = g.startBuilding(0, t, Math.round(h.x + Math.cos(k) * r), Math.round(h.z + Math.sin(k) * r), []); if (b) return b; } };
+      for (const t of ['reactor', 'silo', 'dropbay', 'hoverbay', 'lab', 'sentry']) { R[t] = !!call(t); if (t === 'dropbay') for (let i = 0; i < 700; i++) g.update(.05); } for (const u of g.units) if (!u.team && u.type === 'peasant') g.gather(u, g.nearestRes(u.x, u.z, 'g', 90)); return R; }""")
+    page.evaluate(go, 60); q = page.evaluate("""() => { const g = bannerfall.game, B = g.blds.filter(b => b.alive && !b.team), n = {}; for (const b of B) if (b.built && b.d.trains) for (const t of b.d.trains) n[t] = g.train(b, t); return { built: B.every(b => b.built), n: B.length, train: n, flow: g.T[0].flow > 1 }; }""")
+    check(all(r.values()) and q['built'] and q['n'] == 7 and q['flow'] and all(v == 'ok' for v in q['train'].values()), f'every building drops from the sky and works {r} {q}')
+    page.evaluate(go, 70); time.sleep(2); page.evaluate(go, 1); r = page.evaluate("() => { const g = bannerfall.game, U = g.units.filter(u => u.alive && !u.team); return { kinds: [...new Set(U.map(u => u.type))].sort().join(), drawn: U.every(u => u.batch.anim), ore: Math.round(g.T[0].g) }; }")
+    check(r['kinds'] == 'captain,gunship,hovertank,ironclad,peasant,scorcher,skimmer,trooper' and r['drawn'], f'every kind of Skyborn trains and has its model {r}')
+    page.screenshot(path=str(OUT / 'skyfall.png'))
+    S = "() => { const g = bannerfall.game; return [g.sky, g.T[0].age, Math.floor(g.T[0].f), Math.floor(g.T[0].g), [...g.T[0].techs].sort().join(), g.blds.filter(b => b.alive).map(b => b.team + b.type + b.cx + ',' + b.cz + (b.built ? '' : ' ' + b.progress.toFixed(2))).sort().join('|'), g.units.filter(u => u.alive).map(u => u.team + u.type).sort().join()].join(' / '); }"
+    was = page.evaluate("(S) => { const a = bannerfall, g = a.game, h = g.blds.find(b => !b.team); let b = null; for (let r = 6; r < 24 && !b; r++) for (let k = 0; k < 24 && !b; k++) b = g.startBuilding(0, 'reactor', Math.round(h.x + Math.cos(k) * r), Math.round(h.z + Math.sin(k) * r), []); for (let i = 0; i < 30; i++) g.update(.05); a.setPause(true); return (0, eval)(S)(); }", S)
+    page.reload(); ready(page); now = page.evaluate(S); check(was == now, 'a reload brings all of it back, even a building on its way down' + ('' if was == now else f'\n   {was}\n   {now}'))
+    page.evaluate("bannerfall.setPause(false)"); page.evaluate(go, 20); check(page.evaluate("bannerfall.game.blds.every(b => !b.alive || b.team || b.built)"), 'and it still lands')
+    check(not err_box(page) and not errors, 'Skyborn: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
+    page, errors = open_game(p, base, 'play=sky,1,norse', viewport={'width': 1280, 'height': 720})
+    check(all(page.is_visible(f'#r{k}') for k in 'fwgs'), 'a medieval people sees all four of its resources')
+    page.evaluate(go, 420); r = page.evaluate("() => { const g = bannerfall.game, B = g.blds.filter(b => b.alive && b.team && b.built).map(b => b.type); return { b: [...new Set(B)].sort().join(), army: g.units.filter(u => u.alive && u.team && u.d.acq && !u.d.hero).length, robots: g.units.filter(u => u.alive && u.team && u.type === 'peasant').length }; }")
+    check('dropbay' in r['b'] and 'reactor' in r['b'] and r['army'] >= 3 and r['robots'] >= 6, f'the computer leads them too {r}')
+    check(not err_box(page) and not errors, 'against the Skyborn: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
+
+
 def main():
     live = '--live' in sys.argv
     base = LIVE if live else serve()
@@ -144,10 +172,11 @@ def main():
         page.screenshot(path=str(OUT / 'title.png'))
         page.context.browser.close()
 
+        skyfall(p, base)
         for mode in ['skirmish', 'castle', 'battle', 'survival']:
             print(f'Mode: {mode}')
             page, errors = open_game(p, base, f'play={mode},1,romans,norse', **desk)
-            check(page.is_visible('#top') and page.is_visible('#bottom'), f'{mode}: game HUD visible')
+            check(page.is_visible('#top') and page.is_visible('#bottom') and all(page.is_visible(f'#r{k}') == (mode != 'battle') for k in 'fwgs'), f'{mode}: game HUD visible')
             r = page.evaluate(SIM, 150)
             check(r['err'] is None, f'{mode}: 150 s of simulated play without errors {r}')
             if mode == 'skirmish':

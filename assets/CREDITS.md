@@ -91,6 +91,7 @@ Models made with Tripo (tripo.com) go here too, with the account/plan they were 
 - **Mountain Dragon, Griffon, Centaur and Barghest** (God mode, v0.60): "Quadruped Fantasy Creatures" by **PROTOFACTOR INC**, via Fab (Standard License: inside the game
   only, so the files are in the private repo). Exported with `tools/unreal/`, joined and slimmed with `tools/blender/creature.py`.
 - **Ironclad** (God mode, v0.62): shape, pictures, moves and sounds made for Bannerfall from code (`tools/blender/ironclad.py`, `tools/synth.py`). Our own design.
+- **The Skyborn** (Skyfall mode, v0.63): troops, robots, hover machines (`assets/anim/sky_*.glb`), buildings (`assets/sky/`) and sounds made for Bannerfall from code (`tools/blender/forge.py`, `skyborn.py`, `skybase.py`, `tools/synth.py`). Our own design.
 - **Dragon** (only drawn when the bought one is missing): "Animated Dragon Three Motion Loops" by **LasquetiSpice** (https://sketchfab.com/LasquetiSpice), from
   https://sketchfab.com/3d-models/animated-dragon-three-motion-loops-eca98cf6cd084c1596cecf716e110c29 — licensed under
   **Creative Commons Attribution 4.0** (http://creativecommons.org/licenses/by/4.0/). Reduced to ~6,500 triangles with

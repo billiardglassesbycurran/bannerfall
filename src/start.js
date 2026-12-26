@@ -19,13 +19,13 @@ export function readSlot(slot) { let s = null; try { s = localStorage.getItem(SL
 /** Changes the part after the # without loading anything and without a new step in the browser's history. */
 export const setHash = hash => history.replaceState(history.state, '', location.pathname + location.search + (hash ? '#' + hash : ''));
 
-/** resume: the saved game to open now; auto: nobody asked for it, the page just came back; crashed: opening it broke the page the last time; bad: it can't be read. */
-export const START = { resume: null, auto: false, crashed: null, bad: null };
+/** resume: the saved game to open now; auto: nobody asked for it, the page just came back; crashed: opening it broke the page the last time; bad: it can't be read; sky: the Skyborn play in it. */
+export const START = { resume: null, sky: false, auto: false, crashed: null, bad: null };
 {
   const asked = /^#resume(?:=(\w+))?/.exec(location.hash), live = tab.get('live'), tried = tab.take('try');
   let slot = asked ? (isSlot(asked[1]) ? asked[1] : 'solo') : !location.hash && live && isSlot(live) ? live : null;
   if (slot && !asked) { START.auto = true; if (tried === slot) { START.crashed = slot; slot = null; } } // it went wrong the last time: don't try again by itself
   const d = slot && readSlot(slot);
-  if (d) { START.resume = slot; setHash(`resume=${slot}&map=${/^\w+$/.test(d.map) ? d.map : 'riverlands'},${d.seed | 0 || 1}`); } // (world.js reads the map from the address)
+  if (d) { START.resume = slot; START.sky = Array.isArray(d.civs) && d.civs.includes('skyborn'); setHash(`resume=${slot}&map=${/^\w+$/.test(d.map) ? d.map : 'riverlands'},${d.seed | 0 || 1}`); } // (world.js reads the map from the address)
   else { if (d === undefined) START.bad = slot; if (asked) setHash(''); if (!location.hash) tab.set('live'); }
 }

@@ -1,7 +1,8 @@
 // HUD: resource bar, selection panel, command card, minimap, health bars, toasts.
 import * as THREE from 'three';
-import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, TECH, AGES, MAX_POP } from './data.js';
+import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, SKY_BUILD, TECH, MAX_POP, ageNames, goods } from './data.js';
 import { ABIL, RANKS, abilsOf } from './game.js';
+import { dropLeft } from './skyborn.js';
 import { picture, portraitSoon, iconHtml, techSymbol, actionSymbol, symbolHtml, symbolUrl } from './icons.js';
 import { TEAM_CSS } from './models.js';
 import { N, SIZE, resources, minimapColors, heightAt, WL, BEASTS } from './world.js';
@@ -13,14 +14,16 @@ navigator.keyboard?.getLayoutMap?.().then(m => HK.forEach((c, i) => { const k = 
 /** A price in little coloured counters; given what you have (T), the ones you can't pay are red. */
 export const costHtml = (c, T) => !c ? '' : ['f', 'w', 'g', 's'].filter(k => c[k]).map(k => `<span class="${k}${T && c[k] > (T[k] || 0) ? ' no' : ''}"><i class="ic ${k}"></i>${c[k]}</span>`).join(' ');
 /** "Need 30 more wood, 20 more gold" */
-export const missing = (T, c) => ['f', 'w', 'g', 's'].filter(k => (c?.[k] || 0) > (T[k] || 0)).map(k => `${Math.ceil(c[k] - (T[k] || 0))} more ${({ f: 'food', w: 'wood', g: 'gold', s: 'stone' })[k]}`).join(', ');
-const TASK = { patrol: 'Patrolling', garrison: 'Running to the Town Hall', repair: 'Repairing', board: 'Boarding ship', unload: 'Sailing to land troops', idle: 'Idle', move: 'Moving', amove: 'Attacking', attack: 'Fighting', follow: 'Following', build: 'Building', farm: 'Farming', return: 'Carrying to storage' };
-const RN = { f: 'food', w: 'wood', g: 'gold', s: 'stone' };
+export const missing = (T, c) => ['f', 'w', 'g', 's'].filter(k => (c?.[k] || 0) > (T[k] || 0)).map(k => `${Math.ceil(c[k] - (T[k] || 0))} more ${RN[k]}`).join(', ');
+const TASK = { patrol: 'Patrolling', garrison: 'Running for shelter', repair: 'Repairing', board: 'Boarding ship', unload: 'Sailing to land troops', idle: 'Idle', move: 'Moving', amove: 'Attacking', attack: 'Fighting', follow: 'Following', build: 'Building', farm: 'Farming', return: 'Carrying to storage' };
+/** What your goods are called (the Skyborn live on ore and energy). */
+export const RN = { ...goods() }; export const useGoods = civ => Object.assign(RN, goods(civ));
 // button names short enough to fit (the full name is in the tooltip and the selection panel)
 const SHORT = { 'Chain Lightning': 'Lightning', Crossbowman: 'Crossbow', 'Royal Guard': 'Guard', Halberdier: 'Halberd', 'Light Cavalry': 'Light Cav', 'Horse Archer': 'H. Archer', 'Fishing Boat': 'Fisher', 'Transport Ship': 'Transport', 'Cannon Galleon': 'Galleon', 'Lumber Camp': 'Lumber', 'Mining Camp': 'Mining', Storehouse: 'Store',
   'Archery Range': 'Range', 'Siege Workshop': 'Siege', Blacksmith: 'Smith', 'Wall Tower': 'W. Tower', Watchtower: 'Tower', 'Bronze Age': 'Bronze', 'Castle Age': 'Castle', 'Town Watch': 'Watch', Wheelbarrow: 'Barrow',
   'Stone Walls': 'St. Walls', 'Castle Walls': 'C. Walls', 'Fortified Hall': 'Fortify', 'Double-Bit Axe': 'Axe', 'Gold Mining': 'Gold Mine', 'Heavy Plough': 'Plough', 'Iron Casting': 'Casting', 'Bodkin Arrows': 'Bodkin',
-  'Chain Mail': 'Chainmail', 'Plate Armour': 'Plate', 'Veteran Infantry': 'Veterans', 'Elite Guard': 'Elite', 'Royal Bowmen': 'R. Bowmen', 'Blast Furnace': 'Furnace', 'Guard Towers': 'Guard Tw.', "Khan's Guard": 'Khan Guard' };
+  'Chain Mail': 'Chainmail', 'Plate Armour': 'Plate', 'Veteran Infantry': 'Veterans', 'Elite Guard': 'Elite', 'Royal Bowmen': 'R. Bowmen', 'Blast Furnace': 'Furnace', 'Guard Towers': 'Guard Tw.', "Khan's Guard": 'Khan Guard',
+  'Mining Robot': 'Robot', 'Hover Tank': 'H. Tank', 'Ore Silo': 'Silo', 'Sentry Gun': 'Sentry', 'Diamond Drills': 'Drills', 'Plasma Drills': 'Drills II', 'Fast Drops': 'Fast Drop', 'Thick Hulls': 'Hulls', 'Heavy Suits': 'Suits', 'Hot Thrusters': 'Thrusters', 'Hard Plates': 'Plates', 'Ceramic Plates': 'Plates II', 'Hot Coils': 'Coils', 'Star Coils': 'Coils II', 'Long Sights': 'Sights', 'Orbital Strike': 'Orbital', 'Stasis Field': 'Stasis' };
 
 const NEAR = 32; // how far the round map of the hero view reaches, in metres
 
@@ -54,6 +57,8 @@ export class HUD {
   }
   /** Sharp lettering: as many dots as the screen has (at most 2 per pixel, 1.5 on Low). */
   resize() { const k = Math.min(devicePixelRatio || 1, this.a.low ? 1.5 : 2); this.ov.width = Math.round(innerWidth * k); this.ov.height = Math.round(innerHeight * k); this.ctx.setTransform(k, 0, 0, k, 0, 0); }
+  /** Your workers by name: 'peasant', 'peasants', 'mining robots' … */
+  folk(n = 2) { const d = this.a.game.stat(0, 'peasant'); return (n === 1 ? d.name : d.plural).toLowerCase(); }
   /** Your villagers who have nothing to do. */
   idle() { return this.a.game.units.filter(u => u.alive && u.team === 0 && u.type === 'peasant' && u.task.type === 'idle' && !u.boarded && !u.possessed); }
   /** A message at the top. Said again while it still stands there, it stays longer and counts up instead of filling the screen
@@ -112,31 +117,33 @@ export class HUD {
     if (e.kind === 'res' && e.bear) { name.textContent = e.hp > 0 ? 'Bear' : 'Bear (hunted)'; desc.textContent = e.hp > 0 ? `Dangerous! It charges anyone who comes close and mauls one hunter at a time. Send a group of peasants, or soldiers, to bring it down (${Math.ceil(e.hp)}/${e.maxHp} health) for lots of meat.` : `${Math.ceil(e.amt)} meat left. Peasants gather it fast.`; return; }
     if (e.kind === 'res' && e.farm) { const n = e.farm === 'cow' ? 'Cow' : 'Sheep'; name.textContent = e.hp > 0 ? n : n + ' (butchered)'; desc.textContent = e.hp > 0 ? `Tame, so it's an easy meal: send a peasant to slaughter it for meat (${Math.ceil(e.hp)}/${e.maxHp} health)${e.farm === 'cow' ? '. Cows can kick!' : '.'}` : `${Math.ceil(e.amt)} meat left. Peasants gather it fast.`; return; }
     if (e.kind === 'res' && e.animal) { name.textContent = e.hp > 0 ? 'Elk' : 'Elk (hunted)'; desc.textContent = e.hp > 0 ? `Send peasants or soldiers to hunt it for meat (${Math.ceil(e.hp)}/${e.maxHp || 8} health). It kicks anyone who strikes it up close, then runs.` : `${Math.ceil(e.amt)} meat left. Peasants gather it fast.`; return; }
+    if (e.kind === 'res' && this.a.game.civ[0].sky) { const ore = e.rt === 'g' || e.rt === 's'; name.textContent = ore ? 'Ore' : { f: 'Berry bush', w: 'Tree' }[e.rt]; desc.textContent = ore ? `${Math.ceil(e.amt)} ore left. Send robots to dig it.` : 'Of no use to robots: they only dig ore.'; return; }
     if (e.kind === 'res') { name.textContent = e.fish ? 'Fish' : { f: 'Berry bush', w: 'Tree', g: 'Gold mine', s: 'Stone quarry' }[e.rt]; desc.textContent = `${Math.ceil(e.amt)} ${RN[e.rt]} left. ` + (e.fish ? 'Fishing boats (from a Dock) can catch it.' : 'Send peasants to gather it.'); return; }
     if (e.kind === 'bld') {
       name.textContent = (e.team ? 'Enemy ' : '') + this.a.game.bldName(e);
       let t = '';
-      if (!e.built) t += ` · Under construction ${Math.floor(e.progress * 100)}%` + (e.team === 0 ? ` · ${e.nb || 0} builder${e.nb === 1 ? '' : 's'}` : '');
-      else if (e.team === 0 && e.queue[0]?.t >= 1 && !e.queue[0].tech && this.a.game.full(0)) t += this.a.game.T[0].cap >= MAX_POP ? ` · Waiting: all ${MAX_POP} places are taken` : ' · Waiting for room: build a House';
-      else if (e.cargo?.length) t += ` · ${e.cargo.length} peasants sheltering`;
+      if (!e.built && e.d.sky) t += ` · ${e.team ? 'Coming down from the sky' : `Lands in ${Math.ceil(dropLeft(this.a.game, e))} s`}`;
+      else if (!e.built) t += ` · Under construction ${Math.floor(e.progress * 100)}%` + (e.team === 0 ? ` · ${e.nb || 0} builder${e.nb === 1 ? '' : 's'}` : '');
+      else if (e.team === 0 && e.queue[0]?.t >= 1 && !e.queue[0].tech && this.a.game.full(0)) t += this.a.game.T[0].cap >= MAX_POP ? ` · Waiting: all ${MAX_POP} places are taken` : this.a.game.civ[0].sky ? ' · Waiting for room: call down a Reactor' : ' · Waiting for room: build a House';
+      else if (e.cargo?.length) t += ` · ${e.cargo.length} ${this.folk(e.cargo.length)} sheltering`;
       else if (e.type === 'farm') t += ` · ${Math.ceil(e.food)} food left`;
       else if (e.d.desc) t += ` · ${e.d.desc}`;
       desc.textContent = t.slice(3);
-      if (e.team === 0) this.row(e.queue.map(it => ({ id: it, ic: it.tech ? 't:' + it.tech : 'u:' + it.type, x: 1, on: () => { const i = e.queue.indexOf(it); if (i < 0) return; this.a.game.cancelTrain(e, i); this.a.toast(`${it.tech ? TECH[it.tech].name : UD[it.type].name} cancelled, resources returned.`, 2); } })), e.queue[0] ? Math.min(1, e.queue[0].t) : 0);
+      if (e.team === 0) this.row(e.queue.map(it => ({ id: it, ic: it.tech ? 't:' + it.tech : 'u:' + it.type, x: 1, on: () => { const i = e.queue.indexOf(it); if (i < 0) return; this.a.game.cancelTrain(e, i); this.a.toast(`${it.tech ? TECH[it.tech].name : this.a.game.stat(0, it.type).name} cancelled, resources returned.`, 2); } })), e.queue[0] ? Math.min(1, e.queue[0].t) : 0);
       return;
     }
     if (sel.length === 1) {
       name.textContent = (e.team ? 'Enemy ' : '') + (e.vet ? RANKS[e.vet] + ' ' : '') + e.d.name + (e.vet ? ' ' + '★'.repeat(e.vet) : '');
       let t = (e.kills ? ` · ${e.kills} kill${e.kills > 1 ? 's' : ''}` : '');
-      if (e.morale !== undefined && e.d.acq && !e.d.hero && !e.d.ship) t += e.routed ? ' · FLEEING!' : ` · Morale ${Math.round(e.morale)}%` + (e.inspired ? ' (inspired)' : '');
+      if (e.morale !== undefined && e.d.acq && !e.d.hero && !e.d.ship && !e.d.mech) t += e.routed ? ' · FLEEING!' : ` · Morale ${Math.round(e.morale)}%` + (e.inspired ? ' (inspired)' : '');
       if (e.team === 0) { let task = TASK[e.task.type] || ''; if (e.task.type === 'gather') task = e.task.res.fish ? 'Fishing' : e.task.res.animal ? (e.task.res.hp > 0 ? 'Hunting' : 'Gathering meat') : `Gathering ${RN[e.task.res.rt]}`; if (e.cargo) task += ` · carrying ${e.cargo.length}/${e.d.carry} troops`; t += ` · ${task}`; if (e.carry) t += ` (carrying ${e.carry.amt | 0} ${RN[e.carry.rt]})`; }
       desc.textContent = t.slice(3); return;
     }
     const counts = {}; for (const u of sel) counts[u.type] = (counts[u.type] || 0) + 1;
     name.textContent = `${sel.length} units`;
     this.row(Object.entries(counts).map(([k, n]) => ({ id: k, ic: 'u:' + k, n, on: () => this.a.select(this.a.sel.filter(u => u.type === k)) }))); // tap one = only those
-    const mil = sel.filter(u => u.morale !== undefined && u.d.acq && !u.d.hero), fl = mil.filter(u => u.routed).length;
-    desc.textContent = (Object.keys(counts).length < 2 ? UD[e.type].plural : 'Mixed group') + (mil.length ? ` · Morale ${Math.round(mil.reduce((s, u) => s + u.morale, 0) / mil.length)}%` + (fl ? ` · ${fl} fleeing` : '') : '');
+    const mil = sel.filter(u => u.morale !== undefined && u.d.acq && !u.d.hero && !u.d.mech), fl = mil.filter(u => u.routed).length;
+    desc.textContent = (Object.keys(counts).length < 2 ? e.d.plural : 'Mixed group') + (mil.length ? ` · Morale ${Math.round(mil.reduce((s, u) => s + u.morale, 0) / mil.length)}%` + (fl ? ` · ${fl} fleeing` : '') : '');
   }
   /** Small pictures under the name: what a building is training (tap to cancel), or who is in the group (tap to pick only those). Rebuilt only when they change, so a tap is never lost. */
   row(items, k = 0) {
@@ -176,24 +183,28 @@ export class HUD {
     const T = g.T[0], touch = a.isTouch;
     const mine = sel.filter(e => e.alive !== false && e.team === 0);
     const short = n => SHORT[n] || n;
-    const ageName = n => AGES[n].replace(' Age', '');
+    const AN = ageNames(g.civKeys[0]), sky = !!g.civ[0].sky, ageName = n => AN[n], req_ = n => `Requires ${sky ? AN[n] : 'the ' + AN[n]}.`; // ("Requires the Iron Age.")
     const back = () => btns.unshift({ grp: 'Back', label: 'Back', sub: 'back', on: () => { this.page = null; } }); // first, so it is never cut off
     // what kind of thing is selected decides the panel; pages keep it to 10 buttons
     if (a.pending) { /* the panel steps aside: the bar at the bottom says what to do, and has the ✕ */ }
     else if (!mine.length && sel[0]?.kind === 'res' && !sel[0].fish && g.mode !== 'battle') {
       const r = sel[0];
-      for (const n of [1, 3, 5]) btns.push({ grp: 'Send', label: `+${n}`, sub: n === 1 ? 'peasant' : 'peasants', on: () => { const k = g.sendPeasants(0, r, n); if (k || g.farT !== g.time) a.toast(k ? `${k} peasant${k > 1 ? 's' : ''} sent.` : 'No free peasants.', 1.5); } });
+      if (!sky || r.rt === 'g' || r.rt === 's') for (const n of [1, 3, 5]) btns.push({ grp: 'Send', label: `+${n}`, sub: sky ? (n === 1 ? 'robot' : 'robots') : n === 1 ? 'peasant' : 'peasants', on: () => { const k = g.sendPeasants(0, r, n); if (k || g.farT !== g.time) a.toast(k ? `${k} ${this.folk(k)} sent.` : `No free ${this.folk()}.`, 1.5); } });
     } else if (mine.length && mine[0].kind === 'unit') {
       const peas = mine.filter(u => u.type === 'peasant'), mil = mine.filter(u => u.type !== 'peasant' && !u.d.ship), ships = mine.filter(u => u.d.ship);
       if (peas.length && g.mode !== 'battle' && (this.page === 'eco' || this.page === 'mil' || this.page === 'def')) {
         for (const t of { eco: BUILD_ECO, mil: BUILD_MIL, def: BUILD_DEF }[this.page]) {
           const d = BD[t], req = d.req && !g.has(0, d.req), old = !g.ageOK(0, d);
           const most = t === 'house' && T.cap >= MAX_POP, have = d.one && g.blds.some(b => b.alive && b.team === 0 && b.type === t);
-          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : req ? 'needs ' + short(BD[d.req].name) : most ? 'at the limit' : costHtml(d.cost, T), dis: old || req || most || have || !g.afford(0, d.cost), why: most ? `You have room for ${MAX_POP} people already: that is the most a town can hold.` : have ? 'You already have one.' : old ? `Requires the ${AGES[d.age]}.` : req ? `Requires ${/^[AEIO]/.test(BD[d.req].name) ? 'an' : 'a'} ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
+          btns.push({ grp: 'Build ' + { eco: 'economy', mil: 'military', def: 'defences' }[this.page], ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) : req ? 'needs ' + short(BD[d.req].name) : most ? 'at the limit' : costHtml(d.cost, T), dis: old || req || most || have || !g.afford(0, d.cost), why: most ? `You have room for ${MAX_POP} people already: that is the most a town can hold.` : have ? 'You already have one.' : old ? req_(d.age) : req ? `Requires ${/^[AEIO]/.test(BD[d.req].name) ? 'an' : 'a'} ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
         }
         back();
       } else {
-        if (peas.length && g.mode !== 'battle') {
+        if (peas.length && sky && g.mode !== 'battle') {
+          this.callDown(btns, T, short);
+          btns.push({ grp: 'Orders', label: 'Dig ore', sub: 'nearest', on: () => { let k = 0; for (const u of peas) { const r = g.nearestRes(u.x, u.z, 'g', 60, false, u) || g.nearestRes(u.x, u.z, 's', 60, false, u); if (r) { g.gather(u, r); k++; } } if (!k) a.toast('No ore nearby.', 1.5); } }, { grp: 'Orders', label: 'Repair', sub: 'pick one', on: () => a.setPending({ type: 'repair' }) });
+          if (peas.some(u => u.carry)) btns.push({ grp: 'Orders', label: 'Return', sub: 'ore', on: () => { for (const u of peas) if (u.carry) g.setTask(u, { type: 'return', back: u.task.type === 'gather' ? u.task : u.task.back }); } });
+        } else if (peas.length && g.mode !== 'battle') {
           const go = rt => () => { let k = 0; for (const u of peas) { const r = rt === 'f' ? (g.blds.find(b => b.alive && b.built && b.team === 0 && b.type === 'farm' && (!b.farmer || !b.farmer.alive || b.farmer.task.b !== b)) || g.nearestRes(u.x, u.z, 'f', 60)) : g.nearestRes(u.x, u.z, rt, 70); if (r) { if (r.kind === 'bld') g.farm(u, r); else g.gather(u, r); k++; } } if (!k) a.toast('None nearby.', 1.5); };
           const hunt = () => { let k = 0, prey = null; for (const u of peas) { const r = g.huntTarget(u.x, u.z); if (r) { g.hunt(u, r); k++; prey = prey || r; } } if (!k) { a.toast('No animals to hunt nearby. Elk roam the woods; sheep and cows graze behind your Town Hall.', 3); return; } a.showMarker?.(prey.x, prey.z, 0x9dff8a, prey); a.speak?.(peas[0], 'gather'); a.toast(`${k} peasant${k > 1 ? 's' : ''} hunting.`, 1.5); };
           btns.push({ grp: 'Gather', label: 'Food', sub: 'gather', on: go('f') }, { grp: 'Gather', label: 'Hunt', sub: 'animals', on: hunt, tip: 'Hunt the nearest elk, fox or farm animal, then the next one. Bears, wolves and boars fight back: send soldiers for those.' }, { grp: 'Gather', label: 'Wood', sub: 'chop', on: go('w') }, { grp: 'Gather', label: 'Gold', sub: 'mine', on: go('g') }, { grp: 'Gather', label: 'Stone', sub: 'quarry', on: go('s') });
@@ -206,10 +217,10 @@ export class HUD {
           btns.push({ grp: 'Orders', label: 'Patrol', sub: 'pick point', on: () => a.setPending({ type: 'patrol' }) });
           const st = (mil[0] || ships[0]).stance || 'aggressive', next = { aggressive: 'defensive', defensive: 'hold', hold: 'aggressive' }[st];
           btns.push({ grp: 'Orders', label: { aggressive: 'Aggressive', defensive: 'Defensive', hold: 'Hold' }[st], sub: 'stance &#8635;', on: () => { g.setStance([...mil, ...ships], next); a.toast(`Stance: ${next === 'hold' ? 'hold ground (no chasing)' : next === 'defensive' ? 'defensive (chase a little, then return)' : 'aggressive (chase enemies)'}.`, 2); } });
-          const hero = mil.find(u => u.d.hero), hg = hero?.d.magic ? 'Wizard' : 'Commander';
-          if (hero && !hero.d.magic) btns.push({ grp: hg, label: hero.d.horse ? 'Dismount' : 'Mount', sub: 'horse', on: () => g.setMount(hero, !hero.d.horse) });
+          const hero = mil.find(u => u.d.hero), hg = hero?.d.name;
+          if (hero && (hero.type === 'hero' || hero.type === 'herohorse')) btns.push({ grp: hg, label: hero.d.horse ? 'Dismount' : 'Mount', sub: 'horse', on: () => g.setMount(hero, !hero.d.horse) });
           if (hero) for (const k of abilsOf(hero)) { const ab = ABIL[k], left = Math.ceil(g.abilityLeft(hero, k)); btns.push({ grp: hg, label: ab.name, sub: '', left, dis: left > 0, why: `${ab.name} is recharging (${left}s).`, tip: ab.desc, on: () => (a.useAbility ? a.useAbility(hero, k) : g.useAbility(hero, k)) }); }
-          if (g.hero?.alive && mil.length && !mil.includes(g.hero)) btns.push({ grp: 'Orders', label: 'Follow', sub: 'commander', on: () => { g.heed(mil).forEach((u, i) => { const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5; g.setTask(u, { type: 'follow', leader: g.hero, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } }); }); } });
+          if (g.hero?.alive && mil.length && !mil.includes(g.hero)) btns.push({ grp: 'Orders', label: 'Follow', sub: g.hero.d.name.toLowerCase(), on: () => { g.heed(mil).forEach((u, i) => { const row = Math.floor(i / 6) + 1, col = (i % 6) - 2.5; g.setTask(u, { type: 'follow', leader: g.hero, off: { a: Math.atan2(col * 1.2, row * 1.4), d: Math.hypot(col * 1.2, row * 1.4) } }); }); } });
         }
         const tr = ships.find(u => u.d.carry);
         if (tr) { btns.push({ grp: 'Ship', label: 'Unload', sub: 'pick shore', on: () => a.setPending({ type: 'unload', ship: tr }) }); btns.push({ grp: 'Ship', label: 'Land', sub: 'here', on: () => g.unloadAt(tr, tr.x, tr.z) }); }
@@ -223,22 +234,25 @@ export class HUD {
       }
     } else if (mine.length && mine[0].kind === 'bld') {
       const b = mine[0];
-      if (b.built) {
+      if (b.built && this.page === 'sky') { this.callDown(btns, T, short); back(); }
+      else if (b.built) {
+        if (sky && b.type === 'hall') max = 12;
         for (const t of g.trainsFor(b)) {
           const d = g.stat(0, t), n = b.queue.filter(q => q.type === t).length, old = !g.ageOK(0, d);
-          btns.push({ grp: 'Train', ic: 'u:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) + ' Age' : costHtml(d.cost, T), dis: old || !g.afford(0, d.cost) || b.queue.length >= 5, why: old ? `Requires the ${AGES[d.age]}.` : b.queue.length >= 5 ? 'The queue is full (5).' : null, badge: n || '', on: () => { const r = g.train(b, t); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'full') a.toast('Queue is full.', 2); this.updateSel(); }, tip: d.desc });
+          btns.push({ grp: 'Train', ic: 'u:' + t, cost: d.cost, label: short(d.name), sub: old ? ageName(d.age) : costHtml(d.cost, T), dis: old || !g.afford(0, d.cost) || b.queue.length >= 5, why: old ? req_(d.age) : b.queue.length >= 5 ? 'The queue is full (5).' : null, badge: n || '', on: () => { const r = g.train(b, t); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'full') a.toast('Queue is full.', 2); this.updateSel(); }, tip: d.desc });
         }
         for (const k of g.techsFor(b)) {
           const t = TECH[k], old = (t.age || 0) > T.age;
-          btns.push({ grp: 'Research', ic: 't:' + k, cost: t.cost, label: short(t.name), sub: old ? ageName(t.age) + ' Age' : costHtml(t.cost, T), dis: old || !g.afford(0, t.cost) || b.queue.length >= 5, why: old ? `Requires the ${AGES[t.age]}.` : null, tech: 1, on: () => { const r = g.research(b, k); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'no') a.toast('Already advancing.', 2); this.updateSel(); }, tip: t.desc });
+          btns.push({ grp: 'Research', ic: 't:' + k, cost: t.cost, label: short(t.name), sub: old ? ageName(t.age) : costHtml(t.cost, T), dis: old || !g.afford(0, t.cost) || b.queue.length >= 5, why: old ? req_(t.age) : null, tech: 1, on: () => { const r = g.research(b, k); if (r === 'cost') a.toast('Not enough resources.', 2); else if (r === 'no') a.toast('Already advancing.', 2); this.updateSel(); }, tip: t.desc });
         }
-        if (b.type === 'hall' && g.mode !== 'battle') { const pc = g.stat(0, 'peasant').cost, n = Math.min(5, 5 - b.queue.length), c5 = { f: (pc.f || 0) * Math.max(1, n) }; btns.push({ grp: 'Train', cost: c5, label: 'Peasant ×5', sub: costHtml(c5, T), dis: n <= 0 || !g.afford(0, c5), why: n <= 0 ? 'The queue is full (5).' : null, on: () => { let k = 0; for (let i = 0; i < n; i++) if (g.train(b, 'peasant') === 'ok') k++; a.toast(`${k} peasant${k === 1 ? '' : 's'} queued.`, 1.5); this.updateSel(); } }); }
+        if (b.type === 'hall' && g.mode !== 'battle') { const pc = g.stat(0, 'peasant').cost, n = Math.min(5, 5 - b.queue.length), c5 = { f: (pc.f || 0) * Math.max(1, n) }; btns.push({ grp: 'Train', cost: c5, label: sky ? 'Robot ×5' : 'Peasant ×5', sub: costHtml(c5, T), dis: n <= 0 || !g.afford(0, c5), why: n <= 0 ? 'The queue is full (5).' : null, on: () => { let k = 0; for (let i = 0; i < n; i++) if (g.train(b, 'peasant') === 'ok') k++; a.toast(`${k} ${this.folk(k)} queued.`, 1.5); this.updateSel(); } }); }
         if (b.d.market && g.mode !== 'battle') for (const rt of ['f', 'w', 's']) {
           const nm = { f: 'Food', w: 'Wood', s: 'Stone' }[rt], pb = g.tradePrice(0, rt, true), ps = g.tradePrice(0, rt, false);
           btns.push({ grp: 'Trade', cost: { g: pb }, label: `Buy ${nm}`, sub: `100 for <i class="ic g"></i>${pb}`, dis: T.g < pb, on: () => { g.trade(0, rt, true); a.sfx?.('gold'); } });
           btns.push({ grp: 'Trade', cost: { [rt]: 100 }, label: `Sell ${nm}`, sub: `100 → <i class="ic g"></i>${ps}`, dis: (T[rt] || 0) < 100, on: () => { g.trade(0, rt, false); a.sfx?.('gold'); } });
         }
-        if (b.type === 'hall' && g.mode !== 'battle') btns.push({ grp: 'Actions', label: T.bell ? 'All Clear' : 'Bell', sub: 'hide all', badge: b.cargo?.length || '', on: () => { const n = g.ringBell(0); a.toast(n < 0 ? 'All clear! Back to work.' : n ? `${n} peasants run for the Town Hall!` : 'No peasants nearby.', 2); } });
+        if (sky && b.type === 'hall') btns.push({ grp: 'Build', label: 'Call down', sub: 'build &#9654;', on: () => { this.page = 'sky'; } });
+        if (b.type === 'hall' && g.mode !== 'battle') btns.push({ grp: 'Actions', label: T.bell ? 'All Clear' : 'Bell', sub: 'hide all', badge: b.cargo?.length || '', on: () => { const n = g.ringBell(0); a.toast(n < 0 ? 'All clear! Back to work.' : n ? `${n} ${this.folk(n)} run for the ${b.d.name}!` : `No ${this.folk()} nearby.`, 2); } });
         if (b.d.trains) btns.push({ grp: 'Actions', label: 'Rally', sub: 'point', on: () => a.setPending({ type: 'rally', b }) });
       }
       if (b.type !== 'hall' || g.blds.filter(o => o.alive && o.team === 0 && o.type === 'hall').length > 1) btns.push({ grp: 'Actions', label: this.confirmDel === b.id ? 'Sure?' : 'Demolish', sub: this.confirmDel === b.id ? (touch ? 'tap again' : 'click again') : '', ask: this.confirmDel === b.id, on: () => { if (this.confirmDel === b.id) { g.demolish(b); a.select([]); this.confirmDel = null; } else { this.confirmDel = b.id; setTimeout(() => { this.confirmDel = null; }, 3000); } } });
@@ -262,6 +276,14 @@ export class HUD {
     }
     btns.forEach((b, i) => this.paint(this.els[i], b));
   }
+  /** The buildings the Skyborn can call down (from a robot's panel or the Command Ship's page). */
+  callDown(btns, T, short) {
+    const a = this.a, g = a.game, AN = ageNames(g.civKeys[0]);
+    for (const t of SKY_BUILD) {
+      const d = BD[t], old = !g.ageOK(0, d), req = d.req && !g.has(0, d.req), n = d.max ? g.blds.filter(b => b.alive && b.team === 0 && b.type === t).length : 0, most = !!d.max && n >= d.max;
+      btns.push({ grp: 'Call down', ic: 'b:' + t, cost: d.cost, label: short(d.name), sub: old ? AN[d.age] : req ? 'needs ' + short(BD[d.req].name) : most ? 'at the limit' : costHtml(d.cost, T), dis: old || req || most || !g.afford(0, d.cost), why: most ? `You have ${d.max} already: that is the most you can run.` : old ? `Requires ${AN[d.age]}: the ★ button in the Command Ship.` : req ? `Requires a ${BD[d.req].name}.` : null, on: () => { a.startPlace(t); this.page = null; }, tip: d.desc });
+    }
+  }
   /** Write what changed onto a button: name, price, whether it can be used, the red counter, the seconds left. */
   paint(el, b) {
     const w = el.was, set = (k, v, fn) => { if (w[k] !== v) { w[k] = v; fn(v); } };
@@ -271,7 +293,7 @@ export class HUD {
     set('badge', b.badge || '', v => extra('q', v)); set('left', b.left || '', v => extra('left', v));
   }
   /** Have the pictures for the build pages and the Town Hall drawn before anyone opens them. */
-  prep() { const g = this.a.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); if (g.mode !== 'battle') for (const k of [...[...BUILD_ECO, ...BUILD_MIL, ...BUILD_DEF].map(t => 'b:' + t), ...(h ? g.trainsFor(h) : []).map(t => 'u:' + t)]) portraitSoon(k, 0, g.civKeys[0], g.look(0), true); }
+  prep() { const g = this.a.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); if (g.mode !== 'battle') for (const k of [...(g.civ[0].sky ? SKY_BUILD : [...BUILD_ECO, ...BUILD_MIL, ...BUILD_DEF]).map(t => 'b:' + t), ...(h ? g.trainsFor(h) : []).map(t => 'u:' + t)]) portraitSoon(k, 0, g.civKeys[0], g.look(0), true); }
   /** The small picture on a button: a portrait of the unit/building, or a drawn symbol. */
   pic(b) {
     const g = this.a.game;
@@ -359,7 +381,7 @@ export class HUD {
     const zoomK = Math.max(.6, Math.min(1.2, 30 / this.a.rts.dist));
     for (const u of g.units) {
       if (!u.alive || u.fowHidden || (!u.selected && u.hp >= u.maxHp)) continue;
-      const p = scr(u.x, u.y + (u.d.horse ? 3.0 : 2.1) * u.scale + (u.air ? u.air + 1 : 0), u.z); if (!p) continue;
+      const p = scr(u.x, u.y + (u.d.horse ? 3.0 : 2.1) * u.scale + (u.air ? u.air + 1 : u.d.hover || 0), u.z); if (!p) continue;
       if (u.vet) { c.font = `${Math.round(10 * zoomK + 2)}px sans-serif`; c.textAlign = 'center'; c.fillStyle = '#ffd34a'; c.fillText('★'.repeat(u.vet), p[0], p[1] - 3); }
       const f = u.hp / u.maxHp; bar(p[0], p[1], 24 * zoomK * (u.d.hero ? 1.5 : 1), f, u.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a');
     }
@@ -370,8 +392,9 @@ export class HUD {
       const w = 50 * zoomK;
       if (!b.built) {
         if (b.d.wall && !b.d.gate && !b.selected) { if (b.progress > 0) bar(p[0], p[1], w * .5, b.progress, '#ffd56a'); continue; } // wall/fence pieces: just a small bar once work starts, no label each
-        const bw = Math.max(w, 64); bar(p[0], p[1], bw, b.progress, '#ffd56a');
-        if (b.team === 0) {
+        const bw = Math.max(w, 64); bar(p[0], p[1], bw, b.progress, b.d.sky ? '#5fe0f4' : '#ffd56a');
+        if (b.team === 0 && b.d.sky) { const txt = `Lands in ${Math.ceil(dropLeft(g, b))} s`; c.font = 'bold 12.5px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(txt, p[0], p[1] - 4); c.fillStyle = '#c4f6ff'; c.fillText(txt, p[0], p[1] - 4); }
+        else if (b.team === 0) {
           const nb = b.nb || 0, left = nb ? Math.ceil((1 - b.progress) * b.d.time / nb / (g.civ[0].build || 1)) : 0;
           const txt = `${Math.floor(b.progress * 100)}% · ` + (nb ? `${nb} builder${nb > 1 ? 's' : ''} · ${left}s` : 'no builders');
           c.font = 'bold 12.5px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)'; c.strokeText(txt, p[0], p[1] - 4);
@@ -381,7 +404,7 @@ export class HUD {
       else { const f = b.hp / b.maxHp; bar(p[0], p[1], w, f, b.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a'); }
       if (b.team === 0 && b.queue.length) { const q = b.queue[0], r = (q.t >= 1 && b.queue.find(o => o.tech)) || q; bar(p[0], p[1] + 6, w, Math.min(1, r.t), '#8ab4ff'); } // (while somebody waits for a House, the research behind him runs)
     }
-    const now = performance.now(), RC = { f: '#ffd27a', w: '#e8b07c', g: '#ffe24a', s: '#e2ded4' }, RW = { f: 'food', w: 'wood', g: 'gold', s: 'stone' };
+    const now = performance.now(), RC = { f: '#ffd27a', w: '#e8b07c', g: g.civ[0].sky ? '#7ff0ff' : '#ffe24a', s: '#e2ded4' }, RW = RN;
     this.floats = this.floats.filter(f => now - f.t < 1500);
     c.font = 'bold 14px Georgia, serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)';
     c.textAlign = 'left';

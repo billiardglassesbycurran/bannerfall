@@ -176,7 +176,7 @@ P.customProgramCacheKey = function () { return this._userObc ? this._userObc.toS
 
 /** Sight range (cells) by unit/building. */
 export function sightOf(e) {
-  if (e.kind === 'bld') return e.type === 'outpost' ? 21 : e.type === 'tower' ? 14 : e.size / 2 + (e.type === 'hall' ? 9 : 5);
+  if (e.kind === 'bld') return e.type === 'outpost' ? 21 : e.type === 'sentry' ? 15 : e.type === 'tower' ? 14 : e.size / 2 + (e.type === 'hall' ? 9 : 5);
   const d = e.d; if (d.hero) return 13; if (e.type === 'lightcav') return 16; if (e.type === 'peasant') return 7;
   return (d.acq || 6) + (d.horse ? 4 : 2);
 }
@@ -220,7 +220,7 @@ export class FogOfWar {
     this.shift(); if (this.fresh) this.paint(this.seen, 0);
     this.paint(this.vis, 1); if (jump) this.shift();
     tex.needsUpdate = true;
-    for (const b of g.blds) if (b.alive && b.team !== 0) { const v = this.explored(b.x, b.z); b.mesh.visible = v; if (b.scaffold) b.scaffold.visible = v; b.fowHidden = !v; }
+    for (const b of g.blds) if (b.alive && b.team !== 0) { const v = this.explored(b.x, b.z); b.mesh.visible = v && (b.built || !b.d.sky); if (b.scaffold) b.scaffold.visible = v; b.fowHidden = !v; }
     for (const r of this.fresh ? this.things : this.beasts) r.fowHidden = data[((r.z | 0) * S + (r.x | 0)) * 4] < SHOW * 255; // (as drawn: see SHOW)
     this.fresh = false;
   }

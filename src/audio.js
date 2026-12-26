@@ -6,12 +6,12 @@ const MUSIC = { menu: ['menu'], calm: ['calm_0', 'calm_1', 'calm_2'], war: ['war
 // How much every track is turned up or down (measured: the peaceful ones were up to 8 dB louder than the battle ones).
 const TRACK = { menu: 2.2, calm_0: .6, calm_1: .27, calm_2: .42, war_0: 1.05, war_1: 1.3, war_2: 1.15 };
 const LAYER = { cannon: 1, boom: 1, collapse: 1 }; // recorded clip + the generated low rumble underneath
-const SFX_RATE = { arrow: [.9, 1.15], clang: [.92, 1.1], thud: [.9, 1.1], chop: [.9, 1.12], knock: [.9, 1.12], stone: [.9, 1.1], step: [.9, 1.12], hoof: [.92, 1.1], stomp: [.9, 1.08], pulse: [.95, 1.06], surge: [.92, 1.08], servo: [.94, 1.1], fall: [.88, 1.08], thunk: [.88, 1.15], swing: [.93, 1.08], victory: [1, 1], defeat: [1, 1], bells: [1, 1], toll: [1, 1] };
+const SFX_RATE = { arrow: [.9, 1.15], clang: [.92, 1.1], thud: [.9, 1.1], chop: [.9, 1.12], knock: [.9, 1.12], stone: [.9, 1.1], step: [.9, 1.12], hoof: [.92, 1.1], stomp: [.9, 1.08], pulse: [.95, 1.06], surge: [.92, 1.08], servo: [.94, 1.1], drop: [.97, 1.03], charge: [1, 1], strike: [.98, 1.02], stasis: [1, 1], rifle: [.94, 1.07], fall: [.88, 1.08], thunk: [.88, 1.15], swing: [.93, 1.08], victory: [1, 1], defeat: [1, 1], bells: [1, 1], toll: [1, 1] };
 // How loud each sound should be (dB; the rest: -19), and the least time between two of the same name (s; the rest: .15).
 const LOUD = { clang: -18, crash: -15, bite: -19, growl: -17, wing: -21, thud: -18, fall: -17, thunk: -20, arrow: -21, chop: -20, knock: -20, stone: -20, click: -26, gold: -22, heavy: -17, parry: -14, kick: -15, dodge: -20, cast: -17, step: -20,
-  horn: -15, fanfare: -14, victory: -13, defeat: -14, toll: -15, bells: -17, ready: -20, deny: -22, thunder: -13, cannon: -13, boom: -13, collapse: -14, breath: -15, whoosh: -16, zap: -17, pulse: -14, surge: -14, stomp: -19, servo: -21, splash: -18, animal: -24, voice: -14 };
+  horn: -15, fanfare: -14, victory: -13, defeat: -14, toll: -15, bells: -17, ready: -20, deny: -22, thunder: -13, cannon: -13, boom: -13, collapse: -14, breath: -15, whoosh: -16, zap: -17, pulse: -14, surge: -14, rifle: -20, drop: -17, touchdown: -14, charge: -19, strike: -12, missile: -17, stasis: -17, jet: -20, beam: -27, chirp: -25, radio: -24, stomp: -19, servo: -21, splash: -18, animal: -24, voice: -14 };
 const DUCK = { horn: 1.2, fanfare: 1.3, victory: 4.2, defeat: 3.4, toll: 2, bells: 5, thunder: 1.5 }; // the music steps back for these (s)
-const GAP = { thunder: 3, crash: .25, bite: .1, growl: .8, wing: .5, zap: .06, pulse: .06, surge: .07, stomp: .11, servo: .4, clang: .05, thud: .05, arrow: .07, knock: .09, chop: .09, click: .02, swing: .06, heavy: .1, step: .09, hoof: .07, fall: .12, thunk: .06, horn: 1.5, fanfare: 1.5, ready: .4, deny: .12 };
+const GAP = { thunder: 3, crash: .25, bite: .1, growl: .8, wing: .5, zap: .06, pulse: .06, surge: .07, rifle: .07, drop: .8, touchdown: .3, jet: .12, beam: .3, chirp: .4, radio: .5, stomp: .11, servo: .4, clang: .05, thud: .05, arrow: .07, knock: .09, chop: .09, click: .02, swing: .06, heavy: .1, step: .09, hoof: .07, fall: .12, thunk: .06, horn: 1.5, fanfare: 1.5, ready: .4, deny: .12 };
 /** Evens out a clip once, when it is loaded: buf.g brings its loudest fifth of a second to the loudness its name should have
  *  (rumble below 200 Hz left out: a phone cannot play it, and the ear hardly counts it). */
 function even(buf, name) {
@@ -226,6 +226,17 @@ export class Sound {
       case 'cannon': this.burst(t, .7, .9, 'lowpass', 1800, .6, out, 90); this.tone('sine', 62, t, .55, .7, out, 34); this.burst(t + .02, .3, .12, 'highpass', 2500, .5, out); break;
       case 'thunder': this.burst(t, .6, 2.6, 'lowpass', 500, .4, out, 60); this.tone('sine', 40, t + .05, .4, 2, out); break;
       case 'pulse': case 'zap': this.tone('sine', 1400 * r, t, .1, .14, out, 420); this.burst(t, .08, .12, 'bandpass', 2600, 2, out, 1200); break; // a magic bolt
+      case 'rifle': for (const d of [0, .075, .15]) { this.tone('sine', 1900 * r, t + d, .09, .06, out, 240); this.burst(t + d, .16, .05, 'highpass', 1500, .7, out); } break; // (the Skyborn, Skyfall)
+      case 'drop': this.burst(t, .3, 3.2, 'lowpass', 300, .6, out, 1600); this.tone('sine', 1300, t, .03, 3, out, 420); break;
+      case 'touchdown': this.burst(t, .7, .5, 'lowpass', 900, .6, out, 90); this.tone('sine', 90, t, .5, .5, out, 40); this.burst(t + .3, .12, .5, 'highpass', 2500, .6, out); break;
+      case 'charge': this.tone('sine', 180, t, .14, 1.25, out, 1150); this.tone('triangle', 270, t, .06, 1.25, out, 1700); break;
+      case 'strike': this.burst(t, .7, 1.2, 'lowpass', 2400, .6, out, 90); this.tone('sine', 120, t, .5, 1, out, 36); this.tone('sawtooth', 88, t, .1, .6, out); break;
+      case 'missile': this.burst(t, .35, .8, 'bandpass', 900, .8, out, 3200); this.tone('sine', 200, t, .2, .15, out, 80); break;
+      case 'stasis': for (const f of [523, 784, 1175, 1760]) this.tone('sine', f * 1.4, t, .06, 1.2, out, f); break;
+      case 'jet': this.burst(t, .28, .5, 'bandpass', 700, .6, out, 300); break;
+      case 'beam': this.tone('sawtooth', 220 * r, t, .03, .3, out); this.burst(t, .05, .3, 'highpass', 3500, .7, out); break;
+      case 'chirp': this.tone('sine', 950 * r, t, .07, .07, out, 1350 * r); this.tone('sine', 1500 * r, t + .09, .07, .07, out, 1150 * r); break;
+      case 'radio': this.burst(t, .08, .05, 'bandpass', 1800, .8, out); this.tone('sine', 1180, t + .06, .05, .06, out); this.tone('sine', 1570, t + .14, .05, .06, out); break;
       case 'whoosh': this.burst(t, .3, .55, 'bandpass', 500, 1.2, out, 1800); this.tone('sine', 140, t, .12, .5, out, 260); break; // a fireball on its way
       case 'surge': case 'boom': this.burst(t, .55, .8, 'lowpass', 1400, .6, out, 110); this.tone('sine', 75, t, .4, .6, out, 40); break; // the fireball bursts
       case 'freeze': for (const [f, a] of [[2100, .07], [3150, .05], [4700, .04]]) this.tone('sine', f * r, t, a, .6, out, f * .7); this.burst(t, .22, .5, 'highpass', 4000, .7, out); break; // ice cracking outward

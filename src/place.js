@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { N, WL, blocked, heightAt } from './world.js';
 import { bldAt } from './game.js';
 import { BD } from './data.js';
+import { dropWhy } from './skyborn.js';
 
 // Two looks per colour: the built-in shapes carry their own colours per corner, the loaded models have none (asking for them would draw those black).
 const MATS = [[0x86ec90, 0x0f5a18, .58], [0xff7460, 0x7a1208, .62]].map(([color, emissive, opacity]) => [true, false].map(vertexColors =>
@@ -14,7 +15,7 @@ export function paintGhost(obj, ok) {
 }
 
 const onWall = t => t === 'gate' || t === 'walltower'; // these may also replace a piece of your own wall
-export const spotOK = (g, type, cx, cz) => g.canPlace(type, cx, cz) || (onWall(type) && !!g.gateSpot(0, cx, cz));
+export const spotOK = (g, type, cx, cz) => (g.canPlace(type, cx, cz) && !(BD[type].sky && dropWhy(g, 0, type, cx, cz))) || (onWall(type) && !!g.gateSpot(0, cx, cz));
 /** The allowed spot nearest to (cx, cz), at most `far` squares away, that the player can see (seen(x, z) of its middle). Gates look for your wall first. */
 export function freeSpot(g, type, cx, cz, far, seen) {
   const s = BD[type].size;
@@ -37,7 +38,8 @@ export function whyNot(g, type, cx, cz) {
     const k = bldAt[z * N + x] ? 'A building is' : v === 2 ? 'Trees are' : v === 3 ? 'Rocks are' : v === 6 ? 'Berry bushes are' : v === 1 ? h < WL + .1 ? 'Water is' : 'A cliff is' : v ? 'Something is' : ''; if (k) n[k] = (n[k] || 0) + 1;
   }
   const worst = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; if (worst) return worst + ' in the way.';
-  return hi - lo > 1.3 ? 'The ground is too steep here.' : 'Enemies are standing here.';
+  if (hi - lo > 1.3) return 'The ground is too steep here.';
+  return (BD[type].sky && g.canPlace(type, cx, cz) && dropWhy(g, 0, type, cx, cz)) || 'Enemies are standing here.';
 }
 
 const MAXC = 100, GREEN = [.25, .95, .32], RED = [1, .16, .1], FREE = [.62, .5, .32]; // FREE: room here, but not for the whole building

@@ -18,6 +18,7 @@ import { clamp, file, smooth } from './util.js';
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
 // Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
 const DYED = [.78, .88, .45, 1, 1]; // the magenta that tools/blender/mixamo.py --dress paints on cloth meant for the team colour
+const SKYM = (id, height) => ({ file: `sky_${id}.glb`, animal: 1, lazy: 'sky', height, maps: 1, team: [[.7, .985, .1, 1, 1]] });
 const MODELS = {
   // realistic characters from Mixamo (Adobe; free for use inside games): realistic proportions, motion-captured clips (mx_clips.glb)
   paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.7, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
@@ -30,7 +31,9 @@ const MODELS = {
   // the creatures of God mode: bought models (private, see assets/paid); without them the free dragon flies and the others stay away
   mdragon: { file: '../paid/creature_mdragon.glb', animal: 1, lazy: 1, optional: 1, height: 3.4, fall: 1 }, griffon: { file: '../paid/creature_griffon.glb', animal: 1, lazy: 1, optional: 1, height: 2.5, fall: 1 },
   centaur: { file: '../paid/creature_centaur.glb', animal: 1, lazy: 1, optional: 1, height: 2.45 }, barghest: { file: '../paid/creature_barghest.glb', animal: 1, lazy: 1, optional: 1, height: 1.35 },
-  ironclad: { file: 'creature_ironclad.glb', animal: 1, lazy: 1, height: 1.92, maps: 1, team: [[.7, .985, .1, 1, 1]] }, // the walking suit of armour (tools/blender/ironclad.py). maps: it brings its own pictures of relief and shine
+  ironclad: { file: 'creature_ironclad.glb', animal: 1, lazy: [1, 'sky'], height: 1.92, maps: 1, team: [[.7, .985, .1, 1, 1]] }, // the walking suit of armour (tools/blender/ironclad.py). maps: it brings its own pictures of relief and shine
+  // the Skyborn (Skyfall mode; tools/blender/skyborn.py): the same, and only loaded for that mode
+  miner: SKYM('miner', 1.35), trooper: SKYM('trooper', 1.86), scorcher: SKYM('scorcher', 1.95), captain: SKYM('captain', 1.95), skimmer: SKYM('skimmer', 1.5), hovertank: SKYM('hovertank', 2.1), gunship: SKYM('gunship', 1.7),
   dragon: { file: 'creature_dragon.glb', animal: 1, lazy: 1, height: 4.0, spare: 'mdragon' }, // "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY)
   brute: { file: 'mx_brute.glb', mixamo: 1, team: [DYED] },    // bare-chested, tattooed; trousers dyed
   cguard1: { file: 'mx_guard01.glb', mixamo: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
@@ -91,6 +94,9 @@ const KINDS = {
     work: { chop: ['gs_slash', .72, .2, 1.24], mine: ['gs_over', .98, .32, 1.62], build: ['idle+ss_atk4', .52, .1, .98], farm: ['gs_over', .98, .32, 1.62] }, hits: [G1, GO], hurts: GHURT },
 };
 // God mode monsters
+// the Skyborn: soldiers in suits, and machines that glide (their one gait leans into the way they go)
+const SUIT = model => ({ model, need: 1, ranged: 'gun', clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', portrait: 'Guard', death: 'DeathFall' }, hits: [['Shoot', .3, 1, 1]], hurts: [['Hurt', .02, .5]], pace: { walk: 1.35, run: 3.1, runAt: 2.1 }, minRate: .6 });
+const HOVER = (model, v) => ({ model, need: 1, ranged: 'gun', clips: { idle: 'Idle', walk: 'Fly', run: 'Fly', portrait: 'Idle', death: 'Death' }, hits: [['Shoot', .1, .9, 1]], hurts: [['Hurt', .02, .5]], pace: { walk: v, run: v * 2, runAt: v * 1.9 }, minRate: .9 });
 Object.assign(KINDS, {
   troll: { model: 'warrok', gear: ['bigaxe'], clips: GS, hits: quick([GO, G1, G2], 1.05) },
   demon: { model: 'demon', clips: GS, hits: quick([G2, G3, G1, GO], 1.15) },
@@ -99,6 +105,9 @@ Object.assign(KINDS, {
   griffon: { model: 'griffon', need: 1, clips: { idle: 'Hover', walk: 'Fly', run: 'Glide', portrait: 'Idle', death: 'Crash' }, hits: [['Claws', .36, 1, 1.05]], hurts: [['FlyHit', .05, .6]], pace: { walk: 6, run: 9, runAt: 7.8 }, minRate: .85 },
   centaur: { model: 'centaur', need: 1, ranged: 'bow', clips: { idle: 'Rest', guard: 'Idle', walk: 'Walk', run: 'Gallop', portrait: 'Idle', death: 'Death' }, hits: [['Shoot', .12, 1.16, .77]], hurts: [['Hurt', .05, .6]], pace: { walk: 1, run: 3.9, runAt: 2.2 } }, // (looses, then takes the next arrow and draws)
   ironclad: { model: 'ironclad', need: 1, ranged: 'gun', clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', portrait: 'Guard', death: 'DeathFall' }, hits: [['Shoot', .3, 1.2, 1]], hurts: [['Hurt', .02, .58]], pace: { walk: 1.13, run: 1.97, runAt: 1.62 }, minRate: .6 },
+  miner: { model: 'miner', need: 1, clips: { idle: 'Idle', walk: 'Fly', run: 'Fly', carry: 'Haul', portrait: 'Idle', death: 'Death' }, work: { mine: ['Mine', .2, 0, 1.2], build: ['Mine', .2, 0, 1.2] }, hits: [['Strike', .25, .8, 1]], hurts: [['Hurt', .02, .5]], pace: { walk: 3, run: 9, runAt: 8 }, minRate: .8 },
+  trooper: SUIT('trooper'), scorcher: SUIT('scorcher'), captain: { ...SUIT('captain'), spec: { rocket: ['Rocket', .3, 1, 1], stasis: ['Stasis', .4, 1.2, 1], strike: ['Point', .5, 1.3, 1] } },
+  skimmer: HOVER('skimmer', 6.4), hovertank: HOVER('hovertank', 2.6), gunship: HOVER('gunship', 5.4),
   barghest: { model: 'barghest', need: 1, clips: { idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', death: 'Death' }, hits: [['Bite', .3, .78, 1], ['Leap', .46, .98, 1.15]], hurts: [['Hurt', .05, .6]], pace: { walk: 1.07, run: 4.8, runAt: 2.4 } },
   dragon0: { model: 'dragon', clips: { idle: 'Flying', walk: 'Flying', run: 'Flying', death: 'Flying' }, pace: { walk: 2.6, run: 99, runAt: 99 } },
 });
@@ -160,16 +169,18 @@ const namesFor = id => [...new Set(Object.values(KINDS).filter(k => k.model === 
 /** The light model that goes with a character file (none = the detailed one is used everywhere). */
 const loOf = (get, id) => id === 'dragon' ? null : get(MODELS[id].file.replace('.glb', '_lo.glb')).catch(() => null);
 const LAZY = {};
-/** Load and bake the God-mode creatures (dragon, griffon, centaur, hound, troll, demon, skeleton) the first time a God-mode game starts. */
-export function loadLazy() {
-  if (!ANIM.on || !LAZY.get) return Promise.resolve(false);
-  return LAZY.p || (LAZY.p = (async () => {
-    const got = {}, load = id => LAZY.get(MODELS[id].file).then(m => (got[id] = m)).catch(e => { if (!MODELS[id].optional) console.warn('God-mode model missing', id, e); return null; }), all = Object.keys(MODELS).filter(id => MODELS[id].lazy);
-    await Promise.all(all.filter(id => !MODELS[id].spare).map(load)); await Promise.all(all.filter(id => MODELS[id].spare && !got[MODELS[id].spare]).map(load)); if (!got.mdragon) KINDS.dragon = KINDS.dragon0; // (a spare is only fetched when the better one is not here)
+const inGroup = (id, g) => [].concat(MODELS[id].lazy || []).includes(g);
+let begun; /** Settled once loadAnim has done its work. */ const started = new Promise(ok => { begun = ok; });
+/** Load and bake the models that few games need, the first time one does. group 1: the creatures of God mode; 'sky': the troops of the Skyborn. */
+export function loadLazy(group = 1) {
+  return LAZY[group] || (LAZY[group] = started.then(async () => {
+    if (!ANIM.on || !LAZY.get) return false;
+    const got = {}, load = id => LAZY.get(MODELS[id].file).then(m => (got[id] = m)).catch(e => { if (!MODELS[id].optional) console.warn('Model missing', id, e); return null; }), all = Object.keys(MODELS).filter(id => inGroup(id, group) && !ANIM.rigs[id]);
+    await Promise.all(all.filter(id => !MODELS[id].spare).map(load)); await Promise.all(all.filter(id => MODELS[id].spare && !got[MODELS[id].spare]).map(load)); if (group === 1 && !got.mdragon) KINDS.dragon = KINDS.dragon0; // (a spare is only fetched when the better one is not here)
     const ids = all.filter(id => got[id]), models = ids.map(id => got[id]), lows = await Promise.all(ids.map(id => loOf(LAZY.get, id)));
-    ids.forEach((id, i) => { if (models[i]) try { makeRig(id, models[i], lows[i]); } catch (e) { console.warn('Could not prepare', id, e); } });
-    ANIM.lazy = 1; return true;
-  })());
+    ids.forEach((id, i) => { if (models[i] && !ANIM.rigs[id]) try { makeRig(id, models[i], lows[i]); } catch (e) { console.warn('Could not prepare', id, e); } });
+    if (group === 1) ANIM.lazy = 1; return true;
+  }));
 }
 function makeRig(id, model, lo) {
   const M = MODELS[id], rig = M.animal ? bakeAnimal(model, namesFor(id), M) : bakeMixamo(model, LAZY.all, namesFor(id), M, LAZY.hips); rig.id = id;
@@ -179,7 +190,7 @@ function makeRig(id, model, lo) {
 }
 /** Load the characters + clips and bake them. Safe to call when switched off (does nothing). */
 export async function loadAnim(pbr) {
-  ANIM.pbr = pbr; if (!animWanted()) return;
+  ANIM.pbr = pbr; if (!animWanted()) return begun();
   try {
     const loader = new GLTFLoader(), v = window.BF_VERSION || '', base = new URL('../assets/anim/', import.meta.url).href.split('?')[0];
     const cache = {}, get = f => cache[f] || (cache[f] = file(`${base}${f}?v=${v}`).then(b => loader.parseAsync(b, base)));
@@ -191,6 +202,7 @@ export async function loadAnim(pbr) {
     need.forEach((id, i) => { if (models[i]) makeRig(id, models[i], lows[i]); }); // (an optional model may not be on this server)
     ANIM.on = ANIM.ready = true;
   } catch (e) { console.warn('Animated soldiers could not load; using the built-in figures.', e); ANIM.on = false; }
+  begun();
 }
 
 // ---------- baking ----------

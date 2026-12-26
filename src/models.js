@@ -12,6 +12,7 @@ import { workShape, wallShape } from './works.js';
 import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure, VIEW } from './anim.js';
 import { NAT } from './nature.js';
 import { A } from './assets.js';
+import { SKY, skyGeo, skyGhost, skyMesh } from './skylooks.js';
 
 /** Team colours the player can pick (the enemy always gets a different one). c = cloth/banner colour, ring = the bright
  *  ring under soldiers, map/dot = minimap buildings/units. TEAM / RING_COL / TEAM_CSS are edited in place by setTeamColors(). */
@@ -22,10 +23,11 @@ export const COLORS = {
   green: { name: 'Green', c: 0x2e7a32, ring: 0x5be067, map: '#3fae4a', dot: '#8be08f' },
   purple: { name: 'Purple', c: 0x6a2e9a, ring: 0xb46cff, map: '#9a4ee0', dot: '#c99aff' },
   orange: { name: 'Orange', c: 0xc0621a, ring: 0xff9a3a, map: '#ec8a2a', dot: '#ffb46a' },
+  teal: { name: 'Teal', c: 0x128fa3, ring: 0x35e6ff, map: '#19c3d6', dot: '#8df1ff' }, // (the Skyborn's: nobody else wears it)
 };
-export const COLOR_LIST = Object.keys(COLORS);
+export const COLOR_LIST = Object.keys(COLORS).filter(k => k !== 'teal');
 /** Each people (civilization) fights under its own colour. */
-export const CIV_COLOR = { franks: 'blue', romans: 'red', chinese: 'yellow', norse: 'green', mongols: 'orange' };
+export const CIV_COLOR = { franks: 'blue', romans: 'red', chinese: 'yellow', norse: 'green', mongols: 'orange', skyborn: 'teal' };
 export const TEAM = [COLORS.blue.c, COLORS.red.c];
 /** Team rings: a soft ring in the team colour on the ground under every soldier, so the two armies are easy to tell apart
  *  in a melee (like the coloured circles under units in classic RTS games). One instanced mesh per team. */
@@ -697,6 +699,7 @@ class FigureBatch {
  * hA/hB, cat) is its own child object with its pivot at the joint, so it can be animated in another program.
  */
 export function figureGroup(team, kind, style = 'franks') {
+  if (style === SKY && kind === 'peasant') kind = 'miner'; // (their workers)
   if (ANIM.on && ((ANIM.kinds[kind] && ANIM.rigs[ANIM.kinds[kind].model]) || ANIM.mounts[kind])) return animFigure(kind, TEAM[team] ?? team);
   const root = new THREE.Group(); root.name = kind;
   figureParts(team, kind, style).forEach((p, n) => {
@@ -726,7 +729,7 @@ export class Figures {
     if (b?.standIn && ANIM.rigs[model]) { for (const m of b.meshes) m.removeFromParent(); this.batches.delete(k); b = null; } // a creature's model has arrived: stop using the stand-in
     if (!b && ANIM.on && ANIM.mounts[kind]) { b = new MountBatch(this.scene, team, kind, kind === 'herohorse' ? 4 : 32, this.shadows, TEAM[team]); this.batches.set(k, b); } // rider on an animated horse
     if (!b && ANIM.on && ANIM.kinds[kind] && ANIM.rigs[ANIM.kinds[kind].model]) { b = new AnimBatch(this.scene, team, kind, 48, this.shadows, TEAM[team]); this.batches.set(k, b); } // animated model (see anim.js)
-    if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); b.standIn = !!(model && UD[kind].god);
+    if (!b) { b = new FigureBatch(this.scene, team, kind, kind === 'hero' || kind === 'herohorse' ? 4 : UD[kind].ship || kind === 'catapult' || UD[kind].god || UD[kind].sky ? 40 : 200, this.shadows, this.styles[team]); this.batches.set(k, b); b.setTint(AGE_TINT[this.ages[team]] ?? 0xffffff); b.standIn = !!(model && (UD[kind].god || UD[kind].sky));
       if (ANIM.on && ANIM.crews[kind]?.every(c => ANIM.rigs[ANIM.kinds[c.k].model])) { b = new CrewBatch(b, this.scene, team, kind, 24, this.shadows, TEAM[team]); this.batches.set(k, b); } } // machines have a crew
     return b;
   }
@@ -760,6 +763,7 @@ function crenel(b, cx, y, cz, w, d, col = C.stone) {
 export const gateAlongX = conn => !!(conn & 5) || !(conn & 10);
 /** The built-in shape in its people's colours, at today's size. Equal buildings share it (do not change it): town.js draws them together, and all change with each age. */
 export function buildingGeo(kind, team, look = { age: 1 }) {
+  if (look.civ === SKY) return skyGeo(kind);
   const l = BD[kind]?.wall ? [look.civ || 0, look.conn || 0, !!look.stone, !!look.castle, !!look.plain] : { conn: 0, plain: 0, ...look }; // (all that shapeGeo looks at)
   const key = kind + TEAM[team] + JSON.stringify(l), L = CIV_LOOK[look.civ], was = { tile: C.tile, thatch: C.thatch, plaster: C.plaster, timber: C.timber };
   let g = shapes.get(key); if (g) return g;
@@ -820,12 +824,14 @@ const grown = (geo, kind) => { const k = growOf(kind); return k === 1 ? geo : ge
 const BD_SIZE = { wall: 1, gate: 1, walltower: 1, mill: 2, lumber: 2, mining: 2, market: 4, temple: 3, castle: 6, hall: 5, house: 2, farm: 3, store: 3, barracks: 4, range: 4, stable: 4, workshop: 4, smith: 3, tower: 2, dock: 3 };
 /** See-through placement preview (green/red) for a building. */
 export function ghostObject(kind, look, mat) {
+  if (look?.civ === SKY) return skyGhost(kind, mat);
   const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ, growOf(kind));
   if (!custom) return new THREE.Mesh(buildingGeo(kind, 0, { ...look, plain: 1 }), mat);
   const g = new THREE.Group(); for (const p of custom) g.add(new THREE.Mesh(p.geo, mat)); g.userData.ghost = true; return g;
 }
 const extras = new Map(); // what our own additions to the bought models look like, by building, colour and people
 export function buildingMesh(kind, team, shadows, look) {
+  if (look?.civ === SKY) return skyMesh(kind, shadows, look.plain); // (they came with ships of their own)
   const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ, growOf(kind));
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;

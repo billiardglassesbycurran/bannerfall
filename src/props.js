@@ -108,6 +108,7 @@ export class Clutter {
       if (b.type === 'farm') { const k = growOf('farm'); _m.compose(_v.set(0, .085 * k, 0).applyQuaternion(b.mesh.quaternion).add(b.mesh.position), b.mesh.quaternion, _s.set(k, 1, k)); put('furrow'); continue; }
       if (b.type === 'mill') { const k = growOf('mill'); this.mills.push([b.x + .88 * k * s, b.y + 2.7 * k, b.z + .88 * k * c, ry, k]); }
       if (b.type === 'smith') { const k = growOf('smith'), lz = .17 * k; this.fires.push([b.x - .05 * k * c + lz * s, b.y + .62 * k, b.z + .05 * k * s + lz * c, .2]); } // the hearth
+      if (b.d.sky) continue; // (no barrels and no cobbles round what came from the sky)
       const slots = b.type === 'house' ? HOUSE[b.id % HOUSE.length] : LAYOUT[b.type]; if (!slots) continue;
       if (this.yardMat && (b.type === 'hall' || b.type === 'castle')) { yards.add(b.id); if (!this.yards.has(b.id)) this.yards.set(b.id, this.yard(b)); }
       if (!this.on) continue;

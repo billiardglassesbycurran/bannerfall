@@ -9,9 +9,12 @@ const SEL = '#card .btn, #selq .qi, #selpic, #seltxt, #bClose, #quick .btn, #gro
 
 // ---- good and bad match-ups, worked out from the game's own damage rules so the card is never out of date ----
 const FOES = [['cavalry', ['knight', 'lightcav']], ['archers', ['archer', 'crossbow']], ['spearmen', ['spear', 'halberd']], ['swordsmen', ['sword', 'guard']], ['ships', ['warship', 'transport']]];
+/** The Skyborn's troops: measured (tools/balance.py), as their weapons follow no such simple rules. */
+const VS = { trooper: { good: ['spearmen', 'archers'], bad: ['cavalry'] }, scorcher: { good: ['crowds on foot', 'light cavalry', 'wooden buildings'], bad: ['archers', 'knights'] }, ironclad: { good: ['spearmen', 'archers'], bad: ['cavalry'] }, skimmer: { good: ['archers', 'peasants'], bad: ['swordsmen', 'towers'] }, hovertank: { good: ['buildings', 'packed troops'], bad: ['cavalry'] }, gunship: { good: ['swordsmen', 'cavalry', 'buildings'], bad: ['archers', 'towers'] } };
 const mul = (a, t) => counterMul(a, t) * (a.vsHorse && t.horse ? 3 : 1);
 export function versus(type) {
-  const d = UD[type], good = [], bad = []; if (!d || d.hero || d.god || d.cls === 'civ') return { good, bad };
+  const d = UD[type], good = [], bad = []; if (!d || d.hero || (d.god && !d.sky) || d.cls === 'civ') return { good, bad };
+  if (VS[type]) return VS[type];
   if (d.dmg > 0) for (const [n, l] of FOES) if (l.every(t => mul(d, UD[t]) >= 1.25)) good.push(n);
   for (const [n, l] of FOES) if (n !== 'ships' && l.every(t => mul(UD[t], d) >= 1.25)) bad.push(n);
   if (d.ship) bad.push(...['fireship', 'galleon'].filter(t => t !== type).map(t => UD[t].plural));
@@ -31,6 +34,7 @@ const DO = {
   Mount: 'On horseback the Commander is faster and reaches further.', Dismount: 'Back on foot.', Follow: 'They stay round your hero wherever he goes.', Stop: 'Stop and wait here.',
   Unload: 'Then pick a shore: the ship sails there and lands the troops.', Land: 'Everyone gets off right here, if there is land beside the ship.', Fish: 'Sail to the nearest shoal of fish.',
   Bell: BELL, 'All Clear': BELL, Rally: 'Then pick a place: new troops gather there, and a flag marks it. You can also drag the flag. Pick a tree or a mine and new peasants start work at once.', Demolish: 'Pull this building down. You get nothing back for it.', 'Sure?': 'Tap again to pull it down.',
+  'Robot ×5': 'Five robots in a row, or as many as fit in the queue.', 'Dig ore': 'The nearest vein or rock: robots dig both.', 'Call down': 'Choose a building and a place, and it falls from the sky all by itself.',
   'Peasant ×5': 'Five peasants in a row, or as many as fit in the queue.', Back: 'One step back.',
 };
 const FIXED = {
@@ -41,6 +45,14 @@ const FIXED = {
   rf: ['Food', 'From berry bushes, farms, hunting and fishing. Feeds new peasants and soldiers.'], rw: ['Wood', 'From trees. For buildings, ships and bows.'], rg: ['Gold', 'From gold mines, or sell goods at a Market. For the better soldiers and upgrades.'], rs: ['Stone', 'From quarries. For towers, strong walls and the Castle.'],
   rp: ['Population', `How many people you have, and how many you have room for. Build Houses for more room (up to ${MAX_POP}).`],
 };
+/** The same for the Skyborn, where it differs. */
+const SKY = {
+  Bell: 'Raiders! Robots nearby hide in the Command Ship until you tap this again.', 'All Clear': 'Raiders! Robots nearby hide in the Command Ship until you tap this again.', Repair: 'Then pick a damaged building: these robots mend it for a little ore.', Return: 'Bring in the ore, then go back to work.', Follow: 'They stay round your Captain.',
+  Rally: 'Then pick a place: new troops gather there, and a flag marks it. Pick a vein of ore and new robots start work at once.',
+  bIdle: ['Idle robots', 'Jump to the next robot with nothing to do. The number says how many there are.'], rf: ['Energy', 'Comes by itself, every second: a little from the Command Ship, the rest from your Reactors. Call down more of them for more.'], rg: ['Ore', 'Robots dig it from gold veins and grey rocks. For troops, buildings and upgrades.'],
+  rp: ['Population', `How many troops and robots you have, and how many your Reactors can feed (up to ${MAX_POP}).`],
+};
+const hudFolk = a => a.hud.folk();
 const secs = s => `${Math.round(s)} s`, num = v => Math.round(v * 10) / 10, cap = s => s[0].toUpperCase() + s.slice(1);
 
 export class Tips {
@@ -82,13 +94,13 @@ export class Tips {
     if (el.classList.contains('qi')) { const k = hud.rowIds?.[[...el.parentNode.children].indexOf(el)], key = k?.tech ? 't:' + k.tech : 'u:' + (k?.type || k); return this.thing(key, el, k?.type || k?.tech ? 'Tap to cancel it: everything it cost comes back.' : 'Tap to pick only these.'); }
     if (el.id === 'selpic' || el.id === 'seltxt') { const e = a.sel[0]; return !e || e.kind === 'res' ? '' : this.thing((e.kind === 'unit' ? 'u:' : 'b:') + e.type, null, '', e); }
     if (el.parentNode.id === 'groups') { const n = el.firstChild.textContent, touch = a.isTouch; return this.html({ name: `Group ${n}`, text: el.classList.contains('empty') ? `Select some troops, then tap here to keep them as group ${n}.` : `${touch ? 'Tap' : `Click, or press ${n},`} to call these troops, once more to look at them. ${touch ? 'To change the group, select others and hold this button' : `Ctrl+${n} keeps what you have selected`}.` }); }
-    const f = FIXED[el.id] || FIXED[el.querySelector('span[id]')?.id]; return f ? this.html({ name: f[0], text: f[1] }) : '';
+    const id = el.querySelector('span[id]')?.id, sky = a.game.civ[0].sky && (SKY[el.id] || SKY[id]), f = sky || FIXED[el.id] || FIXED[id]; return f ? this.html({ name: f[0], text: f[1] }) : '';
   }
   button(b, el) {
     if (!b) return ''; const T = this.a.game.T[0], need = b.dis && b.cost && missing(T, b.cost), no = b.dis ? b.why || (need ? `You need ${need}.` : '') : '';
     if (b.ic) return this.thing(b.ic, el, '', null, no);
     const l = b.label.replace(/<[^>]*>|&[^;]*;/g, '').trim(), m = /^(Buy|Sell) (\w+)/.exec(l);
-    const text = b.tip || DO[l] || (/^\+\d/.test(l) ? 'Send the nearest free peasants here to gather.' : m ? (m[1] === 'Buy' ? `Buy 100 ${m[2].toLowerCase()} with gold. Each time you buy, the price goes up.` : `Sell 100 ${m[2].toLowerCase()} for gold. Each time you sell, you get a little less.`) : '');
+    const sky = this.a.game.civ[0].sky, text = b.tip || (sky && SKY[l]) || DO[l] || (/^\+\d/.test(l) ? `Send the nearest free ${hudFolk(this.a)} here to gather.` : m ? (m[1] === 'Buy' ? `Buy 100 ${m[2].toLowerCase()} with gold. Each time you buy, the price goes up.` : `Sell 100 ${m[2].toLowerCase()} for gold. Each time you sell, you get a little less.`) : '');
     return text ? this.html({ el, name: l, text, no }) : '';
   }
   /** A unit ('u:sword'), building ('b:house') or upgrade ('t:forging'); e = the one that is selected. */
@@ -100,9 +112,9 @@ export class Tips {
       st.push(['Health', Math.round(d.hp)]); if (d.dmg > 0) st.push(['Attack', num(d.dmg)]); st.push(['Armour', d.arm]); if (d.ranged) st.push(['Range', num(d.rng)]); if (d.heal) st.push(['Heals', `${d.heal}/s`]); if (d.carry) st.push(['Carries', d.carry]); st.push(['Speed', num(d.spd)]);
       return this.html({ el, name: d.name, cost: e ? null : d.cost, time: !e && d.time ? `${secs(d.time)} to train` : '', text: d.desc, st, vs: versus(k), foot, no });
     }
-    const d = BD[k]; if (!d) return ''; const hp = e ? e.maxHp : d.hp * g.bldMul(0, k);
-    st.push(['Health', Math.round(hp)]); const s = d.atk && g.bldAtk(e?.team || 0, k); if (s) st.push(['Attack', s.dmg], ['Range', s.rng]); if (d.pop) st.push(['Room for', `+${d.pop}`]);
-    return this.html({ el, name: e ? g.bldName(e) : d.name, cost: e ? null : d.cost, time: e ? '' : `${secs(d.time)} to build`, text: d.desc, st, foot, no });
+    const d = BD[k] && g.bd(e?.team || 0, k); if (!d) return ''; const hp = e ? e.maxHp : d.hp * g.bldMul(0, k);
+    st.push(['Health', Math.round(hp)]); const s = d.atk && g.bldAtk(e?.team || 0, k); if (s) st.push(['Attack', s.dmg], ['Range', s.rng]); if (d.pop) st.push(['Room for', `+${d.pop}`]); if (d.power) st.push(['Energy', `+${num(d.power * (g.T[e?.team || 0].power || 1))}/s`]); if (d.ore) st.push(['Ore', `+${d.ore}/s`]);
+    return this.html({ el, name: e ? g.bldName(e) : d.name, cost: e ? null : d.cost, time: e ? '' : d.sky ? `lands in ${secs(d.time)}` : `${secs(d.time)} to build`, text: d.desc, st, foot, no });
   }
   html({ el, name, cost, time, text, st, vs, foot, no }) {
     if (!this.a.isTouch) [text, foot] = [text, foot].map(s => s && s.replace(/\btap\b/g, 'click').replace(/\bTap\b/g, 'Click')); // (a mouse clicks)

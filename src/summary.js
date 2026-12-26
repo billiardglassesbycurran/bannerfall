@@ -1,7 +1,7 @@
 // The end of a match. While you play, a small tally is kept for both sides (T.sum: who fell, what was torn down, what was brought home; it is saved
 // with the game like everything else in T). When it is decided, this page says why, compares the two sides, gives the stars of a mission or, after a
 // defeat, one tip drawn from the numbers, and the gold button is what most people will want next.
-import { AGES, CIVS, DIFF, TECH, UD } from './data.js';
+import { AGES, ageNames, CIVS, DIFF, TECH, UD } from './data.js';
 import { MISSIONS, starsOf, saveStars } from './campaign.js';
 import { TEAM_CSS } from './models.js';
 import { portrait } from './icons.js';
@@ -37,12 +37,26 @@ function why(g, win, wave) {
   if (g.mode === 'battle') return win ? (f?.broken === 1 ? 'You held all three banners, and the enemy army broke.' : 'The last enemy on the field has fallen.') : f?.broken === 0 ? 'The enemy held all three banners, and your army broke.' : 'The last of your soldiers has fallen.';
   if (g.mode === 'survival') return win ? 'All ten waves are beaten and your town still stands.' : `Your Town Hall fell in wave ${wave} of 10.`;
   if (g.mode === 'castle') return g.castleHold?.[win ? 0 : 1] >= 300 ? (win ? 'Your Castle stood for five minutes. The realm is yours!' : 'The enemy Castle stood for five minutes. The realm is theirs.') : win ? 'The enemy is wiped out. The realm is yours!' : 'Your people have been wiped out.';
-  return win ? (g.puppet || g.T[1].hallLost ? `${foe} Town Hall has fallen.` : 'The enemy has laid down their arms.') : 'Your Town Hall has fallen.';
+  return win ? (g.puppet || g.T[1].hallLost ? `${foe} ${g.bd(1, 'hall').name} has fallen.` : 'The enemy has laid down their arms.') : `Your ${g.bd(0, 'hall').name} has fallen.`;
+}
+/** The same for the Skyborn. */
+function skyTip(g, me, foe, min, left) {
+  const n = t => g.blds.filter(b => b.team === 0 && b.type === t).length;
+  if (me.men < 4) return 'You had hardly any troops. Call down a Drop Bay in the first two minutes and train Troopers there without a break.';
+  if (min > 5 && me.pea < 7) return `You had only ${me.pea} mining robot${me.pea === 1 ? '' : 's'}. Keep building them in the Command Ship until there are about 14: ore pays for everything.`;
+  if (n('reactor') < 3 && min > 6) return 'You had too few Reactors. Energy comes from nowhere else: call down a new one whenever you have 60 ore to spare in the first ten minutes.';
+  if (left > 1200) return `There were still ${left.toLocaleString('en')} goods in your store. Spend them: a second Drop Bay, a Hover Bay, upgrades in the Lab.`;
+  if (me.age < 1) return 'Press the ★ button in the Command Ship sooner: Foothold brings Skimmers, Sentry Guns and the Lab.';
+  if (!n('sentry')) return 'Not one Sentry Gun guarded your ship. Two of them beside it shoot at every raid, day and night.';
+  if (me.men < foe.men * .5) return `The enemy had ${foe.men} soldiers, you had ${me.men}. Order several at once, so that your Drop Bay never stands idle.`;
+  return 'Keep your Captain in the fight: Stasis holds a whole charge still, and the Orbital Strike empties the spot where they stand.';
 }
 /** After a defeat: the one thing that would have helped most, by the numbers. */
 function tip(g, [me, foe]) {
   const min = g.time / 60, T = g.T[0], rich = foe.got > 0, left = Math.round(T.f + T.w + T.g + T.s);
   if (g.mode === 'battle') return me.men < foe.men * .8 ? 'Every banner you hold brings you more men. Take the two nearest ones first, then stand there and let the enemy come to you.' : 'Hit the enemy from the side or from behind: that hurts half as much again. Swords in front, archers behind them, riders round the flank.';
+  if (g.civ[0].sky) return skyTip(g, me, foe, min, left);
+  if (g.civ[1].sky && me.men >= foe.men && me.out > foe.out) return 'Their rifles win from far away. Riders reach them fastest, archers bring down the Gunships, and Catapults break their buildings.';
   if (me.men < 4) return 'You had hardly any soldiers. Build a Barracks in the first few minutes and train Spearmen or Swordsmen there without a break.';
   if (min > 5 && me.pea < 8) return `You had only ${me.pea} peasant${me.pea === 1 ? '' : 's'}${rich && foe.pea > me.pea ? `, the enemy had ${foe.pea}` : ''}. Keep training them at the Town Hall until there are about 15: they bring in what everything else costs.`;
   if (g.mission?.tip) return g.mission.tip;
@@ -90,9 +104,9 @@ export class Summary {
   /** Both sides next to each other; a row that says nothing in this kind of game is left out, the better number is gold. */
   table(g, N) {
     const [me, foe] = N, eco = N.map(n => n.got > 0 || n.pea > 0), war = g.mode === 'battle', F = g.field, rows = [];
-    const row = (label, k, both, say = v => v.toLocaleString('en')) => { const v = N.map((n, t) => (both || eco[t] ? k(n, t) : null)); if (v.every(x => !x)) return; rows.push([label, ...v.map((x, t) => [x === null ? '–' : say(x), x !== null && v[1 - t] !== null && x > v[1 - t]])]); };
-    if (!war) row('Peasants', n => n.pea); row('Soldiers', n => n.men, 1); row('Enemies defeated', (n, t) => N[1 - t].out, 1); row('Buildings destroyed', (n, t) => N[1 - t].bld, 1);
-    if (war && F) row('Banners held', (n, t) => F.held(t), 1); if (!war) { row('Goods gathered', n => n.got); row('Upgrades', n => n.ups); row('Age', n => n.age + 1, 0, v => AGES[v - 1].replace(' Age', '')); }
+    const sky = g.sky, row = (label, k, both, say = v => v.toLocaleString('en')) => { const v = N.map((n, t) => (both || eco[t] ? k(n, t) : null)); if (v.every(x => !x)) return; rows.push([label, ...v.map((x, t) => [x === null ? '–' : say(x, t), x !== null && v[1 - t] !== null && x > v[1 - t]])]); };
+    if (!war) row(sky ? 'Peasants, robots' : 'Peasants', n => n.pea); row('Soldiers', n => n.men, 1); row('Enemies defeated', (n, t) => N[1 - t].out, 1); row('Buildings destroyed', (n, t) => N[1 - t].bld, 1);
+    if (war && F) row('Banners held', (n, t) => F.held(t), 1); if (!war) { row('Goods gathered', n => n.got); row('Upgrades', n => n.ups); row('Age', n => n.age + 1, 0, (v, t) => ageNames(g.civKeys[t])[v - 1].replace(' Age', '')); }
     const head = (t, s) => { const i = el('i'); i.style.background = TEAM_CSS[t].map; return el('th', '', i, s, el('small', '', CIVS[g.civKeys[t]]?.name || '')); };
     const T = el('table', '', el('tr', '', el('td', 'etime', clock(g.time)), head(0, 'You'), head(1, g.pvp ? 'Friend' : 'Enemy'))); for (const [l, ...v] of rows) T.append(el('tr', '', el('td', '', l), ...v.map(([s, top]) => el('td', top ? 'top' : '', s)))); return T;
   }

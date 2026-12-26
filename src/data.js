@@ -1,5 +1,9 @@
 // Game data: units, buildings, civilizations, difficulty, modes. Base balance ported from the prototype.
 // cls: unit class used by civilization bonuses — civ (peasant), inf, arch, cav, siege, ship, hero.
+import { SKY_UD, SKY_IRONCLAD, SKY_BD, SKY_BUILD, SKY_AGES, SKY_TECH, SKY_CIV } from './skydata.js';
+/** Mark a table's entries as the Skyborn's own. */
+const theirs = o => Object.fromEntries(Object.entries(o).map(([k, d]) => [k, { ...d, sky: 1 }]));
+export { SKY_BUILD, SKY_AGES };
 export const UD = {
   peasant:   { name: 'Peasant', plural: 'Peasants', cls: 'civ', hp: 45, spd: 3.1, dmg: 4, rng: 1.2, cd: 1.3, arm: 0, cost: { f: 50 }, time: 9, rad: .38, acq: 0, desc: 'Gathers food, wood, gold and stone. Builds.' },
   sword:     { name: 'Swordsman', plural: 'Swordsmen', cls: 'inf', hp: 125, spd: 2.9, dmg: 12, rng: 1.35, cd: 1.0, arm: 2, cost: { f: 60, g: 20 }, time: 13, rad: .42, acq: 9, melee: 1, desc: 'Sturdy all-rounder. Breaks buildings faster than spears and arrows do' },
@@ -42,7 +46,9 @@ export const UD = {
   battlecar: { name: 'Battle Car', plural: 'Battle Cars', cls: 'siege', hp: 520, spd: 7.5, dmg: 6, rng: 10, cd: .2, arm: 4, cost: null, time: 0, rad: 1.0, acq: 12, ranged: 1, bolt: 1, god: 1, desc: 'A very fast car with a rapid-fire crossbow gun. Not exactly medieval' },
   wizard:    { name: 'Wizard', plural: 'Wizards', cls: 'hero', hp: 340, spd: 3.6, dmg: 20, rng: 10, cd: 1.5, arm: 1, cost: null, time: 0, rad: .5, acq: 12, hero: 1, ranged: 1, magic: 1, scale: 1.12, desc: 'Your hero, a battle mage: magic bolts from range and fire, frost and lightning spells. Only about half the Commander\'s health and little armour: keep him behind your soldiers' },
   herohorse: { name: 'Commander', plural: 'Commanders', cls: 'hero', hp: 620, spd: 5.6, dmg: 28, rng: 1.9, cd: .85, arm: 4, cost: null, time: 0, rad: .7, acq: 10, hero: 1, melee: 1, horse: 1, scale: 1.1, desc: 'Your Commander on horseback' },
+  ...theirs(SKY_UD), // the people of the Skyfall mode (skydata.js)
 };
+Object.assign(UD.ironclad, SKY_IRONCLAD);
 
 export const MAX_POP = 150; // people a side can have, however many Houses it builds
 export const BD = {
@@ -69,6 +75,7 @@ export const BD = {
   castle:   { age: 3, name: 'Castle', hp: 5000, size: 10, cost: { w: 400, s: 650, g: 300 }, time: 90, trains: ['knight', 'crossbow', 'guard', 'halberd'], pop: 15, drop: 0, atk: { dmg: 18, rng: 13, cd: .9 }, arm: 8, one: 1, desc: 'The mightiest building: 5000 hit points, rains arrows, trains Royal Guards, Halberdiers, your unique unit, knights and crossbowmen. One per side' },
   tower:    { age: 1, name: 'Watchtower', hp: 600, size: 2, cost: { w: 50, s: 100 }, time: 20, atk: { dmg: 11, rng: 11, cd: 1.4 }, arm: 4, desc: 'Shoots arrows at enemies' },
   dock:     { name: 'Dock', hp: 900, size: 4, cost: { w: 150 }, time: 22, trains: ['fishboat', 'transport', 'warship', 'fireship', 'cog', 'galleon'], drop: 1, dock: 1, arm: 2, desc: 'Build on the shore. Builds ships, stores fish' },
+  ...theirs(SKY_BD),
 };
 export const BUILD_LIST = ['house', 'farm', 'store', 'barracks', 'range', 'stable', 'workshop', 'smith', 'tower', 'dock'];
 export const BUILD_ECO = ['house', 'farm', 'mill', 'lumber', 'mining', 'store', 'dock', 'market', 'smith', 'well'];
@@ -111,7 +118,13 @@ export const TECH = {
   royalbows: { name: 'Royal Bowmen', at: 'range', req: 'marksmen', cost: { w: 250, g: 200 }, time: 45, age: 3, eff: { unit: { archer: { hp: 1.25, dmg: 3 }, crossbow: { hp: 1.25, dmg: 4 }, horsearcher: { hp: 1.25, dmg: 3 }, repeater: { hp: 1.2, dmg: 1 } } }, desc: 'Archers, horse archers and crossbowmen +25% hit points and much more attack; Repeaters a little stronger too' },
   blastfurnace: { name: 'Blast Furnace', at: 'smith', req: 'ironcast', cost: { f: 300, g: 220 }, time: 45, age: 3, eff: { melee: 2, armor: 1 }, desc: 'Infantry and cavalry +2 attack and +1 armour' },
   guardtower:{ name: 'Guard Towers', at: 'tower', cost: { s: 150, g: 80 }, time: 35, age: 2, eff: { towerUp: 1 }, desc: 'Watchtowers become stone Guard Towers: +60% hit points, +4 attack, +2 range' },
+  ...theirs(SKY_TECH),
 };
+/** What a side calls the steps of its growth. */
+export const ageNames = civ => (CIVS[civ]?.sky ? SKY_AGES : AGES);
+/** What its goods are called (`g` is ore and `f` energy for the Skyborn). */
+const GOODS = { f: 'food', w: 'wood', g: 'gold', s: 'stone' }, SKY_GOODS = { f: 'energy', w: 'wood', g: 'ore', s: 'ore' };
+export const goods = civ => (CIVS[civ]?.sky ? SKY_GOODS : GOODS);
 export const RES = { f: 'Food', w: 'Wood', g: 'Gold' };
 
 // ---------------- civilizations ----------------
@@ -143,8 +156,10 @@ export const CIVS = {
     pros: ['Cavalry 15% faster', 'Horse archers −10% cost', 'Food gathered 20% faster'], cons: ['Buildings −20% hit points', 'Peasants build 10% slower'],
     mods: { cav: { spd: 1.15 } }, unitCost: { horsearcher: .9 }, bld: .8, build: .9, gather: { f: 1.2 }, style: 'mongols',
   },
+  skyborn: SKY_CIV, // only in the Skyfall mode
 };
-export const CIV_LIST = Object.keys(CIVS);
+/** The five peoples to choose from (the Skyborn have a mode of their own). */
+export const CIV_LIST = Object.keys(CIVS).filter(k => !CIVS[k].sky);
 
 // The computer opponent (ai.js). gather = how fast its villagers work compared with yours; peas = villagers: [at the start, one more every … s, at most];
 // army = soldiers it keeps: [from the start, one more every … s, at most]; bar = first Barracks (s); a1-a3 = when it saves up for the Bronze, Iron and Castle Age;
@@ -169,6 +184,7 @@ export const MODES = {
   campaign: { name: 'Campaign', desc: 'Seven missions, one after another. Each teaches a new part of the game, from your first farms to the last battle.' },
   online: { name: 'Online', desc: 'Play against a friend over the internet: one of you hosts and gets a code, the other joins with it. Skirmish rules.' },
   skirmish: { name: 'Skirmish', desc: 'Build a town, gather food, wood and gold, raise an army and burn down the enemy Town Hall.' },
+  sky:      { name: 'Skyfall', desc: 'Knights against starships: lead the Skyborn who fall from the sky, or defend the Middle Ages against them.' },
   battle:   { name: 'Battle', desc: 'No building: two armies meet in the field. Hold all three banners and the enemy breaks. Command from above or ride in with your hero.' },
   survival: { name: 'Survival', desc: 'Build up and hold your town against 10 ever-larger raiding waves.' },
 };

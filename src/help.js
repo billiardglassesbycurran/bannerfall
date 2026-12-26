@@ -1,7 +1,9 @@
 // The help pages: short cards with pictures, only the controls of the device in your hands, and every soldier and building
 // with its price and what it is good against (built from the game's own numbers). Also the tabs of the Settings page.
-import { AGES, BD, BUILD_DEF, BUILD_ECO, BUILD_MIL, CIVS, UD } from './data.js';
+import { AGES, BD, BUILD_DEF, BUILD_ECO, BUILD_MIL, CIVS, CIV_LIST, SKY_BUILD, UD, ageNames } from './data.js';
 import { costHtml } from './hud.js';
+import { SKYM } from './skylooks.js';
+import { COLORS, CIV_COLOR } from './models.js';
 import { picture, symbolHtml } from './icons.js';
 import { versus } from './tips.js';
 
@@ -16,7 +18,7 @@ const pages = touch => ({
     ['people', 'Train', `${touch ? 'Tap' : 'Click'} a building: its buttons train people and research upgrades. The flag shows where new people gather, and you can drag it.`],
     ['wheat', 'Grow', 'Peasants bring in food, wood, gold and stone all by themselves once they have work. Houses make room for more people. The ★ button in the Town Hall leads to the next Age, with better soldiers and buildings.'],
     ['help', 'What does this do?', touch ? 'Hold your finger on any button and a card explains it. A short tap works as always.' : 'Rest the mouse on any button and a card explains it.'],
-    ['castle', 'How to win', '<i>Skirmish:</i> destroy the enemy Town Hall. <i>Castle:</i> keep a Castle standing for 5 minutes. <i>Battle:</i> hold the three banners. <i>Survival:</i> live through 10 waves.'],
+    ['castle', 'How to win', '<i>Skirmish:</i> destroy the enemy Town Hall. <i>Castle:</i> keep a Castle standing for 5 minutes. <i>Battle:</i> hold the three banners. <i>Survival:</i> live through 10 waves. <i>Skyfall:</i> knights against people from the stars.'],
     ['globe', 'Play with a friend', 'Choose Online. One of you presses Host a game and reads out the five letters, the other types them in and presses Join.'],
     ['crown', 'Peoples', 'Franks, Romans, Chinese, Norse and Mongols each have their strengths, a weakness and a special soldier of their own.'],
   ],
@@ -29,6 +31,15 @@ const pages = touch => ({
     ['wall', 'Walls', 'Draw a wall in one stroke and add a Gate only your people can pass. No sword reaches past a wall, but archers behind it shoot over it.'],
     ['hammer', 'Take a town', 'Arrows hardly scratch a building, and swords take their time. Catapults from the Siege Workshop, and later the Bombard, bring down walls and castles.'],
     ['people', 'Groups', touch ? 'Three buttons under the map keep groups. Select troops and tap an empty one to store them, tap it later to call them, once more to look at them. Hold it to change the group.' : 'Ctrl and a number keep the selected troops as a group. The number calls them, twice looks at them.'],
+  ],
+  sky: [
+    ['drop', 'The people from the stars', 'In the mode <i>Skyfall</i> one side has come from the sky. Play as the Skyborn, or pick one of the five peoples and stand against them. Destroy the enemy\'s main building to win.'],
+    ['house', 'Buildings fall from the sky', `Choose the Command Ship or a robot, then a building under Call down${touch ? ', drag it to its place and press ✓' : ', then the place'}. It lands all by itself. Somebody of yours must be near, and not too close to the enemy.`],
+    ['ore', 'Ore', 'Robots dig it from gold veins and grey stone. Put an Ore Silo beside a vein that lies far away.'],
+    ['bolt', 'Energy', 'Comes by itself, every second. Each Reactor makes more of it, and room for 15 more troops.'],
+    ['star', 'Grow', 'The ★ button in the Command Ship leads to Foothold (Skimmers, Sentry Guns, the Lab) and then to Full Power (Ironclads, Hover Tanks, Gunships).'],
+    ['strike', 'The Captain', `Your hero has a rocket, a field that stops time and a ship in orbit${touch ? '' : ' (R T Y)'}. Press Play as Captain${touch ? '' : ' (H)'} to fight in that armour yourself.`],
+    ['swords', 'Against them', 'Riders reach their riflemen fastest. Gunships fly too high for blades: send archers. Catapults break their buildings.'],
   ],
   hero: [
     ['eye', 'Step into the battle', `Press Play as Commander${touch ? '' : ' (H)'}, or select anyone and press Play as${touch ? '' : ' (Tab)'}. Your people carry on without you. Command${touch ? '' : ' (Tab)'} takes you back up.`],
@@ -56,9 +67,10 @@ export class Help {
   open() { $('help').classList.remove('hide'); document.querySelector('[data-help=basics]').click(); }
   show(k) {
     const P = pages(this.a.isTouch), el = $('helpBody'); el.scrollTop = 0;
-    el.innerHTML = P[k] ? P[k].map(card).join('') : k === 'keys' ? `<table class="keys">${KEYS.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table>` : k === 'troops' ? this.troops() : this.houses();
+    el.innerHTML = P[k] ? P[k].map(card).join('') : k === 'keys' ? `<table class="keys">${KEYS.map(([a, b]) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`).join('')}</table>` : k === 'troops' ? this.troops() : this.houses(); if (k === 'sky') el.innerHTML += this.stars();
     // the pictures are drawn one at a time, so the page opens at once
-    const g = this.a.game, civ = g?.civKeys?.[0] || this.a.cfg?.civ || 'franks', L = [...el.querySelectorAll('[data-p]')]; for (const i of L) picture(i, i.dataset.p, 0, civ, g?.look?.(0));
+    const g = this.a.game, civ = k === 'sky' ? 'skyborn' : CIV_LIST.includes(g?.civKeys?.[0]) ? g.civKeys[0] : this.a.cfg?.civ || 'franks', L = [...el.querySelectorAll('[data-p]')]; const draw = () => { for (const i of L) if (i.isConnected) picture(i, i.dataset.p, k === 'sky' ? COLORS[CIV_COLOR.skyborn].c : 0, civ, g?.look?.(0)); }; draw();
+    if (k === 'sky' && !SKYM.here) this.a.loadSky().then(draw); // (they are only fetched for a game with them, or for this page)
   }
   entry(key, d, from, cost, vs) {
     return `<div class="hc"><img class="bi" alt="" data-p="${key}"><div><b>${d.name}</b><div class="cost">${costHtml(cost)}</div>${from ? `<small>${from}</small>` : ''}<p>${d.desc}${/[.!?]$/.test(d.desc) ? '' : '.'}</p>`
@@ -66,10 +78,16 @@ export class Help {
   }
   troops() {
     const g = this.a.game, from = (k, d) => {
-      const c = Object.values(CIVS).find(x => x.unique.type === k), b = c ? BD[c.unique.at] : Object.values(BD).find(x => x.trains?.includes(k)); // (special soldiers: only one people has them)
+      const c = Object.values(CIVS).find(x => x.unique?.type === k), b = c ? BD[c.unique.at] : Object.values(BD).find(x => x.trains?.includes(k)); // (special soldiers: only one people has them)
       return [b?.name, d.age ? AGES[d.age] : '', c && `${c.name} only`].filter(Boolean).join(' · ');
     };
-    return `<p class="lead">&#9650; good against &nbsp; &#9660; weak against</p>` + Object.entries(UD).filter(([k, d]) => !d.god && k !== 'herohorse').map(([k, d]) => this.entry('u:' + k, d, from(k, d), d.cost && (g ? g.stat(0, k).cost : d.cost), versus(k))).join('');
+    return `<p class="lead">&#9650; good against &nbsp; &#9660; weak against</p>` + Object.entries(UD).filter(([k, d]) => !d.god && !d.sky && k !== 'herohorse').map(([k, d]) => this.entry('u:' + k, d, from(k, d), d.cost && (g && !g.civ[0].sky ? g.stat(0, k).cost : d.cost), versus(k))).join('');
+  }
+  /** The Skyborn's troops and buildings. */
+  stars() {
+    const AN = ageNames('skyborn'), late = d => (d.age ? AN[d.age] : ''), at = k => Object.values(BD).find(b => b.sky && b.trains?.includes(k))?.name;
+    return `<p class="lead">&#9650; good against &nbsp; &#9660; weak against</p><div class="skc">` + ['miner', 'trooper', 'scorcher', 'ironclad', 'skimmer', 'hovertank', 'gunship', 'captain'].map(k => this.entry('u:' + k, UD[k], [k === 'miner' ? BD.lander.name : at(k), late(UD[k])].filter(Boolean).join(' · '), UD[k].cost, versus(k))).join('')
+      + ['lander', ...SKY_BUILD].map(k => this.entry('b:' + (k === 'lander' ? 'hall' : k), BD[k], late(BD[k]), BD[k].cost)).join('') + '</div>';
   }
   houses() { return ['hall', ...BUILD_ECO, ...BUILD_MIL, ...BUILD_DEF].map(k => this.entry('b:' + k, BD[k], BD[k].age ? AGES[BD[k].age] : '', BD[k].cost)).join(''); }
 }

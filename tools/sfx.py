@@ -65,6 +65,13 @@ CLIPS = {
     'surge': [[('=surge', (n,), None, 1, 1)] for n in (4, 5, 6)],
     'servo': [[('=servo', (n,), None, 1, 1)] for n in (7, 8, 9)],
     'stomp': [[('=stomp', (n,), None, 1, 1)] for n in (10, 11, 12, 13)],
+    # the Skyborn (Skyfall): rifles, ships coming down, the strike from orbit, flames, rockets, the Stasis Field, robots and radios, the cutting beam
+    'rifle': [[('=rifle', (n, 3, f), None, 1, 1)] for n, f in ((21, 2100), (22, 1900), (23, 2350))],
+    'drop': [[('=descent', (24,), None, 1, 1)]], 'touchdown': [[('=touchdown', (n,), None, 1, 1)] for n in (25, 26)],
+    'charge': [[('=charge', (27,), None, 1, 1)]], 'strike': [[('=strike', (28,), None, 1, 1)]], 'missile': [[('=missile', (29,), None, 1, 1)]], 'stasis': [[('=stasis', (30,), None, 1, 1)]],
+    'jet': [[('=jet', (n,), None, 1, 1)] for n in (31, 32, 33)], 'beam': [[('=cutter', (n,), None, 1, 1)] for n in (34, 35, 36)],
+    'chirp': [[('=chirp', (n, s), None, 1, 1)] for n, s in ((37, ((900, 1300), (1500, 1100))), (38, ((1200, 1250), (900, 1700))), (39, ((1500, 1000), (1000, 1050), (1300, 1900))))],
+    'radio': [[('=radio', (n, s), None, 1, 1)] for n, s in ((40, (1180, 1570)), (41, (1570, 1180)), (42, (1320, 1320)))],
     # our own horns: danger = low and long; good news = a short bright call; the end = a full fanfare or a slow falling lament
     'horn': [[('=horns', ((-10, 0, .22), (-10, .3, 1.05), (-3, .32, 1.02, .8)), {'bright': .8, 'seed': 3}, 1, 1)],
              [('=horns', ((-12, 0, .22), (-12, .3, 1.1), (-5, .32, 1.07, .8)), {'bright': .8, 'seed': 4}, 1, 1)]],

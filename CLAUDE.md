@@ -136,6 +136,17 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - Hero kinds: 'hero' (the Commander) and 'wizard'; use `g.heroType(team)` wherever a hero is made. One Town Hall and one Castle per side, at most `MAX_POP` people.
 - Buildings: `drop` = what may be dropped off, `heal`, `mend`, `one` = one per side. Gates let their own side through (`blocked` = 8, `walkFor`).
 
+**Skyfall: the Skyborn** (a mode of its own: medieval people against high tech; own design, never StarCraft's or Warhammer's shapes, names or logos)
+- For the engine it is Skirmish with `game.sky` = 1 and one side of the people `skyborn` (`CIVS.skyborn.sky`; not in `CIV_LIST`). `cfg.civ` stays a medieval people, `cfg.sky` = you play the Skyborn. Link: `#play=sky,1,skyborn` or
+  `#play=sky,1,franks` (then they are the enemy). Not online, not on the Inland Sea.
+- `skydata.js` = their numbers and words, mixed into the tables of data.js. The robot and the Command Ship keep the engine's names `peasant` and `hall`; `UD.miner` and `BD.lander` lie over them. Ore is `g`, energy is `f`.
+  `skyborn.js` = their rules (energy by itself, buildings that come down: `dropAt`, `stepDrop`, `dropWhy` = why not here, the Captain's rocket, Stasis Field, Orbital Strike), `skyai.js` = the computer as their commander (only the camp and the hero; the army fights as in
+  ai.js), `skylooks.js` = loads the models (only for such a match or the help page), `dropfx.js` = falling, jets, beams, turning pieces, strike. Screen colours: `body.sky` in hud.css.
+- `hover` = metres above the ground, `fly` + `high` = no blade reaches it, `mech` = never afraid, `flame`, `rifle`, `skim`, `raze` are explained at the top of skydata.js. A weak blow meets armour hard: +1 armour is worth far more than +12% hit points.
+- Models: `tools/blender/forge.py` (shared), `skyborn.py` (troops, robots, machines), `skybase.py` (buildings), then `lod.py`; sounds in `tools/synth.py`.
+- Tuned with `tools/matches/run.py MK1x20,FK1x20 NAME`: M = you lead them, F = you fight them, then the strength and the skill as below. Dec 2026: an average player beats Knight in 7 of 20 either way (Skirmish 8 of 20), a good one in
+  9 of 10, Warlord about every second time; Squire loses to somebody in their first match ever.
+
 **Commanding from above**
 - `rts.js`: camera, picking (by distance on the screen, with a finger margin), selection, orders. Touch: drag pans, hold still then drag = box, two fingers turn and zoom.
   Mouse: a press is still a click if the hand slides up to 24 px within a quarter of a second (10 px later), always while an order is pending; the wheel button only turns the view. While the pause page is open no key reaches the game;
@@ -186,7 +197,7 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   `nudge.js` = reminders for beginners in the line at the bottom (Squire and mission I only; one at a time, quiet for 25 s after an alarm; a tap does it; what you have done in three games never comes again: `bf.known`).
 - God mode: `game.god` (`cheat`, `cheatAge`, `cheatSpawn`), summoned units (`god: 1` in data.js; their models are `lazy`: only loaded when such a game starts), for yourself or, not online, for the enemy (they go for your nearest man at once; `waitT` = the computer leaves them alone for 45 s). Online only if both ticked it; never in the tutorial or the campaign.
   The dragon, griffon, centaur and barghest are bought models (`../paid/creature_*.glb` in `MODELS`). Without them the free dragon flies instead (`spare`) and the others are left out of the ⚡ page (`need`).
-  `ironclad` = the high-tech trooper (a test, Dec 2026: the owner tries him against knights before deciding on a whole high-tech side; own design, never StarCraft's or Warhammer's). Built by
+  `ironclad` = the first of the Skyborn (see Skyfall), also to be summoned here. Built by
   `tools/blender/ironclad.py` (shape, pictures, bones, clips; `--look DIR`, `--clips DIR` for pictures; then `lod.py`). `pulse` in data.js = his cannon (shot kind 'pulse' in game.js; `gun` = where the muzzle is: measure
   again when the model changes), `Glow` = material that shines by itself, `maps: 1` = brings its own relief and shine, footfalls in feel.js, `limb()` in anim.js = his arm in 1st person. Meant to beat 5 swordsmen, not 7, and to lose to 3 knights.
   Flyers: `u.air` = metres above the ground right now (`alt` in data.js; claws come down to strike), use it wherever something is aimed at, drawn over or measured to them. `Crash` = their fall, spliced from three clips (`FALL`).
@@ -209,7 +220,7 @@ ships ≤ 7k, trees ≤ 700, soldiers ~3.5k with a light version of ~900.
 - **Sound**: `tools/sfx.py` (clips can be layered and partly made by `synth.py`; `--music` cuts the battle tracks; running it for the private clips rewrites `assets/paid/sfx/sfx.json`), `animal_sounds.py`, `voices.py` (Piper TTS).
 
 ## Testing before you push
-- `~/.local/bannerfall-tools/bin/python tools/sweep.py` (presses every button for every unit and building, plays as every unit type, all five peoples; must say SWEEP CLEAN) and
+- `~/.local/bannerfall-tools/bin/python tools/sweep.py` (presses every button for every unit and building, plays as every unit type, all five peoples and the Skyborn; must say SWEEP CLEAN) and
   `~/.local/bannerfall-tools/bin/python tools/test_game.py` (all modes, hero view, phone layout with the 44 px check, online in two tabs; must say ALL TESTS PASSED). Pictures go to `tools/test-output/`. `--live` tests GitHub Pages,
   `--soft` uses the slow software renderer. Run them from a frozen copy of the project if you keep editing meanwhile.
 - `tools/balance.py`: equal-value armies fight each other; run it after changing unit numbers. `python3 tools/matches/run.py S0x16,K1x20,K2x20,W2x20 NAME`: whole matches against simulated people (`people.js`), needs node.
@@ -219,5 +230,5 @@ ships ≤ 7k, trees ≤ 700, soldiers ~3.5k with a light version of ~900.
 - Check a phone-sized landscape viewport (740×360, touch) as well as desktop, and look at every new picture yourself.
 
 ## Roadmap
-Done: the five peoples, four ages, economy, naval war, Castle mode, campaign, tutorial, God mode, online 1v1, day and night, hero view with hand-to-hand fighting, day-to-day comfort (saving, help, groups).
-Ideas next: more hero types, a mounted fight worth its own controls, team games online, more maps.
+Done: Skyfall (the Skyborn), the five peoples, four ages, economy, naval war, Castle mode, campaign, tutorial, God mode, online 1v1, day and night, hero view with hand-to-hand fighting, day-to-day comfort (saving, help, groups).
+Ideas next: Skyfall online and in the campaign, more hero types, a mounted fight worth its own controls, team games online, more maps.

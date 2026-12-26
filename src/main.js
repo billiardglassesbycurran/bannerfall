@@ -3,7 +3,7 @@ import { START, setHash } from './start.js'; // must come first: it says which m
 import * as THREE from 'three';
 import { FOW, FogOfWar, PAPER, inkMap } from './fow.js'; // must load before any material is made
 import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, SKY, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
-import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, AGES, waveSize } from './data.js';
+import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, ageNames, waveSize } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { Ruins } from './ruins.js';
 import { Tutorial } from './tutorial.js';
@@ -21,11 +21,15 @@ import { Feel } from './feel.js';
 import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN, TEAM } from './models.js';
 import { Game, ABIL, abilsOf, HERO_KINDS } from './game.js';
 import { AI } from './ai.js';
+import { SkyAI } from './skyai.js';
+import { arrive } from './skyborn.js';
+import { DropFX } from './dropfx.js';
+import { SKYM, loadSky } from './skylooks.js';
 import { RTSView } from './rts.js';
 import { POVView } from './pov.js';
 import { PovHud } from './povhud.js';
 import { Rooms } from './rooms.js';
-import { HUD } from './hud.js';
+import { HUD, RN, useGoods } from './hud.js';
 import { initMaterials, U, M } from './geo.js';
 import { runestone } from './looks.js';
 import { oops } from './util.js';
@@ -59,7 +63,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 // The version lives in index.html (window.BF_VERSION) — bump it there on every change you publish.
 export const VERSION = window.BF_VERSION || 'dev';
 
-const $ = id => document.getElementById(id);
+const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
 // ---------------- quality ----------------
@@ -88,6 +92,7 @@ ANIM.ground = heightAt; // (machine crews stand on the land)
 const arriving = [ // all at the same time
   loadModels(qLevel !== 'low', !!START.resume || /[#&](play|mission)=/.test(location.hash)), // custom Tripo/Blender models from assets/models (if any)
   loadNature(qLevel !== 'low'), // photo-scanned rocks, stumps and fallen logs (assets/nature)
+  /play=sky|[=,]skyborn/.test(location.hash) || START.sky ? loadSky(qLevel !== 'low') : null, // straight into a game with the Skyborn: their models (skylooks.js)
   loadAnim(qLevel !== 'low'),   // animated soldiers: skeleton + clips, baked for instancing
 ];
 const A = await loadAssets(renderer.capabilities.getMaxAnisotropy()); // photo textures (falls back to painted ones)
@@ -249,7 +254,7 @@ app.fx = fx; app.sound = sound;
 // sound volume falls off with distance from what you're looking at
 const earDist = (x, z) => { const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; return Math.hypot(x - f.x, z - f.z); };
 /** Blood & gore: who bleeds (people, horses, beasts; not ships, siege engines or war machines). */
-const bleeds = u => !u.d.ship && u.d.cls !== 'siege' && !['warwagon', 'battlecar', 'skeleton', 'ironclad'].includes(u.type);
+const bleeds = u => !u.d.ship && !u.d.mech && u.d.cls !== 'siege' && !['warwagon', 'battlecar', 'skeleton', 'ironclad'].includes(u.type);
 /** Animal calls: louder the closer they are, and panned left/right by where they are on screen. */
 const earPan = (x, z) => { const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus, e = camera.matrixWorld.elements, dx = x - f.x, dz = z - f.z; return (dx * e[0] + dz * e[2]) / Math.max(8, Math.hypot(dx, dz)); };
 app.call = (name, x, z, vol = 1) => { const R = app.mode === 'pov' ? 55 : 45 + rts.dist, k = Math.max(0, 1 - earDist(x, z) / R); sound.animal(name, vol * k * k * 1.4, earPan(x, z)); };
@@ -317,13 +322,14 @@ const LINES = {
 const ACCENT = { franks: 'fr', romans: 'it', norse: 'nb' };
 /** Which recorded voice a unit has. */
 function voiceRole(u) {
-  if (u.d.hero) return 'commander'; if (u.type === 'peasant') return 'villager'; if (u.type === 'dragon') return 'dragon'; if (u.type === 'troll') return 'troll';
+  if (u.d.sky) return null; if (u.d.hero) return 'commander'; if (u.type === 'peasant') return 'villager'; if (u.type === 'dragon') return 'dragon'; if (u.type === 'troll') return 'troll';
   if (u.type === 'demon') return 'demon'; if (u.type === 'skeleton') return 'undead'; if (u.type === 'battlecar') return 'car';
   if (u.d.horse) return 'knight'; if (u.d.ranged && !u.d.ship && u.d.cls !== 'siege') return 'archer'; if (u.d.ship) return null;
   return 'soldier'; // infantry, and the crews of catapults and war wagons
 }
 function speak(u, kind) {
   if (!u || !app.settings.voice) return;
+  if (u.d.sky && u.type !== 'ironclad') { app.sfx(u.d.hover || u.d.fly ? 'chirp' : 'radio', u.x, u.z); return; }
   if (u.type === 'griffon') { app.call('eagle', u.x, u.z); return; } if (u.type === 'barghest') { app.sfx('growl', u.x, u.z); return; } if (u.type === 'ironclad') { app.sfx('servo', u.x, u.z); return; }
   const role = voiceRole(u); if (role && sound.voice(role, kind)) return; // recorded voices; the device's speech is the fallback
   if (u.d.god) return; // never a human voice for creatures
@@ -356,19 +362,20 @@ app.startPlace = type => {
   ghost = ghostObject(type, app.game.look(0), marker.material); paintGhost(ghost, true); if (app.game.puppet && !BD[type].wall) ghost.rotation.y = Math.PI; scene.add(ghost);
   ghostHome();
 };
-const placeHelp = p => p.btype === 'gate' || p.btype === 'walltower' ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : isTouch ? `Drag the ${BD[p.btype].name} where you want it, then ✓` : 'Click to place (Shift: place several)';
+const placeHelp = p => p.btype === 'gate' || p.btype === 'walltower' ? (isTouch ? 'Tap a piece of your wall (or open ground), then ✓' : 'Click a piece of your wall (or open ground)') : isTouch ? `Drag the ${BD[p.btype].name} where you want it, then ✓` : BD[p.btype].sky ? 'Click where it shall land (Shift: several)' : 'Click to place (Shift: place several)';
 /** Is this spot in plain view: on the screen and not under the bars? */
 const _sv = new THREE.Vector3(), inView = (x, z, m = 24) => { const s = rts.toScreen(x, heightAt(x, z), z, _sv); return !!s && s[0] > m && s[0] < innerWidth - m && s[1] > 36 + m && s[1] < innerHeight - 48 - m; };
 /** Bring the preview to the middle of the view, onto the nearest spot where the building fits. */
 function ghostHome() {
   const p = app.pending, c = rts.pickGround(innerWidth / 2, innerHeight * .45) || rts.focus; if (!p) return;
   moveGhost(c.x, c.z); if (p.ok) return;
-  const f = freeSpot(app.game, p.btype, p.cx, p.cz, 16, (x, z) => inView(x, z, 50)); if (f) { const s = BD[p.btype].size / 2; moveGhost(f[0] + s, f[1] + s); }
+  let x0 = p.cx, z0 = p.cz; if (BD[p.btype].sky) { const s = BD[p.btype].size / 2, h = app.game.blds.find(b => b.alive && !b.team && b.type === 'hall' && Math.max(Math.abs(b.x - x0 - s), Math.abs(b.z - z0 - s)) < b.size / 2 + s); if (h) { const [fx, fz] = rts.fwd(), k = h.size / 2 + s + 1; x0 = Math.round(h.x - fz * k - s); z0 = Math.round(h.z + fx * k - s); } } // (beside the ship, not hidden behind it)
+  const f = freeSpot(app.game, p.btype, x0, z0, 16, (x, z) => inView(x, z, 50)); if (f) { const s = BD[p.btype].size / 2; moveGhost(f[0] + s, f[1] + s); }
 }
 /** The line beside the ✓: how to place it, or in red what is wrong. Also when wood runs short while you are looking for a spot. */
 function placeSays() {
   const p = app.pending; if (p?.type !== 'place' || LINE[p.btype]) return;
-  const T = app.game.T[0], c = BD[p.btype].cost, poor = ['f', 'w', 'g', 's'].find(k => (c[k] || 0) > (T[k] || 0)), bad = !p.ok ? whyNot(app.game, p.btype, p.cx, p.cz) : poor ? `Not enough ${{ f: 'food', w: 'wood', g: 'gold', s: 'stone' }[poor]}: it costs ${c[poor]}.` : '';
+  const T = app.game.T[0], c = BD[p.btype].cost, poor = ['f', 'w', 'g', 's'].find(k => (c[k] || 0) > (T[k] || 0)), bad = !p.ok ? whyNot(app.game, p.btype, p.cx, p.cz) : poor ? `Not enough ${RN[poor]}: it costs ${c[poor]}.` : '';
   $('ptxt').textContent = bad || placeHelp(p); $('ptxt').classList.toggle('bad', !!bad); $('pok').classList.toggle('dis', !!bad); p.bad = !!bad;
 }
 app.placeSays = placeSays;
@@ -382,7 +389,7 @@ app.ghostTo = (sx, sy, grab) => { if (grab.flag) { rally.drag(sx, sy, grab); ret
 /** The view moved and left the preview behind: bring it back into sight (called when the map has come to rest). */
 app.ghostBack = () => { const p = app.pending; if (p?.type === 'place' && !p.a && ghost && isTouch && !inView(ghost.position.x, ghost.position.z, 4)) ghostHome(); };
 /** You often want more than one house or farm: a button for the next one, for a few seconds (with a mouse, Shift does it). */
-const AGAIN = { house: 1, farm: 1 }; let againT;
+const AGAIN = { house: 1, farm: 1, reactor: 1 }; let againT;
 function offerAnother(type) {
   const b = $('bAnother'); clearTimeout(againT); b.classList.toggle('hide', !type); if (!type) return;
   b.innerHTML = iconHtml(portraitSoon('b:' + type, 0, app.game.civKeys[0], app.game.look(0))) + `<span>Another ${BD[type].name}</span>`; b.onclick = e => { e.stopPropagation(); app.sfx('click'); app.startPlace(type); };
@@ -485,23 +492,24 @@ $('pok').addEventListener('click', e => { e.stopPropagation(); confirmPlace(fals
 $('pno').addEventListener('click', e => { e.stopPropagation(); app.cancelPending(); });
 
 app.resClick = res => {
-  const g = app.game; if (!g || g.mode === 'battle' || res.fish) return;
+  const g = app.game; if (!g || g.mode === 'battle' || res.fish || (g.civ[0].sky && res.rt !== 'g' && res.rt !== 's')) return;
   if (app.sel.some(e => e.kind === 'unit' && e.type === 'peasant' && e.alive)) return;
   if (res.bear && res.hp > 0) return; // nobody goes alone to a bear, a wolf or a boar
   let u = null, bd = 1e9; for (const p of hud.idle()) { const d = Math.hypot(p.x - res.x, p.z - res.z); if (d < bd) { bd = d; u = p; } } if (!u) return; // everyone has work: the +1 / +3 / +5 buttons take people off it, a look at a tree does not
   g.gather(u, res); if (g.farT === g.time) return; // (told already that nobody can get there)
-  app.toast(`A peasant is on the way to ${jobAt(res)}.`, 2); showMarker(res.x, res.z, 0x9dff8a, res);
+  app.toast(`A ${hud.folk(1)} is on the way to ${jobAt(res)}.`, 2); showMarker(res.x, res.z, 0x9dff8a, res);
 };
 app.infoText = () => {
   const g = app.game; if (!g) return '';
   if (g.mode === 'survival') { const ai = app.ai; return ai.wave >= 10 ? 'Final wave!' : `Wave ${ai.wave}/10 · next in ${Math.max(0, Math.ceil(ai.nextWave - g.time))}s`; }
   if (g.mode === 'battle') { const n = t => g.units.filter(u => u.alive && u.team === t).length; return `${g.civ[0].name} ${n(0)} · ${g.civ[1].name} ${n(1)}` + envIcon(g); }
-  return `${AGES[g.T[0].age]} · ${g.civ[0].name} vs ${g.civ[1].name}` + ` (${g.pvp ? 'your friend' : DIFF[g.diff].name})` + envIcon(g);
+  return `${ageNames(g.civKeys[0])[g.T[0].age]} · ${g.civ[0].name} vs ${g.civ[1].name}` + ` (${g.pvp ? 'your friend' : DIFF[g.diff].name})` + envIcon(g);
 };
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');
 app.hint = () => {
   const g = app.game, hero = UD[g.heroType(0)].name;
   if (g.mode === 'battle') return isTouch ? `Tap <b>Army</b>, then an enemy or the ground. <b>Play as ${hero}</b> puts you in the fight.` : `Ctrl+A selects your army; right-click enemies to attack. H = play as your ${hero}.`;
+  if (g.civ[0].sky) return isTouch ? 'Tap the <b>Command Ship</b> for robots and new buildings, or a robot, then the ore.' : 'Click the <b>Command Ship</b> for robots and new buildings, or a robot, then right-click the ore.';
   return isTouch ? 'Tap a peasant, then a tree, bush or gold mine. Tap a building to train people.' : 'Click a peasant to gather and build, or a building to train people. Right-click gives orders.';
 };
 
@@ -510,22 +518,26 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (!app.multi) online.cancel(); // (still waiting for a friend in the lobby? then nobody may drop into this game)
   const tut = mode === 'tutorial'; if (tut) { mode = 'skirmish'; diff = 0; }
   const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) mode = 'skirmish';
+  const sky = v => own(CIVS, v) && !!CIVS[v].sky, saga = mode === 'sky' || (mode === 'skirmish' && !tut && !mis && !app.multi && sky(civ) !== sky(enemyCiv) && (sky(civ) || sky(enemyCiv))); // Skyfall: one side came from the stars. For the engine it is a Skirmish
+  if (saga) { mode = 'skirmish'; if (sky(civ)) { if (sky(enemyCiv)) enemyCiv = null; } else enemyCiv = 'skyborn'; } else { if (sky(civ)) civ = 'franks'; if (sky(enemyCiv)) enemyCiv = null; }
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
   app.campaign = null; app.slot = null; stage?.strike(); stage = null;
   app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); fx.clearZones(); clutter.dispose();
   if (app.game?.field) for (const f of app.game.field.flags) f.mesh.removeFromParent();
   app.tut = null; document.getElementById('tutor').classList.add('hide');
-  if (!CIVS[civ]) civ = 'franks';
-  if (!CIVS[enemyCiv]) { const others = CIV_LIST.filter(c => c !== civ); enemyCiv = others[Math.floor(Math.random() * others.length)]; }
+  if (!own(CIVS, civ)) civ = 'franks';
+  if (!own(CIVS, enemyCiv)) { const others = CIV_LIST.filter(c => c !== civ); enemyCiv = others[Math.floor(Math.random() * others.length)]; }
   figures.styles = [CIVS[civ].style, CIVS[enemyCiv].style];
   { const mine = CIV_COLOR[civ] || 'blue', theirs = CIV_COLOR[enemyCiv] === mine ? 'purple' : CIV_COLOR[enemyCiv] || 'red';
     if (setTeamColors(mine, theirs)) figures.reset(); } // each people fights under its own colour: banners, shields, tabards, rings, minimap
-  const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] });
+  document.body.classList.toggle('sky', sky(civ)); useGoods(civ); drops?.clear(); drops = null;
+  const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] }); if (saga) drops = new DropFX(app, g, scene, Q); app.drops = drops;
   app.game = g; g.toast = (m, s, at) => hud.toast(m, s, at); feel.reset();
   g.god.on = !!god; godReset();
   { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
+  if (saga) loadSky(qLevel !== 'low').then(() => { if (app.game === g) { g.newModels(GM); g.refreshFigures(); } });
   if (god) loadLazy().then(() => { if (ANIM.lazy && !ANIM.rigs.mdragon) UD.dragon.jaw = undefined; app.game?.refreshFigures(); }); // the creatures' models (only God-mode games download them); the free dragon's jaws are elsewhere
   g.onEnd = res => { if (app.campaign && res === 'win') saveProgress(app.campaign.id + 1); app.end.over(res); session.ended(); feel.ended(res); setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
   g.onUnitDeath = u => {
@@ -547,6 +559,9 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   };
   g.onShoot = (src, kind, f, t) => {
     if (src.team && t?.team !== 0 && feel.unseen(src.x, src.z)) return; // (nobody hears what the fog of war hides)
+    if (kind === 'tracer' && f) { drops?.burst(src, f, t); return; } // rifles and sentry guns
+    if (kind === 'fire' && src.d.flame && f) { drops?.flame(src, f, t); return; } // the Scorcher's two jets
+    if (kind === 'rocket' && f) { fx.muzzle(f.x, f.y, f.z, -Math.sin(src.yaw), -Math.cos(src.yaw)); app.sfx('missile', f.x, f.z, 1); return; }
     if (kind === 'fire' && f && t) { fx.breath(f.x, f.y, f.z, t.x, (t.y ?? f.y - 6) + 1 + (t.air || 0), t.z); app.sfx('breath', src.x, src.z, .6); if (src.type === 'dragon' && src.team === 0 && Math.random() < .5) sound.voice('dragon', 'attack'); return; } // dragon / fire-ship fire (and a roar)
     if (kind === 'cannon') app.shake(.2, src.x, src.z);
     if (kind === 'cannon' && f && !src.d.ship) { fx.muzzle(f.x, f.y, f.z, Math.sin(src.yaw), Math.cos(src.yaw)); app.sfx('cannon', f.x, f.z, 1); return; } // bombard: flash and smoke from the muzzle
@@ -555,17 +570,18 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (kind === 'magic') { app.sfx('zap', src.x, src.z, .7); if (f) fx.trail(f.x, f.y, f.z); return; }
     if (kind === 'stone') app.sfx('thud', src.x, src.z, .6); else if (Math.random() < .5) app.sfx('arrow', src.x, src.z, .5);
   };
-  g.onTrail = (kind, p, was) => kind === 'pulse' ? fx.pulseTrail(p, was) : fx.trail(p.x, p.y, p.z, kind === 'fireball');
-  g.onSplash = (x, z, kind, y) => { if (kind === 'pulse') { const h = Math.max(heightAt(x, z), WL); app.shake(.3, x, z); fx.surge(x, Math.max(h + .5, y ?? 0), z, h); app.sfx('surge', x, z, 1); return; } app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
+  g.onTrail = (kind, p, was) => kind === 'pulse' ? fx.pulseTrail(p, was) : kind === 'rocket' ? drops?.wake(p, was) : fx.trail(p.x, p.y, p.z, kind === 'fireball');
+  g.onSplash = (x, z, kind, y) => { if (kind === 'rocket') { drops?.burstAt(x, Math.max(Math.max(heightAt(x, z), WL) + .3, y ?? 0), z); return; } if (kind === 'fire' && drops) return; if (kind === 'pulse') { const h = Math.max(heightAt(x, z), WL); app.shake(.3, x, z); fx.surge(x, Math.max(h + .5, y ?? 0), z, h); app.sfx('surge', x, z, 1); return; } app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
   g.onDestroyed = b => { fx.ruins.fall(b, g.time - (b.hitT ?? -99) < 8, g.look(b.team)); feel.down(b); app.shake(b.d.walk ? 0 : .12 + b.size * .05, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
-  g.onBuilt = b => { fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) { if (b.d.wall && !b.d.gate) app.sfx('knock', b.x, b.z); else app.sfx('chime'); } };
+  g.onBuilt = b => { if (b.d.sky) { if (b.team === 0) setTimeout(() => app.sfx('chime'), 500); return; } fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) { if (b.d.wall && !b.d.gate) app.sfx('knock', b.x, b.z); else app.sfx('chime'); } };
   g.onWork = (u, kind) => { if (kind && kind !== 'dig' && !feel.unseen(u.x, u.z)) app.sfx(kind, u.x, u.z, .45); };
   g.onTrained = u => feel.trained(u); g.onHeal = u => feel.healed(u); g.onRefuse = () => feel.refuse();
   g.onTech = (team, key) => {
     const t = TECH[key]; if (!g.time) return; // (what a mission or Castle mode starts with is no news)
-    if (team === 0) { if (t.toAge) { hud.prep(); app.toast(`Your people enter the ${AGES[t.toAge]}! New buildings, units and upgrades unlocked.`, 5); app.sfx('fanfare'); for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
-    else if (t.toAge) app.toast(`The enemy has reached the ${AGES[t.toAge]}.`, 3);
+    const an = ageNames(g.civKeys[team])[t.toAge];
+    if (team === 0) { if (t.toAge) { hud.prep(); app.toast(g.civ[0].sky ? `${an}! New buildings, troops and upgrades unlocked.` : `Your people enter the ${an}! New buildings, units and upgrades unlocked.`, 5); app.sfx('fanfare'); for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
+    else if (t.toAge) app.toast(`The enemy has reached ${g.civ[team].sky ? '' : 'the '}${an}.`, 3);
   };
   g.onZone = z => { if (!feel.unseen(z.x, z.z)) fx.zone(z); };
   g.onBlock = t => { t.blockHitT = g.time; if (g.time - (t.blockFx ?? -9) < .25) return; t.blockFx = g.time; if (t === pov.unit) { app.shake(.18); app.buzz?.(18); } fx.sparks(t.x + Math.sin(t.yaw) * .5, t.y + 1.2, t.z + Math.cos(t.yaw) * .5, 7); app.sfx('clang', t.x, t.z, .9); };
@@ -579,15 +595,16 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onParry = (t, src) => { fx.sparks(t.x + Math.sin(t.yaw) * .7, t.y + 1.35, t.z + Math.cos(t.yaw) * .7, 16); app.sfx('parry', t.x, t.z, 1); if (t === pov.unit) { app.pvh.word('Parried!'); app.slow(.38, .28); app.shake(.3); app.buzz?.(40); } };
   g.onEvade = t => { if (t === pov.unit && g.time - (t.evT ?? -9) > .5) { t.evT = g.time; app.pvh.word('Dodged', 'cold'); } };
   g.onDodge = u => { app.sfx('dodge', u.x, u.z, .7); fx.dust(u.x, u.y, u.z, 5, .6); };
-  g.onCast = (u, k, wind) => { if (u.d.magic) app.sfx('cast', u.x, u.z, .8); else setTimeout(() => app.sfx('heavy', u.x, u.z, .8), Math.max(0, wind - .15) * 1000); };
+  g.onCast = (u, k, wind) => { if (u.d.abil) app.sfx('ready', u.x, u.z, .6); else if (u.d.magic) app.sfx('cast', u.x, u.z, .8); else setTimeout(() => app.sfx('heavy', u.x, u.z, .8), Math.max(0, wind - .15) * 1000); };
   g.onAbility = (u, k) => {
     if (k === 'spin') { fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
     if (k === 'slam') { const p = u.slamAt || u; app.shake(.6, p.x, p.z); fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
     if (k === 'spear') app.sfx('arrow', u.x, u.z, 1);
     if (k === 'fireball') app.sfx('whoosh', u.x, u.z, 1);
     if (k === 'frost') { fx.frost(u.x, u.y, u.z, 5); app.sfx('freeze', u.x, u.z, 1); for (const o of g.units) if (o.frozenT > g.time && Math.hypot(o.x - u.x, o.z - u.z) < 6.5) fx.ice(o.x, o.y, o.z); }
+    if (k === 'stasis') { drops?.stasis(u.x, u.z); app.sfx('stasis', u.x, u.z, 1); }
     if (k === 'chain' && u.boltPts) { fx.lightning(u.boltPts); app.sfx('crack', u.x, u.z, 1); }
-    if (u.team === 0) { const say = { spin: 'Whirlwind!', slam: 'Earthshaker! Enemies around the blow are stunned.', frost: 'Frost Nova! Enemies nearby are frozen.', chain: 'Chain Lightning!' }[k]; if (say) app.toast(say, 1.6); }
+    if (u.team === 0) { const say = { spin: 'Whirlwind!', slam: 'Earthshaker! Enemies around the blow are stunned.', frost: 'Frost Nova! Enemies nearby are frozen.', chain: 'Chain Lightning!', stasis: 'Stasis Field! Time stands still around you.', strike: 'Orbital Strike! Keep clear of the light.' }[k]; if (say) app.toast(say, 1.6); }
   };
   g.onPromote = u => { if (u.team === 0) app.sfx('chime', u.x, u.z, .7); };
   g.onCharge = (u, e) => { fx.dust(e.x, e.y, e.z, 8, .8); app.sfx('thud', e.x, e.z, 1); };
@@ -610,13 +627,13 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     g.field = new Field(g, scene, [130, [90, 130, 150][diff]]);
     rts.lookAt(cx + 52, cz + 78); rts.dist = rts.distT = 34;
   } else {
-    const HS = BD.hall.size, hh = HS >> 1, ho = HS / 2 + 1.5; // the Town Hall sits centred on the town's spot; the first people stand just outside it
-    const hall = g.placeBuilding(0, 'hall', B0.x - hh, B0.z - hh, true);
+    const HS = BD.hall.size, hh = HS >> 1, down = t => arrive(g, t, t ? SIZE - B0.x - BD.lander.size + (BD.lander.size >> 1) : B0.x - (BD.lander.size >> 1), t ? SIZE - B0.z - BD.lander.size + (BD.lander.size >> 1) : B0.z - (BD.lander.size >> 1)), ho = HS / 2 + 1.5; // the Town Hall sits centred on the town's spot; the first people stand just outside it
+    const hall = g.civ[0].sky ? down(0) : g.placeBuilding(0, 'hall', B0.x - hh, B0.z - hh, true);
     // every game starts with one villager standing by the Town Hall: what to do first (and how many more to train) is up to the player
     // (on the side the first view shows, clear of the roof: see rts.yaw below)
-    g.spawnUnit(0, 'peasant', hall.x + ho + 1.7, hall.z - 1.2);
-    g.hero = g.spawnUnit(0, g.heroType(0), hall.x + ho + 2.1, hall.z + 1.6);
-    if (mode === 'skirmish' || mode === 'castle') {
+    if (!g.civ[0].sky) { g.spawnUnit(0, 'peasant', hall.x + ho + 1.7, hall.z - 1.2); g.hero = g.spawnUnit(0, g.heroType(0), hall.x + ho + 2.1, hall.z + 1.6); } // (the Skyborn's come down with their ship)
+    if (g.civ[1].sky) down(1);
+    else if (mode === 'skirmish' || mode === 'castle') {
       const eh = g.placeBuilding(1, 'hall', SIZE - B0.x - HS + hh, SIZE - B0.z - HS + hh, true);
       g.spawnUnit(1, 'peasant', eh.x - ho - 1.7, eh.z + 1.2); // the enemy starts the same way
       g.spawnUnit(1, g.heroType(1), eh.x - ho - 2.1, eh.z - 1.6);
@@ -631,7 +648,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     rts.lookAt(hall.x + 6, hall.z - 6); rts.dist = rts.distT = 30;
   }
   g.recount();
-  app.ai = new AI(g, 1); app.end.begin(g);
+  app.ai = g.civ[1].sky ? new SkyAI(g, 1) : new AI(g, 1); app.end.begin(g);
   g.cycle = app.settings.cycle !== false && !tut; // the tutorial stays sunny
   inkMap(true); g.fow = new FogOfWar(g, mode !== 'battle' && (!!app.multi || app.settings.fog !== false), resources); // (online both players have fog, whatever their settings)
   if (tut) { g.tutorial = true; app.ai.nextAttack = 1e9; app.tut = new Tutorial(app); }
@@ -640,10 +657,11 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   app.mode = 'rts'; app.select([]); groups.clear();
   pace.fresh(); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
-  for (const k of 'fwgs') $('r' + k).parentElement.classList.toggle('hide', mode === 'battle'); // (nothing to pay for in a battle)
-  if (!tut && !mis && !app.multi) app.toast(MODES[mode].name + ': ' + (mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'hold all three banners or wipe out the enemy army!' : 'survive 10 waves!'), 5);
+  for (const k of 'fwgs') $('r' + k).parentElement.classList.toggle('hide', mode === 'battle' || (!!g.civ[0].sky && 'ws'.includes(k))); // (nothing to pay for in a battle)
+  if (!tut && !mis && !app.multi) app.toast(MODES[saga ? 'sky' : mode].name + ': ' + (saga ? (g.civ[0].sky ? 'your ship is coming down. Destroy the enemy Town Hall!' : 'something is falling from the sky, far beyond the hills. Destroy their Command Ship!') : mode === 'skirmish' ? 'destroy the enemy Town Hall!' : mode === 'castle' ? 'reach the Castle Age, build a Castle and hold it for 5:00!' : mode === 'battle' ? 'hold all three banners or wipe out the enemy army!' : 'survive 10 waves!'), 5);
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
+let drops = null; // buildings on their way down, their beacons, beams and turning parts (dropfx.js)
 /** The page after a match, a moment after it is decided. */
 function showEnd(res) {
   session.ended(); // (an online match leaves the game behind "Continue" alone)
@@ -654,7 +672,7 @@ const reloadTo = hash => session.go(hash);
 const onMap = (id, seed) => `&map=${id},${seed || 1}`; // (the map is built while the page loads: world.js reads it from the address)
 const misHash = (i, civ, diff) => `mission=${i},${civ},${diff}${onMap(MISSIONS[i].map)}`;
 /** The address that starts this same game again. */
-const playHash = (diff = app.game.diff) => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0], diff) : `play=${g.tutorial ? 'tutorial' : g.mode},${diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
+const playHash = (diff = app.game.diff) => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0], diff) : `play=${g.tutorial ? 'tutorial' : g.sky ? 'sky' : g.mode},${diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
 app.end = new Summary(app, { again: d => reloadTo(playHash(d)), mission: (i, d) => reloadTo(misHash(i, app.game.civKeys[0], d)) });
 app.toMission = i => { session.ended(); reloadTo(misHash(i, app.game?.civKeys[0] || app.cfg.civ, 0)); }; // (from the end of the tutorial: a newcomer starts on Squire)
 function startMission(i, civ) {
@@ -667,7 +685,7 @@ function startMission(i, civ) {
 function enterPOV(unit) {
   if (!unit || !unit.alive) return;
   const at = unit.boarded, sh = at?.d?.ship && at.alive && at.cargo.includes(unit) && !at.possessed ? at : null; // aboard a ship: up on deck, to the helm
-  if (at && !sh) { app.toast(`Your ${unit.d.name} is inside: let him out first.`, 2.5); return; }
+  if (at && !sh) { app.toast(at.d.sky && !at.built ? 'Your ship is still on its way down.' : `Your ${unit.d.name} is inside: let him out first.`, 2.5); return; }
   if (sh) { sh.cargo.splice(sh.cargo.indexOf(unit), 1); unit.boarded = null; }
   rts.cancel(); if (app.pending) app.cancelPending();
   app.mode = 'pov'; pov.enter(unit); app.pvh.enter(unit); if (sh) pov.board(sh);
@@ -692,12 +710,12 @@ const onBtn = (id, fn) => $(id).addEventListener('click', e => { e.stopPropagati
 for (const el of document.querySelectorAll('#hud .btn, #pov .btn, #bottom, #top')) el.addEventListener('pointerdown', e => e.stopPropagation());
 onBtn('bAll', () => { // your fighting troops on land (healers march along); your warships if nobody is on land. Fishing boats and transports are left alone
   const own = app.game.units.filter(u => u.alive && u.team === 0 && u.type !== 'peasant' && !u.possessed && !u.boarded && (u.d.dmg > 0 || u.d.heal) && !u.d.fisher), land = own.filter(u => !u.d.ship), l = land.length ? land : own;
-  if (l.length) app.select(l); else app.toast('You have no soldiers yet: train some at a Barracks.', 2.5);
+  if (l.length) app.select(l); else app.toast(app.game.civ[0].sky ? 'You have no troops yet: call down a Drop Bay and train some there.' : 'You have no soldiers yet: train some at a Barracks.', 2.5);
 });
 let idleIx = 0;
 function selectIdle() {
   const idle = hud.idle();
-  if (!idle.length) { app.toast('No idle peasants.', 2); return; }
+  if (!idle.length) { app.toast(`No idle ${hud.folk()}.`, 2); return; }
   const u = idle[idleIx++ % idle.length]; app.select([u]); rts.lookAt(u.x, u.z);
 }
 onBtn('bIdle', selectIdle);
@@ -759,31 +777,35 @@ const MAP_ART = (() => {
   };
 })();
 const modesEl = $('modes');
-const MODE_SYM = { skirmish: 'swords', castle: 'castle', battle: 'flag', survival: 'shield' };
+const MODE_SYM = { skirmish: 'swords', sky: 'drop', castle: 'castle', battle: 'flag', survival: 'shield' };
 for (const [k, m] of Object.entries(MODES)) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mode = k; b.innerHTML = (MODE_SYM[k] ? symbolHtml(MODE_SYM[k]) : '') + '<span></span>'; b.lastChild.textContent = m.name; modesEl.appendChild(b); }
 const civsEl = $('civs');
-for (const k of CIV_LIST) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.innerHTML = '<img class="bi" alt=""><span></span>'; b.lastChild.textContent = CIVS[k].name; b.title = 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { app.cfg.civ = k; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } }); } // (kept at once: an online match may load the page for another map)
+for (const k of ['skyborn', ...CIV_LIST]) { const star = !!CIVS[k].sky, b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.innerHTML = '<img class="bi" alt=""><span></span>'; if (star) b.firstChild.src = `assets/sky/face.webp?v=${VERSION}`; b.lastChild.textContent = CIVS[k].name; b.title = star ? CIVS[k].motto : 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { if (app.cfg.mode === 'sky') app.cfg.sky = star; if (!star) app.cfg.civ = k; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } }); } // (kept at once: an online match may load the page for another map)
 for (const b of document.querySelectorAll('[data-civ]')) b.style.setProperty('--sw', '#' + COLORS[CIV_COLOR[b.dataset.civ]].c.toString(16).padStart(6, '0')); // each people's colour
+/** Whom you play: in the Skyfall mode it may be the Skyborn. */
+const playAs = () => (app.cfg.mode === 'sky' && app.cfg.sky !== false ? 'skyborn' : app.cfg.civ);
 function refreshMenu() {
-  if (!CIVS[app.cfg.civ]) app.cfg.civ = 'franks';
-  for (const b of document.querySelectorAll('[data-civ]')) b.classList.toggle('on', b.dataset.civ === app.cfg.civ);
-  const c = CIVS[app.cfg.civ];
-  $('civInfo').innerHTML = `${c.motto} Unique: <b>${UD[c.unique.type].name}</b><br>` + c.pros.map(p => `<span class="pro">+ ${p}</span>`).join(' · ') + ' · ' + c.cons.map(p => `<span class="con">− ${p}</span>`).join(' · ');
+  if (!CIV_LIST.includes(app.cfg.civ)) app.cfg.civ = 'franks';
+  const me = playAs(), c = CIVS[me];
+  for (const b of document.querySelectorAll('[data-civ]')) { b.classList.toggle('on', b.dataset.civ === me); if (CIVS[b.dataset.civ].sky) b.classList.toggle('hide', app.cfg.mode !== 'sky'); }
+  $('civInfo').innerHTML = (c.sky ? c.motto : `${c.motto} Unique: <b>${UD[c.unique.type].name}</b>`) + '<br>' + c.pros.map(p => `<span class="pro">+ ${p}</span>`).join(' · ') + ' · ' + c.cons.map(p => `<span class="con">− ${p}</span>`).join(' · ');
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === app.cfg.mode);
   $('godRow').classList.toggle('hide', app.cfg.mode === 'campaign' || app.cfg.mode === 'tutorial'); $('godOn').checked = !!app.cfg.god;
   for (const b of document.querySelectorAll('[data-d]')) b.classList.toggle('on', +b.dataset.d === app.cfg.diff);
   const dk = app.cfg.diff, dm = app.cfg.mode; $('diffDesc').textContent = dm === 'survival' ? `The first wave has ${waveSize(dk, 1)} soldiers, the tenth and last ${waveSize(dk, 10)}.` : DIFF[dk][{ battle: 'field', campaign: 'quest' }[dm] || 'desc'];
   for (const b of document.querySelectorAll('[data-hero]')) b.classList.toggle('on', b.dataset.hero === (app.cfg.hero || 'hero'));
-  $('heroes').classList.toggle('hide', app.cfg.mode === 'tutorial');
+  $('heroes').classList.toggle('hide', app.cfg.mode === 'tutorial' || !!c.sky);
   for (const b of document.querySelectorAll('[data-q]')) b.classList.toggle('on', b.dataset.q === qLevel);
   $('modeDesc').textContent = MODES[app.cfg.mode].desc;
+  const dry = app.cfg.mode === 'sky'; if (dry && app.cfg.map === 'sea') app.cfg.map = 'riverlands'; // (no ships in Skyfall)
+  for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('hide', dry && b.dataset.map === 'sea');
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('on', b.dataset.map === (app.cfg.map || 'riverlands'));
   $('mapDesc').textContent = MAP_LIST[app.cfg.map || 'riverlands'].desc;
   const onl = app.cfg.mode === 'online'; $('online').classList.toggle('hide', !onl); $('bStart').classList.toggle('hide', onl); $('diffSec').classList.toggle('hide', onl);
   const camp = app.cfg.mode === 'campaign'; $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
   document.querySelector('.setup').classList.toggle('camp', camp); if (camp) { const pr = progress(); app.cfg.mission = Math.min(app.cfg.mission ?? pr, pr, MISSIONS.length - 1); showMissions(app.cfg.mission); $('modeDesc').textContent = MISSIONS[app.cfg.mission].brief; }
-  const hero = app.cfg.mode === 'tutorial' ? null : UD[app.cfg.hero === 'wizard' ? 'wizard' : 'hero'].name; // one line under the choices: what you're about to play
-  $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, CIVS[app.cfg.civ].name, hero, onl ? null : DIFF[dk].name + ' enemy'].filter(Boolean).join(' · ');
+  const hero = app.cfg.mode === 'tutorial' ? null : UD[c.hero || (app.cfg.hero === 'wizard' ? 'wizard' : 'hero')].name; // one line under the choices: what you're about to play
+  $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, c.name, hero, onl ? null : DIFF[dk].name + ' enemy'].filter(Boolean).join(' · ');
 }
 try { app.cfg = cleanCfg(JSON.parse(localStorage.getItem('bf.cfg') || 'null')); } catch { /* unreadable: the usual choices */ }
 missionCards(app, MAP_ART, i => { app.cfg.mission = i; refreshMenu(); });
@@ -799,25 +821,26 @@ for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click
   reloadTo(''); // (a running game comes back by itself, with the new graphics)
 });
 onBtn('bTutSkip', () => app.tut?.skip());
-const help = new Help(app); onBtn('bHelp', () => help.open()); onBtn('bHelp2', () => help.open());
+app.loadSky = () => loadSky(qLevel !== 'low'); const help = new Help(app); onBtn('bHelp', () => help.open()); onBtn('bHelp2', () => help.open());
 // ---------------- main menu → setup ----------------
 const showHome = () => { if (app.game) return; session.refreshContinue(); $('title').classList.add('hide'); $('home').classList.remove('hide'); };
 /** The heroes' and each people's pictures on the setup page, drawn one at a time so the page opens at once and they pop in. */
 function setupPictures() {
   const jobs = [];
   for (const b of document.querySelectorAll('[data-hero]')) jobs.push([b.querySelector('img'), 'u:' + b.dataset.hero, app.cfg.civ || 'franks', { age: 1 }]);
-  for (const b of document.querySelectorAll('#civs [data-civ]')) jobs.push([b.querySelector('img'), 'u:' + CIVS[b.dataset.civ].unique.type, b.dataset.civ, { age: 2 }]);
+  for (const b of document.querySelectorAll('#civs [data-civ]')) if (CIVS[b.dataset.civ].unique) jobs.push([b.querySelector('img'), 'u:' + CIVS[b.dataset.civ].unique.type, b.dataset.civ, { age: 2 }]);
   for (const [img, key, civ, look] of jobs) if (img && !img.src) picture(img, key, ANIM.on ? COLORS[CIV_COLOR[civ]].c : 0, civ, look); // (each in his own people's colour)
 }
+const SOLO = ['skirmish', 'sky', 'battle', 'survival', 'castle']; // what you can play by yourself
 function showSetup(mode) {
   if (mode) app.cfg.mode = mode;
   $('setupT').textContent = { campaign: 'Campaign', online: 'Online' }[app.cfg.mode] || 'New game';
   $('modes').classList.toggle('hide', ['campaign', 'online', 'tutorial'].includes(app.cfg.mode));
-  for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('hide', !['skirmish', 'battle', 'survival', 'castle'].includes(b.dataset.mode));
+  for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('hide', !SOLO.includes(b.dataset.mode));
   setupPictures();
   refreshMenu(); $('home').classList.add('hide'); $('title').classList.remove('hide');
 }
-onBtn('hPlay', () => showSetup(['skirmish', 'battle', 'survival', 'castle'].includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'));
+onBtn('hPlay', () => showSetup(SOLO.includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'));
 onBtn('hCamp', () => showSetup('campaign'));
 onBtn('hOnline', () => showSetup('online'));
 onBtn('hTut', () => session.replace('tut', () => { try { localStorage.setItem('bf.tutSeen', '1'); } catch { /* ignore */ } goFullscreen(); app.withTown(() => setupGame('tutorial', 0, app.cfg.civ)); }));
@@ -852,10 +875,10 @@ onBtn('bStart', () => {
 /** The first visit, and the player is quicker than the download: the loading screen comes back until the buildings are there. (After 30 s the built-in shapes will do.) */
 const loadingPage = $('loading');
 app.town = () => Promise.race([loadRest().town, new Promise(ok => setTimeout(ok, 30000))]);
-app.withTown = fn => {
-  if (MODELS.here) { fn(); return; } if (loadingPage.isConnected) return;
-  document.body.prepend(loadingPage); (MODELS.tell = () => window.BF_STEP?.('Raising the town…', MODELS.done / MODELS.n))();
-  app.town().then(() => { MODELS.tell = null; loadingPage.remove(); fn(); });
+app.withTown = (fn, stars) => { // stars: a game with the Skyborn, whose models only come when somebody plays with them
+  if (MODELS.here && (!stars || SKYM.here)) { fn(); return; } if (loadingPage.isConnected) return;
+  document.body.prepend(loadingPage); (MODELS.tell = SKYM.tell = () => { const n = MODELS.n + (stars ? SKYM.n : 0); window.BF_STEP?.(MODELS.here ? 'Calling down the ships…' : 'Raising the town…', n ? (MODELS.done + (stars ? SKYM.done : 0)) / n : 1); })();
+  Promise.all([app.town(), stars && Promise.race([loadSky(qLevel !== 'low'), new Promise(ok => setTimeout(ok, 30000))])]).then(() => { MODELS.tell = SKYM.tell = null; loadingPage.remove(); fn(); });
 };
 function begin() {
   goFullscreen();
@@ -863,9 +886,9 @@ function begin() {
   const want = MAP_LIST[app.cfg.map] ? app.cfg.map : 'riverlands', seed = want === 'random' ? 1 + Math.random() * 99998 | 0 : 1;
   if (want === 'random' || want !== MAP.id) { // maps are built when the page loads: reload, straight into the chosen game
     try { localStorage.setItem('bf.map', want); if (want === 'random') localStorage.setItem('bf.mapSeed', String(seed)); } catch { /* ignore */ }
-    reloadTo(`play=${app.cfg.mode},${app.cfg.diff},${app.cfg.civ}${onMap(want, seed)}&god=${app.cfg.god ? 1 : 0}&hero=${app.cfg.hero}`); return;
+    reloadTo(`play=${app.cfg.mode},${app.cfg.diff},${playAs()}${onMap(want, seed)}&god=${app.cfg.god ? 1 : 0}&hero=${app.cfg.hero}`); return;
   }
-  app.withTown(() => setupGame(app.cfg.mode, app.cfg.diff, app.cfg.civ));
+  app.withTown(() => setupGame(app.cfg.mode, app.cfg.diff, playAs()), app.cfg.mode === 'sky');
 }
 refreshMenu();
 
@@ -882,7 +905,7 @@ function godReset() {
 }
 function godUnits() {
   const box = $('godU'); box.innerHTML = '';
-  for (const t of GOD_UNITS) {
+  for (const t of app.game?.sky ? [...GOD_UNITS.slice(0, 1), ...Object.keys(UD).filter(k => UD[k].sky && UD[k].cost && !UD[k].mech && !GOD_UNITS.includes(k)), ...GOD_UNITS.slice(1)] : GOD_UNITS) {
     if (ANIM.lazy && ANIM.kinds[t]?.need && !ANIM.rigs[ANIM.kinds[t].model]) continue; // (a bought creature whose model is not here)
     const b = document.createElement('button'); b.className = 'btn'; const p = portraitSoon('u:' + t, godSide, app.game?.civKeys?.[godSide] || 'franks', app.game?.look ? app.game.look(godSide) : { age: 2 });
     b.innerHTML = iconHtml(p) + `<span>${UD[t].name}</span>`; b.title = UD[t].desc || '';
@@ -1051,6 +1074,7 @@ function frame() {
   }
   U.time.value = t; updateFish(t);
   if (g || stage?.on) try { emitEffects(dt, g || stage); } catch (e) { oops(e); }
+  if (drops) try { drops.update(dt); } catch (e) { oops(e); }
   fx.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   feel.update(real);
@@ -1083,7 +1107,7 @@ function emitEffects(dt, g) {
       if (f < .35) { for (const q of P) if (Math.random() < .8) fx.fire(b.x + q[0], b.y + q[1] - .08, b.z + q[2], .75 + b.size * .11); if (Math.random() < .5) fx.ember(b.x + p[0], b.y + p[1] + .5, b.z + p[2]); }
     }
     const c = b.type === 'smith' ? .35 : b.type === 'house' || b.type === 'hall' ? .14 : 0;
-    if (c && Math.random() < c) { const p = chimneyOf(b, g.civKeys?.[b.team]); if (p) fx.chimney(b.x + p[0], b.y + p[1], b.z + p[2]); }
+    if (c && Math.random() < c) { const p = !b.d.sky && chimneyOf(b, g.civKeys?.[b.team]); if (p) fx.chimney(b.x + p[0], b.y + p[1], b.z + p[2]); }
   }
   for (const u of g.units) if (u.alive && u.d.ship && u.speedNow > 0 && Math.random() < .5) { const fxx = Math.sin(u.yaw), fz = Math.cos(u.yaw), L = (SHIP_LEN[u.type] || 3.2) / 2; fx.splash(u.x + fxx * L, WL, u.z + fz * L, 2); }
   for (const u of g.units) if (u.dead && u.d.cls === 'siege' && u.deathT < 14 && !u.fowHidden && Math.random() < .5 * (1 - u.deathT / 14)) { fx.smoke(u.x, u.y + .9, u.z, .16, .8); if (u.deathT < 6 && Math.random() < .5) fx.fire(u.x, u.y + .5, u.z, .5); } // a wreck smoulders
@@ -1103,8 +1127,8 @@ onBtn('bContinue', () => session.continueGame());
   if (START.resume) session.open(START.resume, true); // paused: loading takes a while, and the tap on Resume also brings back full screen and sound
   else if (app.bootSetup) { /* online.js has taken over */ }
   else if (mh && MISSIONS[+mh[1]]) { app.cfg = cleanCfg({ ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ, diff: +(mh[3] ?? app.cfg.diff) }); startMission(+mh[1], app.cfg.civ); }
-  else if (m && MODES[m[1]]) {
-    app.cfg = cleanCfg({ mode: m[1], diff: +m[2], civ: m[3], map: MAP.id, god: /[?&#]god=0/.test(all) ? false : app.cfg.god || /[?&#]god/.test(all), hero: /[?&#]wizard/.test(all) ? 'wizard' : hero || app.cfg.hero });
+  else if (m && own(MODES, m[1])) {
+    app.cfg = cleanCfg({ mode: m[1], diff: +m[2], civ: m[3] === 'skyborn' ? app.cfg.civ : m[3], sky: m[3] === 'skyborn', map: MAP.id, god: /[?&#]god=0/.test(all) ? false : app.cfg.god || /[?&#]god/.test(all), hero: /[?&#]wizard/.test(all) ? 'wizard' : HERO_KINDS.includes(hero) ? hero : app.cfg.hero });
     setupGame(m[1], app.cfg.diff, m[3], m[4]);
   }
 }
@@ -1113,7 +1137,7 @@ session.notes();
 $('loading').remove();
 /** Have the shaders for everything that is not on screen yet built in the background (warm.js). more: only for the models that came after the start. */
 function warmUp(more) {
-  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (cast.length && !more) cast.push(app.rooms.shade()); if (!more) { if (!rally.g) rally.build(); rally.g.visible = false; seen.push(atmo.rain, ...rally.g.children); } dark.children = [hemi, sun]; // (the shadow picture knows no haze)
+  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (drops && !more) seen.push(...drops.list()); if (cast.length && !more) cast.push(app.rooms.shade()); if (!more) { if (!rally.g) rally.build(); rally.g.visible = false; seen.push(atmo.rain, ...rally.g.children); } dark.children = [hemi, sun]; // (the shadow picture knows no haze)
   return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, ...(more ? [] : [{ list: app.rooms.list(), scene: app.rooms.scene, camera, target }]), { list: cast, scene: dark, camera, target }]);
 }
 const shaders = warmUp(false); setTimeout(inkMap, 1500);
