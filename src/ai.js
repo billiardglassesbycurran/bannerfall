@@ -68,7 +68,7 @@ export class AI {
     }
     this.heroTactics();
     if (this.g.mission?.aiOff) { // campaign missions that script the enemy: troops only defend themselves and charge what they see
-      for (const u of this.my(u => u.task.type === 'idle' && u.d.acq && !u.routed)) { let t = null, bd = 22; for (const f of this.g.units) if (f.alive && f.team !== this.team) { const d = dist(f, u); if (d < bd) { bd = d; t = f; } } if (t) this.g.amove(u, t.x, t.z); }
+      for (const u of this.my(u => u.task.type === 'idle' && u.d.acq && !u.routed)) { let t = null, bd = 22; for (const f of this.g.units) if (f.alive && f.team !== this.team && !f.boarded) { const d = dist(f, u); if (d < bd) { bd = d; t = f; } } if (t) this.g.amove(u, t.x, t.z); }
       return;
     }
     if (this.g.mode === 'skirmish' || this.g.mode === 'castle') this.skirmish();

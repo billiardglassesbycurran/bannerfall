@@ -221,7 +221,7 @@ export class Game {
   }
   /** All clear: everybody comes out and goes back to work, also those who were still running or found the hall full. */
   ungarrison(b) {
-    const out = b.cargo || []; b.cargo = []; this.T[b.team].bell = false;
+    const out = b.cargo || []; b.cargo = []; if (b.type !== 'pod') this.T[b.team].bell = false;
     out.forEach((u, i) => {
       const a = i / Math.max(1, out.length) * TAU, p = nearestWalkable(b.x + Math.cos(a) * (b.size / 2 + 1), b.z + Math.sin(a) * (b.size / 2 + 1), 6) || { x: b.x, z: b.z + b.size };
       u.x = p.x; u.z = p.z; u.boarded = null; this.resumeWork(u);
@@ -295,7 +295,7 @@ export class Game {
       for (let j = 0; j <= s; j++) for (let i = 0; i <= s; i++) up = Math.max(up, heightAt(cx + i, cz + j) - gx * (cx + i - x) - gz * (cz + j - z));
       y = up - .06; mesh.rotation.set(-Math.atan(gz) * f, mesh.rotation.y, Math.atan(gx) * f, 'YXZ'); mesh.position.y = y + .05;
     }
-    const b = { id: nextId++, kind: 'bld', type, team, d, x, z, y, cx, cz, size: s, hp: built ? maxHp : d.sky ? maxHp * .25 : 1, maxHp, built, progress: built ? 1 : 0, queue: [], rally: null, mesh, alive: true, atkCd: 1, food: d.food ? this.farmFood(team) : 0, farmer: null, cargo: type === 'hall' ? [] : null, selected: false };
+    const b = { id: nextId++, kind: 'bld', type, team, d, x, z, y, cx, cz, size: s, hp: built ? maxHp : d.sky ? maxHp * .25 : 1, maxHp, built, progress: built ? 1 : 0, queue: [], rally: null, mesh, alive: true, atkCd: 1, food: d.food ? this.farmFood(team) : 0, farmer: null, cargo: type === 'hall' || type === 'pod' ? [] : null, selected: false };
     b.prev = [];
     for (let zz = cz; zz < cz + s; zz++) for (let xx = cx; xx < cx + s; xx++) { const i = zz * N + xx; b.prev.push([i, blocked[i]]); blocked[i] = d.walk ? 7 : d.gate ? 8 : 4; bldAt[i] = b; if (d.dock) navBlock[i] = 1; }
     regrid(b.prev);
@@ -344,7 +344,7 @@ export class Game {
     const landMelee = src.d?.melee && !src.d?.ship;
     this.unitsNear(src.x, src.z, r, u => { if (u.team !== src.team && u.alive && !(landMelee && u.d.ship) && (!armed || u.d.acq)) { const d = dist(u, src); if (d < bd && !(u.d.high && landMelee && !src.d.fly)) { if ((spread && this.taken(u, src)) || (landMelee && d < 3 && this.walled(src, u))) { if (d < ad) { ad = d; any = u; } } else { bd = d; best = u; } } } });
     if (!best && spread < 2) best = any; // (nobody else but one with his hands full, or one behind a wall)
-    if (!best && inclBld) for (const b of this.blds) if (b.alive && b.team !== src.team) { const d = this.edgeDist(src, b); if (d < bd) { bd = d; best = b; } }
+    if (!best && inclBld) for (const b of this.blds) if (b.alive && b.team !== src.team && !b.quiet) { const d = this.edgeDist(src, b); if (d < bd) { bd = d; best = b; } }
     return best;
   }
   edgeDist(p, b) { const h = b.size / 2, dx = Math.max(Math.abs(p.x - b.x) - h, 0), dz = Math.max(Math.abs(p.z - b.z) - h, 0); return Math.hypot(dx, dz); }
@@ -820,7 +820,7 @@ export class Game {
       const k2 = Math.min(1, k + .02); q.set(s.f.x + (s.tx - s.f.x) * k2, s.f.y + (s.ty - s.f.y) * k2 + Math.sin(k2 * Math.PI) * s.arc, s.f.z + (s.tz - s.f.z) * k2);
       if (s.kind === 'magic' || s.kind === 'fireball' || s.kind === 'pulse' || s.kind === 'rocket') this.onTrail?.(s.kind, p, s.mesh.position); s.mesh.position.copy(p); s.mesh.lookAt(q);
       if (s.k >= 1) {
-        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (!s.homing) this.onSplash?.(s.tx, s.tz, s.kind, s.ty); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball' || s.kind === 'pulse' || s.kind === 'rocket') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
+        if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (!s.homing || s.kind === 'rocket') this.onSplash?.(s.tx, s.tz, s.kind, s.ty); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball' || s.kind === 'pulse' || s.kind === 'rocket') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
         s.mesh.removeFromParent(); this.shots.splice(i, 1);
       }
     }

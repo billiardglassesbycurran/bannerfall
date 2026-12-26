@@ -33,7 +33,7 @@ const pages = touch => ({
     ['people', 'Groups', touch ? 'Three buttons under the map keep groups. Select troops and tap an empty one to store them, tap it later to call them, once more to look at them. Hold it to change the group.' : 'Ctrl and a number keep the selected troops as a group. The number calls them, twice looks at them.'],
   ],
   sky: [
-    ['drop', 'The people from the stars', 'In the mode <i>Skyfall</i> one side has come from the sky. Play as the Skyborn, or pick one of the five peoples and stand against them. Destroy the enemy\'s main building to win.'],
+    ['drop', 'The people from the stars', 'In the mode <i>Skyfall</i> one side has come from the sky. Play as the Skyborn, or pick one of the five peoples and stand against them. Destroy the enemy\'s main building to win. The campaign has a story about them, and you can lead them against a friend online.'],
     ['house', 'Buildings fall from the sky', `Choose the Command Ship or a robot, then a building under Call down${touch ? ', drag it to its place and press ✓' : ', then the place'}. It lands all by itself. Somebody of yours must be near, and not too close to the enemy.`],
     ['ore', 'Ore', 'Robots dig it from gold veins and grey stone. Put an Ore Silo beside a vein that lies far away.'],
     ['bolt', 'Energy', 'Comes by itself, every second. Each Reactor makes more of it, and room for 15 more troops.'],

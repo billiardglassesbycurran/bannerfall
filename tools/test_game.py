@@ -332,9 +332,9 @@ def main():
         check(0 < r['blocked'] < r['open2'] * .5, 'blocking turns most of a blow from the front')
         check(not err_box(page) and not errors, 'orders: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
-        print('Campaign: all seven missions')
+        print('Campaign: all twelve missions')
         page, errors = open_game(p, base + 'index.html')
-        MIS = ['riverlands', 'riverlands', 'forest', 'sea', 'highland', 'riverlands', 'forest']
+        MIS = ['riverlands', 'riverlands', 'forest', 'sea', 'highland', 'riverlands', 'forest', 'riverlands', 'forest', 'riverlands', 'forest', 'highland']  # (from the eighth on: the Skyborn)
         for i, mp in enumerate(MIS):
             page.evaluate("m => localStorage.setItem('bf.map', m)", mp)
             page.goto(base + f'index.html?m={i}#mission={i},franks')
@@ -350,12 +350,22 @@ def main():
               if (i === 5) { g.applyTech(0, 'castleage'); let s = null; const h = g.blds.find(b => b.team === 0 && b.type === 'hall');
                 for (let r = 8; r < 40 && !s; r++) for (let k = 0; k < 32 && !s; k++) { const x = Math.round(h.x + Math.cos(k / 32 * 6.283) * r), z = Math.round(h.z + Math.sin(k / 32 * 6.283) * r); if (g.canPlace('castle', x, z)) s = [x, z]; }
                 const c = g.placeBuilding(0, 'castle', s[0], s[1], true); out.train = g.train(c, 'guard'); step(700); out.held = g.ms.held | 0; out.wave = g.ms.wave; out.guards = g.ms.guards; }
+              if (i > 6) { out.civs = g.civKeys.join(); out.models = !g.blds.some(b => b.d.sky && !b.mesh); const K = b => g.kill(b), near = (o, d) => { g.hero.x = o.x + d; g.hero.z = o.z + d; }; step(i === 7 || i === 11 ? 3700 : i === 8 ? 1500 : 60); out.pods = (g.ms.pods || []).length;
+                if (i === 7) { g.ms.cells.forEach(K); step(200); out.dark = g.ms.dark && g.ms.guns.every(b => b.atkCd > 1); }
+                if (i === 8) out.night = g.cycle && g.env.tod / 600 > .73;
+                if (i === 10) { for (const o of g.ms.lost) { for (const u of o.men) if (u.alive) K(u); near(o.b, 4); step(4); } out.crews = g.ms.lost.every(o => o.found && o.L.every(u => !u.boarded)); g.useAbility(g.hero, 'strike', g.ms.boss); }
+                if (i === 11) out.friends = g.units.filter(u => u.team === 0 && u.d.sky).length; }
               step(1200); out.t = g.time | 0; out.done = m.goals.map(x => !!x.done(g)); out.over = g.over || null; return out; }""", i)
             print('   ', r)
             check(r['goals'] >= 2 and r['t'] >= 60, f"mission {i + 1} ({r['name']}) loads and plays for a minute")
             if i == 2: check(r['led'] and r['ord'] and r['abil'] and r['boss'], 'hero mission: Lead, Orders and a special attack tick off their goals')
             if i == 3: check(r['fleet'] == 2 and r['hold'] == 1 and r['afloat'], 'pirate mission: galleys afloat and a lookout on the island')
             if i == 5: check(r['train'] == 'ok' and r['held'] > 20 and r['wave'] >= 1 and r['guards'] >= 1, 'castle mission: the Castle trains Royal Guards and the hold timer runs')
+            if i > 6: check('skyborn' in r['civs'] and r['models'] and (i not in (7, 8, 11) or r['pods']), 'Skyfall mission: the Skyborn are there, and pods fall')
+            if i == 7: check(r['dark'], 'Falling Stars: without Reactors the guns are silent')
+            if i == 8: check(r['night'], 'The Long Night: it is night')
+            if i == 10: check(r['crews'], 'The Lost Crews: whoever is found steps out')
+            if i == 11: check(r['friends'] >= 7, f"Two Worlds: friends from the stars come down ({r['friends']})")
         errors = [e for e in errors if 'load texture blob' not in e]  # (going on to the next mission cuts off pictures that were still loading)
         check(not err_box(page) and not errors, 'campaign: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
@@ -374,33 +384,41 @@ def main():
         check(not err_box(page) and not errors, 'god mode: no errors ' + (err_box(page) + ' '.join(errors))[:300])
         page.context.browser.close()
 
-        print('Online play (two tabs, same-computer test link)')
-        H, herr = open_game(p, base + 'index.html?loop=1', '', viewport={'width': 1000, 'height': 600})
-        G = H.context.new_page(); gerr = []; G.on('pageerror', lambda e: gerr.append(str(e))); G.bring_to_front(); G.goto(base + 'index.html?loop=1')
-        for _ in range(320):  # two tabs share one software renderer here and the big maps take a while to build
-            if G.evaluate('!!window.bannerfall && !document.getElementById("loading")'): break
-            time.sleep(1.5)
-        state = lambda pg: pg.evaluate("() => ({ url: location.href.slice(-30), loading: !!document.getElementById('loading'), online: !!document.getElementById('hOnline'), game: !!window.bannerfall })")
-        print('   host', state(H), 'guest', state(G), herr[:2], gerr[:2])
-        tap = lambda pg, sel: pg.evaluate(f"document.querySelector('{sel}').click()")  # plain DOM clicks: Playwright's 'stable' wait hangs with two tabs on one software renderer
-        tap(H, '#hOnline'); tap(G, '#hOnline')  # a page in the background tab never looks 'stable' to Playwright
-        H.bring_to_front()
-        tap(H, '#bHost'); code = None
-        for _ in range(40):
-            time.sleep(.5); mm = re.search(r'Your code: ([A-Z0-9]{5})', H.inner_text('#onlineMsg'))
-            if mm: code = mm.group(1); break
-        check(bool(code), f'host gets a join code {code}')
-        G.bring_to_front(); G.evaluate('c => { const e = document.querySelector("#joinCode"); e.value = c; e.dispatchEvent(new Event("input", { bubbles: true })); }', code or ''); tap(G, '#bJoin')
-        for _ in range(180):  # up to 90 s: both tabs share one software renderer, and the host builds the whole game first
-            time.sleep(.5)
-            if G.evaluate('() => !!bannerfall.game && bannerfall.game.units.length > 0'): break
-        r = G.evaluate("() => { const g = bannerfall.game; return { mine: g.units.filter(u => u.team === 0).length, blds: g.blds.length } }")
-        check(r['mine'] >= 2 and r['blds'] >= 2, f'guest sees the battlefield {r}')  # 1 villager + Commander
-        G.evaluate("() => { const a = bannerfall, g = a.game, p = g.units.find(u => u.team === 0 && u.type === 'peasant'); window._p = p.id; a.select([p]); const t = g.nearestRes(p.x, p.z, 'w', 40); a.order(t, t.x, t.z); }")
-        time.sleep(3); pid = G.evaluate('window._p')
-        check(H.evaluate(f"() => bannerfall.game.units.find(u => u.id === {pid})?.task.type") == 'gather', "guest's orders are carried out on the host")
-        check(not herr and not gerr, f'online: no errors {herr[:2]} {gerr[:2]}')
-        H.context.browser.close()
+        for star in (False, True):
+            print('Online play (two tabs, same-computer test link)' + (', the guest leads the Skyborn' if star else ''))
+            H, herr = open_game(p, base + 'index.html?loop=1', '', viewport={'width': 1000, 'height': 600})
+            G = H.context.new_page(); gerr = []; G.on('pageerror', lambda e: gerr.append(str(e))); G.bring_to_front(); G.goto(base + 'index.html?loop=1')
+            for _ in range(320):  # two tabs share one software renderer here and the big maps take a while to build
+                if G.evaluate('!!window.bannerfall && !document.getElementById("loading")'): break
+                time.sleep(1.5)
+            state = lambda pg: pg.evaluate("() => ({ url: location.href.slice(-30), loading: !!document.getElementById('loading'), online: !!document.getElementById('hOnline'), game: !!window.bannerfall })")
+            print('   host', state(H), 'guest', state(G), herr[:2], gerr[:2])
+            tap = lambda pg, sel: pg.evaluate(f"document.querySelector('{sel}').click()")  # plain DOM clicks: Playwright's 'stable' wait hangs with two tabs on one software renderer
+            if star: G.evaluate('() => { bannerfall.cfg.osky = true; }')
+            tap(H, '#hOnline'); tap(G, '#hOnline')  # a page in the background tab never looks 'stable' to Playwright
+            H.bring_to_front()
+            tap(H, '#bHost'); code = None
+            for _ in range(40):
+                time.sleep(.5); mm = re.search(r'Your code: ([A-Z0-9]{5})', H.inner_text('#onlineMsg'))
+                if mm: code = mm.group(1); break
+            check(bool(code), f'host gets a join code {code}')
+            G.bring_to_front(); G.evaluate('c => { const e = document.querySelector("#joinCode"); e.value = c; e.dispatchEvent(new Event("input", { bubbles: true })); }', code or ''); tap(G, '#bJoin')
+            for _ in range(180):  # up to 90 s: both tabs share one software renderer, and the host builds the whole game first
+                time.sleep(.5)
+                if G.evaluate('() => !!bannerfall.game && bannerfall.game.units.length > 0'): break
+            r = G.evaluate("() => { const g = bannerfall.game; return { mine: g.units.filter(u => u.team === 0).length, blds: g.blds.length } }")
+            check(r['mine'] >= 2 and r['blds'] >= 2, f'guest sees the battlefield {r}')  # 1 villager + Commander
+            if star:  # his ship comes down first
+                check(G.evaluate("() => bannerfall.game.civKeys.join()").startswith('skyborn'), 'the guest has the Skyborn')
+                for _ in range(120):
+                    if G.evaluate("() => bannerfall.game.blds.some(b => b.type === 'hall' && b.team === 0 && b.built)"): break
+                    time.sleep(.5)
+                check(G.evaluate("() => bannerfall.game.units.filter(u => u.team === 0 && !u.boarded).length") >= 2, 'his ship has landed, and robot and Captain are out')
+            G.evaluate("() => { const a = bannerfall, g = a.game, p = g.units.find(u => u.team === 0 && u.type === 'peasant'); window._p = p.id; a.select([p]); const t = g.nearestRes(p.x, p.z, g.civ[0].sky ? 'g' : 'w', 60); a.order(t, t.x, t.z); }")
+            time.sleep(3); pid = G.evaluate('window._p')
+            check(H.evaluate(f"() => bannerfall.game.units.find(u => u.id === {pid})?.task.type") == 'gather', "guest's orders are carried out on the host")
+            check(not herr and not gerr, f'online: no errors {herr[:2]} {gerr[:2]}')
+            H.context.browser.close()
 
         print('Phone (touch, 740x360 landscape)')
         page, errors = open_game(p, base, 'play=skirmish,1,chinese,franks', viewport={'width': 740, 'height': 360}, has_touch=True, is_mobile=True, device_scale_factor=2)

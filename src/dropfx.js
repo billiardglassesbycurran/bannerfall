@@ -3,7 +3,7 @@
 // under what hovers, and the Captain's Stasis Field and Orbital Strike. The rules behind it are in skyborn.js.
 import * as THREE from 'three';
 import { airFrom, dropAt, STRIKE_R } from './skyborn.js';
-import { GLOWMAT, movesOf } from './skylooks.js';
+import { glows, movesOf, twinOf } from './skylooks.js';
 import { RING_COL } from './models.js';
 import { heightAt, WL } from './world.js';
 import { sees } from './scenery.js';
@@ -47,7 +47,7 @@ export class DropFX {
   /** The ship itself, on its way down: a copy that shares the shapes of the building that will stand there. */
   ship(b) {
     const s = new THREE.Group(); s.position.copy(b.mesh.position); s.rotation.copy(b.mesh.rotation); const c = b.mesh.clone(); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.visible = true; s.add(c);
-    c.traverse(o => { if (o.isMesh) { delete o.userData.solid; o.castShadow = this.shadows && o.material !== GLOWMAT; o.frustumCulled = false; } }); this.scene.add(s); return s;
+    c.traverse(o => { if (o.isMesh) { delete o.userData.solid; o.castShadow = this.shadows && !glows(o.material); o.frustumCulled = false; } }); this.scene.add(s); return s;
   }
   touchdown(b) {
     if (this.hidden(b)) return; const { app } = this, fx = app.fx, S = b.size, y = b.y;
@@ -102,7 +102,7 @@ export class DropFX {
       if (!b.alive || !b.d.sky) continue; const M = movesOf(b.type); if (!M.length) continue; const e = this.falls.get(b), up = b.built ? 0 : e?.ship?.visible ? e.ship.position.y - b.y - .05 : -1; if (up < 0 || (b.built && (!b.mesh.visible || !sees(b.x, b.y + b.size * .5, b.z, b.size)))) continue;
       const turn = b.mesh.rotation.y, c = Math.cos(turn), s = Math.sin(turn);
       M.forEach((p, i) => {
-        let set = this.sets.get(p.geo); if (!set) { const m = new THREE.InstancedMesh(p.geo, p.mat, 24); m.count = 0; m.frustumCulled = false; m.castShadow = this.shadows && p.mat !== GLOWMAT; m.receiveShadow = true; this.scene.add(m); this.sets.set(p.geo, set = { m, n: 0 }); } if (set.n >= 24) return;
+        const mat = twinOf(p.mat, b.team), key = mat === p.mat ? p.geo : p; let set = this.sets.get(key); if (!set) { const m = new THREE.InstancedMesh(p.geo, mat, 24); m.count = 0; m.frustumCulled = false; m.castShadow = this.shadows && !glows(mat); m.receiveShadow = true; this.scene.add(m); this.sets.set(key, set = { m, n: 0 }); } if (set.n >= 24) return;
         o.rotation.set(0, turn, 0); if (p.name.startsWith('Head')) o.rotation.y = this.aim(b, dt); else if (p.name.startsWith('Spin')) o.rotation.y = turn + this.t * .9 + b.id; else if (p.name.startsWith('Fan')) o.rotation.y = this.t * 7 + b.id; else if (p.name.startsWith('Scan')) o.rotation.y = turn + Math.sin(this.t * .5 + b.id) * 1.3; else if (p.name.startsWith('Bob')) o.rotation.y = turn - this.t * .5;
         o.position.set(b.x + p.at.x * c + p.at.z * s, b.y + .05 + up + p.at.y + (p.name.startsWith('Bob') ? Math.sin(this.t * 1.6 + b.id) * .12 : 0), b.z - p.at.x * s + p.at.z * c); o.scale.setScalar(1); o.updateMatrix(); set.m.setMatrixAt(set.n++, o.matrix);
       });
@@ -152,6 +152,8 @@ export class DropFX {
     const fx = this.app.fx, h = ground(x, z); fx.glow.add(x, y, z, 0, 0, 0, .14, 2.6, 1, 1.3, .8, .4, 1, 0, 0); for (let i = 0; i < 14; i++) { const a = R(0, TAU), v = R(1, 4.5); fx.glow.add(x, y, z, Math.cos(a) * v, R(0, 3.5), Math.sin(a) * v, R(.25, .5), .8, .15, 1.1, R(.4, .7), .12, 1, 1, 2.5); }
     for (let i = 0; i < 3; i++) fx.smoke(x, y, z, .22, .9); if (y - h < 1.8) fx.dust(x, h, z, 8, 1.8); fx.sparks(x, y, z, 6); this.app.sfx('boom', x, z, .7); this.app.shake(.18, x, z);
   }
+  /** Everything that is on its way down is gone without a bang (an online guest starts from an empty field). */
+  forget() { for (const [b, e] of [...this.falls]) this.end(b, e); }
   clear() { this.gone = true; for (const [b, e] of [...this.falls]) this.end(b, e); for (const e of this.show) this.over(e); this.show = []; for (const { m } of this.sets.values()) { m.removeFromParent(); m.dispose(); } this.beam.removeFromParent(); this.beam.dispose(); for (const k in this.geo) this.geo[k].dispose(); }
 }
 

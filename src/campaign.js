@@ -1,49 +1,15 @@
-// Campaign: seven missions with their own goals, set-ups and maps (the first ones ported from the original prototype's campaign).
-// Each mission teaches one part of the game: economy, walls, the hero view, ships, siege, the Castle; the last one uses it all.
-// Missions unlock one after another; progress is kept on this device.
-import { BD } from './data.js';
+// Campaign: two chapters with their own goals, set-ups and maps. The Warlord (seven missions, here; the first ones ported from the original
+// prototype's campaign) teaches one part of the game after the other; Skyfall (skymissions.js) tells of the Skyborn, from both sides.
+// Within a chapter the missions unlock one after another; progress is kept on this device.
+import { BD, UD } from './data.js';
 import { MAP, SIZE, cellWalk, navCell } from './world.js';
-import { findPath, reachable } from './path.js';
+import { reachable } from './path.js';
+import { SKY_MISSIONS } from './skymissions.js';
+import { C, hall, gone, has, clearTeam, put, wayIn, band, raid, by, some, ageTo } from './missionkit.js';
 // A goal: t = its words, done(g); and if it helps n(g) = [so many, of so many], timer(g) = seconds left, at(g) = where (a place, somebody, a building, or
 // a list: the nearest one that is left), glow = the button it is about, keep = a condition: nothing to tick off (goals.js, guide.js).
-/** A point given round the old 128-wide map's middle (64, 64) → the same spot round the middle of today's bigger map. */
-const C = (x, z) => [SIZE / 2 + x - 64, SIZE / 2 + z - 64];
 
-const hall = (g, t) => g.blds.find(b => b.alive && b.team === t && b.type === 'hall');
-/** How many of these have fallen, of how many. */
-const gone = L => [L.filter(e => !e.alive).length, L.length];
-const has = (g, t, type) => g.blds.some(b => b.alive && b.team === t && b.type === type && b.built);
-/** Remove a team's starting town (used by missions that set up their own enemy). */
-function clearTeam(g, t) {
-  for (let i = g.units.length - 1; i >= 0; i--) { const u = g.units[i]; if (u.team !== t) continue; u.batch.release(u.slot); u.alive = false; g.units.splice(i, 1); }
-  for (let i = g.blds.length - 1; i >= 0; i--) { const b = g.blds[i]; if (b.team !== t) continue; g.unplace(b); g.blds.splice(i, 1); }
-  g.T[t].hallLost = false; g.recount();
-}
-/** First free spot for a building near (x, z). */
-function spotNear(g, type, x, z) {
-  const s = BD[type].size;
-  for (let r = 0; r < 18; r++) for (let a = 0; a < 16; a++) { const cx = Math.round(x + Math.cos(a / 16 * 6.283) * r - s / 2), cz = Math.round(z + Math.sin(a / 16 * 6.283) * r - s / 2); if (g.canPlace(type, cx, cz)) return [cx, cz]; }
-  return null;
-}
-const put = (g, team, type, x, z) => { const p = spotNear(g, type, x, z); return p ? g.placeBuilding(team, type, p[0], p[1], true) : null; };
-/** The point `far` metres short of our Town Hall on the way they will come from (x, z). */
-function wayIn(g, x, z, far) {
-  const h = hall(g, 0), L = [{ x, z }, ...findPath(x, z, h.x, h.z, 6)];
-  for (let i = L.length - 1; i > 0; i--) { const a = L[i], b = L[i - 1], n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)); for (let k = 0; k <= n; k++) { const p = { x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }; if (Math.hypot(p.x - h.x, p.z - h.z) >= far) return p; } }
-  return { x, z };
-}
-/** A band of enemies: swordsmen, every third one an archer. They march on the town at once, unless they are told to wait. */
-function band(g, n, x, z, wait) {
-  const h = hall(g, 0), L = []; for (let i = 0; i < n; i++) { const u = g.spawnUnit(1, i % 3 === 2 ? 'archer' : 'sword', x + i % 4, z + (i >> 2)); if (h && !wait) g.amove(u, h.x + i % 3 - 1, h.z); L.push(u); }
-  g.recount(); return L;
-}
-/** Where the enemy only waits for you (missions I, III, IV), bands come to your town now and then. Small ones at first, but who does nothing at all is overrun in the end. */
-const raid = (g, every, send) => { const m = g.ms; if (g.time < m.next || !hall(g, 0)) return; m.next = g.time + every; m.raids++; send(some(g, Math.min(15, 3 + (m.raids * m.raids / 5 | 0)))); };
-/** The enemy's strength, chosen on the campaign page: Squire, Knight or Warlord. by() picks a number, some() makes a band smaller or bigger. */
-const by = (g, ...v) => v[g.diff], some = (g, n) => Math.max(1, Math.round(n * by(g, .75, 1, 1.35)));
-const ageTo = (g, t, age) => { if (age >= 1) g.applyTech(t, 'feudal'); if (age >= 2) g.applyTech(t, 'kingdom'); };
-
-export const MISSIONS = [
+const WARLORD = [
   {
     name: 'I. The Muster', learn: 'Farms, a Barracks and your first soldiers', map: 'riverlands', aiOff: true,
     brief: 'Bandits have built a camp across the river and raid our farms. Gather food, build a Barracks and advance to the Bronze Age. Then raise an army, cross the bridge and burn their camp.',
@@ -248,17 +214,27 @@ export const MISSIONS = [
     },
   },
 ];
-for (const m of MISSIONS) m.check = g => !hall(g, 0) ? 'lose' : m.goals.every(x => x.done(g)) ? 'win' : null;
 
-// Progress = how many missions are won. v0.56 put three new missions in between, so it has a new key; old progress carries over.
-const KEY = 'bf.campaign2', OLD = [0, 1, 2, 2, MISSIONS.length];
-export function progress() {
-  try { const v = localStorage.getItem(KEY); if (v != null) return Math.min(MISSIONS.length, Math.max(0, +v || 0)); return OLD[+(localStorage.getItem('bf.campaign') || 0)] || 0; } catch { return 0; }
+export const MISSIONS = [...WARLORD, ...SKY_MISSIONS];
+/** The chapters: from = the number (in MISSIONS) of the first mission, n = how many, key = where this device keeps how many of them are won. */
+export const CHAPTERS = [{ name: 'The Warlord', sym: 'castle', from: 0, n: WARLORD.length, key: 'bf.campaign2' }, { name: 'Skyfall', sym: 'drop', from: WARLORD.length, n: SKY_MISSIONS.length, key: 'bf.campaign3' }];
+export const chapterOf = i => (i >= WARLORD.length ? 1 : 0);
+for (const m of MISSIONS) { m.check = g => !hall(g, 0) ? 'lose' : m.goals.every(x => x.done(g)) ? 'win' : null; m.sky = !!(m.me || m.foe); }
+
+// Progress = how many missions of a chapter are won. v0.56 put three new missions in between, so it has a new key; old progress carries over.
+const OLD = [0, 1, 2, 2, WARLORD.length];
+export function progress(ch = 0) {
+  const c = CHAPTERS[ch]; try { const v = localStorage.getItem(c.key); if (v != null) return Math.min(c.n, Math.max(0, +v | 0)); return ch ? 0 : OLD[+(localStorage.getItem('bf.campaign') || 0)] || 0; } catch { return 0; }
 }
-export function saveProgress(n) { try { localStorage.setItem(KEY, String(Math.max(progress(), n))); } catch { /* ignore */ } }
+/** Mission i (its number in MISSIONS) is won. */
+export function saveWon(i) { const ch = chapterOf(i), c = CHAPTERS[ch]; try { localStorage.setItem(c.key, String(Math.max(progress(ch), i - c.from + 1))); } catch { /* ignore */ } }
+/** May it be played already? */
+export const isOpen = i => i - CHAPTERS[chapterOf(i)].from <= progress(chapterOf(i));
+/** The mission a chapter goes on with. */
+export const nextIn = ch => CHAPTERS[ch].from + Math.min(progress(ch), CHAPTERS[ch].n - 1);
 
 // Stars: one for winning, one if the hero never fell, and one of the mission's own (star). The best result of each mission is kept on this device.
 const STARS = 'bf.stars';
-export const starsOf = g => [['Mission won', true], [`Your ${g.heroType(0) === 'wizard' ? 'Wizard' : 'Commander'} never fell`, !g.T[0].sum?.hero], [g.mission.star[0], !!g.mission.star[1](g)]];
+export const starsOf = g => [['Mission won', true], [`Your ${UD[g.heroType(0)].name} never fell`, !g.T[0].sum?.hero], [g.mission.star[0], !!g.mission.star[1](g)]];
 export function stars() { let l = null; try { l = JSON.parse(localStorage.getItem(STARS)); } catch { /* ignore */ } return MISSIONS.map((m, i) => Math.min(3, Math.max(0, (Array.isArray(l) && l[i] | 0) || 0))); }
 export function saveStars(i, n) { const l = stars(); l[i] = Math.max(l[i], n); try { localStorage.setItem(STARS, JSON.stringify(l)); } catch { /* ignore */ } }

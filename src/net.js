@@ -7,7 +7,8 @@
 // the teams are swapped, so they always play as "team 0". Nothing that arrives is trusted: kinds, types, ranges, sizes and rates are checked.
 import { resources, takeRes, animals, SIZE, heightAt, cellWalk } from './world.js';
 import { Game, ABIL, abilsOf, sideOf } from './game.js';
-import { UD, BD, TECH, BUILD_ECO, BUILD_MIL, BUILD_DEF, MAX_POP } from './data.js';
+import { UD, BD, TECH, BUILD_ECO, BUILD_MIL, BUILD_DEF, SKY_BUILD, MAX_POP } from './data.js';
+import { airFrom, STRIKE_WAIT } from './skyborn.js';
 import { stepBlow, setBlock, MOVES } from './duel.js';
 import { nearestWalkable } from './path.js';
 import { oops, clamp, angDiff, dist, TAU } from './util.js';
@@ -128,8 +129,8 @@ export class Link {
 // ---------- shared shorthand ----------
 // Everything travels as whole numbers (centimetres, hundredths of a radian, fiftieths of a second, places in these lists): small, and easy to check.
 const UT = Object.keys(UD), BT = Object.keys(BD), TT = Object.keys(TECH), AB = Object.keys(ABIL), MV = Object.keys(MOVES), RT = ['f', 'w', 'g', 's'], STANCES = ['aggressive', 'defensive', 'hold'];
-const JOBS = ['idle', 'move', 'amove', 'attack', 'gather', 'return', 'build', 'repair', 'farm', 'garrison', 'board', 'unload', 'patrol', 'follow'], SKIES = ['clear', 'cloudy', 'rain', 'mist'], SPELLS = ['fire', 'ice', 'scorch'];
-const at = list => Object.fromEntries(list.map((k, i) => [k, i])), UI = at(UT), BI = at(BT), TI = at(TT), AI_ = at(AB), MI = at(MV), JI = at(JOBS), BUILDABLE = new Set([...BUILD_ECO, ...BUILD_MIL, ...BUILD_DEF]);
+const JOBS = ['idle', 'move', 'amove', 'attack', 'gather', 'return', 'build', 'repair', 'farm', 'garrison', 'board', 'unload', 'patrol', 'follow'], SKIES = ['clear', 'cloudy', 'rain', 'mist'], SPELLS = ['fire', 'ice', 'scorch'], BIG = [undefined, 'fireball', 'rocket']; // (BIG: shots that are more than the shooter's usual one)
+const at = list => Object.fromEntries(list.map((k, i) => [k, i])), UI = at(UT), BI = at(BT), TI = at(TT), AI_ = at(AB), MI = at(MV), JI = at(JOBS), BUILDABLE = new Set([...BUILD_ECO, ...BUILD_MIL, ...BUILD_DEF, ...SKY_BUILD]);
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), num = v => typeof v === 'number' && Number.isFinite(v), int = v => Number.isInteger(v);
 const spot = (x, z) => num(x) && num(z) && x > 0 && z > 0 && x < SIZE && z < SIZE;
 const cm = v => Math.round(v * 100), ang = a => Math.round(((a % TAU) + TAU) % TAU * 100), rad = v => v % 629 / 100, TICK = 50; // TICK: clock steps per second
@@ -191,11 +192,12 @@ export class HostSync {
     hook('onAbility', (u, k) => say('a', u.id, AI_[k], ...(k === 'chain' && u.boltPts ? u.boltPts.flat().map(cm) : []))); // (Chain Lightning sends the path it took)
     hook('onBlow', (u, m) => { if (!mine(u)) say('b', u.id, MI[m]); }); hook('onDodge', u => { if (!mine(u)) say('d', u.id); }); // (the guest's own moves have already started on their screen)
     hook('onParry', (t, src) => say('p', t.id, refOf(src))); hook('onBlock', (t, src) => say('k', t.id, refOf(src))); hook('onEvade', t => say('e', t.id));
+    hook('onStrike', (s, hit) => say('o', s.team === 1 ? 0 : 1, cm(s.x), cm(s.z), hit ? 1 : 0)); // the Orbital Strike of the Skyborn: where it will come down, and when it does
     hook('onCharge', (u, e) => say('j', u.id, refOf(e))); hook('onHeal', u => say('q', u.id));
     hook('onDeposit', (u, b, rt, n) => { if (u.team === 1 && n > 0) say('g', b.id, RT.indexOf(rt), Math.round(n)); });
     hook('onBear', (a, u) => { if (u.team === 1) say('w', a.id, u.id); });
     const far = g.cantReach; g.cantReach = (u, x, z) => { far.call(g, u, x, z); if (u.team === 1 && g.time - (this.farT ?? -9) > 5) { this.farT = g.time; say('f', u.id, cm(x), cm(z)); } };
-    const shoot = g.shoot; g.shoot = (src, t, dmg, from, as) => { shoot.call(g, src, t, dmg, from, as); if (src && t) say('s', refOf(src), refOf(t), as === 'fireball' ? 1 : 0, ...(from && src.kind === 'bld' ? [cm(from.x), cm(from.y), cm(from.z)] : [])); };
+    const shoot = g.shoot; g.shoot = (src, t, dmg, from, as) => { shoot.call(g, src, t, dmg, from, as); if (src && t) say('s', refOf(src), refOf(t), Math.max(0, BIG.indexOf(as)), ...(from && src.kind === 'bld' ? [cm(from.x), cm(from.y), cm(from.z)] : [])); };
     link.on('rpc', m => this.rpc(m)).on('pov', m => this.pov(m)).on('full', () => { if (now() - (this.fullT || 0) > 1000) { this.fullT = now(); this.full = true; } });
   }
   /** The friend is gone for good and the computer takes over: no more pictures. */
@@ -354,7 +356,7 @@ export class GuestSync {
   wipe() {
     const g = this.g; if (this.a.mode === 'pov') this.a.exitPOV(); this.a.select?.([]); this.a.groups?.clear();
     for (const u of g.units) { u.batch.release(u.slot); u.ring?.removeFromParent(); u.wake?.removeFromParent(); } g.units.length = 0; for (const b of [...g.blds]) { b.ring?.removeFromParent(); g.unplace(b); } g.blds.length = 0;
-    g.hero = { alive: false }; this.ents.clear(); this.started = false; this.me = null;
+    this.a.drops?.forget(); g.hero = { alive: false }; this.ents.clear(); this.started = false; this.me = null;
   }
 
   // ----- my orders -----
@@ -395,6 +397,9 @@ export class GuestSync {
     { const v = me?.onShip || me, far = v && v.nx !== undefined && Math.hypot(v.nx - v.x, v.nz - v.z) > 5 + v.d.spd * .3; this.lagT = far ? this.lagT + dt : 0; if (this.lagT > .8) { v.x = v.nx; v.z = v.nz; this.lagT = 0; } } // the host won't have me where I think I am
     for (const a of animals) if (a.nx !== undefined) { const q = Math.min(1, dt * 5), w = Math.min(.4, Math.max(0, T - a.nT)); a.x += (a.nx + a.nvx * w - a.x) * q; a.z += (a.nz + a.nvz * w - a.z) * q; a.yaw += angDiff(a.yaw, a.nyaw) * q; a.y = heightAt(a.x, a.z); }
     for (const b of g.blds) {
+      if (!b.built && b.d.sky && b.alive) { // a building of the Skyborn on its way down: it falls evenly between the pictures, and never climbs again
+        const a = airFrom(b), was = b.progress, to = b.np + .005 - was; b.progress = clamp(was + dt / b.d.time * (was < a ? 1 / (g.T[b.team].dropK || 1) : 1) * clamp(1 + to * 12, 0, 6), was, .995); if (was < a && b.progress >= a) g.onDrop?.(b);
+      }
       let q = b.team === 0 && b.queue[0]; if (!q) continue;
       if (!q.tech && q.t >= 1 && g.full(0)) { // no room for him: he waits, and research queued behind him goes ahead
         if (!q.told) { q.told = 1; g.toast(g.T[0].cap >= MAX_POP ? `Your people can't grow beyond ${MAX_POP}: the next ${g.stat(0, q.type).name} is waiting.` : `The next ${g.stat(0, q.type).name} is waiting for a place to live: build a House.`, 4); }
@@ -450,8 +455,8 @@ export class GuestSync {
       b = g.placeBuilding(r[3] === 1 ? 1 : 0, type, r[4], r[5], r[6] === 1); b.id = id; b.nv = new Int32Array(BF); this.ents.set(id, b);
     } else if (b.kind !== 'bld') return;
     const v = b.nv, was = b.built; for (let f = 0; f < BF; f++) if (mask >> f & 1 && k < r.length) v[f] = r[k++];
-    b.built = v[4] === 1; b.progress = clamp(v[5] / 100, 0, 1); b.maxHp = Math.max(1, v[7]); b.hp = clamp(v[6], 1, b.maxHp); if (b.cargo) { const n = clamp(v[8], 0, 40); if (b.cargo.length !== n) b.cargo = Array(n).fill(null); } b.nb = v[9]; if (b.type === 'farm' && b.team === 0 && was && v[10] > b.food + 50 && b.food < 30 && this.once('sow', 60)) g.toast(`A field was worked out and sown again (${b.d.cost.w} wood).`, 2.5); b.food = v[10];
-    if (b.built && (neu || !was)) { g.refreshLooks(b.team); if (!neu) { g.onBuilt?.(b); if (b.team === 0 && (!b.d.wall || b.d.gate)) g.toast(`${b.d.name} complete.`); } } if (neu || mask & 48) g.setBuildVisual(b);
+    b.built = v[4] === 1; b.np = clamp(v[5] / 100, 0, 1); if (neu || b.built || !b.d.sky) b.progress = b.np; b.maxHp = Math.max(1, v[7]); b.hp = clamp(v[6], 1, b.maxHp); if (b.cargo) { const n = clamp(v[8], 0, 40); if (b.cargo.length !== n) b.cargo = Array(n).fill(null); } b.nb = v[9]; if (b.type === 'farm' && b.team === 0 && was && v[10] > b.food + 50 && b.food < 30 && this.once('sow', 60)) g.toast(`A field was worked out and sown again (${b.d.cost.w} wood).`, 2.5); b.food = v[10];
+    if (b.built && (neu || !was)) { g.refreshLooks(b.team); if (!neu) { g.onBuilt?.(b); if (b.team === 0 && (!b.d.wall || b.d.gate)) g.toast(b.d.sky ? `${b.d.name} has landed.` : `${b.d.name} complete.`); } } if (neu || mask & 48) g.setBuildVisual(b);
   }
   training(r) {
     const b = row(r, 8) && this.ents.get(r[0]); if (b?.kind !== 'bld') return; const was = b.queue, old = was[0], t = clamp(r[1] / 20, 0, 1);
@@ -512,7 +517,7 @@ export class GuestSync {
         if (a.kind === 'unit' && n > a.maxHp * .03 && T - (a.flinchAt ?? -9) > 1.1) { a.flinchAt = T; a.flinchN = Math.random() * 8 | 0; } g.onHit?.(a, src, n);
         if (a.team === 0 && b?.team !== 0 && (a.type !== 'peasant' || src?.kind === 'unit')) g.warn(a); return; // (the same warnings as in any other game)
       }
-      case 's': if (a && b && a.d && g.shots.length < 250) g.shootVisual(a, b, f[3] === 1 ? 'fireball' : undefined, f.length === 7 && a.kind === 'bld' ? { x: f[4] / 100, y: f[5] / 100, z: f[6] / 100 } : undefined); return; // an arrow, a stone, a spell in flight
+      case 's': if (a?.kind === 'bld') { a.aimAt = b; a.aimT = T; } if (a && b && a.d && g.shots.length < 250) g.shootVisual(a, b, BIG[f[3]], f.length === 7 && a.kind === 'bld' ? { x: f[4] / 100, y: f[5] / 100, z: f[6] / 100 } : undefined); return; // an arrow, a stone, a spell in flight
       case 'z': { const r = f[4] / 10, life = f[5] / 10; if (SPELLS[f[1]] && spot(f[2] / 100, f[3] / 100) && r > 0 && r < 8 && life >= 0 && life < 20) g.onZone?.({ kind: SPELLS[f[1]], x: f[2] / 100, z: f[3] / 100, r, life }); return; } // a spell's mark on the ground
       case 'c': case 'a': { // a hero begins a special attack: the wind-up... and it lands
         const k = AB[f[2]]; if (!a?.d?.hero || !k) return; const wind = ABIL[k].wind || 0;
@@ -528,6 +533,7 @@ export class GuestSync {
       case 'k': if (a) g.onBlock?.(a, b); return;
       case 'e': if (a) g.onEvade?.(a); return;
       case 'j': if (a && b) g.onCharge?.(a, b); return;
+      case 'o': { const x = f[2] / 100, z = f[3] / 100; if (g.sky && spot(x, z)) g.onStrike?.({ x, z, team: f[1] === 0 ? 0 : 1, at: T + STRIKE_WAIT }, f[4] === 1); return; }
       case 'q': if (a?.d?.heal) g.onHeal?.(a); return; // a healer at work
       case 'f': if (a?.kind === 'unit' && a.team === 0 && spot(f[2] / 100, f[3] / 100)) Game.prototype.cantReach.call(g, a, f[2] / 100, f[3] / 100); return; // one of mine can't get to his work
       case 'g': if (a?.kind === 'bld' && RT[f[2]]) g.onDeposit?.({ team: 0 }, a, RT[f[2]], clamp(f[3] || 0, 0, 9999)); return; // goods brought in: "+10 wood" over the storehouse

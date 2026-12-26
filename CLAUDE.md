@@ -138,7 +138,8 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 
 **Skyfall: the Skyborn** (a mode of its own: medieval people against high tech; own design, never StarCraft's or Warhammer's shapes, names or logos)
 - For the engine it is Skirmish with `game.sky` = 1 and one side of the people `skyborn` (`CIVS.skyborn.sky`; not in `CIV_LIST`). `cfg.civ` stays a medieval people, `cfg.sky` = you play the Skyborn. Link: `#play=sky,1,skyborn` or
-  `#play=sky,1,franks` (then they are the enemy). Not online, not on the Inland Sea.
+  `#play=sky,1,franks` (then they are the enemy). Also online and in the campaign; never on the Inland Sea (they have no ships).
+- Online: `cfg.osky` = you bring the Skyborn. Both may; then the other side's buildings are painted violet (`SKYM.twin`, `twinOf` in skylooks.js). The guest glides falling buildings himself (`b.np` in net.js); event `'o'` = Orbital Strike.
 - `skydata.js` = their numbers and words, mixed into the tables of data.js. The robot and the Command Ship keep the engine's names `peasant` and `hall`; `UD.miner` and `BD.lander` lie over them. Ore is `g`, energy is `f`.
   `skyborn.js` = their rules (energy by itself, buildings that come down: `dropAt`, `stepDrop`, `dropWhy` = why not here, the Captain's rocket, Stasis Field, Orbital Strike), `skyai.js` = the computer as their commander (only the camp and the hero; the army fights as in
   ai.js), `skylooks.js` = loads the models (only for such a match or the help page), `dropfx.js` = falling, jets, beams, turning pieces, strike. Screen colours: `body.sky` in hud.css.
@@ -188,9 +189,11 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   `feat` = the least time between two special attacks of its hero (Squire: never), `back` = how long he stays away when he has fallen: his blows decide most lost sieges, so these two dials move a lot.
   Tuned with `tools/matches/run.py` (whole matches against simulated people, no graphics, 100 matches in about 3 minutes): somebody in the first match ever beats Squire (all of 16, about 13 minutes); Knight loses 4 of 10
   to an average player and 8 or 9 of 10 to a good one; Warlord loses 1 of 3 to a good player and 3 of 5 to an expert. Changing unit numbers, upgrades, `RAZE` or the target rules shifts all of this: measure again.
-- Campaign (`campaign.js`): `MISSIONS` = `setup`, `tick`, goals (`done`, and if it helps `n`, `timer`, `at`, `glow`, `keep`); `by()` and `some()` read the chosen strength; `aiOff` = the mission scripts its own enemy;
+- Campaign (`campaign.js`): two `CHAPTERS`, The Warlord (seven missions, here) and Skyfall (five, `skymissions.js`), open side by side, each with its own progress (`bf.campaign2`, `bf.campaign3`); `missionkit.js` = what they share: places,
+  bands, drop pods (`pod`, `pods`, `drop`), the chosen strength. `me` / `foe: 'skyborn'` = who they are in a mission; `ai.extra` = more soldiers for SkyAI; `b.quiet` = nobody attacks this building by himself; `fow.eyes` = places everybody sees.
+  `MISSIONS` = `setup`, `tick`, goals (`done`, and if it helps `n`, `timer`, `at`, `glow`, `keep`); `by()` and `some()` read the chosen strength; `aiOff` = the mission scripts its own enemy;
   `ms.boss` never earns veteran ranks.
-  Each mission also has `learn`, `won`, `star`, `tip`. Progress in localStorage `bf.campaign2`, stars in `bf.stars` (`starsOf`/`saveStars`); `missions.js` = the cards of the campaign page. `goals.js` = the story card and
+  Each mission also has `learn`, `won`, `star`, `tip`. Stars in `bf.stars` (`starsOf`/`saveStars`); `missions.js` = the cards of the campaign page. `goals.js` = the story card and
   the list of goals (one line in hero view), `guide.js` = the gold arrow over the place a goal, a lesson or a reminder is about and the flag on the small map (both views). Test link: `#mission=N,civ,level&map=…`.
 - Tutorial (`tutorial.js`): `STEPS` (words, `done`, `glow` = the button to light up, `mark` = where the arrow points, `always` = set up again after loading); the words follow what the player is doing, and nothing is
   ever in a hurry. `panel('Name')` finds a button by its label: a button renamed in hud.js must be renamed there too.
@@ -223,12 +226,13 @@ ships ≤ 7k, trees ≤ 700, soldiers ~3.5k with a light version of ~900.
 - `~/.local/bannerfall-tools/bin/python tools/sweep.py` (presses every button for every unit and building, plays as every unit type, all five peoples and the Skyborn; must say SWEEP CLEAN) and
   `~/.local/bannerfall-tools/bin/python tools/test_game.py` (all modes, hero view, phone layout with the 44 px check, online in two tabs; must say ALL TESTS PASSED). Pictures go to `tools/test-output/`. `--live` tests GitHub Pages,
   `--soft` uses the slow software renderer. Run them from a frozen copy of the project if you keep editing meanwhile.
-- `tools/balance.py`: equal-value armies fight each other; run it after changing unit numbers. `python3 tools/matches/run.py S0x16,K1x20,K2x20,W2x20 NAME`: whole matches against simulated people (`people.js`), needs node.
+- `tools/balance.py`: equal-value armies fight each other; run it after changing unit numbers. `python3 tools/matches/run.py S0x16,K1x20,K2x20,W2x20 NAME`: whole matches against simulated people (`people.js`), needs node; `G8K1x8` = mission 8 on Knight.
+- `node --expose-internals tools/undef.cjs` finds names that are used but defined nowhere (a missing import shows only when that line runs): must say ALL NAMES FOUND.
 - Local preview: `.claude/launch.json`. macOS blocks the preview server from reading the Desktop folder, so it serves a copy: sync it first with
   `rsync -a --delete --exclude .git --exclude .claude ./ <DocumentRoot from .claude/launch.json>/`. A hidden preview pane pauses animation: drive tests with screenshots or the loop below.
 - Fast-forward from the console: `for (let i=0;i<6000;i++){bannerfall.game.update(.05);bannerfall.ai.update(.05)}`.
 - Check a phone-sized landscape viewport (740×360, touch) as well as desktop, and look at every new picture yourself.
 
 ## Roadmap
-Done: Skyfall (the Skyborn), the five peoples, four ages, economy, naval war, Castle mode, campaign, tutorial, God mode, online 1v1, day and night, hero view with hand-to-hand fighting, day-to-day comfort (saving, help, groups).
-Ideas next: Skyfall online and in the campaign, more hero types, a mounted fight worth its own controls, team games online, more maps.
+Done: Skyfall (the Skyborn; also online and as the second chapter of the campaign), the five peoples, four ages, economy, naval war, Castle mode, campaign, tutorial, God mode, online 1v1, day and night, hero view with hand-to-hand fighting, day-to-day comfort (saving, help, groups).
+Ideas next: more hero types, a mounted fight worth its own controls, team games online, more maps.

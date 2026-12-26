@@ -2,7 +2,7 @@
 // with the game like everything else in T). When it is decided, this page says why, compares the two sides, gives the stars of a mission or, after a
 // defeat, one tip drawn from the numbers, and the gold button is what most people will want next.
 import { AGES, ageNames, CIVS, DIFF, TECH, UD } from './data.js';
-import { MISSIONS, starsOf, saveStars } from './campaign.js';
+import { MISSIONS, CHAPTERS, chapterOf, progress, nextIn, starsOf, saveStars } from './campaign.js';
 import { TEAM_CSS } from './models.js';
 import { portrait } from './icons.js';
 
@@ -84,9 +84,9 @@ export class Summary {
   take(m) { const N = Array.isArray(m?.t) && m.t.length === 2 ? m.t.map(unpack) : []; if (!this.a.game?.puppet || !N[0] || !N[1]) return; this.N = N; if (this.res) this.draw(); }
 
   show(res) {
-    const a = this.a, g = a.game, win = res === 'win', c = a.campaign, on = !!a.multi, d = g.diff, last = c?.id === MISSIONS.length - 1; this.res = res; if (!this.N && !g.puppet) this.over(res);
-    $('endT').textContent = win ? (c ? last ? 'CAMPAIGN COMPLETE' : 'MISSION COMPLETE' : 'VICTORY') : 'DEFEAT'; $('end').classList.toggle('lost', !win); $('endS').textContent = why(g, win, Math.max(1, a.ai?.wave | 0));
-    this.next = g.tutorial ? ['Start mission I', () => a.toMission(0)] : win && c && !last ? ['Next mission', () => this.h.mission(c.id + 1, d)] : win && !on && d < 2 ? [`Harder: ${DIFF[d + 1].name}`, () => this.h.again(d + 1)] : null;
+    const a = this.a, g = a.game, win = res === 'win', c = a.campaign, on = !!a.multi, d = g.diff, ch = c ? chapterOf(c.id) : 0, last = !!c && c.id === CHAPTERS[ch].from + CHAPTERS[ch].n - 1, more = last && CHAPTERS.findIndex((x, i) => i !== ch && progress(i) < x.n); this.res = res; if (!this.N && !g.puppet) this.over(res);
+    $('endT').textContent = win ? (c ? last ? 'STORY COMPLETE' : 'MISSION COMPLETE' : 'VICTORY') : 'DEFEAT'; $('end').classList.toggle('lost', !win); $('endS').textContent = why(g, win, Math.max(1, a.ai?.wave | 0));
+    this.next = g.tutorial ? ['Start mission I', () => a.toMission(0)] : win && c && !last ? ['Next mission', () => this.h.mission(c.id + 1, d)] : win && last && more >= 0 ? [`On to: ${CHAPTERS[more].name}`, () => this.h.mission(nextIn(more), d)] : win && !on && d < 2 ? [`Harder: ${DIFF[d + 1].name}`, () => this.h.again(d + 1)] : null;
     this.ease = !win && !on && !g.tutorial && d > 0 ? [`Easier: ${DIFF[d - 1].name}`, () => this.h.again(d - 1)] : null;
     const put = (id, x) => { $(id).classList.toggle('hide', !x); if (x) $(id).textContent = x[0]; }; put('bNext', this.next); if (this.next) $('bNext').append(' ▶'); put('bEase', this.ease);
     $('bReplay').classList.toggle('go', !this.next); if (!on) $('bReplay').textContent = win ? 'Play again' : 'Try again';

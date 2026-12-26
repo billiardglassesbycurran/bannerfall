@@ -11,9 +11,12 @@ H.human = (lv, opt = {}) => {
     3: { apm: 7, gap: 35, peas: 10, bar: 300, a: [700, 1700], first: 1000, atkN: 12, grow: 1.3, wait: 300, yards: ['barracks'], batch: 1, look: 40, order: 'tap' },
     4: { apm: 150, gap: 0, peas: 60, bar: 95, a: [195, 420, 860], first: 390, atkN: 26, grow: 1.2, wait: 70, yards: ['barracks', 'range', 'stable', 'barracks', 'range', 'workshop', 'stable', 'barracks'], batch: 4, look: 3, camps: 1, techs: 3, order: 'amove', stage: 1, quit: .6, spells: 1, bell: 1, counter: 1 },
   }[lv], ...(opt.P || {}) }, SKY = !!g.civ[0].sky; if (SKY) { P.peas = Math.round(P.peas * .45 + 4); P.atkN = Math.round(P.atkN * .62); P.bar *= .6; P.a = P.a.map(t => t * .85); P.yards = ['dropbay', 'hoverbay', 'dropbay', 'hoverbay', 'dropbay'].slice(0, [2, 3, 4, 1, 5][lv]); } // (Skyfall: few people, dear troops)
-  const ai = new H.Old(g, 0, 'balanced'), CAMP = { w: 'lumber', f: 'mill', g: 'mining' }; let t = 0, B = 2, next = P.first, atkN = P.atkN, A = null, idleAt = 0, defAt = -99, campAt = 0, wasUnder = 0;
+  const ai = new H.Old(g, 0, 'balanced'), CAMP = { w: 'lumber', f: 'mill', g: 'mining' }; let t = 0, B = 2, next = 0, atkN = 0, A = null, idleAt = 0, defAt = -99, campAt = 0, wasUnder = 0;
   const say = m => H.log.push([Math.round(g.time), m]), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), pow = l => { let p = 0; for (const u of l) if (u.alive) p += H.might(u); return p; };
-  const seenE = new Map(), notice = b => { if (b.queue.length) { seenE.delete(b); return true; } if (!seenE.has(b)) seenE.set(b, g.time + P.gap * (.5 + Math.random())); return g.time >= seenE.get(b); };
+  // a mission: where its first unfinished goal lies (the nearest of several places)
+  const goal = hall => { for (const x of g.mission.goals) { if (x.keep || !x.at || x.done(g)) continue; const L = [x.at(g)].flat().filter(e => e && e.alive !== false && e.x !== undefined), c = A?.stage === 'in' && g.hero?.alive ? g.hero : hall; if (L.length) return L.reduce((a, b) => (dist(a, c) < dist(b, c) ? a : b)); } return null; };
+  if (g.mission) { P.spells = 1; P.first *= .7; if (g.mission.goals.some(x => x.timer)) opt.passive = P.towers = 1; if (g.ms.led === false) { g.ms.led = true; P.first = 40; P.atkN = 4; P.grow = 1.1; } }
+  next = P.first; atkN = P.atkN; const seenE = new Map(), notice = b => { if (b.queue.length) { seenE.delete(b); return true; } if (!seenE.has(b)) seenE.set(b, g.time + P.gap * (.5 + Math.random())); return g.time >= seenE.get(b); };
   // somebody who plays the Skyborn (Skyfall mode): robots to the ore, Reactors, buildings called down, troops, the next step
   const sky = SKY && new H.SkyAI(g, 0); if (sky) sky.keep = { f: 0, w: 0, g: 0, s: 0 };
   const skyTown = ({ T, time, hall, peas, mil, foes, blds, guests, nOf, act }) => {
@@ -38,9 +41,9 @@ H.human = (lv, opt = {}) => {
   return dt => {
     B = Math.min(B + dt * P.apm / 60, 3 + P.apm / 12); if ((t += dt) < .5) return; t = 0; const T = g.T[0], time = g.time, mine = g.units.filter(u => u.alive && u.team === 0), blds = g.blds.filter(b => b.alive && b.team === 0), hall = blds.find(b => b.type === 'hall'); if (!hall) return;
     const peas = mine.filter(u => u.type === 'peasant'), mil = mine.filter(u => u.d.acq && u.type !== 'peasant' && !u.d.ship && !u.boarded), foes = g.units.filter(u => u.alive && u.team === 1 && u.d.acq && u.type !== 'peasant' && !u.d.ship && !u.boarded), nOf = k => blds.filter(b => b.type === k).length, act = n => (B >= n ? (B -= n, true) : false);
-    const foeHall = g.blds.find(b => b.alive && b.team === 1 && b.type === 'hall') || g.blds.find(b => b.alive && b.team === 1), R = { x: hall.x + 10, z: hall.z - 10 };
+    const foeHall = g.mission ? goal(hall) : g.blds.find(b => b.alive && b.team === 1 && b.type === 'hall') || g.blds.find(b => b.alive && b.team === 1), R = { x: hall.x + 10, z: hall.z - 10 };
     // ---- somebody at our door? (a person sees the red dots and the message)
-    const guests = foes.filter(f => near(f, hall, 32) || blds.some(b => !b.d.wall && near(b, f, 11 + b.size / 2)) || (f.task.type === 'attack' && f.task.t.team === 0 && peas.some(p => near(p, f, 10))));
+    const guests = foes.filter(f => near(f, hall, 32) || blds.some(b => !b.d.wall && !b.quiet && near(b, f, 11 + b.size / 2)) || (f.task.type === 'attack' && f.task.t.team === 0 && peas.some(p => near(p, f, 10))));
     if (guests.length) {
       wasUnder = pow(guests) > 4 ? time : wasUnder; const home = mil.filter(u => near(u, hall, 62)), pg = pow(guests);
       if (P.bell && !T.bell && pg > pow(home) * 1.4 && guests.filter(f => near(f, hall, 26)).length > 4 && act(1)) g.ringBell(0);
@@ -55,8 +58,8 @@ H.human = (lv, opt = {}) => {
     const fit = mil.filter(u => !u.routed); if (!opt.passive && foeHall) {
       if (!A && !guests.length && time > next && fit.length >= Math.min(atkN, 60) && (!P.counter || pow(fit) > pow(foes) * .9 || fit.length > 45) && act(2)) {
         A = { n: fit.length, stage: P.stage ? 'gather' : 'in', t0: time, seen: -99, p0: pow(fit) }; H.hAtk = (H.hAtk || 0) + 1; say('HUMAN ATTACKS with ' + fit.length);
-        if (P.stage) { const a = H.F.findPath(hall.x + 6, hall.z - 6, foeHall.x, foeHall.z, foeHall.size / 2 + 2); let left = 0; for (let i = 1; i < a.length; i++) left += dist(a[i], a[i - 1]); let q = a[0] || R, go = Math.max(0, left - 46); for (let i = 1; i < a.length && go > 0; i++) { const d = dist(a[i], a[i - 1]); if (d > go) { q = { x: a[i - 1].x + (a[i].x - a[i - 1].x) * go / d, z: a[i - 1].z + (a[i].z - a[i - 1].z) * go / d }; go = 0; } else { go -= d; q = a[i]; } } A.at = q; g.formation(fit, q.x, q.z, true); }
-        else if (P.order === 'tap') g.command(fit, foeHall, foeHall.x, foeHall.z); else g.formation(fit, foeHall.x - 6, foeHall.z + 6, true);
+        if (P.stage) { const a = H.F.findPath(hall.x + 6, hall.z - 6, foeHall.x, foeHall.z, (foeHall.size || 1) / 2 + 2); let left = 0; for (let i = 1; i < a.length; i++) left += dist(a[i], a[i - 1]); let q = a[0] || R, go = Math.max(0, left - 46); for (let i = 1; i < a.length && go > 0; i++) { const d = dist(a[i], a[i - 1]); if (d > go) { q = { x: a[i - 1].x + (a[i].x - a[i - 1].x) * go / d, z: a[i - 1].z + (a[i].z - a[i - 1].z) * go / d }; go = 0; } else { go -= d; q = a[i]; } } A.at = q; g.formation(fit, q.x, q.z, true); }
+        else if (P.order === 'tap' && foeHall.team) g.command(fit, foeHall, foeHall.x, foeHall.z); else g.formation(fit, foeHall.x - 6, foeHall.z + 6, true);
       }
       if (A && time > A.seen + P.look && act(1)) { A.seen = time;
         const out = fit.filter(u => !near(u, hall, 45)), fresh = fit.filter(u => near(u, hall, 45)), idle = out.filter(u => u.task.type === 'idle'), M = out.length ? { x: out.reduce((a, u) => a + u.x, 0) / out.length, z: out.reduce((a, u) => a + u.z, 0) / out.length } : hall, close = foes.filter(f => out.some(u => near(f, u, 14))), pF = pow(close), pO = pow(out.filter(u => close.some(f => near(f, u, 26))));
@@ -66,13 +69,14 @@ H.human = (lv, opt = {}) => {
           // a person watching the fight: enemy soldiers first (tap on one: who has no opponent goes for him), then the Town Hall, not every fence and farm on the way
           const cl = SKY && close.some(f => !f.d.hero) ? close.filter(f => !f.d.hero) : close, f = cl.length ? cl.reduce((a, b) => (dist(a, M) < dist(b, M) ? a : b)) : null, loose = out.filter(u => !(u.task.type === 'attack' && u.task.t.alive && u.task.t.kind === 'unit' && u.task.t.type !== 'peasant'));
           if (f && close.length > 1 && (pF > pO * .25 || dist(M, foeHall) > 30)) { if (loose.length > out.length * .25) g.command(loose, f, f.x, f.z); A.seen -= P.look * .5; }
-          else if (dist(M, foeHall) < 48) { const l = out.filter(u => !(u.task.type === 'attack' && (u.task.t === foeHall || u.task.t.kind === 'unit'))); if (l.length > out.length * .2) g.command(l, foeHall, foeHall.x, foeHall.z); }
-          else if (idle.length) { if (P.order === 'tap') g.command(idle, foeHall, foeHall.x, foeHall.z); else g.formation(idle, foeHall.x - 5, foeHall.z + 5, true); }
-          if (fresh.length >= [3, 5, 8, 3, 8][lv] && time > (A.more || 0) + P.look * 3 && act(1)) { A.more = time; A.n = Math.max(A.n, out.length + fresh.length); if (P.order === 'tap') g.command(fresh, foeHall, foeHall.x, foeHall.z); else g.formation(fresh, foeHall.x - 5, foeHall.z + 5, true); } }
+          else if (foeHall.team && dist(M, foeHall) < 48) { const l = out.filter(u => !(u.task.type === 'attack' && (u.task.t === foeHall || u.task.t.kind === 'unit'))); if (l.length > out.length * .2) g.command(l, foeHall, foeHall.x, foeHall.z); }
+          else if (idle.length) { if (P.order === 'tap' && foeHall.team) g.command(idle, foeHall, foeHall.x, foeHall.z); else g.formation(idle, foeHall.x - 5, foeHall.z + 5, true); }
+          if (fresh.length >= [3, 5, 8, 3, 8][lv] && time > (A.more || 0) + P.look * 3 && act(1)) { A.more = time; A.n = Math.max(A.n, out.length + fresh.length); if (P.order === 'tap' && foeHall.team) g.command(fresh, foeHall, foeHall.x, foeHall.z); else g.formation(fresh, foeHall.x - 5, foeHall.z + 5, true); } }
       }
     }
     if (!A && !guests.length) { const L = mil.filter(u => u.task.type === 'idle' && !near(u, R, 14) && !u.routed); if (L.length > 2 && time > (P.back || 0) && act(1)) { P.back = time + 15; g.formation(L, R.x, R.z); } }
     // ---- the town. (Whoever has more to do than he can manage gets no further than the first few lines)
+    if (P.towers && T.s > 150 && nOf('tower') < 3 + lv * 2 && !blds.some(b => b.type === 'tower' && !b.built) && act(2)) ai.tryBuild('tower', hall);
     if (SKY) return void skyTown({ T, time, hall, peas, mil, foes, blds, guests, nOf, act });
     const age = ['feudal', 'kingdom', 'castleage'][T.age], saving = age && P.a[T.age] !== undefined && time > P.a[T.age] && !g.queuedTech(0, age) && !guests.length ? TECH[age].cost : null;
     if (T.pop + (lv ? 4 : 1) >= T.cap && T.cap < 150 && T.w >= 30 && !blds.some(b => b.type === 'house' && !b.built) && act(2)) ai.tryBuild('house', hall);

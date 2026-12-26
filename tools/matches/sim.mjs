@@ -10,6 +10,7 @@ if (process.env.TWEAK) Object.assign(D.DIFF[cfg.diff], JSON.parse(process.env.TW
 if (process.env.STWEAK) for (const [k, v] of Object.entries(JSON.parse(process.env.STWEAK))) Object.assign(A.STYLES[k], v);
 let s = cfg.seed * 7919 + 17 | 0; Math.random = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 for (let i = 0; i < 5; i++) Math.random();
+const Mis = cfg.mission === undefined ? null : (await import(SRC + 'campaign.js')).MISSIONS[cfg.mission]; if (Mis) { if (Mis.me) cfg.civ = Mis.me; if (Mis.foe) cfg.eciv = Mis.foe; }
 let slot = 0; const batch = { free: [], used: 0, cap: 1e9, alloc: () => slot++, release() {}, set() {} }, figures = { get: () => batch, setAge() {}, flush() {}, reset() {} };
 const scene = { add() {}, remove() {} };
 const Sky = [cfg.civ, cfg.eciv].includes('skyborn') ? { ...await import(SRC + 'skyborn.js'), ...await import(SRC + 'skyai.js') } : null; // Skyfall: one of the two fell from the sky
@@ -27,6 +28,7 @@ g.heroKind = cfg.heroes || [Math.random() < .7 ? 'hero' : 'wizard', Math.random(
 g.recount(); const ai = g.civ[1].sky ? new Sky.SkyAI(g, 1) : new A.AI(g, 1); g.cycle = true; globalThis.bannerfall = { game: g, ai, hud: { update() {} }, paused: true };
 (0, eval)(fs.readFileSync(new URL('./harness.js', import.meta.url), 'utf8')); const H = globalThis.H; H.F = await import(SRC + 'path.js'); (0, eval)(fs.readFileSync(new URL('./people.js', import.meta.url), 'utf8'));
 H.W = W; H.D = D; H.Old = Old.AI; H.New = A.AI; H.SkyAI = Sky?.SkyAI; g.syncVisuals = () => {};
+if (Mis) { g.heroKind = ['hero', 'hero']; g.mission = Mis; Mis.setup(g, { ai, game: g }); g.recount(); }
 H.tally(g); H.setup(cfg.bot, cfg.style, cfg.opt || {});
 const t0 = performance.now(); while (true) { const r = H.run(Math.min(cfg.until, g.time + 300), cfg.every); if (r.over || r.err || r.t >= cfg.until - .1) break; }
 const rep = H.report(); rep.kw = cfg; rep.real = Math.round(performance.now() - t0); rep.heroKind = g.heroKind;

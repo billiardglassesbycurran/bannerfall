@@ -763,7 +763,7 @@ function crenel(b, cx, y, cz, w, d, col = C.stone) {
 export const gateAlongX = conn => !!(conn & 5) || !(conn & 10);
 /** The built-in shape in its people's colours, at today's size. Equal buildings share it (do not change it): town.js draws them together, and all change with each age. */
 export function buildingGeo(kind, team, look = { age: 1 }) {
-  if (look.civ === SKY) return skyGeo(kind);
+  if (look.civ === SKY || kind === 'pod') return skyGeo(kind);
   const l = BD[kind]?.wall ? [look.civ || 0, look.conn || 0, !!look.stone, !!look.castle, !!look.plain] : { conn: 0, plain: 0, ...look }; // (all that shapeGeo looks at)
   const key = kind + TEAM[team] + JSON.stringify(l), L = CIV_LOOK[look.civ], was = { tile: C.tile, thatch: C.thatch, plaster: C.plaster, timber: C.timber };
   let g = shapes.get(key); if (g) return g;
@@ -831,7 +831,7 @@ export function ghostObject(kind, look, mat) {
 }
 const extras = new Map(); // what our own additions to the bought models look like, by building, colour and people
 export function buildingMesh(kind, team, shadows, look) {
-  if (look?.civ === SKY) return skyMesh(kind, shadows, look.plain); // (they came with ships of their own)
+  if (look?.civ === SKY || kind === 'pod') return skyMesh(kind, shadows, look.plain, team); // (they came with ships of their own)
   const custom = buildingParts(kind, BD_SIZE[kind] || 3, look?.civ, growOf(kind));
   if (custom) { // a prepared Tripo/Blender model, plus a team banner so you can tell whose it is
     const g = new THREE.Group(); g.userData.glb = true;

@@ -50,7 +50,7 @@ export function stepSkyborn(g, dt) {
 }
 /** The beam of the Orbital Strike comes down: everything in the circle, most in the middle, buildings too. */
 export const STRIKE_R = 3.5;
-const STRIKE_WAIT = 1.3;
+export const STRIKE_WAIT = 1.3;
 function burn(g, s) {
   const src = s.src.alive ? s.src : { d: s.src.d, team: s.team, alive: false, x: s.x, z: s.z };
   g.unitsNear(s.x, s.z, STRIKE_R + 1.5, u => { if (!u.alive || u.team === s.team || u.boarded) return; const d = Math.hypot(u.x - s.x, u.z - s.z) - (u.d.rad || .4); if (d < STRIKE_R) g.damage(u, s.dmg * (1 - Math.max(0, d) / STRIKE_R * .5), src); });

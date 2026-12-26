@@ -27,6 +27,7 @@ export const SKY_BD = {
   hoverbay: { age: 1, name: 'Hover Bay', hp: 850, size: 6, cost: { g: 160, f: 80 }, time: 15, trains: ['skimmer', 'hovertank', 'gunship'], req: 'dropbay', arm: 3, desc: 'Builds everything that floats: Skimmers, Hover Tanks and Gunships (needs a Drop Bay)' },
   lab:      { age: 1, name: 'Lab', hp: 650, size: 5, cost: { g: 110, f: 60 }, time: 13, arm: 2, desc: 'Researches better armour, stronger shots and longer sights' },
   sentry:   { age: 1, name: 'Sentry Gun', hp: 560, size: 2, cost: { g: 100, f: 50 }, time: 11, atk: { dmg: 11, rng: 11, cd: 1.25 }, arm: 4, desc: 'A gun on a turning mount. Shoots at whatever comes near, day and night' },
+  pod:      { name: 'Drop Pod', hp: 260, size: 2, cost: {}, time: 6, arm: 1, pop: 4, desc: 'Brings four fighters down from orbit in one go. Only in the campaign' },
 };
 export const SKY_BUILD = ['reactor', 'silo', 'dropbay', 'sentry', 'hoverbay', 'lab'];
 

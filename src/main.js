@@ -14,7 +14,7 @@ import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Online } from './online.js';
 import { initIcons, iconStage, iconHtml, symbolHtml, portraitSoon, picture, newPortrait } from './icons.js';
-import { MISSIONS, progress, saveProgress } from './campaign.js';
+import { MISSIONS, CHAPTERS, chapterOf, progress, saveWon, isOpen, nextIn } from './campaign.js';
 import { initSession, cleanCfg, cleanSettings } from './session.js';
 import { Sound } from './audio.js';
 import { Feel } from './feel.js';
@@ -92,7 +92,7 @@ ANIM.ground = heightAt; // (machine crews stand on the land)
 const arriving = [ // all at the same time
   loadModels(qLevel !== 'low', !!START.resume || /[#&](play|mission)=/.test(location.hash)), // custom Tripo/Blender models from assets/models (if any)
   loadNature(qLevel !== 'low'), // photo-scanned rocks, stumps and fallen logs (assets/nature)
-  /play=sky|[=,]skyborn/.test(location.hash) || START.sky ? loadSky(qLevel !== 'low') : null, // straight into a game with the Skyborn: their models (skylooks.js)
+  /play=sky|[=,]skyborn/.test(location.hash) || START.sky || MISSIONS[/mission=(\d+)/.exec(location.hash)?.[1]]?.sky ? loadSky(qLevel !== 'low') : null, // straight into a game with the Skyborn: their models (skylooks.js)
   loadAnim(qLevel !== 'low'),   // animated soldiers: skeleton + clips, baked for instancing
 ];
 const A = await loadAssets(renderer.capabilities.getMaxAnisotropy()); // photo textures (falls back to painted ones)
@@ -517,9 +517,9 @@ app.hint = () => {
 function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (!app.multi) online.cancel(); // (still waiting for a friend in the lobby? then nobody may drop into this game)
   const tut = mode === 'tutorial'; if (tut) { mode = 'skirmish'; diff = 0; }
-  const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) mode = 'skirmish';
-  const sky = v => own(CIVS, v) && !!CIVS[v].sky, saga = mode === 'sky' || (mode === 'skirmish' && !tut && !mis && !app.multi && sky(civ) !== sky(enemyCiv) && (sky(civ) || sky(enemyCiv))); // Skyfall: one side came from the stars. For the engine it is a Skirmish
-  if (saga) { mode = 'skirmish'; if (sky(civ)) { if (sky(enemyCiv)) enemyCiv = null; } else enemyCiv = 'skyborn'; } else { if (sky(civ)) civ = 'franks'; if (sky(enemyCiv)) enemyCiv = null; }
+  const mis = mode === 'campaign' ? MISSIONS[app.missionId || 0] : null; if (mis) { mode = 'skirmish'; civ = mis.me || (CIV_LIST.includes(civ) ? civ : app.cfg.civ); enemyCiv = mis.foe || (CIV_LIST.includes(enemyCiv) ? enemyCiv : undefined); }
+  const sky = v => own(CIVS, v) && !!CIVS[v].sky, saga = mode === 'sky' || (mode === 'skirmish' && !tut && (sky(civ) || sky(enemyCiv))); // Skyfall: one side came from the stars (online, both may). For the engine it is a Skirmish
+  if (saga) { mode = 'skirmish'; if (!sky(civ)) enemyCiv = 'skyborn'; } else { if (sky(civ)) civ = 'franks'; if (sky(enemyCiv)) enemyCiv = null; } SKYM.twin = sky(civ) && sky(enemyCiv);
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
   app.campaign = null; app.slot = null; stage?.strike(); stage = null;
   app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); fx.clearZones(); clutter.dispose();
@@ -539,7 +539,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
   if (saga) loadSky(qLevel !== 'low').then(() => { if (app.game === g) { g.newModels(GM); g.refreshFigures(); } });
   if (god) loadLazy().then(() => { if (ANIM.lazy && !ANIM.rigs.mdragon) UD.dragon.jaw = undefined; app.game?.refreshFigures(); }); // the creatures' models (only God-mode games download them); the free dragon's jaws are elsewhere
-  g.onEnd = res => { if (app.campaign && res === 'win') saveProgress(app.campaign.id + 1); app.end.over(res); session.ended(); feel.ended(res); setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
+  g.onEnd = res => { if (app.campaign && res === 'win') saveWon(app.campaign.id); app.end.over(res); session.ended(); feel.ended(res); setTimeout(() => showEnd(res), 1600); }; // (progress is kept at once: the page may be closed before the end screen is up)
   g.onUnitDeath = u => {
     feel.death(u);
     if (app.settings.gore && bleeds(u)) { fx.blood(u.x, u.y + .8, u.z, 0, 0, 10); fx.pools.add(u.x, u.y, u.z, (u.d.horse ? 1.1 : .75) * (u.scale || 1)); }
@@ -670,7 +670,7 @@ function showEnd(res) {
 }
 const reloadTo = hash => session.go(hash);
 const onMap = (id, seed) => `&map=${id},${seed || 1}`; // (the map is built while the page loads: world.js reads it from the address)
-const misHash = (i, civ, diff) => `mission=${i},${civ},${diff}${onMap(MISSIONS[i].map)}`;
+const misHash = (i, civ, diff) => `mission=${i},${CIV_LIST.includes(civ) ? civ : app.cfg.civ},${diff}${onMap(MISSIONS[i].map)}`;
 /** The address that starts this same game again. */
 const playHash = (diff = app.game.diff) => { const g = app.game; return app.campaign ? misHash(app.campaign.id, g.civKeys[0], diff) : `play=${g.tutorial ? 'tutorial' : g.sky ? 'sky' : g.mode},${diff},${g.civKeys[0]},${g.civKeys[1]}${onMap(MAP.id, MAP.seed)}&god=${g.god.on ? 1 : 0}&hero=${g.heroType(0)}`; };
 app.end = new Summary(app, { again: d => reloadTo(playHash(d)), mission: (i, d) => reloadTo(misHash(i, app.game.civKeys[0], d)) });
@@ -685,7 +685,7 @@ function startMission(i, civ) {
 function enterPOV(unit) {
   if (!unit || !unit.alive) return;
   const at = unit.boarded, sh = at?.d?.ship && at.alive && at.cargo.includes(unit) && !at.possessed ? at : null; // aboard a ship: up on deck, to the helm
-  if (at && !sh) { app.toast(at.d.sky && !at.built ? 'Your ship is still on its way down.' : `Your ${unit.d.name} is inside: let him out first.`, 2.5); return; }
+  if (at && !sh) { app.toast((at.d.sky && !at.built) || (app.game.puppet && app.game.blds.some(b => b.alive && !b.team && !b.built && b.type === 'hall')) ? 'Your ship is still on its way down.' : `Your ${unit.d.name} is inside: let him out first.`, 2.5); return; }
   if (sh) { sh.cargo.splice(sh.cargo.indexOf(unit), 1); unit.boarded = null; }
   rts.cancel(); if (app.pending) app.cancelPending();
   app.mode = 'pov'; pov.enter(unit); app.pvh.enter(unit); if (sh) pov.board(sh);
@@ -780,14 +780,15 @@ const modesEl = $('modes');
 const MODE_SYM = { skirmish: 'swords', sky: 'drop', castle: 'castle', battle: 'flag', survival: 'shield' };
 for (const [k, m] of Object.entries(MODES)) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mode = k; b.innerHTML = (MODE_SYM[k] ? symbolHtml(MODE_SYM[k]) : '') + '<span></span>'; b.lastChild.textContent = m.name; modesEl.appendChild(b); }
 const civsEl = $('civs');
-for (const k of ['skyborn', ...CIV_LIST]) { const star = !!CIVS[k].sky, b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.innerHTML = '<img class="bi" alt=""><span></span>'; if (star) b.firstChild.src = `assets/sky/face.webp?v=${VERSION}`; b.lastChild.textContent = CIVS[k].name; b.title = star ? CIVS[k].motto : 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { if (app.cfg.mode === 'sky') app.cfg.sky = star; if (!star) app.cfg.civ = k; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } }); } // (kept at once: an online match may load the page for another map)
+for (const k of ['skyborn', ...CIV_LIST]) { const star = !!CIVS[k].sky, b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.innerHTML = '<img class="bi" alt=""><span></span>'; if (star) b.firstChild.src = `assets/sky/face.webp?v=${VERSION}`; b.lastChild.textContent = CIVS[k].name; b.title = star ? CIVS[k].motto : 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { if (app.cfg.mode === 'sky') app.cfg.sky = star; else if (app.cfg.mode === 'online') app.cfg.osky = star; if (!star) app.cfg.civ = k; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } }); } // (kept at once: an online match may load the page for another map)
 for (const b of document.querySelectorAll('[data-civ]')) b.style.setProperty('--sw', '#' + COLORS[CIV_COLOR[b.dataset.civ]].c.toString(16).padStart(6, '0')); // each people's colour
-/** Whom you play: in the Skyfall mode it may be the Skyborn. */
-const playAs = () => (app.cfg.mode === 'sky' && app.cfg.sky !== false ? 'skyborn' : app.cfg.civ);
+/** Whom you play: in the Skyfall mode and online it may be the Skyborn. */
+const playAs = () => (app.cfg.mode === 'campaign' ? MISSIONS[app.cfg.mission]?.me || app.cfg.civ : (app.cfg.mode === 'sky' && app.cfg.sky !== false) || (app.cfg.mode === 'online' && app.cfg.osky) ? 'skyborn' : app.cfg.civ);
 function refreshMenu() {
   if (!CIV_LIST.includes(app.cfg.civ)) app.cfg.civ = 'franks';
+  const camp = app.cfg.mode === 'campaign'; if (camp && !(MISSIONS[app.cfg.mission] && isOpen(app.cfg.mission))) app.cfg.mission = nextIn(chapterOf(app.cfg.mission | 0));
   const me = playAs(), c = CIVS[me];
-  for (const b of document.querySelectorAll('[data-civ]')) { b.classList.toggle('on', b.dataset.civ === me); if (CIVS[b.dataset.civ].sky) b.classList.toggle('hide', app.cfg.mode !== 'sky'); }
+  for (const b of document.querySelectorAll('[data-civ]')) { b.classList.toggle('on', b.dataset.civ === me); const star = !!CIVS[b.dataset.civ].sky, only = app.cfg.mode === 'campaign' && !!c.sky; b.classList.toggle('hide', star ? !only && app.cfg.mode !== 'sky' && app.cfg.mode !== 'online' : only); } // (some missions put you at the head of the Skyborn)
   $('civInfo').innerHTML = (c.sky ? c.motto : `${c.motto} Unique: <b>${UD[c.unique.type].name}</b>`) + '<br>' + c.pros.map(p => `<span class="pro">+ ${p}</span>`).join(' · ') + ' · ' + c.cons.map(p => `<span class="con">− ${p}</span>`).join(' · ');
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === app.cfg.mode);
   $('godRow').classList.toggle('hide', app.cfg.mode === 'campaign' || app.cfg.mode === 'tutorial'); $('godOn').checked = !!app.cfg.god;
@@ -797,13 +798,13 @@ function refreshMenu() {
   $('heroes').classList.toggle('hide', app.cfg.mode === 'tutorial' || !!c.sky);
   for (const b of document.querySelectorAll('[data-q]')) b.classList.toggle('on', b.dataset.q === qLevel);
   $('modeDesc').textContent = MODES[app.cfg.mode].desc;
-  const dry = app.cfg.mode === 'sky'; if (dry && app.cfg.map === 'sea') app.cfg.map = 'riverlands'; // (no ships in Skyfall)
+  const dry = app.cfg.mode === 'sky' || (app.cfg.mode === 'online' && app.cfg.osky); if (dry && app.cfg.map === 'sea') app.cfg.map = 'riverlands'; // (no ships in Skyfall)
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('hide', dry && b.dataset.map === 'sea');
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('on', b.dataset.map === (app.cfg.map || 'riverlands'));
   $('mapDesc').textContent = MAP_LIST[app.cfg.map || 'riverlands'].desc;
   const onl = app.cfg.mode === 'online'; $('online').classList.toggle('hide', !onl); $('bStart').classList.toggle('hide', onl); $('diffSec').classList.toggle('hide', onl);
-  const camp = app.cfg.mode === 'campaign'; $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
-  document.querySelector('.setup').classList.toggle('camp', camp); if (camp) { const pr = progress(); app.cfg.mission = Math.min(app.cfg.mission ?? pr, pr, MISSIONS.length - 1); showMissions(app.cfg.mission); $('modeDesc').textContent = MISSIONS[app.cfg.mission].brief; }
+  $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
+  document.querySelector('.setup').classList.toggle('camp', camp); $('chaps').classList.toggle('hide', !camp); if (camp) { showMissions(app.cfg.mission); $('modeDesc').textContent = MISSIONS[app.cfg.mission].brief; }
   const hero = app.cfg.mode === 'tutorial' ? null : UD[c.hero || (app.cfg.hero === 'wizard' ? 'wizard' : 'hero')].name; // one line under the choices: what you're about to play
   $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, c.name, hero, onl ? null : DIFF[dk].name + ' enemy'].filter(Boolean).join(' · ');
 }
@@ -882,7 +883,7 @@ app.withTown = (fn, stars) => { // stars: a game with the Skyborn, whose models 
 };
 function begin() {
   goFullscreen();
-  if (app.cfg.mode === 'campaign') { app.withTown(() => startMission(app.cfg.mission || 0, app.cfg.civ)); return; }
+  if (app.cfg.mode === 'campaign') { const i = app.cfg.mission || 0; app.withTown(() => startMission(i, app.cfg.civ), MISSIONS[i].sky && MISSIONS[i].map === MAP.id); return; }
   const want = MAP_LIST[app.cfg.map] ? app.cfg.map : 'riverlands', seed = want === 'random' ? 1 + Math.random() * 99998 | 0 : 1;
   if (want === 'random' || want !== MAP.id) { // maps are built when the page loads: reload, straight into the chosen game
     try { localStorage.setItem('bf.map', want); if (want === 'random') localStorage.setItem('bf.mapSeed', String(seed)); } catch { /* ignore */ }
@@ -1118,10 +1119,10 @@ function emitEffects(dt, g) {
 
 // ---------------- boot ----------------
 $('ver').textContent = 'v' + VERSION;
-{ try { if (!localStorage.getItem('bf.tutSeen') && !session.any()) $('hTut').classList.add('first'); } catch { /* ignore */ } const pr = progress(); $('campInfo').textContent = pr >= MISSIONS.length ? `all ${MISSIONS.length} missions won!` : `mission ${pr + 1} of ${MISSIONS.length}`; }
+{ try { if (!localStorage.getItem('bf.tutSeen') && !session.any()) $('hTut').classList.add('first'); } catch { /* ignore */ } const won = CHAPTERS.reduce((n, c, i) => n + progress(i), 0); $('campInfo').textContent = won >= MISSIONS.length ? `all ${MISSIONS.length} missions won!` : won ? `${won} of ${MISSIONS.length} missions won` : `${CHAPTERS.length} stories, ${MISSIONS.length} missions`; }
 onBtn('bContinue', () => session.continueGame());
 { // what this page load is for (see start.js). The address is cleared first: a reload comes back to the running game instead of starting it over
-  const h = location.hash, all = location.href, mh = /mission=(\d)(?:,(\w+))?(?:,(\d))?/.exec(h), m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(h), hero = /[?&#]hero=(\w+)/.exec(all)?.[1];
+  const h = location.hash, all = location.href, mh = /mission=(\d+)(?:,(\w+))?(?:,(\d))?/.exec(h), m = /play=(\w+),(\d)(?:,(\w+))?(?:,(\w+))?/.exec(h), hero = /[?&#]hero=(\w+)/.exec(all)?.[1];
   app.bootSetup = !START.resume && online.boot(); // an invite link, or back into an online match after a reload
   if (!app.bootSetup) setHash('');
   if (START.resume) session.open(START.resume, true); // paused: loading takes a while, and the tap on Resume also brings back full screen and sound

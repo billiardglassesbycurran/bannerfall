@@ -13,7 +13,7 @@ const WORTH = { drills: 3, overcharge: 3, coils: 2.6, plates: 2.6, suits: 2.2, d
 export class SkyAI extends AI {
   constructor(game, team = 1) { super(game, team, 'balanced'); }
   skirmish() { const h = this.g.blds.find(b => b.alive && b.team === this.team && b.type === 'hall'); if (!h || h.built) super.skirmish(); } // (still in the air)
-  wantArmy() { return super.wantArmy() * [.5, .28 + Math.min(.36, this.g.time / 8000), .62][this.g.diff]; } // (few, but dear)
+  wantArmy() { return super.wantArmy() * [.5, .28 + Math.min(.36, this.g.time / 8000), .62][this.g.diff] + (this.extra || 0); } // (few, but dear; extra = a mission wants more of them)
   /** Ore, the nearest to a drop-off first; looked up again every few seconds. */
   ore(hall, s) {
     const g = this.g, n = s.blds.reduce((k, b) => k + (b.built ? 101 : 1), 0); if (this.oreAt > g.time && this.oreN === n) return this.oreL; this.oreAt = g.time + 4; this.oreN = n;

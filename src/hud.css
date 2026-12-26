@@ -203,7 +203,7 @@ body:not(.nosel) #hint.ask { left:calc(166px + var(--sl)); right:calc(262px + va
 .mtxt { min-width:0; display:flex; flex-direction:column; gap:2px; } .mtxt b { font-size:15px; line-height:1.12; } .mtxt small { white-space:normal; font-size:12px; line-height:1.18; opacity:.85; }
 #missions .locked { border-color:rgba(216,180,90,.4); } #missions .locked .mtxt { opacity:.5; } #missions .locked .mnum { filter:grayscale(.8); } #missions .locked .mnum b { display:none; } #missions .locked .lock { display:block; z-index:1; inset:27%; width:46%; height:46%; opacity:.85; }
 .mall { display:flex; flex-direction:column; justify-content:center; gap:2px; padding:4px 12px; border:1px dashed rgba(216,180,90,.4); border-radius:9px; } .mall b { color:#ffd24a; font-size:15px; } .mall small { font-size:11.5px; line-height:1.2; opacity:.8; }
-.setup.camp #modeDesc { min-height:2.5em; } #title:not(.hide) ~ #toasts, body:has(#title:not(.hide)) #toasts, body:has(#home:not(.hide)) #toasts { z-index:22; }
+.setup.camp #modeDesc { flex:none; min-height:2.5em; } #title:not(.hide) ~ #toasts, body:has(#title:not(.hide)) #toasts, body:has(#home:not(.hide)) #toasts { z-index:22; }
 @media (max-height:500px) { #missions { gap:5px; } #missions .btn { min-height:46px; padding:3px 6px 3px 4px; gap:8px; } .mnum { width:40px; height:40px; } .mnum b { font-size:16px; } .mnum i { font-size:10.5px; } .mtxt { gap:1px; } .mtxt b { font-size:13.5px; } .mtxt small { font-size:11px; line-height:1.1; } .mall { padding:2px 10px; } .mall b { font-size:13.5px; } .mall small { font-size:10.5px; line-height:1.12; } .setup.camp #civInfo { display:none; } }
 @media (max-height:390px) { .setup.camp #modeDesc { display:none; } }
 @media (max-width:800px) and (max-height:500px) { #missions .mtxt b { font-size:12.7px; } .setup.camp .hcard { gap:5px; padding:3px 4px; } .setup.camp .hcard img { width:32px; height:32px; } .setup.camp .hcard b { font-size:12.6px; } .setup.camp #diffSec .btn { gap:4px; font-size:12px; } .setup.camp .dh .mi .bi { width:20px; height:20px; } .setup.camp #civs .btn[data-civ] { font-size:11px; } }
@@ -226,3 +226,4 @@ body.sky #card .cap { color:#b9ecf7; background:linear-gradient(90deg, rgba(95,1
 body.sky :is(#hud, #tip) .btn .bi.sym, body.sky #minib .bi { color:#d5f6ff; filter:drop-shadow(0 1px 1px rgba(0,0,0,.8)) drop-shadow(0 0 4px rgba(90,210,255,.3)); }
 body.sky :is(#selpic, #card .btn img.bi, #selq img.bi) { background:radial-gradient(circle at 50% 40%, #4c6a78, #15222b); }
 body.sky #seldesc { color:#d7e8ed; }
+#chaps .btn { white-space:nowrap; padding-left:14px; padding-right:14px; } #missions .mcard.star:not(.on):not(.locked) { border-color:rgba(86,190,204,.75); } #missions .mcard.star .mnum { box-shadow:0 0 0 1px rgba(86,190,204,.45); }

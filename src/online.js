@@ -2,7 +2,7 @@
 // phone was locked or lost the connection, the way back into a running match (also after reloading the page), and the online menu.
 // The connection and the pictures that travel over it are in net.js. Text from the other player is only ever shown as plain text.
 import { Link, HostSync, GuestSync, newCode } from './net.js';
-import { CIV_LIST } from './data.js';
+import { CIV_LIST, CIVS } from './data.js';
 import { HERO_KINDS } from './game.js';
 import { MAP, MAP_LIST } from './world.js';
 import { saveGame, loadSave, applySave } from './save.js';
@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id), now = () => performance.now(), show
 const WAIT = 120, KEEP = 180e3, SILENCE = 3000; // seconds the match waits for a friend; how long (ms) it can be returned to after a reload; silence (ms) that means something is wrong
 const CODE = /^[A-Z2-9]{5}$/, TOKEN = /^[a-z0-9]{12,40}$/, LOOP = /[?&]loop/.test(location.search), SAVE = 'bf.match.save';
 const VER = () => String(window.BF_VERSION), has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
-const civ = k => (CIV_LIST.includes(k) ? k : 'romans'), hero = k => (HERO_KINDS.includes(k) ? k : 'hero');
+const SKY = 'skyborn', civ = k => (k === SKY || CIV_LIST.includes(k) ? k : 'romans'), folk = k => (CIV_LIST.includes(k) ? k : 'franks'), mine = c => (c.osky ? SKY : folk(c.civ)), home = k => (CIVS[k].sky ? 'Command Ship' : 'Town Hall'), hero = k => (HERO_KINDS.includes(k) ? k : 'hero');
 const text = v => (typeof v === 'string' ? v : ''), secret = v => TOKEN.test(text(v));
 const ver = v => text(v).replace(/[^\w.]/g, '').slice(0, 12); // (what the other side says it is: letters, digits and dots only)
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(36).padStart(2, '0')).join('');
@@ -89,7 +89,7 @@ export class Online {
     }
     if (L === this.link) { this.say('Found it. Getting ready…'); this.introduce(); }
   }
-  introduce() { const c = this.a.cfg; this.link.send({ k: 'hello', ver: VER(), civ: c.civ, god: !!c.god, hero: hero(c.hero), token: this.token || '' }); }
+  introduce() { const c = this.a.cfg; this.link.send({ k: 'hello', ver: VER(), civ: mine(c), folk: folk(c.civ), god: !!c.god, hero: hero(c.hero), token: this.token || '' }); }
   useMap(id, seed) { try { localStorage.setItem('bf.map', id); if (id === 'random') localStorage.setItem('bf.mapSeed', String(seed)); } catch { /* ignore */ } }
 
   // ---------- shaking hands ----------
@@ -101,18 +101,20 @@ export class Online {
       L.accept(c); this.away = false; L.send({ ...this.deal, k: 'start', resume: 1 }); if (document.hidden) L.send({ k: 'away' }); this.a.multi.sync.full = true; return;
     }
     if (secret(m.token)) return L.refuse(c, 'That match is over.'); if (L.open) return L.refuse(c, 'This game already has two players.');
-    this.friend = { civ: civ(m.civ), god: m.god === true, hero: hero(m.hero) }; L.accept(c); L.send({ k: 'map', map: MAP.id, seed: MAP.seed }); this.say('Your friend is here. Getting ready…', this.code);
+    this.friend = { civ: m.civ === SKY && MAP.id === 'sea' ? folk(m.folk) : civ(m.civ), god: m.god === true, hero: hero(m.hero) }; L.accept(c); L.send({ k: 'map', map: MAP.id, seed: MAP.seed, sky: this.friend.civ === SKY || !!this.a.cfg.osky }); this.say('Your friend is here. Getting ready…', this.code);
   }
   map(m) {
     if (this.phase !== 'lobby' || !has(MAP_LIST, m.map) || !(Number.isInteger(m.seed) && m.seed >= 0 && m.seed < 1e9)) return;
     if (m.map !== MAP.id || (m.map === 'random' && m.seed !== MAP.seed)) { this.say('Loading the map…'); this.useMap(m.map, m.seed); const code = this.code; this.link.close(); this.link = null; this.go(`join=${code}&map=${m.map},${m.seed}`); return; } // (in the address as well: some browsers store nothing)
-    const L = this.link; this.a.town().then(() => { if (L === this.link && this.phase === 'lobby') L.send({ k: 'ready' }); }); // (a first visit may still be downloading the buildings)
+    const L = this.link; this.models(m.sky === true || this.a.cfg.osky).then(() => { if (L === this.link && this.phase === 'lobby') L.send({ k: 'ready' }); }); // (a first visit may still be downloading the buildings)
   }
+  /** Everything that will be seen in the match is here (or has taken too long: then plain shapes stand in for a while). sky: somebody leads the Skyborn. */
+  models(sky) { return Promise.all([this.a.town(), sky && Promise.race([this.a.loadSky(), new Promise(ok => setTimeout(ok, 30000))])]); }
   async ready() {
-    await this.a.town();
+    await this.models(this.friend?.civ === SKY || this.a.cfg.osky);
     const f = this.friend, c = this.a.cfg, L = this.link; if (this.phase !== 'lobby' || !f || !L.open) return; const god = !!c.god && f.god; // God mode only if both players ticked it
-    this.token = token(); this.deal = { civs: [f.civ, civ(c.civ)], heroes: [f.hero, hero(c.hero)], god, asked: !!c.god || f.god, token: this.token, gen: token(), cyc: this.a.settings.cycle !== false, map: MAP.id, seed: MAP.seed };
-    L.send({ ...this.deal, k: 'start' }); this.begin([civ(c.civ), f.civ], [hero(c.hero), f.hero], god, this.deal.cyc, this.deal.asked);
+    this.token = token(); this.deal = { civs: [f.civ, mine(c)], heroes: [f.hero, hero(c.hero)], god, asked: !!c.god || f.god, token: this.token, gen: token(), cyc: this.a.settings.cycle !== false, map: MAP.id, seed: MAP.seed };
+    L.send({ ...this.deal, k: 'start' }); this.begin([mine(c), f.civ], [hero(c.hero), f.hero], god, this.deal.cyc, this.deal.asked);
   }
   /** Guest: the host deals the match (its secret lets us back in later). */
   start(m) {
@@ -126,7 +128,8 @@ export class Online {
     const a = this.a, host = this.role === 'host', L = this.link; waiting.set(); Object.assign(this, { phase: 'play', civs, heroes, god, cyc }); a.multi = { role: this.role, link: L };
     if (this.h.isTouch && !document.fullscreenElement) this.h.goFullscreen();
     this.h.setupGame('skirmish', 1, civs[0], civs[1], god, heroes); const g = a.game; g.pvp = true; g.cycle = cyc; L.heard = now(); // (both players see the same day and night)
-    a.multi.sync = host ? new HostSync(a, L) : new GuestSync(a, L); a.toast(host ? 'Your friend has joined. Destroy their Town Hall!' : 'Connected! Destroy your friend\'s Town Hall!', 4);
+    a.multi.sync = host ? new HostSync(a, L) : new GuestSync(a, L); a.toast(`${host ? 'Your friend has joined' : 'Connected'}! ${CIVS[civs[1]].sky ? `They lead the Skyborn: destroy their ${home(civs[1])}!` : `Destroy their ${home(civs[1])}!`}`, 4);
+    if (!host && a.cfg.osky && civs[0] !== SKY) a.toast(`The Skyborn have no ships. On the Inland Sea you lead the ${CIVS[civs[0]].name}.`, 5);
     if (asked && !god) a.toast('God mode is off: both players have to tick it.', 4); this.say(''); if (document.hidden) L.send({ k: 'away' }); // (still in the app he sent the invite with)
   }
 
@@ -191,7 +194,7 @@ export class Online {
     this.h.showSetup('online'); this.back(d).catch(oops); return true;
   }
   async back(d) {
-    await this.a.town(); const a = this.a, L = this.open(d.role, d.code), civs = [civ(d.civs[0]), civ(d.civs[1])], heroes = [hero(d.heroes[0]), hero(d.heroes[1])]; this.token = d.token;
+    await this.models(d.civs.includes(SKY)); const a = this.a, L = this.open(d.role, d.code), civs = [civ(d.civs[0]), civ(d.civs[1])], heroes = [hero(d.heroes[0]), hero(d.heroes[1])]; this.token = d.token;
     if (d.role === 'host') {
       const s = loadSave(SAVE); if (!s) { mem.del(); return this.stop('That match could not be restored.'); }
       this.deal = { civs: [civs[1], civs[0]], heroes: [heroes[1], heroes[0]], god: d.god === true, asked: false, token: d.token, gen: token(), cyc: d.cyc === true, map: MAP.id, seed: MAP.seed };

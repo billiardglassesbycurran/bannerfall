@@ -1,4 +1,4 @@
-"""Builds the buildings of the Skyborn (Skyfall mode), which come down from the sky: lander, reactor, silo, dropbay, hoverbay, lab, sentry. Our own design, CC0.
+"""Builds the buildings of the Skyborn (Skyfall mode), which come down from the sky: lander, reactor, silo, dropbay, hoverbay, lab, sentry, pod. Our own design, CC0.
 
   Blender -b --factory-startup -P tools/blender/skybase.py -- NAME assets/sky/NAME.glb [--tex 1024] [--look DIR]
 
@@ -7,7 +7,7 @@ Their colour (teal) is painted in: this people never fights itself.
 """
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import forge; from forge import *
-WHAT, OUT = argv[0], argv[1]; TEX = int(opt('--tex', {'lander': 1024, 'dropbay': 1024, 'hoverbay': 1024, 'sentry': 512}.get(WHAT, 768)))
+WHAT, OUT = argv[0], argv[1]; TEX = int(opt('--tex', {'lander': 1024, 'dropbay': 1024, 'hoverbay': 1024, 'sentry': 512, 'pod': 512}.get(WHAT, 768)))
 V = lambda *a: np.array(a, float); sin, cos, pi = math.sin, math.cos, math.pi; COL['team'] = (.010, .150, .190); ROUGH['team'] = (.42, .25); PIVOT = {}
 def both(fn):
     for s in (1, -1): fn(s)
@@ -143,6 +143,24 @@ def sentry():
         x = .50 * s; D.box((.42 * s, 1.52, .02), (.18, .20, .30), 'dark'); D.loft([oct8((x, 1.52, z), w, w, 'z', .34) for z, w in ((-.32, .09), (-.26, .135), (.34, .135), (.40, .10))], 'steel', ('dark', 'dark')); D.rod((x, 1.52, .38), (x, 1.52, 1.10), .055, .048, 8, 'dark'); D.loft([oct8((x, 1.52, z), w, w, 'z', .36) for z, w in ((.98, .065), (1.01, .085), (1.18, .085), (1.20, .07), (1.20, .04), (1.12, .036))], 'plate', ('dark', 'bore'))
     D.rod((-.18, 1.95, -.35), (-.20, 2.55, -.42), .018, .010, 5, 'dark'); g = Part('MoveGlow_Head', 0); g.prism([(-.17, 1.60, .455), (.17, 1.60, .455), (.15, 1.70, .465), (-.15, 1.70, .465)], (0, -.004, .03), 'glow'); [g.box((.50 * s, 1.52 + .137, .04), (.09, .012, .42), 'glow') for s in (1, -1)]
     return 1.35, (1.15, 7.6)
+
+def pod():
+    """The drop pod of the campaign: room for four, a hatch that has fallen open, three fins that caught the ground."""
+    P = Part('Hull', 0); G = Part('GlowHull', 0)
+    for i in range(3): # fins, two in front beside the hatch and one behind
+        a = pi / 3 + i * 2 * pi / 3; R = ry(a); T = lambda r, y, w: R @ V(w, y, r)
+        P.loft([[T(r0, y, -w), T(r0, y, w), T(r1, y, w), T(r1, y, -w)] for y, r0, r1, w in ((0, .66, 1.12, .17), (.10, .64, 1.10, .16), (.55, .50, 1.00, .10), (1.30, .55, .86, .08), (1.75, .60, .70, .06))], 'white', ('dark', 'steel'), None, lambda i: 'amber' if i == 0 else 'team' if i == 2 else None)
+        P.rod(T(.90, .50, .12), T(.58, 1.15, .12), .045, .045, 6, 'plate'); G.box(T(.93, 1.02, 0), (.05, .30, .05), 'glow', R)
+    tower(P, 0, 0, [(.10, .26, .26), (.34, .42, .42), (.40, .34, .34)], 'dark', .4, ('bore', 'dark'))
+    tower(P, 0, 0, [(.34, .44, .44), (.56, .64, .64), (1.85, .72, .72), (2.35, .56, .56), (2.72, .30, .30), (2.84, .16, .16)], 'white', .40, row=lambda i: 'steel' if i == 0 else 'team' if i == 2 else 'steel' if i == 4 else None)
+    for y, r in ((.66, .69), (1.80, .755)): tower(P, 0, 0, [(y - .05, r, r), (y + .05, r, r)], 'steel', .40)
+    # the hatch
+    P.box((0, 1.24, .665), (.82, 1.20, .16), 'steel'); P.box((0, 1.20, .72), (.60, 1.02, .10), 'bore'); lamp(G, (0, 1.66, .775), (.52, .05, .02)); both(lambda s: lamp(G, (.265 * s, 1.18, .775), (.035, .86, .02)))
+    P.prism([(-.31, .68, .74), (.31, .68, .74), (.34, .03, 1.52), (-.34, .03, 1.52)], (0, .05, .04), 'white', 'steel'); [P.box((0, .62 - k * .115, .84 + k * .138), (.54, .03, .05), 'plate', rx(.70)) for k in range(5)]; both(lambda s: P.rod((.36 * s, 1.35, .74), (.33 * s, .30, 1.24), .02, .02, 5, 'dark'))
+    def side(s):
+        P.box((.71 * s, 1.35, 0), (.08, .46, .52), 'dark'); [lamp(G, (.757 * s, 1.24 + k * .20, 0), (.02, .07, .38)) for k in range(2)]; P.box((.55 * s, 2.06, .36), (.14, .18, .14), 'plate')
+    both(side); P.box((0, 1.35, -.72), (.56, .70, .08), 'steel'); [P.box((0, 1.12 + k * .15, -.765), (.48, .05, .06), 'plate', rx(.5)) for k in range(4)]
+    P.rod((.10, 2.8, -.05), (.12, 3.25, -.07), .018, .010, 5, 'dark'); lamp(G, (.12, 3.27, -.07), (.06, .06, .06)); return 1.45, (1.35, 9)
 
 k, (h, dist) = globals()[WHAT](); scale_to(k, .5 if k < 1.5 else .35, .40 * k); body, glow = cast()
 if opt('--look'): look(opt('--look'), body, name=WHAT, views=((35, 24), (-145, 28), (15, 50)), size=560, h=h, dist=dist * 1.25); sys.exit()
