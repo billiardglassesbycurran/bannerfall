@@ -22,7 +22,8 @@ import { MISSIONS, CHAPTERS, chapterOf, progress, saveWon, isOpen, nextIn } from
 import { initSession, cleanCfg, cleanSettings } from './session.js';
 import { Sound } from './audio.js';
 import { Feel } from './feel.js';
-import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN, TEAM, TEAM_CSS } from './models.js';
+import { Figures, ghostObject, RINGS, COLORS, CIV_COLOR, setTeamColors, SHIP_LEN, TEAM } from './models.js';
+const ALIKE = new Set(['redorange', 'yelloworange', 'blueteal']); // (colours too near each other for two armies in a melee: then the enemy wears purple)
 import { Game, ABIL, abilsOf, HERO_KINDS, CASTLE_HOLD } from './game.js';
 import { AI } from './ai.js';
 import { SkyAI } from './skyai.js';
@@ -36,7 +37,7 @@ import { Rooms } from './rooms.js';
 import { HUD, RN, useGoods } from './hud.js';
 import { initMaterials, U, M } from './geo.js';
 import { runestone } from './looks.js';
-import { oops } from './util.js';
+import { oops, SIDE } from './util.js';
 import { groundTextures } from './textures.js';
 import { loadAssets } from './assets.js';
 import { loadModels, loadRest, MODELS, GM } from './gltfmodels.js';
@@ -239,8 +240,9 @@ const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low')
 const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity, hemi: hemi.intensity }, low: qLevel === 'low', sound });
 // ---------------- player settings (saved on this device) ----------------
 const SET_DEFAULT = { look: 1, cam: 1, vol: .7, music: true, mus: .7, voice: true, big: false, auto: true, fog: true, mapBot: false, mapOff: false, cycle: true, animOn: true,
-  bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, xray: true, gore: false, full: true, pace: true }; // the last row is the Look panel (+ team rings, blood & gore)
+  bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, xray: true, gore: false, full: true, pace: true, manual: false }; // the last row is the Look panel (+ team rings, blood & gore)
 app.settings = { ...SET_DEFAULT }; try { app.settings = cleanSettings(localStorage.getItem('bf.settings'), SET_DEFAULT); } catch { /* storage blocked */ }
+app.setSetting = (k, v) => { app.settings[k] = v; try { localStorage.setItem('bf.settings', JSON.stringify(app.settings)); } catch { /* ignore */ } }; // (one that needs nothing else done)
 function applySettings() {
   sound.setMusic?.(app.settings.music === false ? 0 : app.settings.mus); sound.voiceOn = app.settings.voice !== false;
   document.body.classList.toggle('bigui', !!app.settings.big); sound.setVolume?.(app.settings.vol);
@@ -519,7 +521,7 @@ app.infoText = () => {
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');
 app.hint = () => {
   const g = app.game, hero = UD[g.heroType(0)].name;
-  if (g.mode === 'battle') return isTouch ? `Tap <b>Army</b>, then an enemy or the ground. <b>Play as ${hero}</b> puts you in the fight.` : `Ctrl+A selects your army; right-click enemies to attack. H = play as your ${hero}.`;
+  if (g.mode === 'battle') return isTouch ? `Tap <b>Army</b>, then an enemy or the ground. The <b>crown</b> puts you in the fight as ${hero}.` : `Ctrl+A selects your army; right-click enemies to attack. H = play as your ${hero}.`;
   if (g.civ[0].sky) return isTouch ? 'Tap the <b>Command Ship</b> for robots and new buildings, or a robot, then the ore.' : 'Click the <b>Command Ship</b> for robots and new buildings, or a robot, then right-click the ore.';
   return isTouch ? 'Tap a peasant, then a tree, bush or gold mine. Tap a building to train people.' : 'Click a peasant to gather and build, or a building to train people. Right-click gives orders.';
 };
@@ -539,7 +541,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (!own(CIVS, civ)) civ = 'franks';
   if (!own(CIVS, enemyCiv)) { const others = CIV_LIST.filter(c => c !== civ); enemyCiv = others[Math.floor(Math.random() * others.length)]; }
   figures.styles = [CIVS[civ].style, CIVS[enemyCiv].style];
-  { const mine = CIV_COLOR[civ] || 'blue', theirs = CIV_COLOR[enemyCiv] === mine ? 'purple' : CIV_COLOR[enemyCiv] || 'red';
+  { const mine = CIV_COLOR[civ] || 'blue', his = CIV_COLOR[enemyCiv] || 'red', theirs = his === mine || ALIKE.has(mine + his) || ALIKE.has(his + mine) ? 'purple' : his;
     if (setTeamColors(mine, theirs)) figures.reset(); } // each people fights under its own colour: banners, shields, tabards, rings, minimap
   document.body.classList.toggle('sky', sky(civ)); useGoods(civ); drops?.clear(); drops = null;
   const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] }); if (saga) drops = new DropFX(app, g, scene, Q); app.drops = drops;
@@ -564,7 +566,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onHit = (t, src, amt) => {
     feel.hit(t, src, amt); const y = t.y + 1.1 + (t.air || 0);
     if (app.mode === 'pov' && pov.unit) { // you feel it when you are hit (the red edges: povhud.js), and see what your own blows do
-      if (src === pov.unit && t.kind) app.pvh.number(t, amt, src.lastMove === 'last' || src.lastMove === 'leap' || amt > src.d.dmg * 2.2);
+      if (src === pov.unit && t.kind) app.pvh.number(t, amt, src.lastMove === 'last' || src.lastMove === 'leap' || src.headAt === g.time || amt > src.d.dmg * 2.2);
       if (t === pov.unit) { app.shake(Math.min(.5, .2 + amt / 60)); app.pvh.src = src; app.buzz?.(amt > 14 ? 45 : 25); }
     }
     if (app.settings.gore && t.kind === 'unit' && bleeds(t)) { const dx = t.x - (src?.x ?? t.x), dz = t.z - (src?.z ?? t.z), l = Math.hypot(dx, dz) || 1; fx.blood(t.x, y, t.z, dx / l, dz / l, Math.min(14, 3 + amt / 3 | 0)); if (amt > 12 && Math.random() < .5) fx.pools.add(t.x + dx / l * .6, t.y, t.z + dz / l * .6, .3); }
@@ -606,6 +608,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     app.pvh.tick(); app.buzz?.(big ? 30 : 14); app.shake(big ? .4 : m === 'kick' ? .3 : .18); app.slow(big ? .1 : .05); if (big) fx.dust(hits[0].x, hits[0].y ?? u.y, hits[0].z, 6, .8);
   };
   g.onParry = (t, src) => { fx.sparks(t.x + Math.sin(t.yaw) * .7, t.y + 1.35, t.z + Math.cos(t.yaw) * .7, 16); app.sfx('parry', t.x, t.z, 1); if (t === pov.unit) { app.pvh.word('Parried!'); app.slow(.38, .28); app.shake(.3); app.buzz?.(40); } };
+  g.onHead = (src, t) => { if (src !== pov.unit) return; src.headAt = g.time; app.pvh.word('Headshot!'); app.buzz?.(30); };
   g.onEvade = t => { if (t === pov.unit && g.time - (t.evT ?? -9) > .5) { t.evT = g.time; app.pvh.word('Dodged', 'cold'); } };
   g.onDodge = u => { app.sfx('dodge', u.x, u.z, .7); fx.dust(u.x, u.y, u.z, 5, .6); };
   g.onCast = (u, k, wind) => { if (u.d.abil) app.sfx('ready', u.x, u.z, .6); else if (u.d.magic) app.sfx('cast', u.x, u.z, .8); else setTimeout(() => app.sfx('heavy', u.x, u.z, .8), Math.max(0, wind - .15) * 1000); };
@@ -671,7 +674,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   pace.fresh(); setTimeout(() => { if (app.game === g) hud.prep(); }, 1500);
   $('title').classList.add('hide'); $('home').classList.add('hide'); $('hud').classList.remove('hide');
   for (const k of 'fwgs') $('r' + k).parentElement.classList.toggle('hide', mode === 'battle' || (!!g.civ[0].sky && 'ws'.includes(k))); // (nothing to pay for in a battle)
-  if (!tut && !mis && !app.opening) app.moments.begin([[g.civ[0].name, TEAM_CSS[0].dot], [' against '], [g.civ[1].name, TEAM_CSS[1].dot]], { secs: 4.6, sub: app.multi ? `Your friend leads the ${g.civ[1].name}. Destroy their ${g.bd(1, 'hall').name}!`
+  if (!tut && !mis && !app.opening) app.moments.begin([[g.civ[0].name, SIDE[0].dot], [' against '], [g.civ[1].name, SIDE[1].dot]], { secs: 4.6, sub: app.multi ? `Your friend leads the ${g.civ[1].name}. Destroy their ${g.bd(1, 'hall').name}!`
     : saga ? (g.civ[0].sky ? 'Your ship is coming down. Destroy the enemy Town Hall!' : 'Something is falling from the sky, far beyond the hills. Destroy their Command Ship!') : { skirmish: 'Raise an army and destroy the enemy Town Hall!', castle: 'Reach the Castle Age, build a Castle and hold it for 5:00!', battle: 'Hold all three banners, or wipe out the enemy army!', survival: 'Ten waves of raiders are coming for your town. Build and hold out!' }[mode] });
   if (!app.opening) session.begun(app.multi ? null : tut ? 'tut' : mis ? 'mission' : 'solo'); // from now on a reload comes back to this game
 }
@@ -768,7 +771,7 @@ onBtn('bSound', () => { $('bSound').textContent = sound.toggle() ? 'Sound: on' :
 $('bSound').textContent = sound.on ? 'Sound: on' : 'Sound: off';
 function setPause(v) { // (online the battle goes on behind the menu)
   app.paused = v && !app.multi; if (v && document.pointerLockElement) document.exitPointerLock(); if (v) online.menu(); sound.setPaused(app.paused); $('pause').classList.toggle('hide', !v); for (const e of $('toasts').children) e.classList.toggle('wait', !!v); if (!v) return; // (messages from the battle wait behind the menu)
-  app.kept = !!app.multi || !!session.keep(); $('pauseS').textContent = app.multi ? 'The battle goes on while this menu is open.' : app.kept ? 'Your game is saved. In the main menu, Continue brings it back.' : 'This one is not saved: if you leave, it starts again from the beginning.';
+  $('pauseV').textContent = 'v' + VERSION; app.kept = !!app.multi || !!session.keep(); $('pauseS').textContent = app.multi ? 'The battle goes on while this menu is open.' : app.kept ? 'Your game is saved. In the main menu, Continue brings it back.' : 'This one is not saved: if you leave, it starts again from the beginning.';
 }
 const goFullscreen = () => session.full(); // (phones only; not when the player has switched it off)
 
@@ -853,7 +856,7 @@ onBtn('hOnline', () => showSetup('online'));
 onBtn('hTut', () => session.replace('tut', () => { try { localStorage.setItem('bf.tutSeen', '1'); } catch { /* ignore */ } goFullscreen(); app.withTown(() => setupGame('tutorial', 0, app.cfg.civ)); }));
 onBtn('bBack', () => { online.cancel(); showHome(); });
 const openSettings = () => {
-  const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').value = S.music === false ? 0 : S.mus; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
+  const S = app.settings; $('sLook').value = S.look; $('sCam').value = S.cam; $('sVol').value = S.vol; $('sMusic').value = S.music === false ? 0 : S.mus; $('sVoice').checked = S.voice; $('sBig').checked = S.big; $('sAuto').checked = S.auto; $('sManual').checked = !!S.manual; $('sFog').checked = S.fog; $('sMapBot').checked = S.mapBot; $('sCycle').checked = S.cycle; $('sAnim').checked = S.animOn !== false;
   for (const k of ['bright', 'sat', 'haze', 'bloom', 'mist']) $('s_' + k).value = S[k] ?? 1; $('s_film').checked = !!S.film; $('s_rings').checked = S.rings !== false; $('s_xray').checked = S.xray !== false; $('s_gore').checked = !!S.gore; $('s_shake').checked = S.shake !== false; $('s_buzz').checked = S.buzz !== false; $('s_nudge').checked = S.nudge !== false; $('rowBuzz').classList.toggle('hide', !isTouch || !navigator.vibrate); $('s_ao').checked = !!S.ao; $('s_ao').disabled = !HI;
   $('s_pace').checked = S.pace !== false;
   if ($('settings').classList.contains('hide')) { $('settings').classList.remove('hide'); document.querySelector('[data-set=controls]').click(); }
@@ -861,7 +864,7 @@ const openSettings = () => {
 $('s_pace').addEventListener('input', e => { app.settings.pace = e.target.checked; applySettings(); });
 onBtn('bSettings', openSettings); onBtn('bSettings2', openSettings);
 onBtn('bSetBack', () => { $('settings').classList.add('hide'); });
-for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol', 'vol', 1], ['sVoice', 'voice'], ['sBig', 'big'], ['sAuto', 'auto'], ['sFog', 'fog'], ['sMapBot', 'mapBot'], ['sCycle', 'cycle'], ['sAnim', 'animOn'],
+for (const [id, key, num] of [['sLook', 'look', 1], ['sCam', 'cam', 1], ['sVol', 'vol', 1], ['sVoice', 'voice'], ['sBig', 'big'], ['sAuto', 'auto'], ['sManual', 'manual'], ['sFog', 'fog'], ['sMapBot', 'mapBot'], ['sCycle', 'cycle'], ['sAnim', 'animOn'],
   ['s_bright', 'bright', 1], ['s_sat', 'sat', 1], ['s_haze', 'haze', 1], ['s_bloom', 'bloom', 1], ['s_mist', 'mist', 1], ['s_film', 'film'], ['s_ao', 'ao'], ['s_rings', 'rings'], ['s_xray', 'xray'], ['s_gore', 'gore'], ['s_shake', 'shake'], ['s_buzz', 'buzz'], ['s_nudge', 'nudge']])
   $(id).addEventListener('input', e => { app.settings[key] = num ? +e.target.value : e.target.checked; applySettings(); });
 $('sMusic').addEventListener('input', e => { const S = app.settings; S.mus = +e.target.value; S.music = S.mus > 0; applySettings(); }); // (off = all the way to the left)
@@ -987,10 +990,11 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyM') pov.toggleMount();
     if (pov.unit?.d.hero) { const i = abilsOf(pov.unit).findIndex(k => 'Key' + ABIL[k].key === e.code); if (i >= 0) app.pvh.ability(i); }
     if (e.code === 'Space') { e.preventDefault(); pov.dodge(); }
-    if (e.code === 'KeyJ' || e.code === 'Enter') { e.preventDefault(); pov.holding = true; pov.strike(); }
+    if (e.code === 'KeyC' && !e.repeat) pov.toggleAim(); // (C is Block for everybody who has no bow)
+    if (e.code === 'KeyJ' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat || !pov.draws) pov.trigger(true); }
   }
 });
-addEventListener('keyup', e => { if (e.key === 'Meta') app.keys = {}; app.keys[e.code] = false; if (e.code === 'KeyJ' || e.code === 'Enter') pov.holding = false; });
+addEventListener('keyup', e => { if (e.key === 'Meta') app.keys = {}; app.keys[e.code] = false; if ((e.code === 'KeyJ' || e.code === 'Enter') && pov.holding) pov.trigger(false); });
 document.addEventListener('mouseleave', () => { rts.mouse.in = false; });
 addEventListener('blur', () => { rts.mouse.in = false; });
 

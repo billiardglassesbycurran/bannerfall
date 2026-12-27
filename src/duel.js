@@ -29,11 +29,11 @@ export function moveFor(u, kind) {
 const canAct = (g, u) => !!u?.alive && u.possessed && !u.cast && !(u.stunT > g.time);
 
 /** Begin a blow. mark = the enemy, animal or building aimed at (or null). Returns the move's name, or false. */
-export function strike(g, u, kind, mark) {
+export function strike(g, u, kind, mark, aim) {
   if (!canAct(g, u) || u.blow || u.cd > 0 || u.dodgeT > g.time) return false; let m = moveFor(u, kind); if (!m) return false;
   const T = g.time; if (m === 'cut') { u.combo = T - (u.blowT ?? -9) < CHAIN && u.combo >= 0 ? (u.combo + 1) % comboOf(u) : 0; if (u.combo === comboOf(u) - 1) m = 'last'; } else if (m !== 'shot') u.combo = -1; else u.combo = ((u.combo ?? -1) + 1) % 3;
   const M = MOVES[m], wind = m === 'shot' && (u.d.magic || u.d.pulse) ? .28 : M.wind; if (typeof mark !== 'object' || !mark?.alive) mark = null;
-  u.blow = { m, t: mark, at: T + wind }; u.blowW = wind; u.blowN = (u.blowN | 0) + 1; u.lastMove = m; u.swingT = -wind; u.cd = Math.max(wind + .12, u.d.cd * M.pace); u.blocking = false;
+  u.blow = { m, t: mark, at: T + wind, aim: m === 'shot' && aim ? aim : null }; u.blowW = wind; u.blowN = (u.blowN | 0) + 1; u.lastMove = m; u.swingT = -wind; u.cd = Math.max(wind + .12, u.d.cd * M.pace); u.blocking = false;
   u.spec = m === 'leap' || m === 'kick' ? m : null; u.specAt = T + wind; g.onBlow?.(u, m, wind); return m;
 }
 /** Everything the blow catches where it lands: [who, damage factor], the one aimed at first. */
@@ -53,6 +53,7 @@ export function stepBlow(g, u) {
   u.blow = null; u.blowT = T; u.swingT = 0; const M = MOVES[b.m], real = !g.puppet, dmg = u.d.dmg * (1 + .1 * (u.vet || 0));
   if (b.m === 'heal') { let n = 0; g.unitsNear(u.x, u.z, 5.5, o => { if (n < 5 && o.alive && o.team === u.team && o !== u && o.hp < o.maxHp && !o.d.ship && dist(o, u) < 5.5) { n++; if (real) o.hp = Math.min(o.maxHp, o.hp + u.d.heal * 2.5); } }); if (n) g.onHeal?.(u); g.onLand?.(u, [], b.m); return; }
   if (b.m === 'shot') {
+    if (b.aim) { if (real) g.shoot(u, { spot: 1, ...b.aim }, u.d.dmg * M.dmg); g.onLand?.(u, [], b.m); return; } // aimed by hand
     const t = b.t, live = t?.alive && (!t.animal || t.hp > 0), far = live ? (t.kind === 'bld' ? g.edgeDist(u, t) : dist(u, t) - (t.d?.rad ?? t.r ?? .5)) : 99;
     if (real && far <= u.d.rng + 5) { g.shoot(u, t, u.d.dmg * M.dmg); if (t.animal) { const s = g.shots[g.shots.length - 1]; if (s) s.hunt = t; } } g.onLand?.(u, [], b.m); return;
   }

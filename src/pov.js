@@ -17,7 +17,7 @@ import { FOW } from './fow.js';
 const JOY_R = 55, NEAR = 2.2, FAR = 9; // the stick's reach (pixels); how close and how far the camera can go
 const FOV = { third: 54, first: 66 };
 const NAME = a => { const n = a.farm || a.sp || 'elk'; return n[0].toUpperCase() + n.slice(1); };
-const _d = new THREE.Vector3(), _w = new THREE.Vector3(), _h = new THREE.Vector3();
+const _d = new THREE.Vector3(), _w = new THREE.Vector3(), _h = new THREE.Vector3(), _a = new THREE.Vector3();
 let ghostMat = null;
 
 const deckY = sh => WL + ({ transport: .14, cog: .3, galleon: .28, warship: .03, fireship: .82 }[sh.type] ?? .02) * sh.scale; // how high the deck is
@@ -132,6 +132,46 @@ export class POVView {
     for (const b of hit) if (!this.ghosts.has(b)) { this.ghost(b, true); this.ghosts.add(b); } for (const b of this.ghosts) if (!hit.has(b)) { this.ghost(b, false); this.ghosts.delete(b); }
   }
 
+  // ---------- shooting ----------
+  // Auto aim (the usual way): somebody near is always marked, all round you; Shoot turns you to him. A tap on an enemy, or a look at him, picks him.
+  // Aiming by hand: hold Shoot and slide to aim, let go and the arrow flies exactly where the cross points (rifles and flames fire as long as you hold).
+  /** You are somebody who shoots, on your own feet: archers, wizards, riflemen, siege engines; not ships and healers. */
+  get shooter() { const u = this.unit; return !!u && u === this.fighter && !!u.d.ranged && !u.d.ship && !u.d.heal; }
+  get manual() { return !!this.a.settings?.manual && this.shooter; }
+  get draws() { const d = this.unit?.d; return this.manual && !d.rifle && !d.flame; } // (he draws while you hold, and lets fly when you let go)
+  toggleAim() {
+    if (!this.shooter) return; const m = !this.a.settings.manual, touch = this.a.isTouch; this.a.setSetting('manual', m); this.locked = null; this.holding = false; this.queued = 0; this.a.sfx?.('click');
+    this.a.toast(!m ? `Auto aim: ${touch ? 'Shoot finds the enemy. Tap an enemy to pick him.' : 'a click finds the enemy.'}` : this.draws ? `Manual aim: hold ${touch ? 'Shoot, slide your thumb' : 'the button, move the mouse'} to aim, let go to shoot.` : `Manual aim: hold ${touch ? 'Shoot and slide your thumb' : 'the button and move the mouse'}.`, 4);
+  }
+  /** Shoot or Strike is pressed (true) or let go. */
+  trigger(on) {
+    const was = this.holding; this.holding = on; if (!on) this.sliding = false;
+    if (this.draws ? !on && was : on) this.strike();
+  }
+  far(e) { const u = this.unit; return e.kind === 'bld' ? Math.max(0, this.g.edgeDist(u, e)) : Math.hypot(e.x - u.x, e.z - u.z) - (e.d?.rad ?? e.r ?? .5); }
+  inSight(e) { return Math.abs(angDiff(this.yaw, Math.atan2(e.x - this.unit.x, e.z - this.unit.z))) < .45; }
+  /** Auto aim: whom you picked, whom you are looking at right now, or whoever is the greatest worry round you. */
+  autoAim() {
+    const u = this.unit, g = this.g, R = u.d.rng + 4, near = this.findTarget(), foe = e => e.alive && e.team !== u.team && !e.boarded && !e.fowHidden && !e.indoors, L = this.locked;
+    if (L && foe(L) && this.far(L) <= R) return L; this.locked = null; if (this.lookT > 0 && near) return near;
+    let best = null, bs = -1e9; const see = (e, k) => { const d = this.far(e); if (d > R) return; const s = -d / R + (this.inSight(e) ? .35 : 0) + (e === this.target ? .4 : 0) + k; if (s > bs) { bs = s; best = e; } };
+    g.unitsNear(u.x, u.z, R + 3, e => { if (foe(e)) see(e, e.task?.t === u ? .5 : e.d.dmg > 0 ? 0 : -.4); }); for (const a of animals) if (a.alive && a.hp > 0 && a.angry === u) see(a, .5);
+    return best && !(u.d.vsBld && near?.kind === 'bld') ? best : near;
+  }
+  /** Aiming by hand: what the middle of the picture points at: { x, y, z, t: who or which building (or null) }. */
+  sight() {
+    const u = this.unit, cam = this.a.camera, R = u.d.rng + 4; cam.getWorldDirection(_a); const back = this.first ? .4 : Math.max(0, (u.x - cam.position.x) * _a.x + (this.piv.y - cam.position.y) * _a.y + (u.z - cam.position.z) * _a.z) + .7;
+    const from = cam.position.clone().addScaledVector(_a, back), to = from.clone().addScaledVector(_a, R), h = this.g.meets(u.team, from, to, true); if (h) return h;
+    const x = clamp(to.x, 1, N - 1), z = clamp(to.z, 1, N - 1); return { x, y: heightAt(x, z), z, t: null, far: true }; // (too far: it comes down there)
+  }
+  /** A quick tap on the picture: this enemy, please (auto aim). */
+  pick(x, y) {
+    if (!this.shooter || this.manual || this.room) return; const u = this.unit, R = u.d.rng + 4; let best = null, bd = 46;
+    const see = (e, h) => { if (!e.alive || e.team === u.team || e.boarded || e.fowHidden) return; _a.set(e.x, (e.y ?? 0) + h + (e.air || 0), e.z).project(this.a.camera); if (_a.z > 1) return; const d = Math.hypot((_a.x + 1) / 2 * innerWidth - x, (1 - _a.y) / 2 * innerHeight - y); if (d < bd) { bd = d; best = e; } };
+    for (const e of this.g.units) see(e, 1); if (!best) { bd = 80; for (const b of this.g.blds) see(b, 1.5); } if (!best) return;
+    if (this.far(best) > R) { this.a.toast('Too far away: go closer.', 1.5); return; } this.locked = this.target = best; this.a.sfx?.('click');
+  }
+
   // ---------- fighting ----------
   /** The enemy your next blow or shot will hit (marked with a red ring). yaw = the way you mean: where you look, or where you push the stick. */
   findTarget(yaw = this.yaw) {
@@ -160,16 +200,17 @@ export class POVView {
   }
   /** A blow: the next one of the combo, a leap when running at an enemy, a kick out of the block. A tap that comes a little early is remembered. */
   strike(kind) {
-    const u = this.fighter, g = this.g, t = this.target; if (!u || !u.alive || this.room) return; this.queued = 0; const ship = !!u.d.ship;
-    if ((u.d.ranged || ship) && !t) { if (g.time - (this.noAimT ?? -9) > 4) { this.noAimT = g.time; this.a.toast('Nothing in your sights: aim at an enemy or an animal.', 1.5); } return; }
+    const u = this.fighter, g = this.g, t = this.target, man = this.manual; if (!u || !u.alive || this.room) return; this.queued = 0; const ship = !!u.d.ship;
+    if (this.shooter && !man) { this.swingT = .7; if (t && !this.inSight(t)) this.lookT = 0; }
+    if ((u.d.ranged || ship) && !t && !man) { if (g.time - (this.noAimT ?? -9) > 4) { this.noAimT = g.time; this.a.toast(ship ? 'Nothing in your sights: aim at an enemy or an animal.' : 'No enemy in range.', 1.5); } return; }
     const far = !t ? 99 : t.kind === 'bld' ? g.edgeDist(u, t) : dist(t, u) - (t.d?.rad ?? t.r ?? .5); if (!kind) kind = u.blocking ? 'kick' : this.running && t && t.kind !== 'bld' && far > u.d.rng + .9 && far < 6 ? 'leap' : null;
-    const m = g.povStrike(u, kind, t); if (!m) { this.queued = performance.now(); return; } if (ship) return;
+    const P = man ? this.sight() : null, m = P ? g.povStrike(u, kind, null, P.x, P.y, P.z) : g.povStrike(u, kind, t); if (!m) { this.queued = performance.now(); return; } if (ship) return;
     this.faceT = .7; const wind = u.blow ? u.blow.at - g.time : .2;
     if (t && m !== 'shot' && m !== 'heal') { // step into the blow, and turn to face the one aimed at (in 1st person the view stays where you aim it)
       const dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz) || 1, gap = Math.min(far - u.d.rng * .75, m === 'leap' ? 4.6 : 1.1);
       if (gap > .05) this.lunge = { x: dx / d * gap / wind, z: dz / d * gap / wind, t: wind };
       if (!this.first) this.turnTo = { yaw: Math.atan2(dx, dz), t: .3 }; else u.yaw = this.yaw;
-    } else if (!this.first) u.yaw += angDiff(u.yaw, this.yaw) * .6;
+    } else if (!this.first) u.yaw += angDiff(u.yaw, t && this.shooter && !man ? Math.atan2(t.x - u.x, t.z - u.z) : this.yaw) * .6;
   }
   /** A quick step aside: where you push the stick, or backwards. */
   dodge() {
@@ -266,17 +307,23 @@ export class POVView {
       u.speedNow = !moved ? 0 : this.room ? v * .7 : Math.min(v, Math.hypot(u.x - x0, u.z - z0) / (dt || 1)); // (the legs go as fast as he really gets along: pushing against a wall he stands)
     }
     if (u.onShip && !u.onShip.alive) this.getOff(u.onShip); if (this.camDist0 && !u.onShip) { this.camDist = this.camDist0; this.camDist0 = 0; } // his ship is gone (Game.kill lets him go): the view comes in again
-    u.aimHold = !!(u.d.ranged && this.target);
+    const man = this.manual, auto = this.shooter && !man, busy = this.holding || this.faceT > 0 || this.swingT > 0; this.lookT = Math.max(0, (this.lookT || 0) - dt); this.swingT = Math.max(0, (this.swingT || 0) - dt);
+    u.aimHold = !!(u.d.ranged && (man ? busy : auto ? t && (busy || this.inSight(t)) : t)); this.aimK = (this.aimK || 0) + ((this.draws && this.holding ? 1 : 0) - (this.aimK || 0)) * Math.min(1, dt * 9);
     // which way he faces: where you look (1st person, aiming, right after a blow), at the enemy he is squared up to, or simply where he walks
     this.faceT = Math.max(0, (this.faceT || 0) - dt);
     if (this.turnTo) { u.yaw += angDiff(u.yaw, this.turnTo.yaw) * Math.min(1, dt * 18); if ((this.turnTo.t -= dt) <= 0) this.turnTo = null; }
-    else if (u.alive && !(u.dodgeT > T) && sh !== u) { const want = this.first || u.onShip || (u.d.ranged && this.target) ? this.yaw : stance ? Math.atan2(t.x - u.x, t.z - u.z) : u.blocking || this.faceT > 0 ? this.yaw : moved && len > .1 ? Math.atan2(wx, wz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * (stance ? 14 : 11)); }
+    else if (u.alive && !(u.dodgeT > T) && sh !== u) { const want = auto && t && u.aimHold ? Math.atan2(t.x - u.x, t.z - u.z) : this.first || u.onShip || (u.d.ranged && !auto && (t || busy)) ? this.yaw : stance ? Math.atan2(t.x - u.x, t.z - u.z) : u.blocking || this.faceT > 0 ? this.yaw : moved && len > .1 ? Math.atan2(wx, wz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * (stance ? 14 : 11)); }
+    // auto aim: while you shoot the view swings to him, unless you are looking round yourself
+    if (auto && t?.alive && u.alive && !this.room && !(this.lookT > 0) && (this.holding || this.swingT > 0)) {
+      const dx = t.x - u.x, dz = t.z - u.z, k = Math.min(1, dt * 7); this.yaw += clamp(angDiff(this.yaw, Math.atan2(dx, dz)), -1.3, 1.3) * k;
+      if (this.first) this.pitch += (clamp(Math.atan2((t.y ?? heightAt(t.x, t.z)) + 1.1 + (t.air || 0) - this.piv.y, Math.hypot(dx, dz) || 1), -1.2, .9) - this.pitch) * k; else if (t.air > 2) this.pitch += (.12 - this.pitch) * k;
+    }
     // on a phone the view helps along: it swings gently toward the way you run, and keeps an enemy you are fighting in the picture
-    if (this.a.isTouch && !this.look && !this.first && u.alive && !sh && !this.room) { if (stance) this.yaw += clamp(angDiff(this.yaw, Math.atan2(t.x - u.x, t.z - u.z)), -1, 1) * dt * 1.9; else if (len > .3 && my > -.5) this.yaw -= mx * dt * .75; }
+    if (this.a.isTouch && !this.look && !this.sliding && !(this.shooter && busy) && !this.first && u.alive && !sh && !this.room) { if (stance) this.yaw += clamp(angDiff(this.yaw, Math.atan2(t.x - u.x, t.z - u.z)), -1, 1) * dt * 1.9; else if (len > .3 && my > -.5) this.yaw -= mx * dt * .75; }
     this.camera(dt); if (this.room?.ready) this.a.rooms.update(this, dt); this.view.yaw = this.yaw; this.view.pitch = this.pitch; this.view.first = this.first;
-    const aim = !this.first && !u.d.ranged && len > .4 ? Math.atan2(wx, wz) : this.yaw; this.target = this.room ? null : this.findTarget(aim) || (aim !== this.yaw ? this.findTarget() : null);
+    const aim = !this.first && !u.d.ranged && len > .4 ? Math.atan2(wx, wz) : this.yaw; this.aimAt = man && !this.room && u.alive ? this.sight() : null; if (this.aimAt) this.target = this.aimAt.t; else if (auto && !this.room) this.target = u.alive ? this.autoAim() : null; else this.target = this.room ? null : this.findTarget(aim) || (aim !== this.yaw ? this.findTarget() : null);
     { const o = this.target; if (o && !this.first) { const r = o.kind === 'bld' ? o.size * .75 : (o.d?.rad ?? o.r ?? .5) * 1.6 + .2; this.mark.position.set(o.x, heightAt(o.x, o.z) + .07, o.z); this.mark.scale.setScalar(r / .6); this.mark.visible = true; } else this.mark.visible = false; }
-    const f = this.fighter; if (f?.alive && f.cd <= 0 && !f.blow && !f.cast && (this.holding || (this.queued && performance.now() - this.queued < 350))) this.strike();
+    const f = this.fighter; if (f?.alive && f.cd <= 0 && !f.blow && !f.cast && ((this.holding && !this.draws) || (this.queued && performance.now() - this.queued < (this.draws ? 1100 : 350)))) this.strike();
     this.held.update(dt, u, this.first && !sh, angDiff(yaw0, this.yaw), this.pitch - pitch0); this.a.pvh?.update(dt);
   }
   camera(dt) {
@@ -287,29 +334,29 @@ export class POVView {
     _h.set(u.x, base + (u.alive ? 1.62 * sc - (first ? duck : 0) : .7), u.z); // the pivot follows him softly, the view turns at once
     const at = first && sh && BOW[sh.type]; if (at) { const L = SHIP_LEN[sh.type] || 4, s = Math.sin(sh.yaw), c = Math.cos(sh.yaw); _h.set(sh.x + s * L * at[0] - c * at[2], (u.yOver ?? deckY(sh)) + 1.62 + at[1], sh.z + c * L * at[0] + s * at[2]); }
     if (this.snap) { this.piv.copy(_h); this.snap = false; } else { const k = 1 - Math.exp(-dt * (first ? 45 : 14)), ky = 1 - Math.exp(-dt * (first ? 22 : 9)); this.piv.x += (_h.x - this.piv.x) * k; this.piv.z += (_h.z - this.piv.z) * k; this.piv.y += (_h.y - this.piv.y) * ky; }
-    this.fovK = (this.fovK || 0) + ((this.running && Math.hypot(this.vx, this.vz) > u.d.spd ? 1 : 0) - (this.fovK || 0)) * Math.min(1, dt * 4); this.a.setFov?.((first ? FOV.first : FOV.third) + this.fovK * 5);
+    this.fovK = (this.fovK || 0) + ((this.running && Math.hypot(this.vx, this.vz) > u.d.spd ? 1 : 0) - (this.fovK || 0)) * Math.min(1, dt * 4); this.a.setFov?.((first ? FOV.first : FOV.third) + this.fovK * 5 - (this.aimK || 0) * 15);
     if (first) { this.bob = (this.bob || 0) + (u.speedNow || 0) * dt * 2.1; const b = Math.min(1, (u.speedNow || 0) / 5); _w.copy(this.piv).addScaledVector(_d, .22); _w.y += -Math.abs(Math.cos(this.bob)) * .035 * b; cam.position.copy(_w); cam.lookAt(_w.add(_d)); FOW.cut.value.w = 0; this.seeThrough(this.piv, cam.position); return; }
-    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (u.d.fly ? (u.d.melee ? 2 : 2.9) : u.d.cls === 'siege' ? 1.35 : u.d.horse ? 1.25 : Math.max(1, u.scale * .85))) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
+    const want = (sh ? Math.max(this.camDist, (SHIP_LEN[sh.type] || 4) * 1.3 + 3) : this.camDist * (1 - .3 * (this.aimK || 0)) * (u.d.fly ? (u.d.melee ? 2 : 2.9) : u.d.cls === 'siege' ? 1.35 : u.d.horse ? 1.25 : Math.max(1, u.scale * .85))) + (u.alive ? 0 : 2), L = this.dist = this.dist === undefined ? want : this.dist + (want - this.dist) * Math.min(1, dt * 6);
     // over his right shoulder, so that he never covers what he is fighting
     const side = sh ? 0 : .5 * Math.min(1, L / 4) * sc; _w.copy(this.piv).addScaledVector(_d, -L); _w.x -= Math.cos(this.yaw) * side; _w.z += Math.sin(this.yaw) * side; _w.y += .32 + L * .045; _w.y = Math.max(_w.y, heightAt(_w.x, _w.z) + .45, sh ? WL + 1.2 : -99);
     cam.position.copy(_w); const gap = _w.distanceTo(this.piv); _h.copy(this.piv); _h.x -= Math.cos(this.yaw) * side; _h.z += Math.sin(this.yaw) * side; _h.y += .2; cam.lookAt(_h.addScaledVector(_d, 6));
     this.seeThrough(this.piv, cam.position); const C = FOW.cut.value; C.set(this.piv.x, this.piv.y - .3, this.piv.z, Math.min(1.5, gap * .28)); // leaves in between are thinned out
   }
   act() { const a = this.action(); if (a) a.run(); }
-  turn(dxPx, dyPx, k) { k *= this.a.settings?.look || 1; if (this.a.isTouch) k *= Math.min(1.3, Math.max(.7, 900 / innerWidth)); this.yaw -= dxPx * k; this.pitch = clamp(this.pitch - dyPx * k * .8, -1.2, .9); }
+  turn(dxPx, dyPx, k) { k *= (this.a.settings?.look || 1) * (1 - .45 * (this.aimK || 0)); if (Math.abs(dxPx) + Math.abs(dyPx) > .8) { this.lookT = 1.1; this.locked = null; } if (this.a.isTouch) k *= Math.min(1.3, Math.max(.7, 900 / innerWidth)); this.yaw -= dxPx * k; this.pitch = clamp(this.pitch - dyPx * k * .8, -1.2, .9); }
 
   // ---------- fingers, mouse and trackpad ----------
   // Touch: left thumb moves, right thumb looks, two fingers on the right zoom. Mouse: the first click takes hold of the pointer
   // (Esc lets go): then moving looks, left strikes, right blocks. Where that isn't possible, dragging looks and a click strikes.
   down(e) {
     if (e.pointerType === 'mouse') {
-      if (document.pointerLockElement) { if (e.button === 0) { this.holding = true; this.strike(); } else if (e.button === 2) this.blockHeld = true; return; }
+      if (document.pointerLockElement) { if (e.button === 0) this.trigger(true); else if (e.button === 2) this.blockHeld = true; return; }
       this.drag = { x: e.clientX, y: e.clientY, btn: e.button, moved: 0 }; if (e.button === 0) this.lockMouse(); return;
     }
     if (e.clientX < innerWidth * .45 && !this.joy) {
-      this.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY }; this.joyEl.style.left = e.clientX + 'px'; this.joyEl.style.top = e.clientY + 'px';
+      this.joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, at: performance.now() }; this.joyEl.style.left = e.clientX + 'px'; this.joyEl.style.top = e.clientY + 'px';
       this.joyEl.classList.remove('hide'); this.knob.style.transform = ''; this.joyIdle.classList.add('hide');
-    } else if (!this.look) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    } else if (!this.look) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now() };
     else if (!this.pinch && e.clientX > innerWidth * .45) this.pinch = { id: e.pointerId, x: e.clientX, y: e.clientY, d: Math.hypot(e.clientX - this.look.x, e.clientY - this.look.y), from: this.camDist };
   }
   move(e) {
@@ -329,15 +376,16 @@ export class POVView {
   }
   up(e) {
     if (e.pointerType === 'mouse') {
-      if (e.button === 0) this.holding = false; if (e.button === 2) this.blockHeld = false;
+      if (e.button === 0 && this.holding) this.trigger(false); if (e.button === 2) this.blockHeld = false;
       if (this.drag && this.drag.moved < 5 && this.drag.btn === 0 && e.type === 'pointerup') this.strike(); this.drag = null; // a click (not a drag) strikes
       return;
     }
+    for (const o of [this.joy, this.look]) if (o && o.id === e.pointerId && e.type === 'pointerup' && performance.now() - o.at < 280 && Math.hypot(e.clientX - o.x0, e.clientY - o.y0) < 12) this.pick(e.clientX, e.clientY);
     if (this.joy && e.pointerId === this.joy.id) { this.joy = null; this.stick.x = this.stick.y = 0; this.joyEl.classList.add('hide'); this.joyIdle.classList.remove('hide'); }
     if (this.pinch && (e.pointerId === this.pinch.id || e.pointerId === this.look?.id)) { if (e.pointerId === this.look?.id) this.look = { id: this.pinch.id, x: this.pinch.x, y: this.pinch.y }; this.pinch = null; }
     else if (this.look && e.pointerId === this.look.id) this.look = null;
   }
-  cancel() { this.drag = this.joy = this.look = this.pinch = null; this.stick.x = this.stick.y = 0; this.holding = this.blockHeld = false; this.queued = 0; this.joyEl.classList.add('hide'); if (this.unit && this.a.isTouch) this.joyIdle.classList.remove('hide'); }
+  cancel() { this.drag = this.joy = this.look = this.pinch = null; this.stick.x = this.stick.y = 0; this.holding = this.blockHeld = this.sliding = false; this.queued = this.aimK = this.swingT = this.lookT = 0; this.locked = this.aimAt = null; this.joyEl.classList.add('hide'); if (this.unit && this.a.isTouch) this.joyIdle.classList.remove('hide'); }
   wheel(e) { // vertical scroll or trackpad pinch = zoom; sideways two-finger swipe = turn
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey) { this.yaw -= e.deltaX * .004; return; }
     if (!this.first) this.camDist = clamp(this.camDist * Math.exp(e.deltaY * (e.ctrlKey ? .01 : .001)), NEAR, FAR);

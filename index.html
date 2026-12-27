@@ -39,7 +39,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.67.0';
+  window.BF_VERSION = '0.68.0';
   // The server is busy for a moment and one file doesn't come: start over by itself, twice at most, before the player is told. False = no more tries.
   window.BF_AGAIN = function () {
     try {
@@ -140,7 +140,7 @@
     <div id="ordwhat"><button class="btn" data-ord="follow">Follow<small>me<span class="kn"> &middot; 1</span></small></button><button class="btn" data-ord="guard">Protect<small>me<span class="kn"> &middot; 2</span></small></button><button class="btn" data-ord="attack">Attack<small>my target<span class="kn"> &middot; 3</span></small></button><button class="btn" data-ord="charge">Charge<small>ahead<span class="kn"> &middot; 4</span></small></button><button class="btn" data-ord="hold">Hold<small>here<span class="kn"> &middot; 5</span></small></button></div>
   </div>
   <div id="povact">
-    <button class="btn pb" id="bStrike"></button><button class="btn pb hide" id="bBlock"></button><button class="btn pb hide" id="bDodge"></button>
+    <button class="btn pb" id="bStrike"></button><button class="btn pb hide" id="bBlock"></button><button class="btn pb hide" id="bAim"></button><button class="btn pb hide" id="bDodge"></button>
     <div id="povabil" class="hide"><button class="btn pb" id="bSpin"></button><button class="btn pb" id="bSlam"></button><button class="btn pb" id="bSpear"></button></div>
   </div>
   <button class="btn hide" id="bAct"></button>
@@ -226,6 +226,7 @@
   <div class="row"><button class="btn" id="bSettings2">Settings</button><button class="btn" id="bHelp2">Help</button><button class="btn" id="bSound">Sound</button><button class="btn" id="bFs">Fullscreen</button></div>
   <div class="row leave"><button class="btn" id="bRestart">Restart</button><button class="btn" id="bQuit">Main menu</button></div>
   <p id="pauseS"></p>
+  <small id="pauseV" style="opacity:.55"></small>
 </div>
 <div id="settings" class="scr hide">
   <div class="panel text book" role="dialog" aria-labelledby="setT">
@@ -235,6 +236,7 @@
         <label class="set">Bigger buttons <input type="checkbox" id="sBig"></label>
         <label class="set">Minimap at the bottom (instead of top-left) <input type="checkbox" id="sMapBot"></label>
         <label class="set">Camera speed (view from above) <input type="range" id="sCam" min="0.4" max="2" step="0.1"></label>
+        <label class="set">Aim by hand with bows and guns (hero view) <input type="checkbox" id="sManual"></label>
         <label class="set">Look sensitivity (hero view) <input type="range" id="sLook" min="0.4" max="2" step="0.1"></label>
         <label class="set" id="rowBuzz">Vibration (alarms, heavy blows, orders that can't be done) <input type="checkbox" id="s_buzz"></label>
       </div>
@@ -247,7 +249,7 @@
         <div class="row qrow"><span class="lbl">Quality</span><button class="btn sb" data-q="low">Low</button><button class="btn sb" data-q="med">Medium</button><button class="btn sb" data-q="high">High</button><button class="btn sb" data-q="ultra">Ultra</button></div>
         <label class="set">Automatic sharpness (a softer picture instead of a choppy one) <input type="checkbox" id="s_pace"></label>
         <label class="set">Animated soldiers and peasants <input type="checkbox" id="sAnim"></label>
-        <label class="set">Team colour rings under soldiers <input type="checkbox" id="s_rings"></label>
+        <label class="set">Rings and marks: green = yours, red = enemy <input type="checkbox" id="s_rings"></label>
         <label class="set">Show soldiers behind trees and houses <input type="checkbox" id="s_xray"></label>
         <label class="set">Screen shake on big hits (catapults, falling buildings, your hero's blows) <input type="checkbox" id="s_shake"></label>
         <label class="set">Blood &amp; gore (blood from wounds, pools where the fallen lie) <input type="checkbox" id="s_gore"></label>

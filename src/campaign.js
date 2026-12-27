@@ -68,7 +68,7 @@ const WARLORD = [
   },
   {
     name: 'III. The Commander\'s Road', learn: 'Fight in person, in hero view', map: 'forest', aiOff: true,
-    brief: 'A bandit chief camps deep in the woods, and his men watch the road. This time you fight in person: press the Play as button with the crown to step into your hero, call your troops with Orders, clear the road, use your special attacks, and cut the chief down.',
+    brief: 'A bandit chief camps deep in the woods, and his men watch the road. This time you fight in person: press the button with the crown to step into your hero, call your troops with Orders, clear the road, use your special attacks, and cut the chief down.',
     won: 'The bandit chief is beaten, and the road is open.', star: ['Won within 6 minutes', g => g.time <= 360],
     tip: 'Don\'t wait too long: bands of bandits come to your town now and then. Take all your men along, press Orders and Follow, and strike first.',
     goals: [

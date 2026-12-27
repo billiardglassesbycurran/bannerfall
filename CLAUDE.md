@@ -14,7 +14,7 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   If the owner must sign in, create a key or approve something themselves, walk them through it click by click.
 
 ## Platforms (both are first-class)
-- The owner tests on a **Samsung Galaxy S25 Ultra** (high-end); still keep Medium quality smooth on mid-range phones.
+- The owner tests on a **Samsung Galaxy S25 Ultra** (high-end; the page is **832×384** held sideways, 384×750 upright: check layouts at that size first); still keep Medium quality smooth on mid-range phones.
 - **Android Chrome first**, then desktop browsers (Chrome/Edge/Firefox/Safari). iPhone Safari should not break.
 - Every feature must work with **touch** *and* **keyboard/mouse**. No hover-only or right-click-only features;
   give touch an equivalent (tap, long-press, on-screen button).
@@ -57,7 +57,9 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `art.js` = the paintings of the menus (`assets/menu`: `stand_*` heroes of the title page, `go_*` its buttons, `back_*` behind the setup page, `mode_`, `map_`, `people_`, `hero_`, `wizard_`, `mission_<index>`): `hang(button, name)`; a button of class `tile`
   (name on a band at its foot) or `side` (words at the right) shows its name alone until, or if ever, its painting comes. They are scenes from our own world, painted over by `tools/paintings` (`scenes.py`, `figures.py` take the pictures into
   `assets/incoming/menu`, `paintings.py` paints them; `studio.py` explains how to set a scene). A new people, map, mode or mission needs one. While a painting covers the page the town behind it is not drawn (`covers()`).
-- Styles: `src/style.css` (menus) and `src/hud.css` (in the game; its last part is the upright phone). `turn.js` asks to turn an upright phone.
+- Styles: `src/style.css` (menus) and `src/hud.css` (in the game; its last parts are the upright phone and "the battlefield first": on every phone no panels, only floating buttons, a short label for what is selected,
+  the shortcuts in one column, what a later age brings (`.lock`) left out, no turn buttons, everything fades while a finger pans (`body.panning`)). The owner found that buttons took up too much of the game: `battlefield()` in
+  test_game.py measures how much they cover (about a quarter with something selected; it was half) and must stay green. `turn.js` asks to turn an upright phone.
 - `window.bannerfall` exposes the app for debugging. Maps are built at page load, so switching maps reloads.
 
 **The world**
@@ -124,6 +126,8 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   picture is dark; keeps three) and `Room` (walking, camera). Fires, candles and daylight are up to eight numbers in one shader: never add three.js lights. `furnish.js` = `Kit` (`block` = he bumps into it, `top` = the camera goes round or
   under it, `light`, `person`), `STYLE` for each people, furniture `F`, and at the end the plan of each kind (x right, z toward the door). Under 30,000 triangles a room. `u.indoors` = nobody can hit or aim at him (the host checks it for the guest).
   People in rooms: `KINDS.watch`, `folk`, `priest`.
+- Whose is it? `SIDE` in util.js: **green = yours, red = the enemy**, whatever peoples play: rings (the enemy's have four thorns), life bars, the small map (yours round, theirs diamonds), points over heads in hero view (`marks` in hud.js), shapes behind trees.
+  The owner once took enemies for his own men because these marks used the peoples' colours: never do that again. Peoples of too similar colour (`ALIKE` in main.js): the enemy wears purple.
 - Colours follow the people (`CIV_COLOR`: Franks blue, Romans red, Chinese yellow, Norse green, Mongols orange; a mirror match makes the enemy purple). The owner wants no "Blue team" names and no picker.
 
 **Rules of the game**
@@ -166,6 +170,9 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 **Hero view**
 - `pov.js` = controls and camera, `duel.js` = the rules of fighting by hand (blows, combos, dodge, block, parry; also run by the online host), `povhud.js` = buttons, target, damage numbers, `held.js` = hands and
   weapon in 1st person. Deck heights of the ships and where you stand in 1st person (`deckY`, `BOW`) are in pov.js: check with a picture when a ship model changes. A horse needs 1.25 m of free ground ahead (no head in a wall).
+- Shooting (everybody `shooter` in pov.js: bows, spells, guns, siege engines; not ships): **auto aim** (the usual; `autoAim` marks somebody all round you, Shoot turns you and the view to him, a tap on an enemy picks him) or **manual**
+  (`settings.manual`, the button beside Shoot, C): hold, slide the same thumb, let go (`trigger`, `draws`; rifles and flames fire while held). An aimed shot is a `free` shot in game.js: it flies to a spot and hits the first thing in its way
+  (`Game.meets`), 1.6 times as hard into the head. Online: `povStrike(..., x, y, z)`, events `'i'` (the shot) and `'l'` (the head).
 - Look: forged like the Commander's armour (blackened steel, gilt, enamel). `medal()` in icons.js = the drawn pictures, style.css "hero view" = `--plate`, `--ring`, `--sun`, `--stick` (drawings inside the style sheet), `data-k` = the colour
   of a special attack, `--team`/`--team2` = your people's colour. Lettering is Cinzel, so it is as wide on every phone.
 - The round map shows the land about the hero (`NEAR` metres) and turns with him (`--a`, set by povhud.js); what lies further off sits on its rim. A tap opens the whole map.

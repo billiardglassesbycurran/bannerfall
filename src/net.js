@@ -171,7 +171,7 @@ const ORDERS = {
   // the hero, and hero view
   useAbility: (h, u, k, t) => (u = h.unit(u)) && has(ABIL, k) && [u, k, h.prey(t)],
   setMount: (h, u, on) => (u = h.unit(u)) && [u, on === true],
-  povStrike: (h, u, kind, t) => (u = h.unit(u)) && u.possessed && (kind == null || kind === 'leap' || kind === 'kick') && [u, kind || undefined, h.prey(t)],
+  povStrike: (h, u, kind, t, x, y, z) => (u = h.unit(u)) && u.possessed && (kind == null || kind === 'leap' || kind === 'kick') && (x == null || (u.d.ranged && spot(x, z) && num(y) && Math.abs(y) < 60 && Math.hypot(x - u.x, z - u.z) < u.d.rng * 1.15 + 9)) && [u, kind || undefined, h.prey(t), ...(x == null ? [] : [x, y, z])],
   povDodge: (h, u, x, z) => (u = h.unit(u)) && u.possessed && num(x) && num(z) && [u, x, z],
   // God mode (only works when both players ticked it)
   cheat: (h, team, k, v) => ['res', 'build', 'pop', 'hero'].includes(k) && [1, k, v === true],
@@ -191,13 +191,13 @@ export class HostSync {
     hook('onCast', (u, k) => say('c', u.id, AI_[k])); // the swing or gesture before a special attack lands
     hook('onAbility', (u, k) => say('a', u.id, AI_[k], ...(k === 'chain' && u.boltPts ? u.boltPts.flat().map(cm) : []))); // (Chain Lightning sends the path it took)
     hook('onBlow', (u, m) => { if (!mine(u)) say('b', u.id, MI[m]); }); hook('onDodge', u => { if (!mine(u)) say('d', u.id); }); // (the guest's own moves have already started on their screen)
-    hook('onParry', (t, src) => say('p', t.id, refOf(src))); hook('onBlock', (t, src) => say('k', t.id, refOf(src))); hook('onEvade', t => say('e', t.id));
+    hook('onParry', (t, src) => say('p', t.id, refOf(src))); hook('onBlock', (t, src) => say('k', t.id, refOf(src))); hook('onEvade', t => say('e', t.id)); hook('onHead', (src, t) => { if (src?.team === 1) say('l', src.id, refOf(t)); });
     hook('onStrike', (s, hit) => say('o', s.team === 1 ? 0 : 1, cm(s.x), cm(s.z), hit ? 1 : 0)); // the Orbital Strike of the Skyborn: where it will come down, and when it does
     hook('onCharge', (u, e) => say('j', u.id, refOf(e))); hook('onHeal', u => say('q', u.id));
     hook('onDeposit', (u, b, rt, n) => { if (u.team === 1 && n > 0) say('g', b.id, RT.indexOf(rt), Math.round(n)); });
     hook('onBear', (a, u) => { if (u.team === 1) say('w', a.id, u.id); });
     const far = g.cantReach; g.cantReach = (u, x, z) => { far.call(g, u, x, z); if (u.team === 1 && g.time - (this.farT ?? -9) > 5) { this.farT = g.time; say('f', u.id, cm(x), cm(z)); } };
-    const shoot = g.shoot; g.shoot = (src, t, dmg, from, as) => { shoot.call(g, src, t, dmg, from, as); if (src && t) say('s', refOf(src), refOf(t), Math.max(0, BIG.indexOf(as)), ...(from && src.kind === 'bld' ? [cm(from.x), cm(from.y), cm(from.z)] : [])); };
+    const shoot = g.shoot; g.shoot = (src, t, dmg, from, as) => { shoot.call(g, src, t, dmg, from, as); if (src && t?.spot) say('i', refOf(src), cm(t.x), cm(t.y), cm(t.z)); else if (src && t) say('s', refOf(src), refOf(t), Math.max(0, BIG.indexOf(as)), ...(from && src.kind === 'bld' ? [cm(from.x), cm(from.y), cm(from.z)] : [])); };
     link.on('rpc', m => this.rpc(m)).on('pov', m => this.pov(m)).on('full', () => { if (now() - (this.fullT || 0) > 1000) { this.fullT = now(); this.full = true; } });
   }
   /** The friend is gone for good and the computer takes over: no more pictures. */
@@ -517,6 +517,7 @@ export class GuestSync {
         if (a.kind === 'unit' && n > a.maxHp * .03 && T - (a.flinchAt ?? -9) > 1.1) { a.flinchAt = T; a.flinchN = Math.random() * 8 | 0; } g.onHit?.(a, src, n);
         if (a.team === 0 && b?.team !== 0 && (a.type !== 'peasant' || src?.kind === 'unit')) g.warn(a); return; // (the same warnings as in any other game)
       }
+      case 'i': if (a?.d?.ranged && [f[2], f[3], f[4]].every(int) && g.shots.length < 250) g.shootVisual(a, { spot: 1, x: f[2] / 100, y: f[3] / 100, z: f[4] / 100 }); return; // a shot aimed by hand
       case 's': if (a?.kind === 'bld') { a.aimAt = b; a.aimT = T; } if (a && b && a.d && g.shots.length < 250) g.shootVisual(a, b, BIG[f[3]], f.length === 7 && a.kind === 'bld' ? { x: f[4] / 100, y: f[5] / 100, z: f[6] / 100 } : undefined); return; // an arrow, a stone, a spell in flight
       case 'z': { const r = f[4] / 10, life = f[5] / 10; if (SPELLS[f[1]] && spot(f[2] / 100, f[3] / 100) && r > 0 && r < 8 && life >= 0 && life < 20) g.onZone?.({ kind: SPELLS[f[1]], x: f[2] / 100, z: f[3] / 100, r, life }); return; } // a spell's mark on the ground
       case 'c': case 'a': { // a hero begins a special attack: the wind-up... and it lands
@@ -529,6 +530,7 @@ export class GuestSync {
       }
       case 'b': { const mv = MV[f[2]]; if (!a || mine || !mv) return; const w = MOVES[mv].wind; a.lastMove = mv; a.spec = mv === 'leap' || mv === 'kick' ? mv : null; a.specAt = T + w; a.swingT = -w; g.onBlow?.(a, mv, w); return; } // the friend's hero strikes by hand
       case 'd': if (a && !mine) g.onDodge?.(a); return;
+      case 'l': if (a && b) g.onHead?.(a, b); return; // an aimed shot into the head
       case 'p': if (a && b) { a.ripT = T + 1.5; a.cd = Math.min(a.cd, .05); g.onParry?.(a, b); } return;
       case 'k': if (a) g.onBlock?.(a, b); return;
       case 'e': if (a) g.onEvade?.(a); return;

@@ -21,7 +21,7 @@ function plotLine(b) {
   for (let i = 0; i < m; i++) { const p = i * 2, q = (i + 1) % m * 2; I.push(p, q, p + 1, p + 1, q, q + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
 }
-const ringMats = [0x8dff7a, 0xff6a5a].map(c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+const ringMats = [0xfff2b0, 0xff4a38].map(c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
 export const bldAt = new Array(N * N).fill(null);
 const wakeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
@@ -744,7 +744,8 @@ export class Game {
     this.onAbility?.(u, k);
   }
   // ---------- fighting by hand (hero view: duel.js) ----------
-  povStrike(u, kind, mark) { return strike(this, u, kind, mark); }
+  /** x, y, z: the spot a shot is aimed at by hand (manual aim); without them it goes for `mark`. */
+  povStrike(u, kind, mark, x, y, z) { return strike(this, u, kind, mark, x === undefined ? null : { x, y, z }); }
   povDodge(u, x, z) { return dodge(this, u, x, z); }
   kill(t) {
     t.alive = false; t.hp = 0;
@@ -796,12 +797,24 @@ export class Game {
     if (kind === 'fire' && !src.d.gun) f.addScaledVector(new THREE.Vector3(Math.sin(src.yaw), 0, Math.cos(src.yaw)), src.d.ship ? 3 : src.d.jaw?.[1] ?? 2.2); // from the dragon's jaws / the fire ship's bow
     if (kind === 'cannon' && !src.d.ship) { f.x += Math.sin(src.yaw) * 1.5; f.z += Math.cos(src.yaw) * 1.5; } // a bombard: out of the muzzle
     else if (kind === 'cannon') { const sx = Math.cos(src.yaw), sz = -Math.sin(src.yaw), side = (t.x - src.x) * sx + (t.z - src.z) * sz > 0 ? 1 : -1, al = (Math.random() - .5) * 4; f.x += sx * side * 1.5 + Math.sin(src.yaw) * al; f.z += sz * side * 1.5 + Math.cos(src.yaw) * al; } // a gun port on the side facing the target
-    this.onShoot?.(src, kind, f, t);
+    this.onShoot?.(src, kind, f, t.spot ? { ...t, y: t.y - 1 } : t); // (they all look a metre above the feet)
     const orb = kind === 'magic' || kind === 'fireball' || kind === 'pulse' || kind === 'tracer' || kind === 'rocket';
     const mesh = new THREE.Mesh(orb ? orbGeo : kind === 'stone' || kind === 'fire' || kind === 'cannon' ? stoneGeo : kind === 'bolt' ? boltGeo : arrowGeo, orb ? orbMat[kind] : kind === 'cannon' ? cannonMat : M.vc); mesh.castShadow = kind === 'stone'; mesh.visible = kind !== 'fire'; if (kind === 'cannon') mesh.scale.setScalar(.45); if (kind === 'fireball') mesh.scale.setScalar(2.2); if (kind === 'pulse') mesh.scale.set(.5, .5, 5); if (kind === 'tracer') mesh.scale.set(.22, .22, 4.5); if (kind === 'rocket') mesh.scale.set(.7, .7, 2.2); this.scene.add(mesh);
     const d = Math.hypot(t.x - f.x, t.z - f.z), speed = kind === 'stone' ? 13 : kind === 'fire' ? 24 : kind === 'cannon' ? 28 : kind === 'bolt' ? 30 : kind === 'pulse' ? 36 : kind === 'tracer' ? 60 : kind === 'rocket' ? 19 : kind === 'fireball' ? 14 : kind === 'magic' ? 20 : 22;
     const miss = kind === 'cannon' ? (Math.random() - .5) * 1.6 : 0; // cannons aren't sniper rifles
-    this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, homing: kind !== 'stone' && kind !== 'fire' && kind !== 'cannon' && kind !== 'fireball' && kind !== 'pulse', tx: t.x + miss, tz: t.z - miss, ty: (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0 + (t.air || 0)), k: 0, dur: Math.max(kind === 'tracer' ? .08 : .25, d / speed), r: as === 'rocket' ? 3 : 0, dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' || kind === 'tracer' ? 0 : kind === 'cannon' ? .08 : kind === 'pulse' ? 0 : kind === 'bolt' ? .04 : orb ? .03 : .12) });
+    this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, free: !!t.spot, homing: !t.spot && kind !== 'stone' && kind !== 'fire' && kind !== 'cannon' && kind !== 'fireball' && kind !== 'pulse', tx: t.x + miss, tz: t.z - miss, ty: t.spot ? t.y : (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0 + (t.air || 0)), k: 0, dur: Math.max(kind === 'tracer' ? .08 : .25, d / speed), r: as === 'rocket' ? 3 : 0, dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' || kind === 'tracer' ? 0 : kind === 'cannon' ? .08 : kind === 'pulse' ? 0 : kind === 'bolt' ? .04 : orb || t.spot ? .03 : .12) });
+  }
+  /** What a straight line from a to b meets first, for a shot (or the eye) of side `team`: { t: who or which building, head, x, y, z }; `ground` = the land stops it too. */
+  meets(team, a, b, ground) {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / .35)); let hit = null;
+    for (let i = 1; i <= n && !hit; i++) {
+      const k = i / n, x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, z = a.z + (b.z - a.z) * k; if (x < 0 || z < 0 || x >= SIZE || z >= SIZE) break;
+      this.unitsNear(x, z, 2.6, e => { if (hit || !e.alive || e.team === team || e.boarded || e.indoors || e.fowHidden) return; const y0 = e.y + (e.air || e.d.hover || 0), h = (e.d.ship ? 3 : e.d.horse ? 2.6 : 1.85) * (e.scale || 1); if (Math.hypot(e.x - x, e.z - z) < e.d.rad + .16 && y > y0 - .3 && y < y0 + h + .1) hit = { t: e, head: !e.d.ship && e.d.cls !== 'siege' && y > y0 + h * .8 }; });
+      if (!hit) for (const o of animals) if (o.alive && o.hp > 0 && Math.abs(o.x - x) < 1.5 && Math.abs(o.z - z) < 1.5 && Math.hypot(o.x - x, o.z - z) < (o.r || .5) + .16) { const y0 = o.y ?? heightAt(o.x, o.z); if (y > y0 - .3 && y < y0 + 1.6) { hit = { t: o }; break; } }
+      if (!hit) { const o = bldAt[(z | 0) * N + (x | 0)]; if (o?.alive && o.team !== team && y < o.y + (o.d.wall ? 2.2 : o.size * .6 + 1)) hit = { t: o }; else if (ground && heightAt(x, z) > y) hit = { t: null }; }
+      if (hit) Object.assign(hit, { x, y, z });
+    }
+    return hit;
   }
   /** Catapult stone lands: hurts everything nearby (friendly fire excluded) and any building it hits. */
   splash(s) {
@@ -820,6 +833,10 @@ export class Game {
       const k = Math.min(1, s.k), arc = Math.sin(k * Math.PI) * s.arc;
       p.set(s.f.x + (s.tx - s.f.x) * k, s.f.y + (s.ty - s.f.y) * k + arc, s.f.z + (s.tz - s.f.z) * k);
       const k2 = Math.min(1, k + .02); q.set(s.f.x + (s.tx - s.f.x) * k2, s.f.y + (s.ty - s.f.y) * k2 + Math.sin(k2 * Math.PI) * s.arc, s.f.z + (s.tz - s.f.z) * k2);
+      if (s.free && !s.visual) { // aimed by hand: it hits whoever is in its way
+        const h = this.meets(s.team, s.at || s.f, p); s.at = p.clone();
+        if (h) { if (h.t.animal) s.hunt = h.t; else if (s.kind === 'arrow' || s.kind === 'bolt' || s.kind === 'magic' || s.kind === 'tracer') { if (h.head) this.onHead?.(s.src, h.t); this.damage(h.t, s.dmg * (h.head ? 1.6 : 1), s.src); } s.tx = h.x; s.tz = h.z; s.ty = h.y; s.k = 1; }
+      }
       if (s.kind === 'magic' || s.kind === 'fireball' || s.kind === 'pulse' || s.kind === 'rocket') this.onTrail?.(s.kind, p, s.mesh.position); s.mesh.position.copy(p); s.mesh.lookAt(q);
       if (s.k >= 1) {
         if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (!s.homing || s.kind === 'rocket') this.onSplash?.(s.tx, s.tz, s.kind, s.ty); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball' || s.kind === 'pulse' || s.kind === 'rocket') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);

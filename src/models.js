@@ -11,6 +11,7 @@ import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape, towers } from './look
 import { workShape, wallShape } from './works.js';
 import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure, VIEW } from './anim.js';
 import { NAT } from './nature.js';
+import { SIDE } from './util.js';
 import { A } from './assets.js';
 import { SKY, skyGeo, skyGhost, skyMesh } from './skylooks.js';
 
@@ -29,8 +30,8 @@ export const COLOR_LIST = Object.keys(COLORS).filter(k => k !== 'teal');
 /** Each people (civilization) fights under its own colour. */
 export const CIV_COLOR = { franks: 'blue', romans: 'red', chinese: 'yellow', norse: 'green', mongols: 'orange', skyborn: 'teal' };
 export const TEAM = [COLORS.blue.c, COLORS.red.c];
-/** Team rings: a soft ring in the team colour on the ground under every soldier, so the two armies are easy to tell apart
- *  in a melee (like the coloured circles under units in classic RTS games). One instanced mesh per team. */
+/** Rings on the ground under every soldier: green and smooth = yours, red with four thorns = the enemy (SIDE in util.js), so the two armies are easy to
+ *  tell apart in a melee, also for somebody who sees no difference between red and green. One instanced mesh per side. */
 export const RING_COL = [COLORS.blue.ring, COLORS.red.ring], RINGS = { on: true, w: .1 }; // on: Settings switch; w: how thick (main.js: thin close up, thicker from high up so they never get lost)
 export const TEAM_CSS = [{ map: COLORS.blue.map, dot: COLORS.blue.dot }, { map: COLORS.red.map, dot: COLORS.red.dot }];
 export const TEAM_KEYS = ['blue', 'red'];
@@ -44,16 +45,18 @@ export function setTeamColors(mine, theirs) {
 }
 export class TeamRings {
   constructor(scene, cap = 700) {
-    const g = this.geo = new THREE.RingGeometry(.6, .7, 32).rotateX(-Math.PI / 2);
+    const plain = new THREE.RingGeometry(.6, .7, 32).rotateX(-Math.PI / 2), foe = new THREE.BufferGeometry(), p = [...plain.attributes.position.array], ix = [...plain.index.array];
+    for (let i = 0; i < 4; i++) { const a = (i + .5) * Math.PI / 2, at = (r, d) => p.push(Math.cos(a + d) * r, 0, Math.sin(a + d) * r); ix.push(p.length / 3, p.length / 3 + 1, p.length / 3 + 2); at(.69, .26); at(.69, -.26); at(.98, 0); }
+    foe.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); foe.setIndex(ix); this.geos = [plain, foe];
     this.cap = cap; this.m = new THREE.Matrix4(); this.w = .1;
-    this.meshes = RING_COL.map(c => {
-      const mat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    this.meshes = SIDE.map((s, t) => {
+      const g = this.geos[t], mat = new THREE.MeshBasicMaterial({ color: s.ring, transparent: true, opacity: t ? .9 : .7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
       const m = new THREE.InstancedMesh(g, mat, cap); m.count = 0; m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m;
     });
   }
   update(units) {
     const n = [0, 0], m = this.m;
-    if (Math.abs(RINGS.w - this.w) > this.w * .1) { const p = this.geo.attributes.position, k = 1 - (this.w = RINGS.w) / .7; for (let i = 0; i < 33; i++) p.setXYZ(i, p.getX(33 + i) * k, 0, p.getZ(33 + i) * k); p.needsUpdate = true; }
+    if (Math.abs(RINGS.w - this.w) > this.w * .1) { this.w = RINGS.w; this.geos.forEach((g, t) => { const p = g.attributes.position, k = 1 - this.w * (t ? 1.35 : 1) / .7; for (let i = 0; i < 33; i++) p.setXYZ(i, p.getX(33 + i) * k, 0, p.getZ(33 + i) * k); p.needsUpdate = true; }); }
     if (RINGS.on && !RINGS.hide) for (const u of units) {
       if (u.dead || !u.alive || u.boarded || u.fowHidden || u.d.ship || u.team > 1 || (u.possessed && u.team === 0)) continue;
       const k = n[u.team]; if (k >= this.cap) continue; n[u.team]++;

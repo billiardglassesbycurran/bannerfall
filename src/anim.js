@@ -13,7 +13,7 @@ import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
 import { horseGeo, horseMap } from './horse.js';
 import { capeGeo, behindCape } from './cape.js';
 import { REGALIA, IRON, GOLD, shine } from './regalia.js';
-import { clamp, file, smooth } from './util.js';
+import { clamp, file, smooth, SIDE } from './util.js';
 
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
 // Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
@@ -662,7 +662,7 @@ export class AnimBatch {
       this.room(m, cap); scene.add(m); return m;
     };
     this.near = layer(unitGeo(rig, def, teamColor), shadows && !rig.lod); this.far = rig.lod ? layer(unitGeo(rig, def, teamColor, true), shadows) : null; this.meshes = this.far ? [this.near, this.far] : [this.near]; // (renderOrder: the land and the houses first, then the shapes behind them, then the men)
-    const G = this.ghost = new THREE.InstancedMesh((this.far || this.near).geometry, ghostMaterial(rig, def.dye ?? teamColor), 0); G.count = 0; G.visible = false; G.frustumCulled = false; G.renderOrder = 1; G.layers.set(1); scene.add(G); this.ghosts = [G]; // (layer 1: not in the mirror of the water)
+    const G = this.ghost = new THREE.InstancedMesh((this.far || this.near).geometry, ghostMaterial(rig, (SIDE[team] || SIDE[1]).ring), 0); G.count = 0; G.visible = false; G.frustumCulled = false; G.renderOrder = 1; G.layers.set(1); scene.add(G); this.ghosts = [G]; // (layer 1: not in the mirror of the water)
     if (this.far && shadows) { const f = this.far; f.onBeforeShadow = () => { f.count = f.all; }; f.onAfterShadow = () => { f.count = f.some; }; } // near units are at the end of the light mesh's list: they only cast their shadow there
     // the clips by use
     const T = rig.table, c = n => T[def.clips[n]] || null, idle = c('idle') || Object.values(T)[0], blow = ([n, at, end, rate = 1]) => T[n] && { c: T[n], at, end: Math.min(end, T[n].dur), rate, from: Math.max(0, at - WIND * rate) }, list = l => (l || []).map(blow).filter(Boolean);

@@ -31,3 +31,6 @@ export const file = (url, again = true) => fetch(url).then(r => { if (!r.ok) thr
   .catch(e => { if (!again || e.no) throw e; return new Promise(ok => setTimeout(ok, 1000)).then(() => file(url, false)); });
 /** The same for a list (JSON). */
 export const fileJson = url => file(url).then(b => JSON.parse(new TextDecoder().decode(b)));
+/** Friend or enemy, whatever colours the two peoples wear: yours is always green, the enemy's always red. For every mark that tells them apart
+ *  (rings on the ground, marks over heads in hero view, the small map, the shapes behind trees); cloth and banners keep the people's colour. */
+export const SIDE = [{ ring: 0x62ff8c, map: '#2fc45a', dot: '#7dffa0' }, { ring: 0xff2a1a, map: '#e0301c', dot: '#ff5540' }];

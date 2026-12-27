@@ -63,7 +63,7 @@ export const STEPS = [
   { id: 'raid', once: true, say: a => !picked(a, fights) ? 'Raiders, at the edge of your village! Press Army: it selects all your soldiers.' : `Now ${order(a)} a raider (gold arrow). Your men march there and fight.`,
     start: (g, a, s) => { const h = own(g, 'hall'), p = openSpot(g, h, 20, 27, 14, Math.atan2(1, -1)) || { x: h.x + 18, z: h.z - 18 }; s.men = [0, 1, 2].map(i => raider(g, p.x + (i - 1) * 1.6, p.z + (i % 2) * 1.2)); s.at = p; g.recount(); a.rts.lookAt(p.x - Math.sin(a.rts.yaw) * 2.5, p.z - Math.cos(a.rts.yaw) * 2.5); },
     always: (g, a, s) => { g.fow.eyes.push({ x: s.at.x, z: s.at.z, r: 7 }); }, mark: (g, a, s) => picked(a, fights) ? s.men.find(u => u.alive) : null, glow: (g, a) => picked(a, fights) ? null : $('bAll'), done: (g, a, s) => s.men.every(u => !u.alive) },
-  { id: 'lead', field: 1, say: a => `Well fought! Now the best part: press "Play as ${hero(a)}" and step into the battle yourself.`, glow: () => $('bLead'), done: (g, a) => up(a) },
+  { id: 'lead', field: 1, say: a => `Well fought! Now the best part: press the button with the crown and step into the battle yourself, as ${hero(a)}.`, glow: () => $('bLead'), done: (g, a) => up(a) },
   { id: 'walk', field: 1, say: a => a.isTouch ? 'You are the Commander now. Your left thumb walks, your right thumb looks around. Go to the gold arrow.' : 'You are the Commander now. Click the picture, then look with the mouse and walk with W A S D. Go to the gold arrow.',
     start: (g, a, s) => { const u = g.hero; s.at = openSpot(g, u, 12, 16, 11, u.yaw) || { x: u.x + Math.sin(u.yaw) * 6, z: u.z + Math.cos(u.yaw) * 6 }; }, mark: (g, a, s) => s.at, done: (g, a, s) => up(a) && dist(g.hero, s.at) < 2.6 },
   { id: 'strike', field: 1, once: true, say: a => a.isTouch ? 'One raider is left! Run up to him and press Strike until he falls.' : 'One raider is left! Run up to him and click to strike until he falls.',
@@ -95,7 +95,7 @@ export class Tutorial {
   /** The words follow what the player is doing. In the wrong view they first say how to get to the right one. */
   speak() {
     this.where(); const a = this.a, st = STEPS[this.i], h = a.game.hero, lost = this.aside === 'bExit', down = this.aside === 'bLead';
-    const w = lost ? `You are in the hero view. Press Command${a.isTouch ? '' : ' (Tab)'} to go back up: the lesson goes on there.` : st.field && !h?.alive ? 'Your Commander has fallen. Wait a moment: he comes back at the Town Hall.' : down ? `Press "Play as ${hero(a)}" to go back down: the lesson goes on there.` : st.say(a, a.game, this.s);
+    const w = lost ? `You are in the hero view. Press Command${a.isTouch ? '' : ' (Tab)'} to go back up: the lesson goes on there.` : st.field && !h?.alive ? 'Your Commander has fallen. Wait a moment: he comes back at the Town Hall.' : down ? `Press the button with the crown to go back down: the lesson goes on there.` : st.say(a, a.game, this.s);
     if (w !== this.words) { this.words = w; this.since = performance.now(); this.box.querySelector('.tt').textContent = w; }
   }
   /** What the gold arrow points at (guide.js). */

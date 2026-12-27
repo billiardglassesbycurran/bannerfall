@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { groundY, cellWalk, MAP, FIELD } from './world.js';
 import { nearestWalkable } from './path.js';
-import { TEAM, TEAM_CSS } from './models.js';
+import { TEAM } from './models.js';
+import { SIDE } from './util.js';
 
 const R = 5.5, CAPTURE = 9, WAVE = 15, BREAK = 45, LINE = 36; // banner circle (m), seconds one man needs to take it, seconds between waves, seconds all three must be held, men each side tries to keep in the field
 const cut = (v, max) => Math.max(0, Math.min(max, v | 0));
@@ -78,7 +79,7 @@ export class Field {
     this.reinforce(team, n);
   }
   hudText() {
-    const dot = f => `<b style="color:${f.own < 0 ? '#ddd' : TEAM_CSS[f.own].dot}">⚑</b>`;
+    const dot = f => `<b style="color:${f.own < 0 ? '#ddd' : SIDE[f.own].dot}">⚑</b>`;
     const brk = this.hold[0] > 0 ? ` · enemy breaks in ${Math.ceil(BREAK - this.hold[0])}s` : this.hold[1] > 0 ? ` · <span style="color:#ff8a7a">you break in ${Math.ceil(BREAK - this.hold[1])}s</span>` : '';
     return `${this.flags.map(dot).join(' ')} · Reserves ${this.reserves[0]} vs ${this.reserves[1]} · next in ${Math.ceil(this.waveT)}s${brk}`;
   }

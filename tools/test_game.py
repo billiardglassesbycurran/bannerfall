@@ -170,6 +170,38 @@ def paintings(p, base):
         check(not err_box(page) and not errors, f'{w}x{h}: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
 
 
+COVER = """() => { const W = innerWidth, H = innerHeight, n = [...document.querySelectorAll('body *')].filter(e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return e.id === 'mini' || (e.tagName !== 'CANVAS' && r.width && r.height && c.visibility !== 'hidden' && +c.opacity > .05 && (c.backgroundColor !== 'rgba(0, 0, 0, 0)' || c.backgroundImage !== 'none') && r.width * r.height < W * H * .8); }).map(e => e.getBoundingClientRect());
+  let k = 0, t = 0; for (let y = 2; y < H; y += 4) for (let x = 2; x < W; x += 4) { t++; if (n.some(r => x >= r.left && x < r.right && y >= r.top && y < r.bottom)) k++; }
+  const B = [...document.querySelectorAll('#card .btn, #quick .btn, #groups .btn, #bClose, #minib .cbtn, #goals, .pb, #povbar .btn')].filter(e => e.getClientRects().length).map(e => [e.id || e.textContent.trim().slice(0, 12), e.getBoundingClientRect()]), bad = [];
+  B.forEach(([n1, a], i) => { if (a.left < -1 || a.top < -1 || a.right > W + 1 || a.bottom > H + 1) bad.push('outside ' + n1); if (n1 !== 'goals' && (a.width < 43.5 || a.height < 43.5)) bad.push(`small ${n1} ${a.width | 0}x${a.height | 0}`); if (!document.body.classList.contains('povon')) for (const [n2, b] of B.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) bad.push(n1 + ' on ' + n2); });
+  return { cover: Math.round(k / t * 100), bad }; }"""
+
+
+def battlefield(p, base):
+    """A phone held sideways (832x384 = the owner's): the buttons leave the battlefield free. Friend and enemy have their own marks. Archers: auto aim and manual aim."""
+    print('Phone: room to see, friend and enemy, aiming')
+    page, errors = open_game(p, base, 'play=skirmish,1,romans,franks', viewport={'width': 832, 'height': 384}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    look = lambda name, js, most: (page.evaluate(js), page.wait_for_timeout(7000 if name == 'nothing selected' else 1200), check((r := page.evaluate(COVER))['cover'] <= most and not r['bad'], f'{name}: the buttons cover {r["cover"]}% (at most {most}) {r["bad"]}'))
+    look('nothing selected', "() => { bannerfall.ai.update = () => {}; bannerfall.select([]); }", 24)
+    look('a peasant', "() => { const a = bannerfall; a.select([a.game.units.find(u => u.team === 0 && u.type === 'peasant')]); }", 32)
+    look('the Town Hall', "() => { const a = bannerfall; a.select([a.game.blds.find(b => b.team === 0 && b.type === 'hall')]); }", 31)
+    look('an army', """() => { const a = bannerfall, g = a.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); for (let i = 0; i < 12; i++) g.spawnUnit(0, ['sword', 'spear', 'archer'][i % 3], h.x + 12 + i % 4, h.z + 2 + i);
+        a.select(g.units.filter(u => u.team === 0 && u.type !== 'peasant')); }""", 34)
+    r = page.evaluate("() => { const R = bannerfall.game.rings, c = m => m.material.color; return [c(R.meshes[0]).g > c(R.meshes[0]).r * 1.5, c(R.meshes[1]).r > c(R.meshes[1]).g * 3, R.meshes[0].geometry !== R.meshes[1].geometry]; }")
+    check(all(r), f'Romans (a red people) still have green rings, the enemy red ones of another shape {r}')
+    r = page.evaluate("""async () => { const a = bannerfall, P = a.pov, g = a.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'), wait = s => new Promise(r => setTimeout(r, s * 1000)), out = {};
+        for (const u of g.units.filter(u => u.type === 'archer')) { u.x = h.x - 9; u.z = h.z + 9; } const u = g.spawnUnit(0, 'archer', h.x + 14, h.z + 1), mk = (x, z) => { const e = g.spawnUnit(1, 'sword', x, z); e.d = { ...e.d, spd: 0, dmg: 0 }; e.hp = e.maxHp = 5000; return e; }, e = mk(h.x + 14, h.z - 7), f = mk(h.x + 17, h.z + 11);
+        for (const o of g.units) if (o.team === 0 && o !== u) { o.x = h.x - 9; o.z = h.z + 8; g.setTask(o, { type: 'idle' }); } a.setSetting('manual', false); a.enterPOV(u); P.setFirst(false); P.yaw = Math.atan2(f.x - u.x, f.z - u.z); P.lookT = 0; f.hp = 0; f.alive = false; await wait(.5);
+        const hit = () => 5000 - e.hp; P.trigger(true); await wait(2.5); P.trigger(false); await wait(.6); out.auto = Math.round(hit()); out.turned = Math.abs(Math.atan2(Math.sin(P.yaw - Math.atan2(e.x - u.x, e.z - u.z)), Math.cos(P.yaw - Math.atan2(e.x - u.x, e.z - u.z)))) < .3;
+        document.getElementById('bAim').dispatchEvent(new MouseEvent('click', { bubbles: true })); await wait(.3); out.manual = P.manual && a.settings.manual; const aim = (dy, off = 0) => { const dx = e.x - u.x, dz = e.z - u.z; P.yaw = Math.atan2(dx, dz) + off; P.pitch = Math.atan2(e.y + dy - P.piv.y, Math.hypot(dx, dz)); };
+        P.setFirst(true); u.hp = u.maxHp; await wait(.6); const shot = async (dy, off) => { const was = e.hp; aim(dy, off); await wait(.3); aim(dy, off); P.trigger(true); await wait(1.3); const early = was - e.hp; P.trigger(false); await wait(1.3); return early ? -1 : Math.round(was - e.hp); };
+        out.body = await shot(1, 0); out.head = await shot(1.72, 0); out.miss = await shot(1, .5); out.word = document.getElementById('povword').textContent; return out; }""")
+    check(r['auto'] > 0 and r['turned'], f'auto aim: Shoot turns to an enemy behind him and hits {r}')
+    check(r['manual'] and r['body'] > 0 and r['head'] > r['body'] * 1.3 and r['miss'] == 0 and r['word'] == 'Headshot!', 'manual aim: the arrow leaves when you let go, goes where you point, counts more into the head and misses beside him')
+    r = page.evaluate(COVER); check(r['cover'] <= 26 and not r['bad'], f'hero view: the buttons cover {r["cover"]}% {r["bad"]}'); page.screenshot(path=str(OUT / 'archer.png'))
+    page.evaluate("() => bannerfall.setSetting('manual', false)"); check(not err_box(page) and not errors, 'room to see and aiming: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
+
+
 def main():
     live = '--live' in sys.argv
     base = LIVE if live else serve()
@@ -193,6 +225,7 @@ def main():
         page.screenshot(path=str(OUT / 'title.png'))
         page.context.browser.close()
 
+        battlefield(p, base)
         paintings(p, base)
         skyfall(p, base)
         for mode in ['skirmish', 'castle', 'battle', 'survival']:
@@ -479,6 +512,14 @@ def main():
                     time.sleep(.5)
                     if not G.evaluate('() => !!bannerfall.hold') and G.evaluate(mine): break
                 time.sleep(2); now = G.evaluate(mine); check(was and was == now, f"the guest's group outlives a reload of the host ({was} -> {now})")
+            if not star:  # the guest aims an arrow by hand: the host lets it hit, and the guest sees it fly
+                H.evaluate("() => { const g = bannerfall.game, h = g.blds.find(b => b.team === 1 && b.type === 'hall'), u = g.spawnUnit(1, 'archer', h.x - 12, h.z - 2), e = g.spawnUnit(0, 'sword', h.x - 12, h.z - 10); e.d = { ...e.d, spd: 0, dmg: 0 }; e.hp = e.maxHp = 5000; window._u = u.id; window._e = e; }"); uid, eid = H.evaluate("() => [_u, _e.id]")
+                for _ in range(40):
+                    time.sleep(.5)
+                    if G.evaluate(f"() => bannerfall.game.units.some(u => u.id === {uid}) && bannerfall.game.units.some(u => u.id === {eid})"): break
+                r = G.evaluate("async ([U, E]) => { const a = bannerfall, g = a.game, P = a.pov, u = g.units.find(o => o.id === U), e = g.units.find(o => o.id === E), wait = s => new Promise(r => setTimeout(r, s * 1000)); a.setSetting('manual', true); a.enterPOV(u); P.setFirst(true); let seen = 0; const V = g.shootVisual; g.shootVisual = function (s, t) { if (t.spot) seen++; return V.apply(g, arguments); }; await wait(2);"
+                               " for (let i = 0; i < 4; i++) { const aim = () => { const dx = e.x - u.x, dz = e.z - u.z; P.yaw = Math.atan2(dx, dz); P.pitch = Math.atan2(e.y + 1 - P.piv.y, Math.hypot(dx, dz)); }; aim(); await wait(.4); aim(); P.trigger(true); await wait(.8); P.trigger(false); await wait(1.4); } a.setSetting('manual', false); a.exitPOV(); return seen; }", [uid, eid])
+                hurt = H.evaluate("() => Math.round(5000 - _e.hp)"); check(r > 0 and hurt > 0, f'online: the guest aims by hand, his arrow flies on both screens and hits (seen {r}, damage {hurt})')
             check(not herr and not gerr, f'online: no errors {herr[:2]} {gerr[:2]}')
             H.context.browser.close()
 

@@ -211,6 +211,8 @@ export class RTSView {
       p.armed = true; this.a.buzz(15); this.showBox(p.x0 - 3, p.y0 - 3, p.x0 + 3, p.y0 + 3);
     }, 380);
   }
+  /** While a finger moves the map, the buttons fade: you see the whole battlefield. */
+  fade(on) { clearTimeout(this.fadeT); if (on) document.body.classList.add('panning'); else this.fadeT = setTimeout(() => document.body.classList.remove('panning'), 220); }
   move(e) {
     const p = this.ptrs.get(e.pointerId);
     if (e.pointerType === 'mouse') { this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.in = true; }
@@ -222,7 +224,7 @@ export class RTSView {
     if (p.mode === 'line') { this.a.lineDrag('move', p.x, p.y); return; }
     if (!p.mode && p.grab && moved > 8) p.mode = 'ghost'; if (p.mode === 'ghost') { this.a.ghostTo(p.x, p.y, p.grab); return; }
     if (p.type === 'touch') {
-      if (!p.mode && moved > 10) p.mode = (this.boxMode || p.armed) && !this.a.pending ? 'box' : 'pan';
+      if (!p.mode && moved > 10) p.mode = (this.boxMode || p.armed) && !this.a.pending ? 'box' : 'pan', this.fade(true);
       if (p.mode === 'pan') {
         this.pan(dx, dy);
         const now = performance.now(), dtm = Math.max(1, now - (p.lt || now - 16)); p.lt = now;
@@ -249,7 +251,7 @@ export class RTSView {
   }
   up(e) {
     const p = this.ptrs.get(e.pointerId); if (!p) return;
-    this.ptrs.delete(e.pointerId);
+    this.ptrs.delete(e.pointerId); this.fade(false);
     const touch = p.type === 'touch';
     if (p.mode === 'pan' && touch && this.ptrs.size === 0 && performance.now() - (p.lt || 0) < 80) { this.vel.x = p.vx || 0; this.vel.y = p.vy || 0; }
     if (p.mode === 'line') this.a.lineDrag('end', p.x, p.y);
@@ -262,7 +264,7 @@ export class RTSView {
   }
   /** The phone took the touch away (a call, a swipe from the edge, a notification): put everything back and do nothing. */
   abort(e) {
-    const p = this.ptrs.get(e.pointerId); if (!p) return; this.ptrs.delete(e.pointerId); this.box.classList.add('hide');
+    const p = this.ptrs.get(e.pointerId); if (!p) return; this.ptrs.delete(e.pointerId); this.fade(false); this.box.classList.add('hide');
     if (p.mode === 'line') this.a.lineDrag('cancel'); if (p.grab?.flag) this.a.rally.drop(p.grab, false);
     for (const q of this.ptrs.values()) q.mode = 'done'; this.pinch = null; this.vel.x = this.vel.y = 0;
   }

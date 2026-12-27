@@ -98,7 +98,7 @@ export const SKY_MISSIONS = [
   },
   {
     name: 'IV. The Lost Crews', learn: 'Fight as the Captain, with the ship above you', map: 'forest', me: 'skyborn', aiOff: true,
-    brief: 'Four pods went down in the great forest, and nobody came back from them. The Black Knight and his men hunt whoever is still alive. Take your squad, go in person (the Play as button), find the crews and bring them home. Your ship in orbit is with you: point, and it strikes.',
+    brief: 'Four pods went down in the great forest, and nobody came back from them. The Black Knight and his men hunt whoever is still alive. Take your squad, go in person (the button with the crown), find the crews and bring them home. Your ship in orbit is with you: point, and it strikes.',
     won: 'The crews are safe, and the Black Knight hunts nobody any more.', star: ['Won within 9 minutes', g => g.time <= 540],
     tip: 'Every crew you find fights at your side, so fetch the nearest one first. Use the Orbital Strike where they stand close together, and the Stasis Field when they are all around you.',
     goals: [

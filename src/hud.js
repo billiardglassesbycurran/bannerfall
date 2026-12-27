@@ -1,10 +1,10 @@
 // HUD: resource bar, selection panel, command card, minimap, health bars, toasts.
 import * as THREE from 'three';
 import { UD, BD, BUILD_ECO, BUILD_MIL, BUILD_DEF, SKY_BUILD, TECH, MAX_POP, ageNames, goods } from './data.js';
-import { ABIL, RANKS, abilsOf } from './game.js';
+import { ABIL, RANKS, abilsOf, bldAt } from './game.js';
 import { dropLeft } from './skyborn.js';
 import { picture, portraitSoon, iconHtml, techSymbol, actionSymbol, symbolHtml, symbolUrl } from './icons.js';
-import { TEAM_CSS } from './models.js';
+import { SIDE } from './util.js';
 import { N, SIZE, resources, minimapColors, heightAt, WL, BEASTS } from './world.js';
 
 const $ = id => document.getElementById(id);
@@ -94,7 +94,7 @@ export class HUD {
     const n = v => (v >= 1e4 && innerWidth < 561 ? (v / 1000 | 0) + 'k' : v | 0); $('rf').textContent = n(T.f); $('rw').textContent = n(T.w); $('rg').textContent = n(T.g); $('rs').textContent = n(T.s || 0); // (upright the bar is narrow)
     $('rp').textContent = g.mode === 'battle' ? `${T.pop}` : `${T.pop}/${T.cap}`; $('rp').style.color = T.pop >= T.cap && g.mode !== 'battle' ? '#ff8a6a' : '';
     const s = g.time | 0; $('clock').textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`;
-    $('info').textContent = this.a.infoText();
+    $('info').textContent = this.a.infoText(); { const R = this.a.rts, off = Math.abs(((R.yaw - R.home) % 6.2832 + 9.4248) % 6.2832 - 3.1416) > .06; if (off !== this.offN) { this.offN = off; document.body.classList.toggle('turned', off); } } // (a phone shows the N button only while the view is turned)
     if ((this.selT -= dt) <= 0) { this.selT = .25; this.updateSel(); this.a.placeSays?.(); this.a.tips?.check(); if (this.msgs.length) this.seat(); }
     if ((this.cardT -= dt) <= 0) { this.cardT = .5; this.updateCard(); }
     if ((this.miniT -= dt) <= 0) { this.miniT = this.a.mode === 'pov' ? .12 : .25; this.drawMini(); }
@@ -108,7 +108,7 @@ export class HUD {
     { const c = $('bClose'), open = !!(this.a.pending || this.page || sel.length); c.classList.toggle('hide', !open); // the ✕ / back button: only when there is something to back out of
       const lab = this.a.pending ? 'cancel' : this.page ? 'back' : 'close'; if (c.dataset.l !== lab) { c.dataset.l = lab; c.innerHTML = (lab === 'back' ? '&#9664;' : '&#10005;') + `<small>${lab}</small>`; } }
     // nothing selected: no panels at all, only a line of help that fades. While placing or picking a target the panels step aside
-    const pend = !!this.a.pending, none = !sel.length && !this.page; document.body.classList.toggle('nosel', none); document.body.classList.toggle('placing', pend); this.hintLine(none && !pend);
+    const pend = !!this.a.pending, none = !sel.length && !this.page; document.body.classList.toggle('nosel', none); document.body.classList.toggle('placing', pend); document.body.classList.toggle('page', !!this.page); this.hintLine(none && !pend);
     this.head(sel[0], sel.length); desc.classList.toggle('long', sel[0]?.kind === 'res');
     const e = sel[0]; if (!e || sel.length < 2 && (e.kind !== 'bld' || e.team !== 0)) this.row(null);
     if (!e) { name.textContent = desc.textContent = ''; return; }
@@ -262,6 +262,7 @@ export class HUD {
     const order = []; for (const b of btns) if (!order.includes(b.grp || '')) order.push(b.grp || '');
     btns.sort((x, y) => order.indexOf(x.grp || '') - order.indexOf(y.grp || ''));
     // the same buttons stay in place while only prices, counters or availability change, so a click or a long press is never cut off halfway
+    const locked = b => b.dis && /^Requires/.test(b.why || ''), some = btns.some(b => b.grp !== 'Back' && !locked(b)); for (const b of btns) b.lock = some && locked(b); // (a phone leaves out what a later age brings: hud.css)
     const shape = btns.map(b => (b.grp || '') + '/' + (b.ic || b.label)).join('|');
     this.buttons = btns;
     if (shape !== this.shape || this.els.length !== btns.length) {
@@ -289,7 +290,7 @@ export class HUD {
     const w = el.was, set = (k, v, fn) => { if (w[k] !== v) { w[k] = v; fn(v); } };
     const extra = (cls, v) => { let x = el.querySelector('.' + cls); if (!v) { x?.remove(); return; } if (!x) { x = document.createElement('span'); x.className = cls; el.appendChild(x); } x.textContent = v; };
     set('label', b.label, v => { el.querySelector('.bl').innerHTML = v; }); set('sub', b.sub || '', v => { el.querySelector('.cost').innerHTML = v; });
-    set('dis', !!b.dis, v => el.classList.toggle('dis', v)); set('ask', !!b.ask, v => el.classList.toggle('ask', v));
+    set('dis', !!b.dis, v => el.classList.toggle('dis', v)); set('ask', !!b.ask, v => el.classList.toggle('ask', v)); set('lock', !!b.lock, v => el.classList.toggle('lock', v));
     set('badge', b.badge || '', v => extra('q', v)); set('left', b.left || '', v => extra('left', v));
   }
   /** Have the pictures for the build pages and the Town Hall drawn before anyone opens them. */
@@ -327,10 +328,10 @@ export class HUD {
     c.setTransform(1, 0, 0, 1, 0, 0); if (near) { c.fillStyle = '#8b8575'; c.fillRect(0, 0, W, W); c.setTransform(Z, 0, 0, Z, W / 2 - me.x * K * Z, W / 2 - me.z * K * Z); } c.drawImage(this.bg, 0, 0, N * K, N * K);
     for (const r of resources) if (r.alive && !r.fowHidden && (r.rt === 'g' || r.rt === 's' || r.fish || r.animal)) { c.fillStyle = r.fish ? '#cfefff' : r.bear ? '#5a3418' : r.animal ? '#c08a50' : r.rt === 's' ? '#d8d4ca' : '#ffd84a'; c.beginPath(); c.arc(r.x * K, r.z * K, r.fish || r.animal ? 2.6 : 4, 0, 6.3); c.fill(); }
     const F = g.fow?.on ? g.fow : null;
-    for (const b of g.blds) if (b.alive && (!F || !b.team || F.explored(b.x, b.z))) { c.fillStyle = (TEAM_CSS[b.team] || TEAM_CSS[1]).map; c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 1; c.fillRect(b.cx * K, b.cz * K, b.size * K, b.size * K); c.strokeRect(b.cx * K + .5, b.cz * K + .5, b.size * K - 1, b.size * K - 1); }
+    for (const b of g.blds) if (b.alive && (!F || !b.team || F.explored(b.x, b.z))) { c.fillStyle = (SIDE[b.team] || SIDE[1]).map; c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 1; c.fillRect(b.cx * K, b.cz * K, b.size * K, b.size * K); c.strokeRect(b.cx * K + .5, b.cz * K + .5, b.size * K - 1, b.size * K - 1); }
     for (const u of g.units) if (u.alive && !u.boarded && !u.fowHidden && u !== me) {
-      c.fillStyle = u.selected ? '#ffffff' : (TEAM_CSS[u.team] || TEAM_CSS[1]).dot; c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineWidth = 1;
-      const r = (u.d.ship ? 4.5 : 2.8) * big; c.beginPath(); c.arc(u.x * K, u.z * K, r, 0, 6.3); c.fill(); c.stroke();
+      c.fillStyle = u.selected ? '#ffffff' : (SIDE[u.team] || SIDE[1]).dot; c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineWidth = 1;
+      const r = (u.d.ship ? 4.5 : 2.8) * big, x = u.x * K, z = u.z * K; c.beginPath(); if (u.team) { const q = r * 1.35; c.moveTo(x, z - q); c.lineTo(x + q, z); c.lineTo(x, z + q); c.lineTo(x - q, z); c.closePath(); } else c.arc(x, z, r, 0, 6.3); c.fill(); c.stroke(); // (yours are round, the enemy's are pointed)
     }
     if (F) { // fog of war on the minimap: mist over unexplored land, out of sight dimmed
       const img = this.fogImg || (this.fogImg = c.createImageData(N, N)), fc = this.fogCan || (this.fogCan = Object.assign(document.createElement('canvas'), { width: N, height: N }));
@@ -339,9 +340,9 @@ export class HUD {
     // (on the round map, what lies further off sits on the rim and so shows the way)
     const at = (x, z) => { const dx = near ? x - me.x : 0, dz = near ? z - me.z : 0, l = Math.hypot(dx, dz), k = l > NEAR * .85 ? NEAR * .85 / l : 1; return near ? [(me.x + dx * k) * K, (me.z + dz * k) * K, k < 1] : [x * K, z * K, false]; };
     const spot = ([x, z], r, fill, line = '#fff', w = 1.8) => { c.beginPath(); c.arc(x, z, r, 0, 6.3); c.fillStyle = fill; c.strokeStyle = line; c.lineWidth = w; c.fill(); c.stroke(); };
-    for (const f of g.battle?.flags || []) spot(at(f.x, f.z), near ? 5 : 7, f.own < 0 || f.own == null ? '#8d8a80' : TEAM_CSS[f.own].dot); // the banners of Battle mode
+    for (const f of g.battle?.flags || []) spot(at(f.x, f.z), near ? 5 : 7, f.own < 0 || f.own == null ? '#8d8a80' : SIDE[f.own].dot); // the banners of Battle mode
     if (near) {
-      const home = g.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'), h = home && at(home.x, home.z), f = this.a.guide?.flag; if (h?.[2]) spot(h, 4.6, TEAM_CSS[0].map); if (f) spot(at(f.x, f.z), 5, '#ffd040', '#2a1a06', 2);
+      const home = g.blds.find(b => b.alive && b.team === 0 && b.type === 'hall'), h = home && at(home.x, home.z), f = this.a.guide?.flag; if (h?.[2]) spot(h, 4.6, SIDE[0].map); if (f) spot(at(f.x, f.z), 5, '#ffd040', '#2a1a06', 2);
     } else { this.a.rally?.dot(c, K); this.a.guide?.dot(c, K); }
     if (me && !near) { // the whole map in hero view: here you are, and that way you look
       const a = this.a.pov.yaw, fx = Math.sin(a), fz = Math.cos(a), x = me.x * K, z = me.z * K, p = (f, s) => [x + fx * f - fz * s, z + fz * f + fx * s]; c.beginPath(); [p(15, 0), p(-9, 9), p(-4, 0), p(-9, -9)].forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); c.lineJoin = 'round'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.8)'; c.stroke(); c.fillStyle = '#fff'; c.fill();
@@ -371,9 +372,28 @@ export class HUD {
   }
 
   // ---------------- health bars ----------------
+  /** Hero view: a red point over every enemy near you, a green one over your own men, and the life of whoever is hurt. Nobody shows through a house or a hill. */
+  marks(c, g) {
+    const p = this.a.pov, me = p.unit, cam = this.a.camera.position, v = this.v; if (!me || p.room || this.a.settings.rings === false || document.body.classList.contains('cine')) return; const T = performance.now();
+    g.unitsNear(me.x, me.z, 46, u => {
+      if (!u.alive || u === me || u.boarded || u.fowHidden || u.indoors || u.team > 1) return; const d = Math.hypot(u.x - me.x, u.z - me.z), own = !u.team; if (own && d > 22) return;
+      const y = u.y + (u.d.horse ? 2.95 : 2.12) * u.scale + (u.air ? u.air + .6 : u.d.hover || 0); if (!(T - (u.seeT ?? -999) < 260)) { u.seeT = T + u.id % 7 * 12; u.see = this.clear(cam, u.x, y, u.z, u); } if (!u.see) return;
+      v.set(u.x, y, u.z).project(this.a.camera); if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return; const x = (v.x * .5 + .5) * innerWidth, z = (-v.y * .5 + .5) * innerHeight, s = Math.max(3.2, Math.min(7, 62 / (d + 4))) * (own ? .72 : 1), f = u.hp / u.maxHp;
+      c.globalAlpha = Math.min(1, (own ? 22 : 46) / 8 - d / 8) * (own ? .8 : 1); c.fillStyle = own ? '#6df08c' : '#ff3420'; c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(x - s, z - s * 1.5); c.lineTo(x + s, z - s * 1.5); c.lineTo(x, z); c.closePath(); c.stroke(); c.fill();
+      if (f < 1 && u !== p.target) { const w = own ? 20 : 26; c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(x - w / 2 - 1, z - s * 1.5 - 7, w + 2, 5); c.fillStyle = own ? '#5ee04c' : '#ff3f2c'; c.fillRect(x - w / 2, z - s * 1.5 - 6, w * Math.max(0, f), 3); }
+    });
+    c.globalAlpha = 1;
+  }
+  /** Is there nothing between the eye and this spot: no hill, no house? */
+  clear(o, x, y, z, u) {
+    const dx = x - o.x, dy = y - o.y, dz = z - o.z, n = Math.ceil(Math.hypot(dx, dz) / 1.1);
+    for (let i = 1; i < n; i++) { const k = i / n, px = o.x + dx * k, py = o.y + dy * k, pz = o.z + dz * k; if (px < 0 || pz < 0 || px >= SIZE || pz >= SIZE) continue; if (heightAt(px, pz) > py) return false; const b = bldAt[(pz | 0) * N + (px | 0)]; if (b?.alive && b.built && !b.d.gate && py < b.y + (b.d.wall ? 2.2 : b.size * .55 + 1) && b !== u.inside) return false; }
+    return true;
+  }
   drawBars() {
     const c = this.ctx, g = this.a.game, cam = this.a.camera, v = this.v;
     c.clearRect(0, 0, innerWidth, innerHeight);
+    if (this.a.mode === 'pov' && g) this.marks(c, g);
     if (this.a.mode !== 'rts' || !g) return;
     const bar = (x, y, w, f, col, bg = 'rgba(0,0,0,.6)') => { c.fillStyle = bg; c.fillRect(x - w / 2 - 1, y - 1, w + 2, 5); c.fillStyle = col; c.fillRect(x - w / 2, y, w * Math.max(0, f), 3); };
     const scr = (x, y, z) => { v.set(x, y, z).project(cam); return v.z < 1 && v.x > -1.1 && v.x < 1.1 && v.y > -1.1 && v.y < 1.1 ? [(v.x * .5 + .5) * innerWidth, (-v.y * .5 + .5) * innerHeight] : null; };
@@ -383,7 +403,7 @@ export class HUD {
       if (!u.alive || u.fowHidden || (!u.selected && u.hp >= u.maxHp)) continue;
       const p = scr(u.x, u.y + (u.d.horse ? 3.0 : 2.1) * u.scale + (u.air ? u.air + 1 : u.d.hover || 0), u.z); if (!p) continue;
       if (u.vet) { c.font = `${Math.round(10 * zoomK + 2)}px sans-serif`; c.textAlign = 'center'; c.fillStyle = '#ffd34a'; c.fillText('★'.repeat(u.vet), p[0], p[1] - 3); }
-      const f = u.hp / u.maxHp; bar(p[0], p[1], 24 * zoomK * (u.d.hero ? 1.5 : 1), f, u.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a');
+      const f = u.hp / u.maxHp; bar(p[0], p[1], 24 * zoomK * (u.d.hero ? 1.5 : 1), f, u.team ? '#ff3f2c' : '#5ee04c'); // (a hurt man of yours keeps his green: red is the enemy)
     }
     const lines = []; // (the words over building sites that stand close together move apart)
     for (const b of g.blds) {
@@ -402,7 +422,7 @@ export class HUD {
           c.fillStyle = nb ? '#ffe9a8' : '#ff9a7a'; c.fillText(txt, p[0], p[1] - 4);
         }
       }
-      else { const f = b.hp / b.maxHp; bar(p[0], p[1], w, f, b.team ? '#e04a3a' : f > .5 ? '#5ad24a' : f > .25 ? '#e8c43a' : '#e0503a'); }
+      else { const f = b.hp / b.maxHp; bar(p[0], p[1], w, f, b.team ? '#ff3f2c' : '#5ee04c'); }
       if (b.team === 0 && b.queue.length) { const q = b.queue[0], r = (q.t >= 1 && b.queue.find(o => o.tech)) || q; bar(p[0], p[1] + 6, w, Math.min(1, r.t), '#8ab4ff'); } // (while somebody waits for a House, the research behind him runs)
     }
     const now = performance.now(), RC = { f: '#ffd27a', w: '#e8b07c', g: g.civ[0].sky ? '#7ff0ff' : '#ffe24a', s: '#e2ded4' }, RW = RN;
