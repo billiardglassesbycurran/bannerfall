@@ -1,16 +1,15 @@
-// The campaign page: two chapters to choose from; every mission is a card with its number on a picture of the land, what it teaches, and a lock
+// The campaign page: two chapters to choose from; every mission is a card with a painting of it, its number, what it teaches, and a lock
 // or the stars won so far.
 import { MISSIONS, CHAPTERS, chapterOf, progress, isOpen, nextIn, stars } from './campaign.js';
-import { symbolHtml } from './icons.js';
 
 const $ = id => document.getElementById(id), el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
 const LOCK = '<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z"/></svg>';
 
-/** art = the painted maps of the setup page; pick(i) = this mission is chosen (main.js). */
-export function missionCards(app, art, pick) {
-  CHAPTERS.forEach((c, ch) => { const b = el('button', 'btn'); b.dataset.ch = ch; b.innerHTML = symbolHtml(c.sym); b.append(el('span', '', c.name)); b.addEventListener('click', () => { if (ch !== chapterOf(app.cfg.mission | 0)) pick(nextIn(ch)); }); $('chaps').append(b); });
+/** pick(i) = this mission is chosen (main.js, which also hangs the paintings). */
+export function missionCards(app, pick) {
+  CHAPTERS.forEach((c, ch) => { const b = el('button', 'btn tile', el('span', 'nm', c.name)); b.dataset.ch = ch; b.addEventListener('click', () => { if (ch !== chapterOf(app.cfg.mission | 0)) pick(nextIn(ch)); }); $('chaps').append(b); });
   MISSIONS.forEach((m, i) => {
-    const [num, name] = m.name.split('. '), b = el('button', 'btn mcard'), pic = el('span', 'mnum'); pic.innerHTML = art[m.map] + LOCK; pic.append(el('b', '', num), el('i'));
+    const [num, name] = m.name.split('. '), b = el('button', 'btn side mcard'), pic = el('span', 'mnum'); pic.innerHTML = LOCK; pic.append(el('b', '', num), el('i'));
     b.dataset.mis = i; b.classList.toggle('star', m.sky); b.append(pic, el('span', 'mtxt', el('b', '', name), el('small', '', m.learn))); $('missions').append(b);
     b.addEventListener('click', () => { if (isOpen(i)) return pick(i); const n = MISSIONS[nextIn(chapterOf(i))].name.split('. '); app.refuse?.(); app.toast(`Win mission ${n[0]} first: ${n[1]}.`, 2.5); });
   });

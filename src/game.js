@@ -26,6 +26,8 @@ export const bldAt = new Array(N * N).fill(null);
 const wakeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 let nextId = 1;
+/** A saved game gives everybody his old number back (save.js; a friend's page knows them by it). Returns the first number after all of these. */
+export const numbers = { above: ids => Math.max(nextId, ...ids.map(i => i + 1)), next: id => { nextId = id; } };
 /** Commander abilities: name, cooldown (s), what it does. wind = seconds from the order to the moment it lands (the swing or the casting gesture before it). */
 export const ABIL = {
   spin: { who: 'hero', name: 'Whirlwind', key: 'R', cd: 16, wind: 0.2, desc: 'A spinning great-sword sweep: hits every enemy within 3 m hard and throws them back' },

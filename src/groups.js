@@ -15,11 +15,11 @@ export class Groups {
     });
   }
   clear() { this.g = {}; }
-  /** A guest of an online match gets everything from the host, also after his page was loaded anew: his groups are noted here, by number and kind. */
-  note() { if (!this.a.game?.puppet) return; try { sessionStorage.setItem('bf.groups', JSON.stringify([this.a.online.code, Object.entries(this.g).map(([n, l]) => [n, l.map(u => [u.id, u.type])])])); } catch { /* no storage */ } }
+  /** A guest of an online match gets everything from the host, also after his page or the host's was loaded anew: his groups are noted here, by number and kind. */
+  note() { if (!this.a.game?.puppet) return; try { sessionStorage.setItem('bf.groups', JSON.stringify([this.a.online.token, Object.entries(this.g).map(([n, l]) => [n, l.map(u => [u.id, u.type])])])); } catch { /* no storage */ } }
   recall() {
     try {
-      const [code, l] = JSON.parse(sessionStorage.getItem('bf.groups') || '[]'), U = this.a.game.units; if (!code || code !== this.a.online.code) return;
+      const [code, l] = JSON.parse(sessionStorage.getItem('bf.groups') || '[]'), U = this.a.game.units; if (!code || code !== this.a.online.token) return;
       for (const [n, ids] of l) if (n >= 0 && n <= 9) this.g[n] = ids.map(([id, type]) => U.find(u => u.id === id && u.type === type && u.team === 0 && u.alive)).filter(Boolean); this.update();
     } catch { /* unreadable: no groups */ }
   }

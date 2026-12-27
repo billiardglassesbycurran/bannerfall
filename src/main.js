@@ -15,7 +15,8 @@ import { missionCards, showMissions } from './missions.js';
 import { Field } from './battle.js';
 import { Atmosphere, isNight, DAY } from './sky.js';
 import { Online } from './online.js';
-import { initIcons, iconStage, iconHtml, symbolHtml, portraitSoon, picture, newPortrait } from './icons.js';
+import { initIcons, iconStage, iconHtml, symbolHtml, portraitSoon, newPortrait } from './icons.js';
+import { hang, backdrop, stands, ahead, covers } from './art.js';
 import { shoo } from './missionkit.js';
 import { MISSIONS, CHAPTERS, chapterOf, progress, saveWon, isOpen, nextIn } from './campaign.js';
 import { initSession, cleanCfg, cleanSettings } from './session.js';
@@ -774,32 +775,10 @@ const goFullscreen = () => session.full(); // (phones only; not when the player 
 new Turn(app, () => { if (!document.fullscreenElement) goFullscreen(); else screen.orientation?.lock?.('landscape').catch(() => {}); });
 
 // title menu
-/** Small painted overview of each map for its setup button (128×128 like the design grid: your town bottom-left, the enemy's top-right). */
-const MAP_ART = (() => {
-  const towns = '<circle cx="24" cy="104" r="9" fill="#f3d78a" stroke="#3a2408" stroke-width="3"/><circle cx="104" cy="24" r="9" fill="#c0443a" stroke="#3a1008" stroke-width="3"/>';
-  const trees = pts => pts.map(([x, z, r = 6]) => `<circle cx="${x}" cy="${z}" r="${r}" fill="#2f5a26"/><circle cx="${x - r * .3}" cy="${z - r * .3}" r="${r * .45}" fill="#4a7a34"/>`).join('');
-  const grass = '<rect width="128" height="128" fill="#6f9440"/><path d="M0 70 Q40 50 70 90 T128 80 V128 H0z" fill="#7da34a" opacity=".55"/>';
-  const wrap = body => `<svg viewBox="0 0 128 128" aria-hidden="true">${grass}${body}${towns}</svg>`;
-  return {
-    riverlands: wrap(`<path d="M-6 4 C30 14 18 50 64 64 S110 96 134 126" fill="none" stroke="#3f7fb8" stroke-width="13"/><path d="M-6 4 C30 14 18 50 64 64 S110 96 134 126" fill="none" stroke="#7fb6e0" stroke-width="4" opacity=".7"/>
-      <path d="M55 73 L73 55" stroke="#7a5228" stroke-width="7"/>${trees([[16, 70], [50, 116], [70, 14], [112, 56], [36, 84, 5], [92, 40, 5]])}`),
-    highland: wrap(`<path d="M-4 -4 L132 132" stroke="#7d6c58" stroke-width="30"/><path d="M-4 -4 L132 132" stroke="#a8988a" stroke-width="12"/>
-      <path d="M-4 -4 L132 132" stroke="#e8e4dc" stroke-width="3" stroke-dasharray="6 14"/>
-      ${[[39, 41], [64, 64], [89, 87]].map(([x, z]) => `<path d="M${x - 15} ${z + 15} L${x + 15} ${z - 15}" stroke="#86a850" stroke-width="9"/>`).join('')}
-      <circle cx="30" cy="62" r="4" fill="#ffd34a"/><circle cx="66" cy="30" r="4" fill="#ffd34a"/>${trees([[14, 64], [50, 118], [78, 10], [114, 60]])}`),
-    forest: wrap(`<circle cx="44" cy="44" r="11" fill="#3f7fb8"/><circle cx="84" cy="84" r="11" fill="#3f7fb8"/>
-      ${trees([[10, 10, 8], [30, 20, 7], [62, 12, 8], [12, 40, 7], [64, 40, 7], [40, 70, 8], [20, 66, 6], [88, 56, 8], [64, 90, 8], [100, 70, 7], [116, 96, 8], [96, 112, 7], [70, 118, 7], [118, 44, 6], [44, 96, 6], [84, 22, 6], [10, 84, 6], [56, 64, 5]])}`),
-    sea: wrap(`<path d="M-10 26 C20 30 30 6 26 -10 L138 102 C106 98 98 120 102 138 Z" fill="#2f6aa0"/><path d="M14 40 C40 44 48 30 40 10 M88 118 C84 96 96 86 118 88" fill="none" stroke="#2f6aa0" stroke-width="18"/>
-      <circle cx="64" cy="64" r="10" fill="#c9b27a"/><circle cx="36" cy="36" r="7" fill="#c9b27a"/><circle cx="92" cy="92" r="7" fill="#c9b27a"/><circle cx="64" cy="64" r="3.5" fill="#ffd34a"/>${trees([[8, 70, 5], [60, 120, 5], [70, 8, 5], [120, 58, 5]])}`),
-    random: wrap(`<path d="M-4 -4 L132 132" stroke="#5a7fa8" stroke-width="10" stroke-dasharray="10 9" opacity=".8"/>${trees([[20, 30], [92, 100], [40, 80, 5], [86, 46, 5]])}
-      <text x="64" y="80" text-anchor="middle" font-size="54" font-family="Georgia,serif" font-weight="bold" fill="#fff4c8" stroke="#3a2408" stroke-width="3">?</text>`),
-  };
-})();
 const modesEl = $('modes');
-const MODE_SYM = { skirmish: 'swords', sky: 'drop', castle: 'castle', battle: 'flag', survival: 'shield' };
-for (const [k, m] of Object.entries(MODES)) { const b = document.createElement('button'); b.className = 'btn'; b.dataset.mode = k; b.innerHTML = (MODE_SYM[k] ? symbolHtml(MODE_SYM[k]) : '') + '<span></span>'; b.lastChild.textContent = m.name; modesEl.appendChild(b); }
+for (const [k, m] of Object.entries(MODES)) { const b = document.createElement('button'); b.className = 'btn tile'; b.dataset.mode = k; b.innerHTML = '<span class="nm"></span>'; b.lastChild.textContent = m.name; modesEl.appendChild(b); }
 const civsEl = $('civs');
-for (const k of ['skyborn', ...CIV_LIST]) { const star = !!CIVS[k].sky, b = document.createElement('button'); b.className = 'btn'; b.dataset.civ = k; b.innerHTML = '<img class="bi" alt=""><span></span>'; if (star) b.firstChild.src = `assets/sky/face.webp?v=${VERSION}`; b.lastChild.textContent = CIVS[k].name; b.title = star ? CIVS[k].motto : 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { if (app.cfg.mode === 'sky') app.cfg.sky = star; else if (app.cfg.mode === 'online') app.cfg.osky = star; if (!star) app.cfg.civ = k; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } }); } // (kept at once: an online match may load the page for another map)
+for (const k of ['skyborn', ...CIV_LIST]) { const star = !!CIVS[k].sky, b = document.createElement('button'); b.className = 'btn tile'; b.dataset.civ = k; b.innerHTML = '<span class="nm"></span>'; b.lastChild.textContent = CIVS[k].name; b.title = star ? CIVS[k].motto : 'Unique unit: ' + UD[CIVS[k].unique.type].name; civsEl.appendChild(b); b.addEventListener('click', () => { if (app.cfg.mode === 'sky') app.cfg.sky = star; else if (app.cfg.mode === 'online') app.cfg.osky = star; if (!star) app.cfg.civ = k; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } }); } // (kept at once: an online match may load the page for another map)
 for (const b of document.querySelectorAll('[data-civ]')) b.style.setProperty('--sw', '#' + COLORS[CIV_COLOR[b.dataset.civ]].c.toString(16).padStart(6, '0')); // each people's colour
 /** Whom you play: in the Skyfall mode and online it may be the Skyborn. */
 const playAs = () => (app.cfg.mode === 'campaign' ? MISSIONS[app.cfg.mission]?.me || app.cfg.civ : (app.cfg.mode === 'sky' && app.cfg.sky !== false) || (app.cfg.mode === 'online' && app.cfg.osky) ? 'skyborn' : app.cfg.civ);
@@ -821,6 +800,8 @@ function refreshMenu() {
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('hide', dry && b.dataset.map === 'sea');
   for (const b of document.querySelectorAll('[data-map]')) b.classList.toggle('on', b.dataset.map === (app.cfg.map || 'riverlands'));
   $('mapDesc').textContent = MAP_LIST[app.cfg.map || 'riverlands'].desc.replace(dry ? / Docks[^.]*\./ : '', ''); $('maps').classList.toggle('four', dry);
+  for (const b of document.querySelectorAll('[data-hero]')) hang(b, `${b.dataset.hero}_${app.cfg.civ}`);
+  if (app.cfg.mode !== 'tutorial') backdrop(camp ? 'camp' + chapterOf(app.cfg.mission) : app.cfg.mode);
   const onl = app.cfg.mode === 'online'; $('online').classList.toggle('hide', !onl); $('bStart').classList.toggle('hide', onl); $('diffSec').classList.toggle('hide', onl);
   $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
   document.querySelector('.setup').classList.toggle('camp', camp); $('chaps').classList.toggle('hide', !camp); if (camp) { showMissions(app.cfg.mission); $('modeDesc').textContent = MISSIONS[app.cfg.mission].brief; }
@@ -828,8 +809,8 @@ function refreshMenu() {
   $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, c.name, hero, onl ? null : DIFF[dk].name + ' enemy'].filter(Boolean).join(' · ');
 }
 try { app.cfg = cleanCfg(JSON.parse(localStorage.getItem('bf.cfg') || 'null')); } catch { /* unreadable: the usual choices */ }
-missionCards(app, MAP_ART, i => { app.cfg.mission = i; refreshMenu(); });
-for (const [k, m] of Object.entries(MAP_LIST)) { const b = document.createElement('button'); b.className = 'btn mapb'; b.dataset.map = k; b.innerHTML = `<span class="mthumb">${MAP_ART[k] || ''}</span><span></span>`; b.lastChild.textContent = m.name; $('maps').appendChild(b); b.addEventListener('click', () => { app.cfg.map = k; refreshMenu(); }); }
+missionCards(app, i => { app.cfg.mission = i; refreshMenu(); });
+for (const [k, m] of Object.entries(MAP_LIST)) { const b = document.createElement('button'); b.className = 'btn tile'; b.dataset.map = k; b.innerHTML = '<span class="nm"></span>'; b.lastChild.textContent = m.name; $('maps').appendChild(b); b.addEventListener('click', () => { app.cfg.map = k; refreshMenu(); }); }
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { app.cfg.mode = b.dataset.mode; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click', () => { app.cfg.diff = +b.dataset.d; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } app.toast?.(b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 3.5); });
@@ -843,13 +824,20 @@ for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click
 onBtn('bTutSkip', () => app.tut?.skip());
 app.loadSky = () => loadSky(qLevel !== 'low'); const help = new Help(app); onBtn('bHelp', () => help.open()); onBtn('bHelp2', () => help.open());
 // ---------------- main menu → setup ----------------
-const showHome = () => { if (app.game) return; session.refreshContinue(); $('title').classList.add('hide'); $('home').classList.remove('hide'); };
-/** The heroes' and each people's pictures on the setup page, drawn one at a time so the page opens at once and they pop in. */
-function setupPictures() {
-  const jobs = [];
-  for (const b of document.querySelectorAll('[data-hero]')) jobs.push([b.querySelector('img'), 'u:' + b.dataset.hero, app.cfg.civ || 'franks', { age: 1 }]);
-  for (const b of document.querySelectorAll('#civs [data-civ]')) if (CIVS[b.dataset.civ].unique) jobs.push([b.querySelector('img'), 'u:' + CIVS[b.dataset.civ].unique.type, b.dataset.civ, { age: 2 }]);
-  for (const [img, key, civ, look] of jobs) if (img && !img.src) picture(img, key, ANIM.on ? COLORS[CIV_COLOR[civ]].c : 0, civ, look); // (each in his own people's colour)
+/** The title page's paintings; once they hang, the setup page's are fetched, so that it opens with its pictures. */
+function homeArt() {
+  stands(app.cfg.civ); for (const [id, n] of [['bContinue', 'on'], ['hPlay', 'play'], ['hCamp', 'camp'], ['hOnline', 'online'], ['hTut', 'learn']]) hang($(id), 'go_' + n);
+  setTimeout(() => { if (app.game || homeArt.done) return; homeArt.done = true; ahead(['back_' + (SOLO.includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'), ...SOLO.map(m => 'mode_' + m), ...Object.keys(MAP_LIST).map(m => 'map_' + m), ...['skyborn', ...CIV_LIST].map(c => 'people_' + c), 'hero_' + app.cfg.civ, 'wizard_' + app.cfg.civ]); }, 4000);
+}
+const showHome = () => { if (app.game) return; session.refreshContinue(); homeArt(); $('title').classList.add('hide'); $('home').classList.remove('hide'); };
+/** The paintings of the setup page: every button has one (art.js); the heroes wear the colours of the people chosen. */
+const PEOPLE = document.querySelectorAll('#civs [data-civ]');
+function setupArt() {
+  for (const b of document.querySelectorAll('#modes [data-mode]')) if (SOLO.includes(b.dataset.mode)) hang(b, 'mode_' + b.dataset.mode);
+  for (const b of document.querySelectorAll('[data-map]')) hang(b, 'map_' + b.dataset.map);
+  for (const b of PEOPLE) hang(b, 'people_' + b.dataset.civ);
+  for (const b of document.querySelectorAll('[data-ch]')) hang(b, 'mode_camp' + b.dataset.ch);
+  for (const b of document.querySelectorAll('[data-mis]')) hang(b, 'mission_' + b.dataset.mis);
 }
 const SOLO = ['skirmish', 'sky', 'battle', 'survival', 'castle']; // what you can play by yourself
 function showSetup(mode) {
@@ -857,8 +845,7 @@ function showSetup(mode) {
   $('setupT').textContent = { campaign: 'Campaign', online: 'Online' }[app.cfg.mode] || 'New game';
   $('modes').classList.toggle('hide', ['campaign', 'online', 'tutorial'].includes(app.cfg.mode));
   for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('hide', !SOLO.includes(b.dataset.mode));
-  setupPictures();
-  refreshMenu(); $('home').classList.add('hide'); $('title').classList.remove('hide');
+  setupArt(); refreshMenu(); $('home').classList.add('hide'); $('title').classList.remove('hide');
 }
 onBtn('hPlay', () => showSetup(SOLO.includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'));
 onBtn('hCamp', () => showSetup('campaign'));
@@ -1112,7 +1099,7 @@ function frame() {
   if (trauma > 0) { trauma = Math.max(0, trauma - real * 1.6); const s = trauma ** 1.5 * (app.mode === 'pov' ? .35 : rts.dist * .026), q = t * 47; shakeOff.set(Math.sin(q) * s, Math.sin(q * 1.31 + 1) * s * .6, Math.cos(q * 1.13) * s); } else shakeOff.set(0, 0, 0);
   camera.position.add(shakeOff);
   try { hud.update(real); } catch (e) { oops(e); }
-  camera.updateMatrixWorld(); const room = app.mode === 'pov' ? pov.room : null, inRoom = room?.ready, dark = room && !inRoom && room.dark; app.rooms.first(); if (!inRoom && !dark) drawLand(f, real); // (dark: on the threshold the picture is black for a blink, while the room is being put together)
+  camera.updateMatrixWorld(); const room = app.mode === 'pov' ? pov.room : null, inRoom = room?.ready, dark = (room && !inRoom && room.dark) || (!g && covers()); app.rooms.first(); if (!inRoom && !dark) drawLand(f, real); // (dark: on the threshold the picture is black for a blink, while the room is being put together)
   FOW.cam.value.copy(camera.matrixWorld); FOW.turn.value = Math.cos(rts.home + Math.PI / 4) < 0 ? -1 : 1; { const k = FOW.k.value; k.y += ((app.mode === 'pov' ? 1 : 0) - k.y) * Math.min(1, real * 3); } // (hero view: unexplored land fades into haze)
   if (inRoom) app.rooms.draw(composer, real); else if (dark) ; else if (composer) composer.render(real); else renderer.render(scene, camera);
   camera.position.sub(shakeOff); drawn = true;

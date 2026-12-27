@@ -150,6 +150,26 @@ def skyfall(p, base):
     check(not err_box(page) and not errors, 'against the Skyborn: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
 
 
+PAINTED = """() => { const seen = [...document.querySelectorAll('#title .tile, #title .side')].filter(b => b.getClientRects().length), name = b => b.textContent.trim().slice(0, 16);
+  const cut = seen.filter(b => [...b.querySelectorAll('.nm, .mtxt b, span > b')].some(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') || b.scrollWidth > b.clientWidth + 1);
+  const r = seen.map(b => [b, b.getBoundingClientRect()]); return { n: seen.length, bare: seen.filter(b => !b.classList.contains('hung')).map(name), cut: cut.map(name), small: r.filter(([, q]) => q.height < 43.5 || q.width < 43.5).map(([b]) => name(b)), out: r.filter(([, q]) => q.left < -1 || q.right > innerWidth + 1).map(([b]) => name(b)), back: document.querySelectorAll('#back i.on').length }; }"""
+
+
+def paintings(p, base):
+    """Every button of the setup page has its painting, its whole name and room for a finger, on every size of screen."""
+    print('The painted menus')
+    for w, h in ((1280, 720), (915, 412), (740, 360), (360, 740)):
+        page, errors = open_game(p, base, viewport={'width': w, 'height': h}, **({} if w > 1000 else dict(has_touch=True, is_mobile=True, device_scale_factor=2)))
+        for go, ch in (('hPlay', None), ('hOnline', None), ('hCamp', 0), ('hCamp', 1)):
+            page.evaluate("([go, ch]) => { document.getElementById(go).click(); if (ch !== null) document.querySelector(`[data-ch='${ch}']`).click(); }", [go, ch])
+            for _ in range(20):
+                page.wait_for_timeout(400); r = page.evaluate(PAINTED)
+                if not r['bare'] and r['back'] == 1: break
+            check(r['n'] > 8 and r['back'] == 1 and not (r['bare'] or r['cut'] or r['small'] or r['out']), f'{w}x{h} {go}{"" if ch is None else ch}: {r}')
+            page.evaluate("() => document.getElementById('bBack').click()")
+        check(not err_box(page) and not errors, f'{w}x{h}: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
+
+
 def main():
     live = '--live' in sys.argv
     base = LIVE if live else serve()
@@ -162,6 +182,7 @@ def main():
         page, errors = open_game(p, base, **desk)
         check(page.is_visible('#home'), 'main menu is shown')
         page.screenshot(path=str(OUT / 'menu.png'))
+        page.wait_for_timeout(2500); check(page.locator('.stand.on').count() == 2 and page.locator('.mbtn.hung').count() == 5, 'the title page has its paintings')
         page.click('#hPlay'); page.wait_for_timeout(300)
         check(page.is_visible('#title') and not page.is_visible('#home'), 'Play opens the game setup')
         check(page.locator('#civs .btn').count() >= 5, 'five civilizations to pick from')
@@ -172,6 +193,7 @@ def main():
         page.screenshot(path=str(OUT / 'title.png'))
         page.context.browser.close()
 
+        paintings(p, base)
         skyfall(p, base)
         for mode in ['skirmish', 'castle', 'battle', 'survival']:
             print(f'Mode: {mode}')
@@ -444,6 +466,19 @@ def main():
             G.evaluate("() => { const a = bannerfall, g = a.game, p = g.units.find(u => u.team === 0 && u.type === 'peasant'); window._p = p.id; a.select([p]); const t = g.nearestRes(p.x, p.z, g.civ[0].sky ? 'g' : 'w', 60); a.order(t, t.x, t.z); }")
             time.sleep(3); pid = G.evaluate('window._p')
             check(H.evaluate(f"() => bannerfall.game.units.find(u => u.id === {pid})?.task.type") == 'gather', "guest's orders are carried out on the host")
+            if not star:  # the guest's numbered group is still his after the host's page has been loaded anew
+                G.evaluate("() => { const a = bannerfall; a.select(a.game.units.filter(u => u.team === 0)); a.groups.keep(2); }"); mine = "() => bannerfall.groups.of(2).map(u => u.type + u.id).sort().join()"
+                was = G.evaluate(mine); time.sleep(1); H.bring_to_front(); H.reload()
+                for _ in range(120):
+                    time.sleep(.5)
+                    try:
+                        if H.evaluate('() => !!window.bannerfall?.game && !document.getElementById("loading")'): break
+                    except Exception: pass
+                G.bring_to_front()
+                for _ in range(80):
+                    time.sleep(.5)
+                    if not G.evaluate('() => !!bannerfall.hold') and G.evaluate(mine): break
+                time.sleep(2); now = G.evaluate(mine); check(was and was == now, f"the guest's group outlives a reload of the host ({was} -> {now})")
             check(not herr and not gerr, f'online: no errors {herr[:2]} {gerr[:2]}')
             H.context.browser.close()
 

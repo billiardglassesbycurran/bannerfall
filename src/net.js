@@ -352,7 +352,7 @@ export class GuestSync {
     for (const fn of Object.keys(ORDERS)) g[fn] = (...args) => this.call(fn, args);
     link.on('snap', m => this.apply(m));
   }
-  /** Forget every unit and building (at the start, and when the host's game was reloaded: everything has a new number then). */
+  /** Forget every unit and building (at the start, and when the host's game was reloaded: what fell since his last save is back). My groups find their men again (groups.js). */
   wipe() {
     const g = this.g; if (this.a.mode === 'pov') this.a.exitPOV(); this.a.select?.([]); this.a.groups?.clear();
     for (const u of g.units) { u.batch.release(u.slot); u.ring?.removeFromParent(); u.wake?.removeFromParent(); } g.units.length = 0; for (const b of [...g.blds]) { b.ring?.removeFromParent(); g.unplace(b); } g.blds.length = 0;
@@ -433,7 +433,7 @@ export class GuestSync {
     for (const r of rows(m.a)) if (row(r, 6) && r.length === 6) this.beast(r);
     if (this.started) for (const f of rows(m.fx, 300)) try { this.event(f); } catch (e) { oops(e); }
     for (const u of this.fallen) this.fall(u); this.fallen.length = 0; for (const id of rows(m.ux)) { const u = this.ents.get(id); if (u?.kind === 'unit') this.bury(u); }
-    if (this.pop) [g.T[0].pop, g.T[0].cap] = this.pop; if (!this.started) { this.started = true; g.fow?.refresh(); if (!this.met) { this.met = true; this.a.groups?.recall(); } }
+    if (this.pop) [g.T[0].pop, g.T[0].cap] = this.pop; if (!this.started) { this.started = true; g.fow?.refresh(); this.a.groups?.recall(); }
     if ((m.o === 1 || m.o === 2) && !g.over) { g.over = m.o === 1 ? 'win' : 'lose'; g.onEnd?.(g.over); }
     if (!this.framed) { const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); if (h) { this.framed = true; this.a.rts.yaw = this.a.rts.home = Math.PI * .75; this.a.rts.lookAt(h.x - 6, h.z + 6); } } // look at my own village first
   }

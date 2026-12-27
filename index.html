@@ -39,7 +39,7 @@
 </script>
 <script>
   // ===== Game version: bump on every change you publish (see CLAUDE.md). =====
-  window.BF_VERSION = '0.66.0';
+  window.BF_VERSION = '0.67.0';
   // The server is busy for a moment and one file doesn't come: start over by itself, twice at most, before the player is told. False = no more tries.
   window.BF_AGAIN = function () {
     try {
@@ -52,7 +52,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'rooms', 'furnish', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'oldmap', 'campaign', 'missionkit', 'skymissions', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals', 'nudge', 'summary', 'story', 'moments', 'lines', 'missions', 'raise', 'regalia', 'skydata', 'skyborn', 'skylooks', 'dropfx', 'skyai'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'rooms', 'furnish', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'oldmap', 'campaign', 'missionkit', 'skymissions', 'sky', 'net', 'icons', 'anim', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals', 'nudge', 'summary', 'story', 'moments', 'lines', 'missions', 'art', 'raise', 'regalia', 'skydata', 'skyborn', 'skylooks', 'dropfx', 'skyai'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -157,6 +157,7 @@
 
 <!-- ============ screens ============ -->
 <div id="home" class="scr hide">
+  <img class="stand w" id="stand_wizard" alt=""><img class="stand h" id="stand_hero" alt="">
   <div class="embers" aria-hidden="true"></div>
   <div class="homebrand">
     <svg class="crest" viewBox="0 0 120 132" aria-hidden="true">
@@ -175,7 +176,7 @@
   </div>
   <div class="homemenu">
     <button class="btn go mbtn hide" id="bContinue"><span class="mi" data-sym="play"></span><span class="mt">Continue<small id="contInfo"></small></span></button>
-    <button class="btn mbtn primary" id="hPlay"><span class="mi" data-sym="swords"></span><span class="mt">Play<small>Skirmish · Skyfall · Castle · Battle</small></span></button>
+    <button class="btn mbtn primary" id="hPlay"><span class="mi" data-sym="swords"></span><span class="mt">Play<small>5 kinds of battle</small></span></button>
     <button class="btn mbtn" id="hCamp"><span class="mi" data-sym="castle"></span><span class="mt">Campaign<small id="campInfo">2 stories, 12 missions</small></span></button>
     <button class="btn mbtn" id="hOnline"><span class="mi" data-sym="globe"></span><span class="mt">Online<small>play a friend</small></span></button>
     <button class="btn mbtn" id="hTut"><span class="mi" data-sym="book"></span><span class="mt">Tutorial<small>new? start here</small></span></button>
@@ -184,6 +185,7 @@
   <div class="homefoot"><span id="homever"></span> · a medieval strategy game · music by Kevin MacLeod (incompetech.com, CC BY 4.0) · <a href="assets/CREDITS.md" target="_blank" rel="noopener">credits</a></div>
 </div>
 <div id="title" class="scr hide">
+  <div id="back" aria-hidden="true"><i></i><i></i></div>
   <div class="setup">
     <div class="shead">
       <button class="btn sback" id="bBack" aria-label="Back">&#8592;<small>Back</small></button>
@@ -201,7 +203,7 @@
       </div>
       <div class="scol">
         <div class="sec"><h4>Your people</h4><div class="chips" id="civs"></div><div id="civInfo" class="sdesc"></div></div>
-        <div class="sec" id="heroes"><h4>Your hero</h4><div class="heroes"><button class="btn hcard" data-hero="hero"><img alt=""><span><b>Commander</b><small>great sword &amp; armour</small></span></button><button class="btn hcard" data-hero="wizard"><img alt=""><span><b>Wizard</b><small>spells &middot; frail</small></span></button></div></div>
+        <div class="sec" id="heroes"><h4>Your hero</h4><div class="heroes"><button class="btn side hcard" data-hero="hero"><span><b>Commander</b><small>sword &amp; armour</small></span></button><button class="btn side hcard" data-hero="wizard"><span><b>Wizard</b><small>spells &middot; frail</small></span></button></div></div>
         <label class="set godset" id="godRow"><span><b>&#9889; God mode</b><small>Endless resources, instant building, dragons, trolls, war machines. Online: only if both players tick it.</small></span><input type="checkbox" id="godOn"></label>
       </div>
     </div>

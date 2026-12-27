@@ -51,9 +51,12 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   (what this page load is for: `#play=mode,difficulty,civ,enemy`, `#mission=N,civ`, `&map=highland`, `&wizard`, `&god`, `#resume`, or a game that was running;
   `SLOTS` = one saved game each for own game, mission, tutorial, online) → `main.js` (renderer, light, `QUALITY` low/med/high/ultra (`HI` = high or ultra),
   title menu, modes, input, main loop). `session.js` = everything round a game: resume, "replace your saved game?", full screen, phone Back gesture (up to three steps kept ready in the history, `depth`),
-  `cleanCfg`/`cleanSettings` (old or damaged data can never stop the menu). `save.js` stores plain data only (numbered groups: `app.groups.g`). `file()` in util.js fetches a game file and asks
+  `cleanCfg`/`cleanSettings` (old or damaged data can never stop the menu). `save.js` stores plain data only (numbered groups: `app.groups.g`); everybody keeps his number (`id`) in a saved game, or an online guest would lose track of his people when the host reloads. `file()` in util.js fetches a game file and asks
   once more when the signal drops: use it for new files.
 - `stage.js` = the living town and the marching army behind the title (`SITES`: one set for each map, `*raise()` puts it up piece by piece behind a dark curtain; `strike()` clears it when a game begins).
+- `art.js` = the paintings of the menus (`assets/menu`: `stand_*` heroes of the title page, `go_*` its buttons, `back_*` behind the setup page, `mode_`, `map_`, `people_`, `hero_`, `wizard_`, `mission_<index>`): `hang(button, name)`; a button of class `tile`
+  (name on a band at its foot) or `side` (words at the right) shows its name alone until, or if ever, its painting comes. They are scenes from our own world, painted over by `tools/paintings` (`scenes.py`, `figures.py` take the pictures into
+  `assets/incoming/menu`, `paintings.py` paints them; `studio.py` explains how to set a scene). A new people, map, mode or mission needs one. While a painting covers the page the town behind it is not drawn (`covers()`).
 - Styles: `src/style.css` (menus) and `src/hud.css` (in the game; its last part is the upright phone). `turn.js` asks to turn an upright phone.
 - `window.bannerfall` exposes the app for debugging. Maps are built at page load, so switching maps reloads.
 
@@ -157,7 +160,7 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 - `rts.js`: camera, picking (by distance on the screen, with a finger margin), selection, orders. Touch: drag pans, hold still then drag = box, two fingers turn and zoom.
   Mouse: a press is still a click if the hand slides up to 24 px within a quarter of a second (10 px later), always while an order is pending; the wheel button only turns the view. While the pause page is open no key reaches the game;
   Ctrl/Cmd belong to the browser, except with A and the digits. `rally.js` flags, `place.js`
-  building preview, `groups.js` numbered groups (a guest's are noted in his tab, so a reload keeps them), `tips.js` info card (hold a button), `help.js` help pages and Settings tabs, `hud.js` bars, panels and command card (buttons have a `grp`).
+  building preview, `groups.js` numbered groups (a guest's are noted in his tab, so a reload of his page or the host's keeps them), `tips.js` info card (hold a button), `help.js` help pages and Settings tabs, `hud.js` bars, panels and command card (buttons have a `grp`).
 - One word for the same person everywhere: **peasant** (never "villager"). Text from outside (other players, saved data) never goes into innerHTML.
 
 **Hero view**

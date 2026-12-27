@@ -110,7 +110,7 @@ export class Clutter {
       if (b.type === 'smith') { const k = growOf('smith'), lz = .17 * k; this.fires.push([b.x - .05 * k * c + lz * s, b.y + .62 * k, b.z + .05 * k * s + lz * c, .2]); } // the hearth
       if (b.d.sky) continue; // (no barrels and no cobbles round what came from the sky)
       const slots = b.type === 'house' ? HOUSE[b.id % HOUSE.length] : LAYOUT[b.type]; if (!slots) continue;
-      if (this.yardMat && (b.type === 'hall' || b.type === 'castle')) { yards.add(b.id); if (!this.yards.has(b.id)) this.yards.set(b.id, this.yard(b)); }
+      if (this.yardMat && (b.type === 'hall' || b.type === 'castle')) { const k = [b.id, b.x, b.z].join(); yards.add(k); if (!this.yards.has(k)) this.yards.set(k, this.yard(b)); } // (the place too: a saved game brings its own numbers)
       if (!this.on) continue;
       const [x0, x1, z0, z1] = walls(b, g.look(b.team).civ);
       slots.forEach(([name, side, t, off, sz = 1, lean = 0], i) => {

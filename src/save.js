@@ -5,6 +5,7 @@ import { resources, takeRes, cellWalk, MAP } from './world.js';
 import { nearestWalkable } from './path.js';
 import { UD, BD, CIVS, MODES, TECH } from './data.js';
 import { SLOTS, readSlot } from './start.js';
+import { numbers } from './game.js';
 
 const round = v => Math.round(v * 100) / 100, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -57,9 +58,9 @@ export function saveGame(app, match) {
     T: g.T.map(T => ({ ...E({ ...T, techs: 0 }), f: Math.floor(T.f), w: Math.floor(T.w), g: Math.floor(T.g), s: Math.floor(T.s || 0), techs: [...T.techs] })),
     // the land: only what has been used up; animals wander, so all of them
     res: resources.filter(r => r.animal || !r.alive || r.amt < r.max).map(r => [r.id, r.alive ? Math.max(1, Math.round(r.amt)) : 0, round(r.x), round(r.z), ...(r.animal ? [r.hp, round(r.yaw)] : [])]),
-    blds: B.map(b => ({ type: b.type, team: b.team, cx: b.cx, cz: b.cz, built: b.built, progress: round(b.progress), hp: round(b.hp), maxHp: round(b.maxHp), food: Math.round(b.food || 0), queue: E(b.queue), rally: E(b.rally) })),
+    blds: B.map(b => ({ id: b.id, type: b.type, team: b.team, cx: b.cx, cz: b.cz, built: b.built, progress: round(b.progress), hp: round(b.hp), maxHp: round(b.maxHp), food: Math.round(b.food || 0), queue: E(b.queue), rally: E(b.rally) })),
     units: U.map(u => {
-      const on = u.boarded || u.onShip, s = { type: u.type, team: u.team, x: round(on ? on.x : u.x), z: round(on ? on.z : u.z), yaw: round(u.yaw), hp: Math.max(.1, round(u.hp)), maxHp: round(u.maxHp), task: E(u.task) };
+      const on = u.boarded || u.onShip, s = { id: u.id, type: u.type, team: u.team, x: round(on ? on.x : u.x), z: round(on ? on.z : u.z), yaw: round(u.yaw), hp: Math.max(.1, round(u.hp)), maxHp: round(u.maxHp), task: E(u.task) };
       if (on) s.in = E(on); if (u === g.hero) s.hero = true; if (u.carry) s.carry = E(u.carry); if (u.stance) s.stance = u.stance; if (u.vet) s.vet = u.vet; if (u.kills) s.kills = u.kills;
       if (u.morale < 100) s.morale = round(u.morale); if (u.bellTask) s.bell = E(u.bellTask); if (u.abil) s.abil = E(u.abil); for (const k of FLAGS) if (u[k]) s[k] = E(u[k]); return s;
     }),
@@ -102,16 +103,19 @@ export function applySave(app, d) {
     t.techs = techs; if (old && techs.has('stonewalls')) t.wallHp = techs.has('fortresswalls') ? 5 : 2.5; g.figures?.setAge?.(i, t.age);
   });
   g.statCache.clear(); g.time = d.time;
+  const nr = s => (Number.isSafeInteger(s?.id) && s.id > 0 && s.id < 1e8 ? s.id : 0), used = new Set(); let top = numbers.above([...d.blds, ...d.units].map(nr)); // everybody keeps his number (older saves have none; nobody gets one twice)
+  const number = s => { const id = nr(s) && !used.has(s.id) ? s.id : top++; used.add(id); numbers.next(id); };
   at.blds = d.blds.map(s => {
     if (!own(BD, s.type) || !g.T[s.team] || !num(s.cx) || !num(s.cz)) return null;
-    const b = g.placeBuilding(s.team, s.type, s.cx, s.cz, !!s.built); b.progress = num(s.progress) ? s.progress : 1; b.hp = num(s.hp) ? Math.max(1, s.hp) : b.hp; b.maxHp = s.maxHp || Math.max(b.maxHp, b.hp); if (num(s.food)) b.food = s.food;
+    number(s); const b = g.placeBuilding(s.team, s.type, s.cx, s.cz, !!s.built); b.progress = num(s.progress) ? s.progress : 1; b.hp = num(s.hp) ? Math.max(1, s.hp) : b.hp; b.maxHp = s.maxHp || Math.max(b.maxHp, b.hp); if (num(s.food)) b.food = s.food;
     b.queue = (Array.isArray(s.queue) ? s.queue : []).filter(q => q && (q.tech ? own(TECH, q.tech) : own(UD, q.type))); g.setBuildVisual(b); return b;
   });
   at.units = d.units.map(s => {
     if (!own(UD, s.type) || !g.T[s.team] || !num(s.x) || !num(s.z)) return null;
-    const u = g.spawnUnit(s.team, s.type, s.x, s.z); if (u.d.fly) { u.x = s.x; u.z = s.z; } u.maxHp = s.maxHp || u.maxHp * (1 + .1 * (s.vet || 0)); u.hp = Math.min(num(s.hp) ? s.hp : u.maxHp, u.maxHp); u.yaw = +s.yaw || 0;
+    number(s); const u = g.spawnUnit(s.team, s.type, s.x, s.z); if (u.d.fly) { u.x = s.x; u.z = s.z; } u.maxHp = s.maxHp || u.maxHp * (1 + .1 * (s.vet || 0)); u.hp = Math.min(num(s.hp) ? s.hp : u.maxHp, u.maxHp); u.yaw = +s.yaw || 0;
     u.stance = s.stance || undefined; u.vet = s.vet || 0; u.kills = s.kills || 0; if (s.carry) u.carry = s.carry; if (num(s.morale)) u.morale = s.morale; if (s.abil) u.abil = s.abil; if (s.hero) g.hero = u; return u;
   });
+  numbers.next(top);
   // now that everybody is there: who is on board or indoors, and what each of them was doing
   d.blds.forEach((s, i) => { const b = at.blds[i], r = b && dec(s.rally, at); if (r && num(r.x)) { b.rally = r; if (r.res?.gone) delete r.res; } });
   d.units.forEach((s, i) => {

@@ -140,3 +140,8 @@ clips (Fusehive library, GameDev Market); the ring of heavy metal in the fightin
 
 **Cinzel** by The Cinzel Project Authors (Natanael Gama), from [Google Fonts](https://fonts.google.com/specimen/Cinzel),
 [SIL Open Font License 1.1](fonts/OFL-Cinzel.txt) (licence text in `assets/fonts/OFL-Cinzel.txt`). Subset to Latin, WOFF2.
+
+## Menu paintings (assets/menu)
+
+Made for the game: scenes staged in its own world and painted over by our own tools (`tools/paintings`). The figures in them are the soldiers, heroes and
+animals listed above.
