@@ -177,6 +177,20 @@ COVER = """() => { const W = innerWidth, H = innerHeight, n = [...document.query
   return { cover: Math.round(k / t * 100), bad }; }"""
 
 
+# The owner's phone keeps 35 px free on the left for its camera, and its letters are wider than a Mac's (as much as .37 px between them)
+WORDS = """async () => { const a = bannerfall, g = a.game, H = a.hud, $ = i => document.getElementById(i), root = document.documentElement, cut = []; let n = 0; root.style.setProperty('--sl', '35px'); const st = document.createElement('style'); st.textContent = '#hud * { letter-spacing: .37px }'; document.head.append(st);
+  const mod = async f => import(performance.getEntriesByType('resource').map(r => r.name).find(u => u.includes('/src/' + f))), D = await mod('data.js'), W = await mod('world.js'), h = g.blds.find(b => b.team === 0 && b.type === 'hall'), age = g.T[0].age; g.T[0].age = 3;
+  const look = (name, e) => { a.sel = [e]; H.page = null; H.sig = ''; H.updateSel(); H.updateCard(); n++; for (const id of ['selname', 'seldesc']) { const x = $(id); if (!x.getClientRects().length || x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 2) cut.push(name + ': ' + x.textContent.slice(0, 40)); }
+    const P = $('selp').getBoundingClientRect(), C = $('card').getBoundingClientRect(); if (P.top < innerHeight * .5 || P.right > innerWidth + 1 || (innerWidth > 560 && C.width && P.right > C.left + 1)) cut.push(`${name}: the label is too big (${P.width | 0}x${P.height | 0})`); };
+  for (const t in D.UD) if (!D.UD[t].god && !D.UD[t].boss) for (const team of [0, 1]) { const u = g.spawnUnit(team, t, h.x + 12, h.z + 8); u.vet = 3; u.kills = 12; look(t + team, u); g.units.splice(g.units.indexOf(u), 1); }
+  for (const t in D.BD) for (const team of [0, 1]) for (const built of [true, false]) look(t + team, Object.assign(Object.create(h), { type: t, d: D.BD[t], team, queue: [], built, progress: .4, nb: 2, cargo: null, food: 300 }));
+  const seen = new Set; for (const r of [...W.resources, ...W.animals]) { const k = [r.rt, r.sp, r.farm, r.fish, r.bear].join(); if (!seen.has(k)) { seen.add(k); look('to gather ' + k, r); } }
+  const T = g.T[0], had = { ...T }, info = $('info'), wait = () => new Promise(r => setTimeout(r, 600)); Object.assign(T, { f: 12345, w: 12345, g: 12345, s: 12345 }); $('bGod')?.classList.remove('hide'); await wait(); // the line at the top, late in a match, with every button there
+  info.textContent = 'Bronze Age · vs Mongols · 🌙 Night · 🌧 Rain'; { const r = info.getBoundingClientRect(), t = $('top').getBoundingClientRect(); if (info.scrollWidth > info.clientWidth + 1 || r.bottom > t.bottom + 1 || r.top < t.top - 1) cut.push(`the line at the top (${r.width | 0}x${r.height | 0})`); }
+  $('bGod')?.classList.toggle('hide', !g.god); for (const k of ['f', 'w', 'g', 's']) T[k] = had[k];
+  g.T[0].age = age; a.select([]); root.style.removeProperty('--sl'); st.remove(); return { n, cut }; }"""
+
+
 def battlefield(p, base):
     """A phone held sideways (832x384 = the owner's): the buttons leave the battlefield free. Friend and enemy have their own marks. Archers: auto aim and manual aim."""
     print('Phone: room to see, friend and enemy, aiming')
@@ -187,6 +201,7 @@ def battlefield(p, base):
     look('the Town Hall', "() => { const a = bannerfall; a.select([a.game.blds.find(b => b.team === 0 && b.type === 'hall')]); }", 31)
     look('an army', """() => { const a = bannerfall, g = a.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); for (let i = 0; i < 12; i++) g.spawnUnit(0, ['sword', 'spear', 'archer'][i % 3], h.x + 12 + i % 4, h.z + 2 + i);
         a.select(g.units.filter(u => u.team === 0 && u.type !== 'peasant')); }""", 34)
+    r = page.evaluate(WORDS); check(r['n'] > 100 and not r['cut'], f"what is selected can be read in full, on the owner's phone too ({r['n']} units, buildings, things to gather) {r['cut'][:4]}")
     r = page.evaluate("() => { const R = bannerfall.game.rings, c = m => m.material.color; return [c(R.meshes[0]).g > c(R.meshes[0]).r * 1.5, c(R.meshes[1]).r > c(R.meshes[1]).g * 3, R.meshes[0].geometry !== R.meshes[1].geometry]; }")
     check(all(r), f'Romans (a red people) still have green rings, the enemy red ones of another shape {r}')
     r = page.evaluate("""async () => { const a = bannerfall, P = a.pov, g = a.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'), wait = s => new Promise(r => setTimeout(r, s * 1000)), out = {};

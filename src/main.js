@@ -516,6 +516,7 @@ app.waveText = () => {
 app.infoText = () => {
   const g = app.game; if (!g) return '';
   if (g.mode === 'battle') { const n = t => g.units.filter(u => u.alive && u.team === t).length; return `${g.civ[0].name} ${n(0)} · ${g.civ[1].name} ${n(1)}` + envIcon(g); }
+  if (innerHeight < 501) return ageNames(g.civKeys[0])[g.T[0].age] + (app.campaign || g.tutorial ? '' : ` · vs ${g.pvp ? 'your friend' : g.civ[1].name}`) + envIcon(g); // (a phone has less room up there)
   return `${ageNames(g.civKeys[0])[g.T[0].age]} · ${g.civ[0].name} vs ${g.civ[1].name}` + ` (${g.pvp ? 'your friend' : DIFF[g.diff].name})` + envIcon(g);
 };
 const envIcon = g => !g.cycle ? '' : ' · ' + (isNight(g.env) ? '🌙 Night' : '☀ Day') + ({ rain: ' · 🌧 Rain', mist: ' · 🌫 Mist', cloudy: ' · ☁' }[g.env.weather] || '');

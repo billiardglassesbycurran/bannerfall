@@ -30,6 +30,7 @@ const NEAR = 32; // how far the round map of the hero view reaches, in metres
 export class HUD {
   constructor(app) {
     this.a = app; this.ov = $('ov'); this.ctx = this.ov.getContext('2d');
+    try { new ResizeObserver(([e]) => { const h = Math.ceil(e.borderBoxSize?.[0]?.blockSize || 0); if (h) document.documentElement.style.setProperty('--sh', h + 'px'); }).observe($('selp')); } catch { /* an old browser: the usual height */ } // (upright phones: hud.css)
     this.mini = $('mini'); this.mini.width = this.mini.height = N * 2; this.mctx = this.mini.getContext('2d'); // 2 pixels per map cell
     // minimap background: terrain colours with hill shading (light from the north-west), drawn at 2x for crisp lines
     const base = minimapColors();

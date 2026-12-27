@@ -14,7 +14,8 @@ Bannerfall is a medieval RTS built with **Three.js**. The player commands from a
   If the owner must sign in, create a key or approve something themselves, walk them through it click by click.
 
 ## Platforms (both are first-class)
-- The owner tests on a **Samsung Galaxy S25 Ultra** (high-end; the page is **832×384** held sideways, 384×750 upright: check layouts at that size first); still keep Medium quality smooth on mid-range phones.
+- The owner tests on a **Samsung Galaxy S25 Ultra** (high-end; the page is **832×384** held sideways, 384×750 upright: check layouts at that size first, with `--sl: 35px`: the strip for the camera
+  at the left; its letters are wider than a Mac's, `WORDS` in test_game.py imitates both). No text may ever be cut off with "…": let it wrap or the box grow; still keep Medium quality smooth on mid-range phones.
 - **Android Chrome first**, then desktop browsers (Chrome/Edge/Firefox/Safari). iPhone Safari should not break.
 - Every feature must work with **touch** *and* **keyboard/mouse**. No hover-only or right-click-only features;
   give touch an equivalent (tap, long-press, on-screen button).

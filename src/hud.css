@@ -279,22 +279,25 @@ body.aim .toast.go { pointer-events:none; } /* (a place is being picked: the tap
   #card { background:none; border:none; box-shadow:none; pointer-events:none; } #card .btn { pointer-events:auto; } #card .grp + .grp { border-left:none; box-shadow:none; } #card .btn.lock, #card .grp:not(:has(.btn:not(.lock))) { display:none; }
   #card .btn, #quick .btn { box-shadow:inset 0 1px 0 rgba(255,236,180,.38), 0 1px 4px rgba(0,0,0,.6); }
   #card .btn.plain { min-width:55px; padding:0 3px; } #card .btn.plain .bi { width:22px; height:22px; } #card .btn .bl { font-size:12px; }
+  #card .grp.tall .gb { grid-template-rows:52px; } #card .grp.tall .btn { min-width:64px; } #card .grp.tall .btn .bi { display:none; }
   #minib { justify-content:flex-start; } body.touch #bRotL, body.touch #bRotR, body.touch:not(.turned) #bNorth { display:none; }
   #groups .empty ~ .empty { display:none; } #groups .btn { width:44px; height:44px; }
   #quick { grid-template-columns:auto 50px; grid-template-rows:none; grid-auto-rows:44px; gap:4px; right:calc(5px + var(--sr)); bottom:calc(var(--bh) + 6px + var(--sb)); } #quick .btn { font-size:11.5px; border-radius:10px; } #quick .btn .bi { width:21px; height:21px; }
   #quick #bIdle { grid-area:1 / 2; } #quick #bAll { grid-area:2 / 2; } #quick #bBox { grid-area:3 / 2; } #quick #bLead { grid-area:4 / 2; } #quick #bRide { grid-area:4 / 1; width:58px; gap:0; } #quick #bRide .bi { width:21px; height:21px; } #quick #bRide small { display:none; }
   #quick #bLead > span:not(.bi) { font-size:0; } #quick #bLead > span:not(.bi)::after { content:'Hero'; font-size:11.5px; } #quick #bLead small { display:none; } #quick #bIdle.dis { display:none; }
-  #info { font-size:11.5px; opacity:.9; } #ver { display:none; }
+  #info { font-size:11.5px; line-height:1.2; opacity:.9; white-space:normal; overflow:visible; text-wrap:balance; } #ver { display:none; }
   #top { border-bottom:none; background:linear-gradient(rgba(16,10,5,.86), rgba(16,10,5,.5) 62%, rgba(16,10,5,0)); text-shadow:0 1px 2px #000, 0 0 4px #000; }
 }
-@media (max-width:560px) and (min-height:501px) { body.nosel { --bh:62px; } }
+@media (max-width:560px) and (min-height:501px) { /* upright: the label above the buttons is as high as its words (--sh, hud.js), and what stands above it moves up */
+  :root { --bh:calc(118px + max(70px, var(--sh, 70px))); } body.nosel { --bh:62px; } #selp { flex:0 0 auto; min-height:70px; box-sizing:border-box; } #selname { white-space:normal; overflow:visible; } #seldesc, #seldesc.long { display:block; overflow:visible; }
+}
 @media (max-height:500px) {
   :root { --bh:98px; } body.nosel { --bh:6px; } #bottom { align-items:flex-end; }
   #card { padding:0 calc(5px + var(--sr)) calc(5px + var(--sb)) 4px; --gp:5px; --gc:3px; --bp:0 5px 0 3px; }
-  #selp { flex:0 1 214px; min-width:150px; min-height:54px; align-items:center; gap:7px; padding:4px 4px 4px calc(6px + var(--sl)); padding-bottom:calc(4px + var(--sb)); border-radius:0 12px 0 0; border-width:1.5px; background:linear-gradient(180deg, rgba(52,36,20,.93), rgba(20,12,5,.93)); }
+  #selp { flex:0 1000 auto; box-sizing:border-box; min-width:calc(172px + var(--sl)); max-width:calc(296px + var(--sl)); min-height:54px; align-items:center; gap:7px; padding:4px 4px 4px calc(6px + var(--sl)); padding-bottom:calc(4px + var(--sb)); border-radius:0 12px 0 0; border-width:1.5px; background:linear-gradient(180deg, rgba(52,36,20,.93), rgba(20,12,5,.93)); }
   #selside { display:contents; } #selpic { order:0; flex:none; width:44px; height:44px !important; } #seltxt { order:1; } #selp #bClose { order:2; width:44px; height:44px; margin:0; background:none; border:none; box-shadow:none; color:var(--gold2); } #bClose small { display:none; }
-  #selname { font-size:13px; line-height:16px; } #seldesc, #seldesc.long { -webkit-line-clamp:2; font-size:12px; line-height:1.15; } #selhp { height:12px; } #selhp b { line-height:10px; font-size:11px; } #selp:has(#selhp:not(.hide)) #seldesc { -webkit-line-clamp:1; }
-  #selp:has(.qi) { flex-basis:auto; max-width:46vw; } #selp:has(.qi) #seldesc, #selp:has(.qi) #selhp { display:none; } #selp:has(.qi) #selpic { display:none; } #selp:has(.qi:nth-child(6)), #selp:has(.qi:nth-child(7)), #selp:has(.qi:nth-child(8)) { flex-basis:auto; }
+  #selname { font-size:13px; line-height:16px; white-space:normal; overflow:visible; } #seldesc, #seldesc.long { display:block; overflow:visible; font-size:12px; line-height:1.18; } /* (nothing is ever cut off: the panel is as wide as its words, and long ones go on in the next line) */ #selhp { height:12px; } #selhp b { line-height:10px; font-size:11px; }
+  #selp:has(.qi) { max-width:46vw; } #selp:has(.qi) #seldesc, #selp:has(.qi) #selhp { display:none; } #selp:has(.qi) #selpic { display:none; } #selp:has(.qi:nth-child(6)), #selp:has(.qi:nth-child(7)), #selp:has(.qi:nth-child(8)) { flex-basis:auto; }
   #card { margin-left:auto; } #goals { right:calc(62px + var(--sr)); } body.page:not(.nosel) #selp { display:none; } /* (the page brings its own Back) */
   body:not(.nosel) #hint.ask { left:calc(112px + var(--sl)); right:calc(66px + var(--sr)); }
   body:not(.povon) #tutor { left:calc(112px + var(--sl)) !important; right:calc(64px + var(--sr)) !important; }
