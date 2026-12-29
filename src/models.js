@@ -7,7 +7,7 @@ import { UD, BD } from './data.js';
 import { planksTexture, sailTexture, foamTexture } from './textures.js';
 import { catapultParts, bombardParts, warwagonParts, battlecarParts } from './siege.js';
 import { GM, buildingParts } from './gltfmodels.js';
-import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape, towers } from './looks.js';
+import { CIV_LOOK, WINDOW, banner, roofStyle, peopleShape } from './looks.js';
 import { workShape, wallShape } from './works.js';
 import { ANIM, AnimBatch, CrewBatch, MountBatch, animFigure, VIEW } from './anim.js';
 import { NAT } from './nature.js';
@@ -785,31 +785,8 @@ function shapeGeo(kind, team, look = { age: 1 }) {
     return b.build();
   }
   const deep = look.plain ? .12 : 1, base = (s, h = .35, col = C.dstone) => box(b, col, 0, (h - deep) / 2, 0, s, h + deep, s); // foundations reach down for sloping ground (not in button pictures)
-  if (peopleShape(b, kind, look.civ, look, tc, { roof, flag, base, prism, C }) || workShape(b, kind, look, tc, { roof, flag, base, prism, crenel, C, roofC })) return b.build();
-  if (kind === 'hall') {
-    base(4.8, .4 + age * .1);
-    if (look.fort) { // stone keep with corner turrets
-      box(b, C.stone, 0, 1.6, 0, 4.2, 2.6, 3.4); crenel(b, 0, 3.05, 0, 4.2, 3.4);
-      for (const [x, z] of [[-2, -1.6], [2, -1.6], [-2, 1.6], [2, 1.6]]) { b.add(P.cyl(.5, .55, 3.6, 10), C.stone, x, 1.8, z); b.add(P.cone(.62, 1.0, 10), roofC, x, 4.1, z); }
-      roof(b, 3.6, 1.3, 2.8, C.tile, 0, 2.9, 0);
-    } else {
-      box(b, age ? C.stone : C.dstone, 0, .4 + .7, 0, 4.2, 1.4, 3.4);
-      timberWalls(b, 4.0, 1.3, 3.2, 1.8);
-      roof(b, 4.4, 1.6, 3.8, roofC, 0, 3.1, 0);
-    }
-    if (age >= 1) {
-      const th = age >= 2 ? 6.4 : 5.2;
-      box(b, C.stone, 1.2, th / 2, -.8, 1.5, th, 1.5); b.add(P.cone(1.25, 1.6, 4), C.tile, 1.2, th + .8, -.8, 0, Math.PI / 4, 0);
-      for (let i = 0; i < 4; i++) box(b, C.stone, 1.2 + (i % 2 ? .6 : -.6), th + .05, -.8 + (i < 2 ? .6 : -.6), .3, .3, .3);
-      flag(b, tc, 1.2, th + 1.3, -.8, 1.6);
-      if (age >= 2) { b.m(P.ball(.12, 8, 6), C.gold, 1.2, th + 1.65, -.8); box(b, C.stone, -1.4, 2.4, -1.1, 1.0, 4.8, 1.0); b.add(P.cone(.85, 1.2, 4), C.tile, -1.4, 5.4, -1.1, 0, Math.PI / 4, 0); flag(b, tc, -1.4, 6.0, -1.1, 1.2); }
-    } else { b.add(P.cyl(.08, .1, 3.2, 6), C.wood, 1.6, 1.6, -1.3); box(b, C.wood, 1.6, 3.2, -1.3, .9, .12, .9); flag(b, tc, 1.6, 3.3, -1.3, 1.3); }
-    box(b, C.dwood, 0, .95, 1.72, .9, 1.3, .08); box(b, C.stone, 0, 1.65, 1.72, 1.1, .2, .12);
-    for (const x of [-1.4, 1.4]) box(b, 0x2a2018, x, 2.4, 1.62, .35, .45, .05);
-    box(b, tc, -1.0, 1.1, 1.72, .5, 1.0, .03); box(b, tc, 1.0, 1.1, 1.72, .5, 1.0, .03);
-    flag(b, tc, -2.2, .4, 2.2, 2.6);
-    box(b, C.wood, -1.8, .7, 2.3, .5, .6, .5); b.add(P.cyl(.25, .3, .6, 8), C.wood, 1.9, .7, 2.2);
-  } else if (kind === 'house') {
+  if (peopleShape(b, kind, look.civ, look, tc, { roof, flag, base, prism, crenel, C }) || workShape(b, kind, look, tc, { roof, flag, base, prism, crenel, C, roofC })) return b.build();
+  if (kind === 'house') {
     base(1.9, .3);
     if (age >= 1) box(b, C.stone, 0, .55, 0, 1.65, .5, 1.45);
     const wy = age >= 1 ? .8 : .3, wh = age >= 2 ? 1.6 : 1.1;
@@ -850,11 +827,6 @@ export function buildingMesh(kind, team, shadows, look) {
       box(b, C.stone, 0, .08, 2.2, 1.5, .16, .5); box(b, T.tile, 0, 2.3, 2.2, 1.6, .07, .72, .42); for (const x of [-.66, .66]) box(b, T.timber, x, 2.06, 2.1, .08, .08, .5, -.6);
       box(b, T.timber, 0, 3.32, 1.97, .84, .9, .1); for (const x of [-.18, .18]) box(b, WINDOW, x, 3.32, 2.0, .3, .7, .06);
     });
-    if (kind === 'hall' && look?.fort) { g.userData.fort = 1; // the Fortified Hall: a stone tower at each corner of the house, the banners on top
-      const box3 = new THREE.Box3(), k = growOf(kind), T = { ...C, ...CIV_LOOK[look.civ] }; for (const p of custom) { p.geo.computeBoundingBox(); box3.union(p.geo.boundingBox); }
-      const f = add('fort' + TEAM[team] + (look.civ || ''), b => towers(b, T, (box3.max.x - box3.min.x) / 2 / k - .22, (box3.max.z - box3.min.z) / 2 / k - .12, 3.3, (x, y, z) => flag(b, TEAM[team], x, y, z, 1.5)));
-      f.scale.setScalar(k); f.position.set((box3.max.x + box3.min.x) / 2, 0, (box3.max.z + box3.min.z) / 2); return g;
-    }
     const s = (BD[kind]?.size || 3) / 2, f = add('flag' + TEAM[team] + (look?.civ || ''), b => flag(b, TEAM[team], 0, 0, 0, 3)); f.position.set(s - .2, 0, s - .2); f.scale.y = (2.2 + s * .3) / 3; // one banner for all, a little taller by big buildings
     return g;
   }

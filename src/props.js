@@ -16,7 +16,7 @@ import { sails } from './works.js';
 
 // [prop, side of the building (F front = door side, B back, L, R), place along that side (-1..1), metres out from the wall, size, lean]
 const LAYOUT = {
-  hall: [['torch', 'F', -.42, .55], ['torch', 'F', .42, .55], ['firepit', 'F', -1.2, 1.1], ['barrel', 'L', .45, .45], ['barrel', 'L', .15, .5, .9], ['crate', 'R', .5, .5, 1.25], ['bucket', 'R', .1, .4, 1.2]],
+  hall: [['torch', 'F', -.42, .55], ['torch', 'F', .42, .55], ['firepit', 'F', -1.2, 1.1], ['barrel', 'L', .45, .85], ['barrel', 'L', .15, .9, .9], ['crate', 'R', .5, .95, 1.25], ['bucket', 'R', .1, .8, 1.2]],
   store: [['torch', 'F', .8, .4], ['barrel', 'L', .4, .45], ['barrel', 'L', -.05, .5, .9], ['crate', 'R', .3, .5, 1.25], ['crate', 'B', .3, .45, 1.1], ['bucket', 'F', -.85, .35, 1.2]],
   market: [['torch', 'F', -.95, .1], ['torch', 'B', .95, .1], ['crate', 'L', .3, .5, 1.25], ['barrel', 'R', .4, .45], ['barrel', 'B', -.4, .45, .9], ['crate', 'B', .5, .5, 1.1]],
   mill: [['barrel', 'L', .2, .4, .9], ['crate', 'R', -.2, .45, 1.1]],
