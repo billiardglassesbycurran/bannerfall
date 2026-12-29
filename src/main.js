@@ -547,7 +547,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (setTeamColors(mine, theirs)) figures.reset(); } // each people fights under its own colour: banners, shields, tabards, rings, minimap
   document.body.classList.toggle('sky', sky(civ)); useGoods(civ); drops?.clear(); drops = null;
   const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] }); if (saga) drops = new DropFX(app, g, scene, Q); app.drops = drops;
-  app.game = g; g.toast = (m, s, at) => hud.toast(m, s, at); feel.reset(); app.story.close();
+  app.game = g; g.bold = BOLD; g.toast = (m, s, at) => hud.toast(m, s, at); feel.reset(); app.story.close();
   g.god.on = !!god; godReset();
   { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
     const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
@@ -587,7 +587,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (kind === 'stone') app.sfx('thud', src.x, src.z, .6); else if (Math.random() < .5) app.sfx('arrow', src.x, src.z, .5);
   };
   g.onTrail = (kind, p, was) => kind === 'pulse' ? fx.pulseTrail(p, was) : kind === 'rocket' ? drops?.wake(p, was) : fx.trail(p.x, p.y, p.z, kind === 'fireball');
-  g.onSplash = (x, z, kind, y) => { if (kind === 'rocket') { drops?.burstAt(x, Math.max(Math.max(heightAt(x, z), WL) + .3, y ?? 0), z); return; } if (kind === 'fire' && drops) return; if (kind === 'pulse') { const h = Math.max(heightAt(x, z), WL); app.shake(.3, x, z); fx.surge(x, Math.max(h + .5, y ?? 0), z, h); app.sfx('surge', x, z, 1); return; } app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
+  g.onSplash = (x, z, kind, y) => { if (kind === 'rocket') { drops?.burstAt(x, Math.max(Math.max(heightAt(x, z), WL) + .3, y ?? 0), z); return; } if (kind === 'fire' && drops) return; if (kind === 'pulse') { const h = Math.max(heightAt(x, z), WL); app.shake(.3, x, z); fx.surge(x, Math.max(h + .5, y ?? 0), z, h); app.sfx('surge', x, z, 1); return; } app.shake(kind === 'fireball' ? .45 : kind === 'cannon' ? .35 : .25, x, z); if (kind === 'fireball') { const h = Math.max(heightAt(x, z), WL); fx.blast(x, h, z); fx.ring(x, h, z); fx.waves.add(x, h, z, 4.6, 0xff7a1e, .6); app.sfx('boom', x, z, 1); return; } const h = heightAt(x, z); if (h < WL) { fx.splash(x, WL, z, kind === 'cannon' ? 26 : 16); app.sfx('splash', x, z); } else { fx.dust(x, h, z, 14, 2.2); app.sfx('stone', x, z); } if (kind === 'cannon' && h >= WL) { fx.sparks(x, h + .4, z, 6); for (let i = 0; i < 3; i++) fx.smoke(x, h + .3, z, .2, 1); } };
   g.onDestroyed = b => { if (!b.d.wall || b.d.gate) fell(b); fx.ruins.fall(b, g.time - (b.hitT ?? -99) < 8, g.look(b.team)); feel.down(b); app.shake(b.d.walk ? 0 : .12 + b.size * .05, b.x, b.z); };
   g.onDeposit = (u, b, rt, n) => { if (u.team === 0 && n > 0) hud.float(b.x, b.y + (b.size || 2) * .9 + 1, b.z, rt, n, b.id); };
   g.onBuilt = b => { if (b.d.sky) { if (b.team === 0) setTimeout(() => app.sfx('chime'), 500); return; } fx.dust(b.x, b.y, b.z, 16, b.size * .6); if (b.team === 0) { if (b.d.wall && !b.d.gate) app.sfx('knock', b.x, b.z); else app.sfx('chime'); } };
@@ -621,7 +621,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
     if (k === 'fireball') app.sfx('whoosh', u.x, u.z, 1);
     if (k === 'frost') { fx.frost(u.x, u.y, u.z, 5); fx.waves.add(u.x, u.y, u.z, 7, 0x4fc3ff, .7); app.sfx('freeze', u.x, u.z, 1); for (const o of g.units) if (o.frozenT > g.time && Math.hypot(o.x - u.x, o.z - u.z) < 6.5) fx.ice(o.x, o.y, o.z); }
     if (k === 'stasis') { drops?.stasis(u.x, u.z); app.sfx('stasis', u.x, u.z, 1); }
-    if (k === 'chain' && u.boltPts) { fx.lightning(u.boltPts); app.sfx('crack', u.x, u.z, 1); }
+    if (k === 'chain' && u.boltPts) { fx.lightning(u.boltPts); for (const [x, y, z] of u.boltPts.slice(1)) fx.waves.add(x, y - .9, z, 1.6, 0x6fc4ff, .4); app.sfx('crack', u.x, u.z, 1); }
     if (u.team === 0) { const say = { spin: 'Whirlwind!', slam: 'Earthshaker! Enemies around the blow are stunned.', frost: 'Frost Nova! Enemies nearby are frozen.', chain: 'Chain Lightning!', stasis: 'Stasis Field! Time stands still around you.', strike: 'Orbital Strike! Keep clear of the light.' }[k]; if (say) app.toast(say, 1.6); }
   };
   g.onPromote = u => { if (u.team === 0) app.sfx('chime', u.x, u.z, .7); };
@@ -1155,7 +1155,7 @@ session.notes();
 $('loading').remove();
 /** Have the shaders for everything that is not on screen yet built in the background (warm.js). more: only for the models that came after the start. */
 function warmUp(more) {
-  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (drops && !more) seen.push(...drops.list()); if (cast.length && !more) cast.push(app.rooms.shade()); if (!more) { if (!rally.g) rally.build(); rally.g.visible = false; seen.push(atmo.rain, ...rally.g.children); } dark.children = [hemi, sun]; // (the shadow picture knows no haze)
+  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (!more) seen.push(...SWINGS.now.list, ...fx.waves.list); if (drops && !more) seen.push(...drops.list()); if (cast.length && !more) cast.push(app.rooms.shade()); if (!more) { if (!rally.g) rally.build(); rally.g.visible = false; seen.push(atmo.rain, ...rally.g.children); } dark.children = [hemi, sun]; // (the shadow picture knows no haze)
   return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, ...(more ? [] : [{ list: app.rooms.list(), scene: app.rooms.scene, camera, target }]), { list: cast, scene: dark, camera, target }]);
 }
 const shaders = warmUp(false); setTimeout(inkMap, 1500);

@@ -159,7 +159,7 @@ export class FX {
   /** Blood & gore setting: a spray of blood from a hit, thrown away from the attacker (dx, dz). */
   blood(x, y, z, dx = 0, dz = 0, n = 6) { for (let i = 0; i < n; i++) { const s = R(.6, 1.8); this.soft.add(x + R(-.1, .1), y + R(-.15, .15), z + R(-.1, .1), dx * s + R(-.7, .7), R(.4, 2.2), dz * s + R(-.7, .7), R(.35, .7), R(.07, .14), R(.03, .08), R(.32, .45), .02, .02, .95, 9, 1.2); } }
   /** Magic: a glowing trail behind the Wizard's bolts (blue) and fireballs (orange). */
-  trail(x, y, z, fire) { if (fire) { this.glow.add(x, y, z, R(-.3, .3), R(.2, .8), R(-.3, .3), R(.25, .45), .7, .15, 1, R(.45, .6), .1, .95, 0, 2); this.soft.add(x, y, z, 0, R(.3, .6), 0, R(.6, 1), .2, .7, .25, .24, .23, .35, 0, 1); } else this.glow.add(x, y, z, R(-.2, .2), R(-.2, .2), R(-.2, .2), R(.15, .3), .35, .05, .55, .8, 1, .9, 0, 3); }
+  trail(x, y, z, fire) { if (fire) { this.glow.add(x, y, z, R(-.3, .3), R(.2, .8), R(-.3, .3), R(.3, .5), 1.05, .2, 1, R(.45, .62), .12, 1, 0, 2); this.soft.add(x, y, z, 0, R(.3, .6), 0, R(.6, 1), .2, .7, .25, .24, .23, .35, 0, 1); } else { this.glow.add(x, y, z, R(-.2, .2), R(-.2, .2), R(-.2, .2), R(.22, .4), .62, .1, .3, .62, 1, .95, 0, 3); this.glow.add(x, y, z, 0, 0, 0, .12, .34, .2, .9, .97, 1, 1, 0, 0); } }
   /** A fireball bursts: a fiery flash, flames and smoke. */
   blast(x, y, z) { for (let i = 0; i < 26; i++) { const a = R(0, 6.28), s = R(1, 4); this.glow.add(x, y + .4, z, Math.cos(a) * s, R(.5, 3), Math.sin(a) * s, R(.35, .7), 1.1, .3, 1, R(.35, .65), .08, 1, 1.5, 2.5); } for (let i = 0; i < 6; i++) this.smoke(x, y + .3, z, .18, 1.3); for (let i = 0; i < 8; i++) this.fire(x + R(-1.5, 1.5), y, z + R(-1.5, 1.5), 1.2); }
   /** A fireball's shock wave: a ring of fire racing outward along the ground, and burning bits thrown high. */
@@ -174,7 +174,7 @@ export class FX {
     for (let k = 0; k < 2; k++) { // two strands, each a different jagged path
       const v = [];
       for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], n = 7; for (let j = 0; j <= n; j++) { const f = j / n, w = j === 0 || j === n ? 0 : .45; v.push(a[0] + (b[0] - a[0]) * f + R(-w, w), a[1] + (b[1] - a[1]) * f + R(-w, w), a[2] + (b[2] - a[2]) * f + R(-w, w)); } }
-      if (!k && !small) for (let i = 0; i < v.length; i += 3) this.glow.add(v[i], v[i + 1], v[i + 2], 0, 0, 0, R(.2, .3), .5, .2, .7, .85, 1, .9, 0, 0); // a glowing core along the bolt (lines are only a pixel wide)
+      if (!k && !small) for (let i = 0; i < v.length; i += 3) this.glow.add(v[i], v[i + 1], v[i + 2], 0, 0, 0, R(.25, .4), .85, .3, .5, .76, 1, .95, 0, 0); // a glowing core along the bolt (lines are only a pixel wide)
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
       const line = new THREE.Line(geo, this.zapMat.clone()); line.frustumCulled = false; this.scene.add(line); this.zaps.push({ line, t: 0, life: .35 + k * .1 });
     }

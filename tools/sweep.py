@@ -75,10 +75,12 @@ SWEEP = r"""async () => {
 
 
 def main():
+    if not T.PART and '--one' not in sys.argv: sys.exit(0 if T.side_by_side(__file__, 3, 'SWEEP CLEAN') else 1)
     base = T.serve(); old = art.stale(); bad = 1 if old else 0
     if old: print(f'assets/files.json is out of date ({", ".join(old[:4])}): run python3 tools/art.py before publishing')
     with sync_playwright() as p:
         for civ in ['franks', 'romans', 'chinese', 'norse', 'mongols', 'skyborn', 'romans against the Skyborn']:
+            if not T.my_turn(): continue
             page, errors = T.open_game(p, base, f'play={"sky" if "kybo" in civ else "skirmish"},1,{civ.split()[0]},franks', viewport={'width': 1280, 'height': 720})
             r = page.evaluate(SWEEP)
             probs = r['problems'] + [{'what': 'console', 'err': e} for e in errors]
@@ -87,7 +89,7 @@ def main():
             if civ == 'franks': print(json.dumps(r['report'], indent=1)[:3000])
             bad += len(probs)
             page.context.browser.close()
-    print('\nSWEEP CLEAN' if not bad else f'\n{bad} PROBLEM(S) FOUND'); sys.exit(1 if bad else 0)
+    print(('\nPART CLEAN' if T.PART else '\nSWEEP CLEAN') if not bad else f'\n{bad} PROBLEM(S) FOUND'); sys.exit(1 if bad else 0)
 
 
 if __name__ == '__main__':

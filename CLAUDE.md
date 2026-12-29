@@ -97,6 +97,9 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   machine crews `CrewBatch`). Tables: `MODELS` (files; `team` = hues dyed in the team colour), `KINDS` (which body, pieces, gear, clips, blows `hits`, deaths, specials), `GEAR` (weapons and
   tools we build ourselves, on the slots handslotr, handslotl, gripr, stafl, chest, head), `MOUNTS`, `CREWS`. `<file>_lo.glb` = light version for far figures and shadows
   (lod.py shares out triangles by size too: check a new one from 9 m and 16 m away, the peasant once lost his trousers).
+- **Seen from above everybody is larger than life** (`BOLD` in main.js, 1.32; `g.bold` glides to 1 in hero view): draw, point at and measure to `u.big`, never `u.scale` alone; the rules know nothing of it. `bold: 1 / 2` in `MODELS` = brighter steel / leather, `heavy()` =
+  broader weapons, `cape: 3` = a soldier's short cloak. The owner chose this look (big, bright, glowing): don't tone it down.
+- `swings.js` = the arc of light behind every blade, on the exact way it goes (`AnimBatch.way`; `BLADE` = where the edge begins and ends: a new weapon needs a line there), and `fx.waves` = rings of light on the ground.
 - `XRAY` in anim.js = soldiers behind a tree or a house show as a shape in their side's colour (from above only; Settings switch). It needs the drawing order: land and houses, then the shapes (`renderOrder` 1), then everybody (2): give a new kind of figure
   mesh `renderOrder` 2, or men shine through each other.
 - `rig.js`: clip mixes, e.g. `ss_walk*bow_walk|idle%side&L` (legs*arms|left arm, how the weapon is carried, loose arm; the header explains the signs), `~name` = moves we made.
@@ -118,9 +121,9 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   shape cache `buildingGeo` (shared: clone before editing, never dispose), `figureGroup(team, kind)` = still copy for pictures. `icons.js` = button pictures from the real models.
 
 **Buildings**
-- `works.js` = working buildings, walls, gates, towers, the Castle, dock, well, farm (joinery, goods and tools; `wallShape` joins cells by `conn`); `looks.js` = the five peoples'
-  own style (`CIV_LOOK` colours, `peopleShape` = halls, houses and temples in their own shape, `banner`, `runestone`). `SKIP` in looks.js = bought models that are switched off in favour of our
-  own shapes: remove a name to bring that model back. `towers()` = the corner towers of a Fortified Hall. A building whose look changes gets `game.newMesh(b)`. Shapes are drawn at `BD_SIZE` and scaled to the footprint (`growOf`).
+- `works.js` = working buildings, walls, gates, towers, the Castle, dock, well, farm (joinery, goods and tools; `wallShape` joins cells by `conn`); `palaces.js` = the five Town Halls, a small fortress for each people (Fortified Hall: `look.fort` = taller and walled); `looks.js` = the five peoples'
+  own style (`CIV_LOOK` colours, `peopleShape` = houses and temples in their own shape, `banner`, `runestone`). `SKIP` in looks.js = bought models that are switched off in favour of our
+  own shapes: remove a name to bring that model back.  A building whose look changes gets `game.newMesh(b)`. Shapes are drawn at `BD_SIZE` and scaled to the footprint (`growOf`).
 - `gltfmodels.js` loads `assets/models/manifest.json`, then `assets/paid/manifest.json` (paid wins). `props.js` = barrels, torches, camp fires, cobbles, ploughed fields, the turning mill sails;
   `firePoints(b)`, `chimneyOf(b, civ)`. Props never block movement.
 - **Rooms** (hero view): every building in `ENTERABLE` (13 kinds) has a furnished room for each people. `rooms.js` = `Rooms` (a scene of its own with the same two lights as the world, so no shader changes; put together in slices while the
@@ -129,7 +132,9 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   People in rooms: `KINDS.watch`, `folk`, `priest`.
 - Whose is it? `SIDE` in util.js: **green = yours, red = the enemy**, whatever peoples play: rings (the enemy's have four thorns), life bars, the small map (yours round, theirs diamonds), points over heads in hero view (`marks` in hud.js), shapes behind trees.
   The owner once took enemies for his own men because these marks used the peoples' colours: never do that again. Peoples of too similar colour (`ALIKE` in main.js): the enemy wears purple.
-- Colours follow the people (`CIV_COLOR`: Franks blue, Romans red, Chinese yellow, Norse green, Mongols orange; a mirror match makes the enemy purple). The owner wants no "Blue team" names and no picker.
+- **Names of the peoples are our own** (the owner wants no real ones): in the code `franks` = **Valeguard**, `romans` = **Ironcrest**, `chinese` = **Sunlantern**, `norse` = **Grimfjord**, `mongols` = **Swiftmane**; their own soldiers: High Knight (`crusader`),
+  Crestguard (`legion`), Repeater, Berserker, Storm Rider (`khanguard`). The old words may stand in code and comments, never in anything a player reads.
+- Colours follow the people (`CIV_COLOR`: Valeguard blue, Ironcrest red, Sunlantern yellow, Grimfjord green, Swiftmane orange; a mirror match makes the enemy purple). The owner wants no "Blue team" names and no picker.
 
 **Rules of the game**
 - `data.js`: stats of units, buildings, ages, techs, peoples (`CIVS`), difficulty (`DIFF`), modes. Always read a unit's numbers through `Game.stat(team, type)`. Peoples are inspired by history, their
@@ -244,7 +249,7 @@ ships ≤ 7k, trees ≤ 700, soldiers ~3.5k with a light version of ~900.
 
 ## Testing before you push
 - `~/.local/bannerfall-tools/bin/python tools/sweep.py` (presses every button for every unit and building, plays as every unit type, all five peoples and the Skyborn; must say SWEEP CLEAN) and
-  `~/.local/bannerfall-tools/bin/python tools/test_game.py` (all modes, hero view, phone layout with the 44 px check, online in two tabs; must say ALL TESTS PASSED). Pictures go to `tools/test-output/`. `--live` tests GitHub Pages,
+  `~/.local/bannerfall-tools/bin/python tools/test_game.py` (all modes, hero view, phone layout with the 44 px check, online in two tabs; must say ALL TESTS PASSED). Both run their parts side by side (about 2 minutes; `--one` = one after the other). Pictures go to `tools/test-output/`. `--live` tests GitHub Pages,
   `--soft` uses the slow software renderer. Run them from a frozen copy of the project if you keep editing meanwhile.
 - `tools/balance.py`: equal-value armies fight each other; run it after changing unit numbers. `python3 tools/matches/run.py S0x16,K1x20,K2x20,W2x20 NAME`: whole matches against simulated people (`people.js`), needs node; `G8K1x8` = mission 8 on Knight.
 - `node --expose-internals tools/undef.cjs` finds names that are used but defined nowhere (a missing import shows only when that line runs): must say ALL NAMES FOUND.

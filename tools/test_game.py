@@ -8,7 +8,7 @@ It opens the game in a real (headless) Chrome, checks for errors, plays every mo
 tests a phone-sized touch screen, rides the Commander, and saves screenshots to tools/test-output/.
 Exits with code 1 if anything fails.
 """
-import re, functools, http.server, json, pathlib, sys, threading, time
+import concurrent.futures, functools, http.server, json, pathlib, re, subprocess, sys, threading, time
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -186,7 +186,7 @@ WORDS = """async () => { const a = bannerfall, g = a.game, H = a.hud, $ = i => d
   for (const t in D.BD) for (const team of [0, 1]) for (const built of [true, false]) look(t + team, Object.assign(Object.create(h), { type: t, d: D.BD[t], team, queue: [], built, progress: .4, nb: 2, cargo: null, food: 300 }));
   const seen = new Set; for (const r of [...W.resources, ...W.animals]) { const k = [r.rt, r.sp, r.farm, r.fish, r.bear].join(); if (!seen.has(k)) { seen.add(k); look('to gather ' + k, r); } }
   const T = g.T[0], had = { ...T }, info = $('info'), wait = () => new Promise(r => setTimeout(r, 600)); Object.assign(T, { f: 12345, w: 12345, g: 12345, s: 12345 }); $('bGod')?.classList.remove('hide'); await wait(); // the line at the top, late in a match, with every button there
-  info.textContent = 'Bronze Age · vs Mongols · 🌙 Night · 🌧 Rain'; { const r = info.getBoundingClientRect(), t = $('top').getBoundingClientRect(); if (info.scrollWidth > info.clientWidth + 1 || r.bottom > t.bottom + 1 || r.top < t.top - 1) cut.push(`the line at the top (${r.width | 0}x${r.height | 0})`); }
+  info.textContent = 'Bronze Age · vs Sunlantern · 🌙 Night · 🌧 Rain'; { const r = info.getBoundingClientRect(), t = $('top').getBoundingClientRect(); if (info.scrollWidth > info.clientWidth + 1 || r.bottom > t.bottom + 1 || r.top < t.top - 1) cut.push(`the line at the top (${r.width | 0}x${r.height | 0})`); }
   $('bGod')?.classList.toggle('hide', !g.god); for (const k of ['f', 'w', 'g', 's']) T[k] = had[k];
   g.T[0].age = age; a.select([]); root.style.removeProperty('--sl'); st.remove(); return { n, cut }; }"""
 
@@ -217,7 +217,25 @@ def battlefield(p, base):
     page.evaluate("() => bannerfall.setSetting('manual', false)"); check(not err_box(page) and not errors, 'room to see and aiming: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
 
 
+# The sections below stand each on their own: `test_game.py` alone runs them in four processes side by side, `--one` one after the other, `--part 2/4` = every fourth, starting with the second.
+PART = next((tuple(map(int, a.split('/'))) for a in sys.argv[2:] if re.fullmatch(r'\d+/\d+', a)), None)
+turn = [0]
+
+
+def my_turn():
+    turn[0] += 1; return not PART or turn[0] % PART[1] == PART[0] % PART[1]
+
+
+def side_by_side(file, n, good):
+    """Runs the file in n processes at once and shows what each had to say; True if all of them ended well."""
+    t, ps = time.time(), [subprocess.Popen([sys.executable, file, *sys.argv[1:], '--part', f'{i + 1}/{n}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for i in range(n)]
+    with concurrent.futures.ThreadPoolExecutor(n) as ex: outs = list(ex.map(lambda q: q.communicate()[0], ps))
+    print('\n'.join(outs)); ok = all(q.returncode == 0 for q in ps); passes = sum(o.count('  PASS  ') for o in outs)
+    print(f'\n{good if ok else "SOMETHING FAILED (see FAIL or the error above)"}' + (f' ({passes} checks' if passes else ' (') + f' in {time.time() - t:.0f} s)'); return ok
+
+
 def main():
+    if not PART and '--one' not in sys.argv: sys.exit(0 if side_by_side(__file__, 4, 'ALL TESTS PASSED') else 1)
     live = '--live' in sys.argv
     base = LIVE if live else serve()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -225,343 +243,362 @@ def main():
     with sync_playwright() as p:
         desk = dict(viewport={'width': 1280, 'height': 720})
 
-        print('Title menu')
-        page, errors = open_game(p, base, **desk)
-        check(page.is_visible('#home'), 'main menu is shown')
-        page.screenshot(path=str(OUT / 'menu.png'))
-        page.wait_for_timeout(2500); check(page.locator('.stand.on').count() == 2 and page.locator('.mbtn.hung').count() == 5, 'the title page has its paintings')
-        page.click('#hPlay'); page.wait_for_timeout(300)
-        check(page.is_visible('#title') and not page.is_visible('#home'), 'Play opens the game setup')
-        check(page.locator('#civs .btn').count() >= 5, 'five civilizations to pick from')
-        page.click('#bBack'); page.wait_for_timeout(200)
-        check(page.is_visible('#home'), 'Back returns to the main menu')
-        page.click('#hPlay'); page.wait_for_timeout(200)
-        check(not err_box(page) and not errors, 'no errors on load ' + (err_box(page) + ' '.join(errors))[:300])
-        page.screenshot(path=str(OUT / 'title.png'))
-        page.context.browser.close()
-
-        battlefield(p, base)
-        paintings(p, base)
-        skyfall(p, base)
-        for mode in ['skirmish', 'castle', 'battle', 'survival']:
-            print(f'Mode: {mode}')
-            page, errors = open_game(p, base, f'play={mode},1,romans,norse', **desk)
-            check(page.is_visible('#top') and page.is_visible('#bottom') and all(page.is_visible(f'#r{k}') == (mode != 'battle') for k in 'fwgs'), f'{mode}: game HUD visible')
-            r = page.evaluate(SIM, 150)
-            check(r['err'] is None, f'{mode}: 150 s of simulated play without errors {r}')
-            if mode == 'skirmish':
-                r = page.evaluate("""async () => { const G = (await import(new URL('src/gltfmodels.js', location.href).href)).GM, m = await (await fetch('assets/models/manifest.json')).json(), SKIP = (await import(new URL('src/looks.js', location.href).href)).SKIP; // SKIP: models the game draws itself instead
-                  const p = await fetch('assets/paid/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));  // private licensed models, if present
-                  return { want: [...new Set([...Object.keys(m), ...Object.keys(p)])].filter(k => !SKIP.has(k)).sort(), got: Object.keys(G).sort() }; }""")
-                check(r['want'] == r['got'], f"every custom model loaded {r['got']} (manifest: {r['want']})")
-            time.sleep(.5); page.screenshot(path=str(OUT / f'{mode}.png'))
-            check(not err_box(page) and not errors, f'{mode}: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+        if my_turn():
+            print('Title menu')
+            page, errors = open_game(p, base, **desk)
+            check(page.is_visible('#home'), 'main menu is shown')
+            page.screenshot(path=str(OUT / 'menu.png'))
+            page.wait_for_timeout(2500); check(page.locator('.stand.on').count() == 2 and page.locator('.mbtn.hung').count() == 5, 'the title page has its paintings')
+            page.click('#hPlay'); page.wait_for_timeout(300)
+            check(page.is_visible('#title') and not page.is_visible('#home'), 'Play opens the game setup')
+            check(page.locator('#civs .btn').count() >= 5, 'five civilizations to pick from')
+            page.click('#bBack'); page.wait_for_timeout(200)
+            check(page.is_visible('#home'), 'Back returns to the main menu')
+            page.click('#hPlay'); page.wait_for_timeout(200)
+            check(not err_box(page) and not errors, 'no errors on load ' + (err_box(page) + ' '.join(errors))[:300])
+            page.screenshot(path=str(OUT / 'title.png'))
             page.context.browser.close()
 
-        for mp, mode in [('sea', 'skirmish'), ('sea', 'battle'), ('highland', 'survival'), ('forest', 'skirmish'), ('random,4', 'skirmish')]:
-            print(f'Map: {mp} ({mode})')
-            page, errors = open_game(p, base, f'play={mode},1,franks,norse&map={mp}', **desk)
-            r = page.evaluate(SIM, 90)
-            check(r['err'] is None, f'{mp} {mode}: 90 s of simulated play without errors {r}')
-            time.sleep(.5); page.screenshot(path=str(OUT / f'map-{mp.split(",")[0]}-{mode}.png'))
-            check(not err_box(page) and not errors, f'{mp} {mode}: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+        if my_turn():
+            battlefield(p, base)
+        if my_turn():
+            paintings(p, base)
+        if my_turn():
+            skyfall(p, base)
+        if my_turn():
+            for mode in ['skirmish', 'castle', 'battle', 'survival']:
+                print(f'Mode: {mode}')
+                page, errors = open_game(p, base, f'play={mode},1,romans,norse', **desk)
+                check(page.is_visible('#top') and page.is_visible('#bottom') and all(page.is_visible(f'#r{k}') == (mode != 'battle') for k in 'fwgs'), f'{mode}: game HUD visible')
+                r = page.evaluate(SIM, 150)
+                check(r['err'] is None, f'{mode}: 150 s of simulated play without errors {r}')
+                if mode == 'skirmish':
+                    r = page.evaluate("""async () => { const G = (await import(new URL('src/gltfmodels.js', location.href).href)).GM, m = await (await fetch('assets/models/manifest.json')).json(), SKIP = (await import(new URL('src/looks.js', location.href).href)).SKIP; // SKIP: models the game draws itself instead
+                      const p = await fetch('assets/paid/manifest.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));  // private licensed models, if present
+                      return { want: [...new Set([...Object.keys(m), ...Object.keys(p)])].filter(k => !SKIP.has(k)).sort(), got: Object.keys(G).sort() }; }""")
+                    check(r['want'] == r['got'], f"every custom model loaded {r['got']} (manifest: {r['want']})")
+                time.sleep(.5); page.screenshot(path=str(OUT / f'{mode}.png'))
+                check(not err_box(page) and not errors, f'{mode}: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+                page.context.browser.close()
+
+        if my_turn():
+            for mp, mode in [('sea', 'skirmish'), ('sea', 'battle'), ('highland', 'survival'), ('forest', 'skirmish'), ('random,4', 'skirmish')]:
+                print(f'Map: {mp} ({mode})')
+                page, errors = open_game(p, base, f'play={mode},1,franks,norse&map={mp}', **desk)
+                r = page.evaluate(SIM, 90)
+                check(r['err'] is None, f'{mp} {mode}: 90 s of simulated play without errors {r}')
+                time.sleep(.5); page.screenshot(path=str(OUT / f'map-{mp.split(",")[0]}-{mode}.png'))
+                check(not err_box(page) and not errors, f'{mp} {mode}: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+                page.context.browser.close()
+
+        if my_turn():
+            print('Commander (3rd person)')
+            page, errors = open_game(p, base, 'play=battle,1,franks,mongols', **desk)
+            page.click('#bLead'); page.wait_for_timeout(500)
+            check(page.evaluate('window.bannerfall.mode') == 'pov', 'Lead puts you in 3rd person')
+            page.keyboard.down('KeyW'); page.wait_for_timeout(800); page.keyboard.up('KeyW')
+            page.screenshot(path=str(OUT / 'commander.png'))
+            page.click('#bExit'); page.wait_for_timeout(300)
+            check(page.evaluate('window.bannerfall.mode') == 'rts', 'Command button returns to the view from above')
             page.context.browser.close()
 
-        print('Commander (3rd person)')
-        page, errors = open_game(p, base, 'play=battle,1,franks,mongols', **desk)
-        page.click('#bLead'); page.wait_for_timeout(500)
-        check(page.evaluate('window.bannerfall.mode') == 'pov', 'Lead puts you in 3rd person')
-        page.keyboard.down('KeyW'); page.wait_for_timeout(800); page.keyboard.up('KeyW')
-        page.screenshot(path=str(OUT / 'commander.png'))
-        page.click('#bExit'); page.wait_for_timeout(300)
-        check(page.evaluate('window.bannerfall.mode') == 'rts', 'Command button returns to the view from above')
-        page.context.browser.close()
-
-        print('Walk into a building, mount up, board a ship, archers aim')
-        page, errors = open_game(p, base, 'play=skirmish,1,franks,norse', **desk)
-        page.click('#bLead'); page.wait_for_timeout(300)
-        page.evaluate("""() => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds[0], pov = a.pov;
-          h.x = hall.x; h.z = hall.z + hall.size / 2 + 1.6; pov.yaw = Math.PI; pov.snap = true; }""")  # at the door, facing it
-        page.keyboard.down('KeyW')
-        for _ in range(80):  # wait for it (slow software rendering) rather than a fixed time
-            page.wait_for_timeout(300)
-            if page.evaluate('!!window.bannerfall.pov.room'): break
-        page.keyboard.up('KeyW')
-        check(page.evaluate('!!window.bannerfall.pov.room'), 'walking through the door takes the Commander inside (no button)')
-        page.screenshot(path=str(OUT / 'inside-hall.png'))
-        page.evaluate("() => { const pov = window.bannerfall.pov; pov.yaw = pov.room.ry; }")  # turn back to the door
-        page.keyboard.down('KeyW')
-        for _ in range(40):
-            page.wait_for_timeout(300)
-            if page.evaluate('!window.bannerfall.pov.room'): break
-        page.keyboard.up('KeyW')
-        check(page.evaluate('!window.bannerfall.pov.room'), 'walking back out of the door leaves the building')
-        page.evaluate("""() => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds[0], pov = a.pov;
-          h.x = hall.x + hall.size / 2 + 1.2; h.z = hall.z; pov.yaw = -Math.PI / 2; pov.snap = true; }""")  # beside a wall
-        page.keyboard.down('KeyW'); page.wait_for_timeout(2500); page.keyboard.up('KeyW')
-        check(page.evaluate('!window.bannerfall.pov.room'), 'brushing along a wall does not pull you inside')
-        page.wait_for_function("window.bannerfall.pov.action()?.label === 'Go inside' && !document.getElementById('bAct').classList.contains('hide')", timeout=60000)
-        page.click('#bAct'); page.wait_for_timeout(500)
-        check(page.evaluate('!!window.bannerfall.pov.room'), 'the Go inside button takes you in from any side')
-        page.evaluate("() => window.bannerfall.pov.room && window.bannerfall.pov.exitRoom(true)")
-        page.click('#bMount'); page.wait_for_timeout(600)
-        check(page.evaluate("window.bannerfall.pov.unit.type") == 'herohorse', 'Commander mounts his horse')
-        page.screenshot(path=str(OUT / 'mounted.png'))
-        r = page.evaluate("""() => { const a = window.bannerfall, g = a.game, pov = a.pov, h = pov.unit;
-          let best = null; for (let z = 20; z < 236; z++) for (let x = 20; x < 236; x++) { const w = g.walkFor({ d: { ship: 1 } }); if (w(x, z) && !w(x + 3, z) && g.walkFor(h)(x + 3, z)) { best = [x, z]; break; } if (best) break; }
-          const sh = g.spawnUnit(0, 'warship', best[0] + .5, best[1] + .5); h.x = best[0] + 3.5; h.z = best[1] + .5; pov.update(.05); const act = pov.action();
-          return { act: act && act.label, ship: sh.id }; }""")
-        check(r['act'] == 'Board', f'Act button offers to board a nearby ship {r}')
-        page.click('#bAct'); page.wait_for_timeout(300)
-        page.keyboard.down('KeyW'); page.wait_for_timeout(1500); page.keyboard.up('KeyW')
-        r = page.evaluate("() => { const u = window.bannerfall.pov.unit; return { on: !!u.onShip, speed: u.onShip && u.onShip.speedNow }; }")
-        check(r['on'], f'Commander is aboard and can sail {r}')
-        page.screenshot(path=str(OUT / 'sailing.png'))
-        page.click('#bExit'); page.wait_for_timeout(300)
-        check(page.evaluate('!window.bannerfall.pov.unit && !window.bannerfall.game.hero.onShip'), 'leaving the view steps him off the ship')
-        r = page.evaluate("""() => { const a = window.bannerfall, g = a.game; const ar = g.spawnUnit(0, 'archer', 60, 80), e = g.spawnUnit(1, 'sword', 60, 86);
-          g.attack(ar, e); for (let i = 0; i < 30; i++) { g.update(.05); g.syncVisuals(.05, -1); } return { aim: ar.aimK }; }""")
-        check(r['aim'] > .8, f'archers raise their bows to aim when engaging {r}')
-        check(not err_box(page) and not errors, 'features: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
-
-        print('Animated soldiers')
-        page, errors = open_game(p, base + 'index.html?anim=1', 'play=battle,1', **desk)
-        r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game; const A = await import(new URL('src/anim.js', location.href).href), N = await import(new URL('src/nature.js', location.href).href);
-          for (let i = 0; i < 1600 && !g.over; i++) { g.update(.05); a.ai.update(.05); if (i % 10 === 0) g.syncVisuals(.05, -1); }
-          const sw = g.units.find(u => u.type === 'sword'); return { on: A.ANIM.on, clips: Object.keys(A.ANIM.rigs.paladin?.table || {}).length, animated: ['sword', 'spear', 'archer', 'hero', 'legion', 'crossbow'].every(t => { const u = g.units.find(u => u.type === t); return !u || u.batch.anim; }) && !!sw?.batch.anim, others: !!(A.ANIM.rigs.horse && A.ANIM.rigs.deer), nature: N.NAT.ok && N.NAT.rocks.length, t: g.time | 0 }; }""")
-        check(r['on'] and r['clips'] >= 5 and r['animated'] and r['others'], f'realistic Mixamo foot soldiers, the Commander, horses and deer use animated models {r}')
-        check(r['nature'] == 6, f'photo-scanned rocks, stumps and logs loaded {r}')
-        page.wait_for_timeout(1500); page.screenshot(path=str(OUT / 'animated.png'))
-        check(not err_box(page) and not errors, 'animated: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
-
-        print('Town props, cliffs and ground photos')
-        page, errors = open_game(p, base + 'index.html', 'play=skirmish,1&map=highland', **desk)
-        r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, N = (await import(new URL('src/nature.js', location.href).href)).NAT, A = (await import(new URL('src/assets.js', location.href).href)).A;
-          const h = g.blds.find(b => b.team === 0 && b.type === 'hall'), built = [];
-          for (const t of ['store', 'farm', 'lumber', 'barracks', 'gate']) search: for (let dz = -12; dz <= 12; dz += 2) for (let dx = -12; dx <= 12; dx += 2) if (g.canPlace(t, h.cx + dx, h.cz + dz)) { g.placeBuilding(0, t, h.cx + dx, h.cz + dz, true); built.push(t); break search; }
-          a.clutter.sync(g);
-          const FU = await import(new URL('src/furnish.js', location.href).href), room = {}; for (const civ of ['franks', 'romans', 'chinese', 'norse', 'mongols']) for (const kind of Object.keys((await import(new URL('src/rooms.js', location.href).href)).ENTERABLE)) { const K = new FU.Kit(7), it = FU.sizeOf(kind, civ); for (const _ of FU.furnish(K, kind, civ, 0x2f6fd8, it)); room[kind + ' ' + civ] = [(K.shell.i.length + K.things.i.length) / 3 | 0, K.lights.length]; }
-          return { built: built.length, props: Object.keys(N.props || {}).length, cliffs: Object.keys(N.cliffs || {}).length, sets: [...a.clutter.sets.keys()], yards: a.clutter.yards.size, fires: a.clutter.fires.length,
-            tex: !!(A.leaves && A.furrows && A.cobble), room, outcrops: a.scene.children.filter(o => o.isInstancedMesh && [N.cliffs?.face?.[0].mat, N.cliffs?.cliff?.[0].mat].includes(o.material)).reduce((n, o) => n + o.instanceMatrix.count, 0) }; }""")
-        check(r['props'] >= 9 and r['cliffs'] == 3 and r['tex'], f'photo props, cliffs and ground textures loaded {r}')
-        check(r['built'] == 5 and all(k in r['sets'] for k in ['barrel', 'crate', 'bucket', 'firepit', 'stump', 'hatchet', 'shield', 'furrow', 'leaf']) and r['yards'] >= 1 and r['fires'] >= 1, 'buildings get barrels, a camp fire, chopping block, gate door, ploughed field and a cobbled yard')
-        check(len(r['room']) == 65 and all(3000 < t < 32000 and n > 2 for t, n in r['room'].values()) and r['outcrops'] > 20, 'every people has its own 13 lit and furnished rooms, and rock outcrops line the mountain ridge')
-        page.wait_for_timeout(1200); page.screenshot(path=str(OUT / 'props.png'))
-        check(not err_box(page) and not errors, 'props: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
-
-        print('Hero view: attacking animals in 3rd and 1st person')
-        for hero in ('hero', 'wizard'):
-            page, errors = open_game(p, base + 'index.html' + ('?wizard' if hero == 'wizard' else ''), 'play=skirmish,1', **desk)
-            r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, W = await import(new URL('src/world.js', location.href).href), h = g.hero, out = { hero: h.type };
-              document.getElementById('bLead').click();
-              for (const first of [false, true]) { const c = W.animals.filter(x => x.farm && x.alive && x.hp > 0).sort((p, q) => q.hp - p.hp)[0], hp = c.hp, d = h.d.ranged ? 5 : 2.3; for (const o of W.animals) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 14) o.z += o.z > 128 ? -30 : 30; // (one that strays into the line would be the target)
-                let aimed = 0; for (let k = 0; k < 6 && c.hp > 0; k++) { h.x = c.x - d; h.z = c.z; h.cd = 0; a.pov.yaw = Math.PI / 2; a.pov.pitch = -.15; a.pov.setFirst(first); a.pov.update(.016); if (a.pov.target === c) aimed++; a.pov.strike(); for (let i = 0; i < 30; i++) { g.update(.05); a.pov.update(.05); } }
-                out[first ? 'first' : 'third'] = { aimed, hp, after: c.hp, held: a.pov.heldKind, plate: !document.getElementById('pvtgt').classList.contains('hide') || c.hp <= 0 }; }
-              return out; }""")
-            print('   ', r)
-            check(r['hero'] == hero and r['third']['aimed'] > 0 and r['third']['after'] < r['third']['hp'], f'{hero}: blows land on a farm animal in 3rd person')
-            check(r['first']['aimed'] > 0 and r['first']['after'] < r['first']['hp'] and r['first']['held'] in ('kingsword', 'archstaff') and not r['third']['held'], f'{hero}: and in 1st person, with the weapon in view')
-            page.wait_for_timeout(600); page.screenshot(path=str(OUT / f'pov_{hero}.png'))
-            check(not err_box(page) and not errors, f'{hero} view: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-            page.context.browser.close()
-        print('Bigger buildings and spells that mark the ground')
-        page, errors = open_game(p, base + 'index.html?wizard', 'play=skirmish,1', **desk)
-        r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds.find(b => b.team === 0 && b.type === 'hall'), out = { hall: hall.size, built: [] };
-          for (const t of ['house', 'barracks', 'farm']) search: for (let rr = 6; rr <= 22; rr += 2) for (let dz = -rr; dz <= rr; dz += 2) for (let dx = -rr; dx <= rr; dx += 2) if (g.canPlace(t, hall.cx + dx, hall.cz + dz)) { const b = g.placeBuilding(0, t, hall.cx + dx, hall.cz + dz, true); out.built.push(t); if (t === 'house') { b.mesh.updateMatrixWorld(true); const box = new (await import('three')).Box3().setFromObject(b.mesh); out.houseH = +(box.max.y - box.min.y).toFixed(1); out.houseW = +(box.max.x - box.min.x).toFixed(1); } break search; }
-          a.clutter.sync(g); a.pov.unit || document.getElementById('bLead').click(); a.pov.enterRoom(hall); out.room = !!a.pov.room && a.pov.room.it.W; a.pov.exitRoom(true);
-          h.x += 14; h.z -= 14; h.hp = h.maxHp = 99999; h.yaw = a.pov.yaw = Math.PI / 2; const foes = [0, 1, 2].map(i => g.spawnUnit(1, 'sword', h.x + 6 + i, h.z)), ally = g.spawnUnit(0, 'sword', h.x + 7, h.z + .6);
-          for (const e of foes) { e.hp = e.maxHp = 5000; e.stunT = 1e9; } ally.hp = ally.maxHp = 5000; g.setTask(ally, { type: 'idle' }); for (let i = 0; i < 3; i++) g.update(.05); ally.x = h.x + 7; ally.z = h.z + .6;
-          out.cast = g.useAbility(h, 'fireball'); let n = 0; while ((h.cast || g.shots.length) && n++ < 200) g.update(.05); const after = foes.map(e => e.hp); out.fire = (g.zones || []).map(z => z.kind).join();
-          for (let i = 0; i < 40; i++) { g.update(.05); a.fx.update(.05); ally.x = h.x + 7; ally.z = h.z + .6; } out.burned = foes.some((e, i) => e.hp < after[i]); out.allyLost = 5000 - ally.hp; out.marks = a.fx.zones.length;
-          h.x += 5; g.useAbility(h, 'frost'); for (let i = 0; i < 26; i++) { g.update(.05); a.fx.update(.05); } out.ice = g.zones.some(z => z.kind === 'ice'); out.slowed = foes.some(e => e.chillT > g.time); return out; }""")
-        print('   ', r)
-        check(r['hall'] == 8 and len(r['built']) == 3 and r['houseH'] > 3 and r['houseW'] > 4 and r['room'] > 5, 'buildings tower over people: a House is over 3 m tall and 4 m wide, the Town Hall room is roomy')
-        check(r['cast'] and r['fire'] == 'fire' and r['burned'] and r['allyLost'] == 0 and r['marks'] >= 1, 'Fireball leaves the ground burning: enemies keep burning, allies are unharmed')
-        check(r['ice'] and r['slowed'], 'Frost Nova leaves ice that slows enemies')
-        page.wait_for_timeout(800); page.screenshot(path=str(OUT / 'spells.png'))
-        check(not err_box(page) and not errors, 'buildings and spells: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
-        print('Hero view: troop orders and blocking')
-        page, errors = open_game(p, base + 'index.html', 'play=battle,1', viewport={'width': 740, 'height': 360})
-        r = page.evaluate("""() => { const a = window.bannerfall, g = a.game, p = a.pov, h = g.hero || g.units.find(u => u.team === 0 && u.d.hero), out = {};
-          document.getElementById('bLead').click(); const cnt = t => g.units.filter(u => u.team === 0 && u.task.type === t).length;
-          for (const w of ['near', 'all', 'arch', 'foot', 'cav']) out[w] = p.troops(w).length;
-          p.update(.05); document.getElementById('bOrders').click(); out.open = !document.getElementById('povord').classList.contains('hide');
-          out.small = [...document.querySelectorAll('#povord .btn, #bOrders, #bBlock')].filter(b => b.offsetWidth < 44 || b.offsetHeight < 44).length;
-          const R = document.getElementById('povord').getBoundingClientRect(); out.fits = R.left >= 0 && R.right <= innerWidth && R.top >= 0 && R.bottom <= innerHeight;
-          document.querySelector('[data-who=all]').click(); document.querySelector('[data-ord=follow]').click(); out.follow = cnt('follow'); out.closed = document.getElementById('povord').classList.contains('hide');
-          p.who = 'arch'; p.order('hold'); out.held = out.follow - cnt('follow'); p.order('guard'); out.guard = cnt('follow');
-          p.who = 'cav'; p.order('charge'); out.charge = cnt('amove'); const e = g.units.find(u => u.team === 1); p.target = e; p.who = 'foot'; p.order('attack'); out.attack = cnt('attack');
-          h.yaw = Math.atan2(e.x - h.x, e.z - h.z); h.blocking = true; let hp = h.hp; g.damage(h, 50, e); out.blocked = hp - h.hp; h.blocking = false; hp = h.hp; g.damage(h, 50, e); out.open2 = hp - h.hp; return out; }""")
-        print('   ', r)
-        check(r['open'] and r['closed'] and r['fits'] and r['small'] == 0, 'Orders panel opens, fits the screen, has finger-sized buttons and closes after an order')
-        check(r['follow'] == r['all'] > 0 and r['held'] == r['arch'] > 0 and r['guard'] == r['follow'] and r['charge'] == r['cav'] > 0 and r['attack'] == r['foot'] > 0, 'orders reach the chosen troops: all follow, archers hold then protect, riders charge, foot soldiers attack the target')
-        check(0 < r['blocked'] < r['open2'] * .5, 'blocking turns most of a blow from the front')
-        check(not err_box(page) and not errors, 'orders: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
-        print('Great moments: the opening, a new age, a wave, men behind a house, the last look')
-        page, errors = open_game(p, base + 'index.html', 'play=survival,1,franks,romans', viewport={'width': 740, 'height': 360})
-        r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, M = a.moments, R = a.rts, w = ms => new Promise(r => setTimeout(r, ms)), out = {}, box = document.getElementById('moment');
-          const till = async (f, ms = 9000) => { for (let t = 0; t < ms && !f(); t += 60) await w(60); return !!f(); }; M.clear(); R.dist = R.distT = 30; R.pitch = .92;
-          M.begin('Franks against Romans', {}); out.title = await till(() => M.now && box.textContent.includes('against')); await till(() => R.pitch < .91 && R.dist > 32); out.high = R.distT > 31; out.home = await till(() => !M.fly); out.at = [R.distT, R.pitch];
-          M.begin('Again', {}); await till(() => M.fly?.dist); dispatchEvent(new PointerEvent('pointerdown')); out.touch = !M.fly && R.distT === 30; M.clear();
-          out.free = getComputedStyle(box).pointerEvents === 'none'; g.time = Math.max(1, g.time); g.applyTech(0, 'kingdom'); out.age = await till(() => /Iron Age/.test(box.textContent) && /Siege Workshop/.test(box.textContent)); M.clear();
-          a.ai.nextWave = g.time; for (let i = 0; i < 60 && !a.ai.wave; i++) { g.update(.05); a.ai.update(.05); } out.wave = await till(() => /Wave 1 of 10/.test(box.textContent)); out.bar = await till(() => /Wave 1 of 10/.test(document.getElementById('battlebar').textContent));
-          const G = [...a.figures.batches.values()].flatMap(b => b.ghosts || []); out.ghosts = G.some(m => m.visible && m.count > 0); a.settings.xray = false; await w(300); out.off = !G.some(m => m.visible); a.settings.xray = true;
-          const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); g.damage(h, 1e9, g.units.find(u => u.team === 1)); out.look = await till(() => a.story.on); out.words = document.querySelector('#story .scap').textContent; out.plain = !!document.querySelector('#story .plain');
-          out.end = await till(() => document.getElementById('end').offsetParent !== null || !document.getElementById('end').classList.contains('hide')); out.done = !a.story.on; return out; }""")
-        print('   ', r)
-        check(r['title'] and r['high'] and r['home'] and r['at'] == [30, .92] and r['touch'] and r['free'], 'a match opens with its title while the camera glides down; a touch ends that at once')
-        check(r['age'] and r['wave'] and r['bar'], 'a new age and the next wave are told in big letters, and Survival counts its waves')
-        check(r['ghosts'] and r['off'], 'soldiers behind trees and houses show through, and Settings can switch that off')
-        check(r['look'] and r['plain'] and 'Defeat' in r['words'] and r['end'] and r['done'], 'a match ends with a last look before the results')
-        check(not err_box(page) and not errors, 'moments: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
-        print('Campaign: all twelve missions')
-        L = re.findall(r"^  (\w+): \['\w+', '[^']+'\],$", (ROOT / 'src/lines.js').read_text(), re.M); V = json.loads((ROOT / 'assets/voices/voices.json').read_text()).get('story', {})
-        check(len(L) > 40 and all(k in V and (ROOT / f'assets/voices/story_{k}.m4a').exists() for k in L), 'every line of the story has its recording (else: tools/voices.py --story)')
-        page, errors = open_game(p, base + 'index.html')
-        MIS = ['riverlands', 'riverlands', 'forest', 'sea', 'highland', 'riverlands', 'forest', 'riverlands', 'forest', 'riverlands', 'forest', 'highland']  # (from the eighth on: the Skyborn)
-        for i, mp in enumerate(MIS):
-            page.evaluate("m => localStorage.setItem('bf.map', m)", mp)
-            page.goto(base + f'index.html?m={i}#mission={i},franks')
-            for _ in range(90):
-                try:
-                    if page.evaluate('!!window.bannerfall?.game?.mission && !document.getElementById("loading")'): break
-                except Exception: pass
-                time.sleep(1.5)
-            s = page.evaluate("""async () => { const S = bannerfall.story, w = ms => new Promise(r => setTimeout(r, ms)), B = [...document.querySelectorAll('button')].find(b => /^Begin/.test(b.textContent.trim()) && b.offsetParent); B?.click(); await w(700);
-              const out = { on: S.on, n: S.list?.length || 0, cine: document.body.classList.contains('cine'), words: document.querySelector('#story p').textContent.length, big: document.querySelector('#story .btn').getBoundingClientRect().height >= 44, was: S.was?.x, foe: bannerfall.game.units.filter(u => u.d.boss).map(u => u.type).join() }; document.querySelector('#story').click(); await w(600); out.next = S.i; document.querySelector('#story .btn').click(); await w(200);
-              out.off = !S.on && !document.body.classList.contains('cine') && Math.abs(bannerfall.rts.focus.x - out.was) < 1; out.seen = localStorage.getItem('bf.scenes'); return out; }""")
-            check(s['on'] and s['cine'] and s['n'] >= 2 and s['words'] > 9 and s['big'] and s['next'] == 1 and s['off'] and str(i) in (s['seen'] or ''), f"mission {i + 1} opens with a scene; a tap goes on, Skip ends it {s}")
-            r = page.evaluate("""(i) => { const a = window.bannerfall, g = a.game, m = g.mission, out = { name: m.name, map: a.world?.MAP?.id, goals: m.goals.length };
-              const step = n => { for (let k = 0; k < n; k++) { g.update(.05); a.ai.update(.05); a.pov.unit && a.pov.update(.05); } }; step(40);
-              if (i === 2) { document.getElementById('bLead').click(); step(20); a.pov.order('follow'); step(20); out.led = !!g.ms.led; out.ord = !!g.ms.ord; out.boss = !!g.ms.boss?.alive; g.useAbility(g.hero, 'spin'); step(20); out.abil = !!g.ms.abil; }
-              if (i === 3) { out.fleet = g.ms.fleet.length; out.hold = g.ms.hold.length; out.afloat = g.ms.fleet.every(u => u.alive); }
-              if (i === 5) { g.applyTech(0, 'castleage'); let s = null; const h = g.blds.find(b => b.team === 0 && b.type === 'hall');
-                for (let r = 8; r < 40 && !s; r++) for (let k = 0; k < 32 && !s; k++) { const x = Math.round(h.x + Math.cos(k / 32 * 6.283) * r), z = Math.round(h.z + Math.sin(k / 32 * 6.283) * r); if (g.canPlace('castle', x, z)) s = [x, z]; }
-                const c = g.placeBuilding(0, 'castle', s[0], s[1], true); out.train = g.train(c, 'guard'); step(700); out.held = g.ms.held | 0; out.wave = g.ms.wave; out.guards = g.ms.guards; }
-              if (i > 6) { out.civs = g.civKeys.join(); out.models = !g.blds.some(b => b.d.sky && !b.mesh); const K = b => g.kill(b), near = (o, d) => { g.hero.x = o.x + d; g.hero.z = o.z + d; }; step(i === 7 || i === 11 ? 3700 : i === 8 ? 1500 : 60); out.pods = (g.ms.pods || []).length;
-                if (i === 7) { g.ms.cells.forEach(K); step(200); out.dark = g.ms.dark && g.ms.guns.every(b => b.atkCd > 1); }
-                if (i === 8) out.night = g.cycle && g.env.tod / 600 > .73;
-                if (i === 10) { for (const o of g.ms.lost) { for (const u of o.men) if (u.alive) K(u); near(o.b, 4); step(4); } out.crews = g.ms.lost.every(o => o.found && o.L.every(u => !u.boarded)); g.useAbility(g.hero, 'strike', g.ms.boss); }
-                if (i === 11) out.friends = g.units.filter(u => u.team === 0 && u.d.sky).length; }
-              step(1200); out.t = g.time | 0; out.done = m.goals.map(x => !!x.done(g)); out.over = g.over || null; return out; }""", i)
-            print('   ', r)
-            check(r['goals'] >= 2 and r['t'] >= 60, f"mission {i + 1} ({r['name']}) loads and plays for a minute")
-            if i in (2, 6, 10, 11): check(s['foe'] == {2: 'chief', 6: 'warlord', 10: 'blackknight', 11: 'admiral'}[i], f"mission {i + 1}: the villain is there in person ({s['foe']})")
-            if i == 2:
-                w = page.evaluate("""async () => { const g = bannerfall.game, w = ms => new Promise(r => setTimeout(r, ms)); if (bannerfall.mode === 'pov') bannerfall.exitPOV(); g.over = 'win'; g.onEnd('win'); await w(2600); const on = bannerfall.story.on; let t = 0; while (document.getElementById('end').classList.contains('hide') && t++ < 60) await w(200); return [on, !document.getElementById('end').classList.contains('hide'), bannerfall.story.on]; }"""); check(w == [True, True, False], f'a win ends with a last look, then the results {w}')
-            if i == 2: check(r['led'] and r['ord'] and r['abil'] and r['boss'], 'hero mission: Lead, Orders and a special attack tick off their goals')
-            if i == 3: check(r['fleet'] == 2 and r['hold'] == 1 and r['afloat'], 'pirate mission: galleys afloat and a lookout on the island')
-            if i == 5: check(r['train'] == 'ok' and r['held'] > 20 and r['wave'] >= 1 and r['guards'] >= 1, 'castle mission: the Castle trains Royal Guards and the hold timer runs')
-            if i > 6: check('skyborn' in r['civs'] and r['models'] and (i not in (7, 8, 11) or r['pods']), 'Skyfall mission: the Skyborn are there, and pods fall')
-            if i == 7: check(r['dark'], 'Falling Stars: without Reactors the guns are silent')
-            if i == 8: check(r['night'], 'The Long Night: it is night')
-            if i == 10: check(r['crews'], 'The Lost Crews: whoever is found steps out')
-            if i == 11: check(r['friends'] >= 7, f"Two Worlds: friends from the stars come down ({r['friends']})")
-        errors = [e for e in errors if 'load texture blob' not in e]  # (going on to the next mission cuts off pictures that were still loading)
-        check(not err_box(page) and not errors, 'campaign: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
-        saved_games(p, base)
-        print('God mode')
-        page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
-        r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, A = await import(new URL('src/anim.js', location.href).href); await A.loadLazy();
-          const h = g.blds.find(b => b.type === 'hall' && b.team === 0); g.cheat(0, 'res', true); g.cheat(0, 'build', true); g.cheatAge(0);
-          const kinds = ['dragon', 'troll', 'demon', 'skeleton', 'warwagon', 'battlecar', 'ironclad'], n = kinds.map((t, i) => g.cheatSpawn(0, t, h.x + 5 + i * 2, h.z - 6, 1));
-          g.cheatSpawn(1, 'knight', h.x + 18, h.z + 8, 2); const foes = g.units.filter(u => u.team === 1 && u.type === 'knight' && u.task.type === 'amove').length;
-          const e = g.blds.find(b => b.type === 'hall' && b.team === 1); for (const u of g.units) if (u.team === 0 && u.d.god) g.command([u], e, e.x, e.z);
-          for (let i = 0; i < 300; i++) { g.update(.05); a.ai.update(.05); if (i % 10 === 0) g.syncVisuals(.05, -1); }
-          return { foes, on: g.god.on, spawned: n.reduce((s, x) => s + x, 0), res: g.T[0].w, age: g.T[0].age, dragon: !!g.units.find(u => u.type === 'dragon')?.batch.anim, iron: !!g.units.find(u => u.type === 'ironclad')?.batch.anim, btn: !document.getElementById('bGod').classList.contains('hide') }; }""")
-        check(r['on'] and r['spawned'] == 7 and r['foes'] == 2 and r['res'] > 50000 and r['age'] >= 1 and r['dragon'] and r['iron'] and r['btn'], f'God mode: cheats work, dragon and monsters summon and fight {r}')
-        page.wait_for_timeout(1000); page.screenshot(path=str(OUT / 'godmode.png'))
-        check(not err_box(page) and not errors, 'god mode: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
-
-        for star in (False, True):
-            print('Online play (two tabs, same-computer test link)' + (', the guest leads the Skyborn' if star else ''))
-            H, herr = open_game(p, base + 'index.html?loop=1', '', viewport={'width': 1000, 'height': 600})
-            G = H.context.new_page(); gerr = []; G.on('pageerror', lambda e: gerr.append(str(e))); G.bring_to_front(); G.goto(base + 'index.html?loop=1')
-            for _ in range(320):  # two tabs share one software renderer here and the big maps take a while to build
-                if G.evaluate('!!window.bannerfall && !document.getElementById("loading")'): break
-                time.sleep(1.5)
-            state = lambda pg: pg.evaluate("() => ({ url: location.href.slice(-30), loading: !!document.getElementById('loading'), online: !!document.getElementById('hOnline'), game: !!window.bannerfall })")
-            print('   host', state(H), 'guest', state(G), herr[:2], gerr[:2])
-            tap = lambda pg, sel: pg.evaluate(f"document.querySelector('{sel}').click()")  # plain DOM clicks: Playwright's 'stable' wait hangs with two tabs on one software renderer
-            if star: G.evaluate('() => { bannerfall.cfg.osky = true; }')
-            tap(H, '#hOnline'); tap(G, '#hOnline')  # a page in the background tab never looks 'stable' to Playwright
-            H.bring_to_front()
-            tap(H, '#bHost'); code = None
+        if my_turn():
+            print('Walk into a building, mount up, board a ship, archers aim')
+            page, errors = open_game(p, base, 'play=skirmish,1,franks,norse', **desk)
+            page.click('#bLead'); page.wait_for_timeout(300)
+            page.evaluate("""() => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds[0], pov = a.pov;
+              h.x = hall.x; h.z = hall.z + hall.size / 2 + 1.6; pov.yaw = Math.PI; pov.snap = true; }""")  # at the door, facing it
+            page.keyboard.down('KeyW')
+            for _ in range(80):  # wait for it (slow software rendering) rather than a fixed time
+                page.wait_for_timeout(300)
+                if page.evaluate('!!window.bannerfall.pov.room'): break
+            page.keyboard.up('KeyW')
+            check(page.evaluate('!!window.bannerfall.pov.room'), 'walking through the door takes the Commander inside (no button)')
+            page.screenshot(path=str(OUT / 'inside-hall.png'))
+            page.evaluate("() => { const pov = window.bannerfall.pov; pov.yaw = pov.room.ry; }")  # turn back to the door
+            page.keyboard.down('KeyW')
             for _ in range(40):
-                time.sleep(.5); mm = re.search(r'Your code: ([A-Z0-9]{5})', H.inner_text('#onlineMsg'))
-                if mm: code = mm.group(1); break
-            check(bool(code), f'host gets a join code {code}')
-            G.bring_to_front(); G.evaluate('c => { const e = document.querySelector("#joinCode"); e.value = c; e.dispatchEvent(new Event("input", { bubbles: true })); }', code or ''); tap(G, '#bJoin')
-            for _ in range(180):  # up to 90 s: both tabs share one software renderer, and the host builds the whole game first
-                time.sleep(.5)
-                if G.evaluate('() => !!bannerfall.game && bannerfall.game.units.length > 0'): break
-            r = G.evaluate("() => { const g = bannerfall.game; return { mine: g.units.filter(u => u.team === 0).length, blds: g.blds.length } }")
-            check(r['mine'] >= 2 and r['blds'] >= 2, f'guest sees the battlefield {r}')  # 1 villager + Commander
-            if star:  # his ship comes down first
-                check(G.evaluate("() => bannerfall.game.civKeys.join()").startswith('skyborn'), 'the guest has the Skyborn')
-                for _ in range(120):
-                    if G.evaluate("() => bannerfall.game.blds.some(b => b.type === 'hall' && b.team === 0 && b.built)"): break
-                    time.sleep(.5)
-                check(G.evaluate("() => bannerfall.game.units.filter(u => u.team === 0 && !u.boarded).length") >= 2, 'his ship has landed, and robot and Captain are out')
-            G.evaluate("() => { const a = bannerfall, g = a.game, p = g.units.find(u => u.team === 0 && u.type === 'peasant'); window._p = p.id; a.select([p]); const t = g.nearestRes(p.x, p.z, g.civ[0].sky ? 'g' : 'w', 60); a.order(t, t.x, t.z); }")
-            time.sleep(3); pid = G.evaluate('window._p')
-            check(H.evaluate(f"() => bannerfall.game.units.find(u => u.id === {pid})?.task.type") == 'gather', "guest's orders are carried out on the host")
-            if not star:  # the guest's numbered group is still his after the host's page has been loaded anew
-                G.evaluate("() => { const a = bannerfall; a.select(a.game.units.filter(u => u.team === 0)); a.groups.keep(2); }"); mine = "() => bannerfall.groups.of(2).map(u => u.type + u.id).sort().join()"
-                was = G.evaluate(mine); time.sleep(1); H.bring_to_front(); H.reload()
-                for _ in range(120):
-                    time.sleep(.5)
+                page.wait_for_timeout(300)
+                if page.evaluate('!window.bannerfall.pov.room'): break
+            page.keyboard.up('KeyW')
+            check(page.evaluate('!window.bannerfall.pov.room'), 'walking back out of the door leaves the building')
+            page.evaluate("""() => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds[0], pov = a.pov;
+              h.x = hall.x + hall.size / 2 + 1.2; h.z = hall.z; pov.yaw = -Math.PI / 2; pov.snap = true; }""")  # beside a wall
+            page.keyboard.down('KeyW'); page.wait_for_timeout(2500); page.keyboard.up('KeyW')
+            check(page.evaluate('!window.bannerfall.pov.room'), 'brushing along a wall does not pull you inside')
+            page.wait_for_function("window.bannerfall.pov.action()?.label === 'Go inside' && !document.getElementById('bAct').classList.contains('hide')", timeout=60000)
+            page.click('#bAct'); page.wait_for_timeout(500)
+            check(page.evaluate('!!window.bannerfall.pov.room'), 'the Go inside button takes you in from any side')
+            page.evaluate("() => window.bannerfall.pov.room && window.bannerfall.pov.exitRoom(true)")
+            page.click('#bMount'); page.wait_for_timeout(600)
+            check(page.evaluate("window.bannerfall.pov.unit.type") == 'herohorse', 'Commander mounts his horse')
+            page.screenshot(path=str(OUT / 'mounted.png'))
+            r = page.evaluate("""() => { const a = window.bannerfall, g = a.game, pov = a.pov, h = pov.unit;
+              let best = null; for (let z = 20; z < 236; z++) for (let x = 20; x < 236; x++) { const w = g.walkFor({ d: { ship: 1 } }); if (w(x, z) && !w(x + 3, z) && g.walkFor(h)(x + 3, z)) { best = [x, z]; break; } if (best) break; }
+              const sh = g.spawnUnit(0, 'warship', best[0] + .5, best[1] + .5); h.x = best[0] + 3.5; h.z = best[1] + .5; pov.update(.05); const act = pov.action();
+              return { act: act && act.label, ship: sh.id }; }""")
+            check(r['act'] == 'Board', f'Act button offers to board a nearby ship {r}')
+            page.click('#bAct'); page.wait_for_timeout(300)
+            page.keyboard.down('KeyW'); page.wait_for_timeout(1500); page.keyboard.up('KeyW')
+            r = page.evaluate("() => { const u = window.bannerfall.pov.unit; return { on: !!u.onShip, speed: u.onShip && u.onShip.speedNow }; }")
+            check(r['on'], f'Commander is aboard and can sail {r}')
+            page.screenshot(path=str(OUT / 'sailing.png'))
+            page.click('#bExit'); page.wait_for_timeout(300)
+            check(page.evaluate('!window.bannerfall.pov.unit && !window.bannerfall.game.hero.onShip'), 'leaving the view steps him off the ship')
+            r = page.evaluate("""() => { const a = window.bannerfall, g = a.game; const ar = g.spawnUnit(0, 'archer', 60, 80), e = g.spawnUnit(1, 'sword', 60, 86);
+              g.attack(ar, e); for (let i = 0; i < 30; i++) { g.update(.05); g.syncVisuals(.05, -1); } return { aim: ar.aimK }; }""")
+            check(r['aim'] > .8, f'archers raise their bows to aim when engaging {r}')
+            check(not err_box(page) and not errors, 'features: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
+
+        if my_turn():
+            print('Animated soldiers')
+            page, errors = open_game(p, base + 'index.html?anim=1', 'play=battle,1', **desk)
+            r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game; const A = await import(new URL('src/anim.js', location.href).href), N = await import(new URL('src/nature.js', location.href).href);
+              for (let i = 0; i < 1600 && !g.over; i++) { g.update(.05); a.ai.update(.05); if (i % 10 === 0) g.syncVisuals(.05, -1); }
+              const sw = g.units.find(u => u.type === 'sword'); return { on: A.ANIM.on, clips: Object.keys(A.ANIM.rigs.paladin?.table || {}).length, animated: ['sword', 'spear', 'archer', 'hero', 'legion', 'crossbow'].every(t => { const u = g.units.find(u => u.type === t); return !u || u.batch.anim; }) && !!sw?.batch.anim, others: !!(A.ANIM.rigs.horse && A.ANIM.rigs.deer), nature: N.NAT.ok && N.NAT.rocks.length, t: g.time | 0 }; }""")
+            check(r['on'] and r['clips'] >= 5 and r['animated'] and r['others'], f'realistic Mixamo foot soldiers, the Commander, horses and deer use animated models {r}')
+            check(r['nature'] == 6, f'photo-scanned rocks, stumps and logs loaded {r}')
+            page.wait_for_timeout(1500); page.screenshot(path=str(OUT / 'animated.png'))
+            check(not err_box(page) and not errors, 'animated: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
+
+        if my_turn():
+            print('Town props, cliffs and ground photos')
+            page, errors = open_game(p, base + 'index.html', 'play=skirmish,1&map=highland', **desk)
+            r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, N = (await import(new URL('src/nature.js', location.href).href)).NAT, A = (await import(new URL('src/assets.js', location.href).href)).A;
+              const h = g.blds.find(b => b.team === 0 && b.type === 'hall'), built = [];
+              for (const t of ['store', 'farm', 'lumber', 'barracks', 'gate']) search: for (let dz = -12; dz <= 12; dz += 2) for (let dx = -12; dx <= 12; dx += 2) if (g.canPlace(t, h.cx + dx, h.cz + dz)) { g.placeBuilding(0, t, h.cx + dx, h.cz + dz, true); built.push(t); break search; }
+              a.clutter.sync(g);
+              const FU = await import(new URL('src/furnish.js', location.href).href), room = {}; for (const civ of ['franks', 'romans', 'chinese', 'norse', 'mongols']) for (const kind of Object.keys((await import(new URL('src/rooms.js', location.href).href)).ENTERABLE)) { const K = new FU.Kit(7), it = FU.sizeOf(kind, civ); for (const _ of FU.furnish(K, kind, civ, 0x2f6fd8, it)); room[kind + ' ' + civ] = [(K.shell.i.length + K.things.i.length) / 3 | 0, K.lights.length]; }
+              return { built: built.length, props: Object.keys(N.props || {}).length, cliffs: Object.keys(N.cliffs || {}).length, sets: [...a.clutter.sets.keys()], yards: a.clutter.yards.size, fires: a.clutter.fires.length,
+                tex: !!(A.leaves && A.furrows && A.cobble), room, outcrops: a.scene.children.filter(o => o.isInstancedMesh && [N.cliffs?.face?.[0].mat, N.cliffs?.cliff?.[0].mat].includes(o.material)).reduce((n, o) => n + o.instanceMatrix.count, 0) }; }""")
+            check(r['props'] >= 9 and r['cliffs'] == 3 and r['tex'], f'photo props, cliffs and ground textures loaded {r}')
+            check(r['built'] == 5 and all(k in r['sets'] for k in ['barrel', 'crate', 'bucket', 'firepit', 'stump', 'hatchet', 'shield', 'furrow', 'leaf']) and r['yards'] >= 1 and r['fires'] >= 1, 'buildings get barrels, a camp fire, chopping block, gate door, ploughed field and a cobbled yard')
+            check(len(r['room']) == 65 and all(3000 < t < 32000 and n > 2 for t, n in r['room'].values()) and r['outcrops'] > 20, 'every people has its own 13 lit and furnished rooms, and rock outcrops line the mountain ridge')
+            page.wait_for_timeout(1200); page.screenshot(path=str(OUT / 'props.png'))
+            check(not err_box(page) and not errors, 'props: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
+
+        if my_turn():
+            print('Hero view: attacking animals in 3rd and 1st person')
+            for hero in ('hero', 'wizard'):
+                page, errors = open_game(p, base + 'index.html' + ('?wizard' if hero == 'wizard' else ''), 'play=skirmish,1', **desk)
+                r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, W = await import(new URL('src/world.js', location.href).href), h = g.hero, out = { hero: h.type };
+                  document.getElementById('bLead').click();
+                  for (const first of [false, true]) { const c = W.animals.filter(x => x.farm && x.alive && x.hp > 0).sort((p, q) => q.hp - p.hp)[0], hp = c.hp, d = h.d.ranged ? 5 : 2.3; for (const o of W.animals) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 14) o.z += o.z > 128 ? -30 : 30; // (one that strays into the line would be the target)
+                    let aimed = 0; for (let k = 0; k < 6 && c.hp > 0; k++) { h.x = c.x - d; h.z = c.z; h.cd = 0; a.pov.yaw = Math.PI / 2; a.pov.pitch = -.15; a.pov.setFirst(first); a.pov.update(.016); if (a.pov.target === c) aimed++; a.pov.strike(); for (let i = 0; i < 30; i++) { g.update(.05); a.pov.update(.05); } }
+                    out[first ? 'first' : 'third'] = { aimed, hp, after: c.hp, held: a.pov.heldKind, plate: !document.getElementById('pvtgt').classList.contains('hide') || c.hp <= 0 }; }
+                  return out; }""")
+                print('   ', r)
+                check(r['hero'] == hero and r['third']['aimed'] > 0 and r['third']['after'] < r['third']['hp'], f'{hero}: blows land on a farm animal in 3rd person')
+                check(r['first']['aimed'] > 0 and r['first']['after'] < r['first']['hp'] and r['first']['held'] in ('kingsword', 'archstaff') and not r['third']['held'], f'{hero}: and in 1st person, with the weapon in view')
+                page.wait_for_timeout(600); page.screenshot(path=str(OUT / f'pov_{hero}.png'))
+                check(not err_box(page) and not errors, f'{hero} view: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+                page.context.browser.close()
+        if my_turn():
+            print('Bigger buildings and spells that mark the ground')
+            page, errors = open_game(p, base + 'index.html?wizard', 'play=skirmish,1', **desk)
+            r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds.find(b => b.team === 0 && b.type === 'hall'), out = { hall: hall.size, built: [] };
+              for (const t of ['house', 'barracks', 'farm']) search: for (let rr = 6; rr <= 22; rr += 2) for (let dz = -rr; dz <= rr; dz += 2) for (let dx = -rr; dx <= rr; dx += 2) if (g.canPlace(t, hall.cx + dx, hall.cz + dz)) { const b = g.placeBuilding(0, t, hall.cx + dx, hall.cz + dz, true); out.built.push(t); if (t === 'house') { b.mesh.updateMatrixWorld(true); const box = new (await import('three')).Box3().setFromObject(b.mesh); out.houseH = +(box.max.y - box.min.y).toFixed(1); out.houseW = +(box.max.x - box.min.x).toFixed(1); } break search; }
+              a.clutter.sync(g); a.pov.unit || document.getElementById('bLead').click(); a.pov.enterRoom(hall); out.room = !!a.pov.room && a.pov.room.it.W; a.pov.exitRoom(true);
+              h.x += 14; h.z -= 14; h.hp = h.maxHp = 99999; h.yaw = a.pov.yaw = Math.PI / 2; const foes = [0, 1, 2].map(i => g.spawnUnit(1, 'sword', h.x + 6 + i, h.z)), ally = g.spawnUnit(0, 'sword', h.x + 7, h.z + .6);
+              for (const e of foes) { e.hp = e.maxHp = 5000; e.stunT = 1e9; } ally.hp = ally.maxHp = 5000; g.setTask(ally, { type: 'idle' }); for (let i = 0; i < 3; i++) g.update(.05); ally.x = h.x + 7; ally.z = h.z + .6;
+              out.cast = g.useAbility(h, 'fireball'); let n = 0; while ((h.cast || g.shots.length) && n++ < 200) g.update(.05); const after = foes.map(e => e.hp); out.fire = (g.zones || []).map(z => z.kind).join();
+              for (let i = 0; i < 40; i++) { g.update(.05); a.fx.update(.05); ally.x = h.x + 7; ally.z = h.z + .6; } out.burned = foes.some((e, i) => e.hp < after[i]); out.allyLost = 5000 - ally.hp; out.marks = a.fx.zones.length;
+              h.x += 5; g.useAbility(h, 'frost'); for (let i = 0; i < 26; i++) { g.update(.05); a.fx.update(.05); } out.ice = g.zones.some(z => z.kind === 'ice'); out.slowed = foes.some(e => e.chillT > g.time); return out; }""")
+            print('   ', r)
+            check(r['hall'] == 8 and len(r['built']) == 3 and r['houseH'] > 3 and r['houseW'] > 4 and r['room'] > 5, 'buildings tower over people: a House is over 3 m tall and 4 m wide, the Town Hall room is roomy')
+            check(r['cast'] and r['fire'] == 'fire' and r['burned'] and r['allyLost'] == 0 and r['marks'] >= 1, 'Fireball leaves the ground burning: enemies keep burning, allies are unharmed')
+            check(r['ice'] and r['slowed'], 'Frost Nova leaves ice that slows enemies')
+            page.wait_for_timeout(800); page.screenshot(path=str(OUT / 'spells.png'))
+            check(not err_box(page) and not errors, 'buildings and spells: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
+        if my_turn():
+            print('Hero view: troop orders and blocking')
+            page, errors = open_game(p, base + 'index.html', 'play=battle,1', viewport={'width': 740, 'height': 360})
+            r = page.evaluate("""() => { const a = window.bannerfall, g = a.game, p = a.pov, h = g.hero || g.units.find(u => u.team === 0 && u.d.hero), out = {};
+              document.getElementById('bLead').click(); const cnt = t => g.units.filter(u => u.team === 0 && u.task.type === t).length;
+              for (const w of ['near', 'all', 'arch', 'foot', 'cav']) out[w] = p.troops(w).length;
+              p.update(.05); document.getElementById('bOrders').click(); out.open = !document.getElementById('povord').classList.contains('hide');
+              out.small = [...document.querySelectorAll('#povord .btn, #bOrders, #bBlock')].filter(b => b.offsetWidth < 44 || b.offsetHeight < 44).length;
+              const R = document.getElementById('povord').getBoundingClientRect(); out.fits = R.left >= 0 && R.right <= innerWidth && R.top >= 0 && R.bottom <= innerHeight;
+              document.querySelector('[data-who=all]').click(); document.querySelector('[data-ord=follow]').click(); out.follow = cnt('follow'); out.closed = document.getElementById('povord').classList.contains('hide');
+              p.who = 'arch'; p.order('hold'); out.held = out.follow - cnt('follow'); p.order('guard'); out.guard = cnt('follow');
+              p.who = 'cav'; p.order('charge'); out.charge = cnt('amove'); const e = g.units.find(u => u.team === 1); p.target = e; p.who = 'foot'; p.order('attack'); out.attack = cnt('attack');
+              h.yaw = Math.atan2(e.x - h.x, e.z - h.z); h.blocking = true; let hp = h.hp; g.damage(h, 50, e); out.blocked = hp - h.hp; h.blocking = false; hp = h.hp; g.damage(h, 50, e); out.open2 = hp - h.hp; return out; }""")
+            print('   ', r)
+            check(r['open'] and r['closed'] and r['fits'] and r['small'] == 0, 'Orders panel opens, fits the screen, has finger-sized buttons and closes after an order')
+            check(r['follow'] == r['all'] > 0 and r['held'] == r['arch'] > 0 and r['guard'] == r['follow'] and r['charge'] == r['cav'] > 0 and r['attack'] == r['foot'] > 0, 'orders reach the chosen troops: all follow, archers hold then protect, riders charge, foot soldiers attack the target')
+            check(0 < r['blocked'] < r['open2'] * .5, 'blocking turns most of a blow from the front')
+            check(not err_box(page) and not errors, 'orders: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
+        if my_turn():
+            print('Great moments: the opening, a new age, a wave, men behind a house, the last look')
+            page, errors = open_game(p, base + 'index.html', 'play=survival,1,franks,romans', viewport={'width': 740, 'height': 360})
+            r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, M = a.moments, R = a.rts, w = ms => new Promise(r => setTimeout(r, ms)), out = {}, box = document.getElementById('moment');
+              const till = async (f, ms = 9000) => { for (let t = 0; t < ms && !f(); t += 60) await w(60); return !!f(); }; M.clear(); R.dist = R.distT = 30; R.pitch = .92;
+              M.begin('Franks against Romans', {}); out.title = await till(() => M.now && box.textContent.includes('against')); await till(() => R.pitch < .91 && R.dist > 32); out.high = R.distT > 31; out.home = await till(() => !M.fly); out.at = [R.distT, R.pitch];
+              M.begin('Again', {}); await till(() => M.fly?.dist); dispatchEvent(new PointerEvent('pointerdown')); out.touch = !M.fly && R.distT === 30; M.clear();
+              out.free = getComputedStyle(box).pointerEvents === 'none'; g.time = Math.max(1, g.time); g.applyTech(0, 'kingdom'); out.age = await till(() => /Iron Age/.test(box.textContent) && /Siege Workshop/.test(box.textContent)); M.clear();
+              a.ai.nextWave = g.time; for (let i = 0; i < 60 && !a.ai.wave; i++) { g.update(.05); a.ai.update(.05); } out.wave = await till(() => /Wave 1 of 10/.test(box.textContent)); out.bar = await till(() => /Wave 1 of 10/.test(document.getElementById('battlebar').textContent));
+              const G = [...a.figures.batches.values()].flatMap(b => b.ghosts || []); out.ghosts = G.some(m => m.visible && m.count > 0); a.settings.xray = false; await w(300); out.off = !G.some(m => m.visible); a.settings.xray = true;
+              const h = g.blds.find(b => b.team === 0 && b.type === 'hall'); g.damage(h, 1e9, g.units.find(u => u.team === 1)); out.look = await till(() => a.story.on); out.words = document.querySelector('#story .scap').textContent; out.plain = !!document.querySelector('#story .plain');
+              out.end = await till(() => document.getElementById('end').offsetParent !== null || !document.getElementById('end').classList.contains('hide')); out.done = !a.story.on; return out; }""")
+            print('   ', r)
+            check(r['title'] and r['high'] and r['home'] and r['at'] == [30, .92] and r['touch'] and r['free'], 'a match opens with its title while the camera glides down; a touch ends that at once')
+            check(r['age'] and r['wave'] and r['bar'], 'a new age and the next wave are told in big letters, and Survival counts its waves')
+            check(r['ghosts'] and r['off'], 'soldiers behind trees and houses show through, and Settings can switch that off')
+            check(r['look'] and r['plain'] and 'Defeat' in r['words'] and r['end'] and r['done'], 'a match ends with a last look before the results')
+            check(not err_box(page) and not errors, 'moments: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
+        if my_turn():
+            print('Campaign: all twelve missions')
+            L = re.findall(r"^  (\w+): \['\w+', '[^']+'\],$", (ROOT / 'src/lines.js').read_text(), re.M); V = json.loads((ROOT / 'assets/voices/voices.json').read_text()).get('story', {})
+            check(len(L) > 40 and all(k in V and (ROOT / f'assets/voices/story_{k}.m4a').exists() for k in L), 'every line of the story has its recording (else: tools/voices.py --story)')
+            page, errors = open_game(p, base + 'index.html')
+            MIS = ['riverlands', 'riverlands', 'forest', 'sea', 'highland', 'riverlands', 'forest', 'riverlands', 'forest', 'riverlands', 'forest', 'highland']  # (from the eighth on: the Skyborn)
+            for i, mp in enumerate(MIS):
+                page.evaluate("m => localStorage.setItem('bf.map', m)", mp)
+                page.goto(base + f'index.html?m={i}#mission={i},franks')
+                for _ in range(90):
                     try:
-                        if H.evaluate('() => !!window.bannerfall?.game && !document.getElementById("loading")'): break
+                        if page.evaluate('!!window.bannerfall?.game?.mission && !document.getElementById("loading")'): break
                     except Exception: pass
-                G.bring_to_front()
-                for _ in range(80):
-                    time.sleep(.5)
-                    if not G.evaluate('() => !!bannerfall.hold') and G.evaluate(mine): break
-                time.sleep(2); now = G.evaluate(mine); check(was and was == now, f"the guest's group outlives a reload of the host ({was} -> {now})")
-            if not star:  # the guest aims an arrow by hand: the host lets it hit, and the guest sees it fly
-                H.evaluate("() => { const g = bannerfall.game, h = g.blds.find(b => b.team === 1 && b.type === 'hall'), u = g.spawnUnit(1, 'archer', h.x - 12, h.z - 2), e = g.spawnUnit(0, 'sword', h.x - 12, h.z - 10); e.d = { ...e.d, spd: 0, dmg: 0 }; e.hp = e.maxHp = 5000; window._u = u.id; window._e = e; }"); uid, eid = H.evaluate("() => [_u, _e.id]")
+                    time.sleep(1.5)
+                s = page.evaluate("""async () => { const S = bannerfall.story, w = ms => new Promise(r => setTimeout(r, ms)), B = [...document.querySelectorAll('button')].find(b => /^Begin/.test(b.textContent.trim()) && b.offsetParent); B?.click(); await w(700);
+                  const out = { on: S.on, n: S.list?.length || 0, cine: document.body.classList.contains('cine'), words: document.querySelector('#story p').textContent.length, big: document.querySelector('#story .btn').getBoundingClientRect().height >= 44, was: S.was?.x, foe: bannerfall.game.units.filter(u => u.d.boss).map(u => u.type).join() }; document.querySelector('#story').click(); await w(600); out.next = S.i; document.querySelector('#story .btn').click(); await w(200);
+                  out.off = !S.on && !document.body.classList.contains('cine') && Math.abs(bannerfall.rts.focus.x - out.was) < 1; out.seen = localStorage.getItem('bf.scenes'); return out; }""")
+                check(s['on'] and s['cine'] and s['n'] >= 2 and s['words'] > 9 and s['big'] and s['next'] == 1 and s['off'] and str(i) in (s['seen'] or ''), f"mission {i + 1} opens with a scene; a tap goes on, Skip ends it {s}")
+                r = page.evaluate("""(i) => { const a = window.bannerfall, g = a.game, m = g.mission, out = { name: m.name, map: a.world?.MAP?.id, goals: m.goals.length };
+                  const step = n => { for (let k = 0; k < n; k++) { g.update(.05); a.ai.update(.05); a.pov.unit && a.pov.update(.05); } }; step(40);
+                  if (i === 2) { document.getElementById('bLead').click(); step(20); a.pov.order('follow'); step(20); out.led = !!g.ms.led; out.ord = !!g.ms.ord; out.boss = !!g.ms.boss?.alive; g.useAbility(g.hero, 'spin'); step(20); out.abil = !!g.ms.abil; }
+                  if (i === 3) { out.fleet = g.ms.fleet.length; out.hold = g.ms.hold.length; out.afloat = g.ms.fleet.every(u => u.alive); }
+                  if (i === 5) { g.applyTech(0, 'castleage'); let s = null; const h = g.blds.find(b => b.team === 0 && b.type === 'hall');
+                    for (let r = 8; r < 40 && !s; r++) for (let k = 0; k < 32 && !s; k++) { const x = Math.round(h.x + Math.cos(k / 32 * 6.283) * r), z = Math.round(h.z + Math.sin(k / 32 * 6.283) * r); if (g.canPlace('castle', x, z)) s = [x, z]; }
+                    const c = g.placeBuilding(0, 'castle', s[0], s[1], true); out.train = g.train(c, 'guard'); step(700); out.held = g.ms.held | 0; out.wave = g.ms.wave; out.guards = g.ms.guards; }
+                  if (i > 6) { out.civs = g.civKeys.join(); out.models = !g.blds.some(b => b.d.sky && !b.mesh); const K = b => g.kill(b), near = (o, d) => { g.hero.x = o.x + d; g.hero.z = o.z + d; }; step(i === 7 || i === 11 ? 3700 : i === 8 ? 1500 : 60); out.pods = (g.ms.pods || []).length;
+                    if (i === 7) { g.ms.cells.forEach(K); step(200); out.dark = g.ms.dark && g.ms.guns.every(b => b.atkCd > 1); }
+                    if (i === 8) out.night = g.cycle && g.env.tod / 600 > .73;
+                    if (i === 10) { for (const o of g.ms.lost) { for (const u of o.men) if (u.alive) K(u); near(o.b, 4); step(4); } out.crews = g.ms.lost.every(o => o.found && o.L.every(u => !u.boarded)); g.useAbility(g.hero, 'strike', g.ms.boss); }
+                    if (i === 11) out.friends = g.units.filter(u => u.team === 0 && u.d.sky).length; }
+                  step(1200); out.t = g.time | 0; out.done = m.goals.map(x => !!x.done(g)); out.over = g.over || null; return out; }""", i)
+                print('   ', r)
+                check(r['goals'] >= 2 and r['t'] >= 60, f"mission {i + 1} ({r['name']}) loads and plays for a minute")
+                if i in (2, 6, 10, 11): check(s['foe'] == {2: 'chief', 6: 'warlord', 10: 'blackknight', 11: 'admiral'}[i], f"mission {i + 1}: the villain is there in person ({s['foe']})")
+                if i == 2:
+                    w = page.evaluate("""async () => { const g = bannerfall.game, w = ms => new Promise(r => setTimeout(r, ms)); if (bannerfall.mode === 'pov') bannerfall.exitPOV(); g.over = 'win'; g.onEnd('win'); await w(2600); const on = bannerfall.story.on; let t = 0; while (document.getElementById('end').classList.contains('hide') && t++ < 60) await w(200); return [on, !document.getElementById('end').classList.contains('hide'), bannerfall.story.on]; }"""); check(w == [True, True, False], f'a win ends with a last look, then the results {w}')
+                if i == 2: check(r['led'] and r['ord'] and r['abil'] and r['boss'], 'hero mission: Lead, Orders and a special attack tick off their goals')
+                if i == 3: check(r['fleet'] == 2 and r['hold'] == 1 and r['afloat'], 'pirate mission: galleys afloat and a lookout on the island')
+                if i == 5: check(r['train'] == 'ok' and r['held'] > 20 and r['wave'] >= 1 and r['guards'] >= 1, 'castle mission: the Castle trains Royal Guards and the hold timer runs')
+                if i > 6: check('skyborn' in r['civs'] and r['models'] and (i not in (7, 8, 11) or r['pods']), 'Skyfall mission: the Skyborn are there, and pods fall')
+                if i == 7: check(r['dark'], 'Falling Stars: without Reactors the guns are silent')
+                if i == 8: check(r['night'], 'The Long Night: it is night')
+                if i == 10: check(r['crews'], 'The Lost Crews: whoever is found steps out')
+                if i == 11: check(r['friends'] >= 7, f"Two Worlds: friends from the stars come down ({r['friends']})")
+            errors = [e for e in errors if 'load texture blob' not in e]  # (going on to the next mission cuts off pictures that were still loading)
+            check(not err_box(page) and not errors, 'campaign: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
+        if my_turn():
+            saved_games(p, base)
+        if my_turn():
+            print('God mode')
+            page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
+            r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, A = await import(new URL('src/anim.js', location.href).href); await A.loadLazy();
+              const h = g.blds.find(b => b.type === 'hall' && b.team === 0); g.cheat(0, 'res', true); g.cheat(0, 'build', true); g.cheatAge(0);
+              const kinds = ['dragon', 'troll', 'demon', 'skeleton', 'warwagon', 'battlecar', 'ironclad'], n = kinds.map((t, i) => g.cheatSpawn(0, t, h.x + 5 + i * 2, h.z - 6, 1));
+              g.cheatSpawn(1, 'knight', h.x + 18, h.z + 8, 2); const foes = g.units.filter(u => u.team === 1 && u.type === 'knight' && u.task.type === 'amove').length;
+              const e = g.blds.find(b => b.type === 'hall' && b.team === 1); for (const u of g.units) if (u.team === 0 && u.d.god) g.command([u], e, e.x, e.z);
+              for (let i = 0; i < 300; i++) { g.update(.05); a.ai.update(.05); if (i % 10 === 0) g.syncVisuals(.05, -1); }
+              return { foes, on: g.god.on, spawned: n.reduce((s, x) => s + x, 0), res: g.T[0].w, age: g.T[0].age, dragon: !!g.units.find(u => u.type === 'dragon')?.batch.anim, iron: !!g.units.find(u => u.type === 'ironclad')?.batch.anim, btn: !document.getElementById('bGod').classList.contains('hide') }; }""")
+            check(r['on'] and r['spawned'] == 7 and r['foes'] == 2 and r['res'] > 50000 and r['age'] >= 1 and r['dragon'] and r['iron'] and r['btn'], f'God mode: cheats work, dragon and monsters summon and fight {r}')
+            page.wait_for_timeout(1000); page.screenshot(path=str(OUT / 'godmode.png'))
+            check(not err_box(page) and not errors, 'god mode: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
+
+        if my_turn():
+            for star in (False, True):
+                print('Online play (two tabs, same-computer test link)' + (', the guest leads the Skyborn' if star else ''))
+                H, herr = open_game(p, base + 'index.html?loop=1', '', viewport={'width': 1000, 'height': 600})
+                G = H.context.new_page(); gerr = []; G.on('pageerror', lambda e: gerr.append(str(e))); G.bring_to_front(); G.goto(base + 'index.html?loop=1')
+                for _ in range(320):  # two tabs share one software renderer here and the big maps take a while to build
+                    if G.evaluate('!!window.bannerfall && !document.getElementById("loading")'): break
+                    time.sleep(1.5)
+                state = lambda pg: pg.evaluate("() => ({ url: location.href.slice(-30), loading: !!document.getElementById('loading'), online: !!document.getElementById('hOnline'), game: !!window.bannerfall })")
+                print('   host', state(H), 'guest', state(G), herr[:2], gerr[:2])
+                tap = lambda pg, sel: pg.evaluate(f"document.querySelector('{sel}').click()")  # plain DOM clicks: Playwright's 'stable' wait hangs with two tabs on one software renderer
+                if star: G.evaluate('() => { bannerfall.cfg.osky = true; }')
+                tap(H, '#hOnline'); tap(G, '#hOnline')  # a page in the background tab never looks 'stable' to Playwright
+                H.bring_to_front()
+                tap(H, '#bHost'); code = None
                 for _ in range(40):
+                    time.sleep(.5); mm = re.search(r'Your code: ([A-Z0-9]{5})', H.inner_text('#onlineMsg'))
+                    if mm: code = mm.group(1); break
+                check(bool(code), f'host gets a join code {code}')
+                G.bring_to_front(); G.evaluate('c => { const e = document.querySelector("#joinCode"); e.value = c; e.dispatchEvent(new Event("input", { bubbles: true })); }', code or ''); tap(G, '#bJoin')
+                for _ in range(180):  # up to 90 s: both tabs share one software renderer, and the host builds the whole game first
                     time.sleep(.5)
-                    if G.evaluate(f"() => bannerfall.game.units.some(u => u.id === {uid}) && bannerfall.game.units.some(u => u.id === {eid})"): break
-                r = G.evaluate("async ([U, E]) => { const a = bannerfall, g = a.game, P = a.pov, u = g.units.find(o => o.id === U), e = g.units.find(o => o.id === E), wait = s => new Promise(r => setTimeout(r, s * 1000)); a.setSetting('manual', true); a.enterPOV(u); P.setFirst(true); let seen = 0; const V = g.shootVisual; g.shootVisual = function (s, t) { if (t.spot) seen++; return V.apply(g, arguments); }; await wait(2);"
-                               " for (let i = 0; i < 4; i++) { const aim = () => { const dx = e.x - u.x, dz = e.z - u.z; P.yaw = Math.atan2(dx, dz); P.pitch = Math.atan2(e.y + 1 - P.piv.y, Math.hypot(dx, dz)); }; aim(); await wait(.4); aim(); P.trigger(true); await wait(.8); P.trigger(false); await wait(1.4); } a.setSetting('manual', false); a.exitPOV(); return seen; }", [uid, eid])
-                hurt = H.evaluate("() => Math.round(5000 - _e.hp)"); check(r > 0 and hurt > 0, f'online: the guest aims by hand, his arrow flies on both screens and hits (seen {r}, damage {hurt})')
-            check(not herr and not gerr, f'online: no errors {herr[:2]} {gerr[:2]}')
-            H.context.browser.close()
+                    if G.evaluate('() => !!bannerfall.game && bannerfall.game.units.length > 0'): break
+                r = G.evaluate("() => { const g = bannerfall.game; return { mine: g.units.filter(u => u.team === 0).length, blds: g.blds.length } }")
+                check(r['mine'] >= 2 and r['blds'] >= 2, f'guest sees the battlefield {r}')  # 1 villager + Commander
+                if star:  # his ship comes down first
+                    check(G.evaluate("() => bannerfall.game.civKeys.join()").startswith('skyborn'), 'the guest has the Skyborn')
+                    for _ in range(120):
+                        if G.evaluate("() => bannerfall.game.blds.some(b => b.type === 'hall' && b.team === 0 && b.built)"): break
+                        time.sleep(.5)
+                    check(G.evaluate("() => bannerfall.game.units.filter(u => u.team === 0 && !u.boarded).length") >= 2, 'his ship has landed, and robot and Captain are out')
+                G.evaluate("() => { const a = bannerfall, g = a.game, p = g.units.find(u => u.team === 0 && u.type === 'peasant'); window._p = p.id; a.select([p]); const t = g.nearestRes(p.x, p.z, g.civ[0].sky ? 'g' : 'w', 60); a.order(t, t.x, t.z); }")
+                time.sleep(3); pid = G.evaluate('window._p')
+                check(H.evaluate(f"() => bannerfall.game.units.find(u => u.id === {pid})?.task.type") == 'gather', "guest's orders are carried out on the host")
+                if not star:  # the guest's numbered group is still his after the host's page has been loaded anew
+                    G.evaluate("() => { const a = bannerfall; a.select(a.game.units.filter(u => u.team === 0)); a.groups.keep(2); }"); mine = "() => bannerfall.groups.of(2).map(u => u.type + u.id).sort().join()"
+                    was = G.evaluate(mine); time.sleep(1); H.bring_to_front(); H.reload()
+                    for _ in range(120):
+                        time.sleep(.5)
+                        try:
+                            if H.evaluate('() => !!window.bannerfall?.game && !document.getElementById("loading")'): break
+                        except Exception: pass
+                    G.bring_to_front()
+                    for _ in range(80):
+                        time.sleep(.5)
+                        if not G.evaluate('() => !!bannerfall.hold') and G.evaluate(mine): break
+                    time.sleep(2); now = G.evaluate(mine); check(was and was == now, f"the guest's group outlives a reload of the host ({was} -> {now})")
+                if not star:  # the guest aims an arrow by hand: the host lets it hit, and the guest sees it fly
+                    H.evaluate("() => { const g = bannerfall.game, h = g.blds.find(b => b.team === 1 && b.type === 'hall'), u = g.spawnUnit(1, 'archer', h.x - 12, h.z - 2), e = g.spawnUnit(0, 'sword', h.x - 12, h.z - 10); e.d = { ...e.d, spd: 0, dmg: 0 }; e.hp = e.maxHp = 5000; window._u = u.id; window._e = e; }"); uid, eid = H.evaluate("() => [_u, _e.id]")
+                    for _ in range(40):
+                        time.sleep(.5)
+                        if G.evaluate(f"() => bannerfall.game.units.some(u => u.id === {uid}) && bannerfall.game.units.some(u => u.id === {eid})"): break
+                    r = G.evaluate("async ([U, E]) => { const a = bannerfall, g = a.game, P = a.pov, u = g.units.find(o => o.id === U), e = g.units.find(o => o.id === E), wait = s => new Promise(r => setTimeout(r, s * 1000)); a.setSetting('manual', true); a.enterPOV(u); P.setFirst(true); let seen = 0; const V = g.shootVisual; g.shootVisual = function (s, t) { if (t.spot) seen++; return V.apply(g, arguments); }; await wait(2);"
+                                   " for (let i = 0; i < 4; i++) { const aim = () => { const dx = e.x - u.x, dz = e.z - u.z; P.yaw = Math.atan2(dx, dz); P.pitch = Math.atan2(e.y + 1 - P.piv.y, Math.hypot(dx, dz)); }; aim(); await wait(.4); aim(); P.trigger(true); await wait(.8); P.trigger(false); await wait(1.4); } a.setSetting('manual', false); a.exitPOV(); return seen; }", [uid, eid])
+                    hurt = H.evaluate("() => Math.round(5000 - _e.hp)"); check(r > 0 and hurt > 0, f'online: the guest aims by hand, his arrow flies on both screens and hits (seen {r}, damage {hurt})')
+                check(not herr and not gerr, f'online: no errors {herr[:2]} {gerr[:2]}')
+                H.context.browser.close()
 
-        print('Phone (touch, 740x360 landscape)')
-        page, errors = open_game(p, base, 'play=skirmish,1,chinese,franks', viewport={'width': 740, 'height': 360}, has_touch=True, is_mobile=True, device_scale_factor=2)
-        page.evaluate("() => { const a = window.bannerfall; a.select(a.game.units.filter(u => u.team === 0 && u.type === 'peasant')); a.hud.sig = ''; a.hud.updateCard(); }")
-        page.wait_for_timeout(300)
-        boxes = page.evaluate("[...document.querySelectorAll('#bottom .btn, #bottom .cbtn, #top .btn')].filter(b => b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), Math.round(r.width), Math.round(r.height), b.id || b.textContent.slice(0, 12)]; })")
-        check(all(b[0] >= -1 and b[1] >= -1 and b[2] <= 741 and b[3] <= 361 for b in boxes), 'all buttons fit on a phone screen')
-        small = [b for b in boxes if b[4] < 44 and b[5] < 44]
-        check(not small, 'buttons are big enough to tap' + (f' (too small: {small})' if small else ''))
-        page.screenshot(path=str(OUT / 'phone.png'))
-        r = page.evaluate(BOXDRAG, 500)  # hold a finger still, then drag a box round the troops
-        check(r['selected'] > 0 and r['dragPans'] > 1, f'touch: hold-then-drag boxes troops, and a plain drag pans afterwards {r}')
-        r = page.evaluate("""() => { const a = bannerfall, m = document.getElementById('mini').getBoundingClientRect(); a.hud.mini.dispatchEvent(new PointerEvent('pointerdown', { clientX: m.left + m.width * .75, clientY: m.top + m.height * .25, bubbles: true }));
-          dispatchEvent(new PointerEvent('pointerup', {})); return [a.rts.focus.x | 0, a.rts.focus.z | 0, a.hud.mini.width]; }""")
-        check(abs(r[0] - 192) < 3 and abs(r[1] - 64) < 3 and r[2] == 512, f'tapping the minimap jumps there (whole map shown) {r}')
-        r = page.evaluate("""() => { const g = bannerfall.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); let n = 0; for (let cz = 4; cz < 252; cz++) for (let cx = 4; cx < 252; cx++) if (g.canPlace('dock', cx, cz)) n++; return n; }""")
-        check(r > 200, f'plenty of shore where a Dock fits ({r} spots)')
-        page.touchscreen.tap(400, 150); page.wait_for_timeout(6000)
-        r = page.evaluate("""async () => { const out = [], S = bannerfall.sound, get = d => fetch(`assets/${d}/sfx.json`).then(r => r.ok ? r.json() : {}).catch(() => ({})), all = { ...await get('sfx'), ...await get('paid/sfx') };
-            for (const k in all) if ((S.smp?.[k]?.length || 0) !== all[k]) out.push(`${k} ${S.smp?.[k]?.length || 0}/${all[k]}`); return { kinds: Object.keys(all).length, missing: out, on: S.ctx?.state }; }""")
-        check(r['kinds'] > 20 and (not r['missing'] or r['on'] is None), f'every recorded sound has arrived {r}')
-        check(not err_box(page) and not errors, 'phone: no errors ' + (err_box(page) + ' '.join(errors))[:300])
-        page.context.browser.close()
+        if my_turn():
+            print('Phone (touch, 740x360 landscape)')
+            page, errors = open_game(p, base, 'play=skirmish,1,chinese,franks', viewport={'width': 740, 'height': 360}, has_touch=True, is_mobile=True, device_scale_factor=2)
+            page.evaluate("() => { const a = window.bannerfall; a.select(a.game.units.filter(u => u.team === 0 && u.type === 'peasant')); a.hud.sig = ''; a.hud.updateCard(); }")
+            page.wait_for_timeout(300)
+            boxes = page.evaluate("[...document.querySelectorAll('#bottom .btn, #bottom .cbtn, #top .btn')].filter(b => b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), Math.round(r.width), Math.round(r.height), b.id || b.textContent.slice(0, 12)]; })")
+            check(all(b[0] >= -1 and b[1] >= -1 and b[2] <= 741 and b[3] <= 361 for b in boxes), 'all buttons fit on a phone screen')
+            small = [b for b in boxes if b[4] < 44 and b[5] < 44]
+            check(not small, 'buttons are big enough to tap' + (f' (too small: {small})' if small else ''))
+            page.screenshot(path=str(OUT / 'phone.png'))
+            r = page.evaluate(BOXDRAG, 500)  # hold a finger still, then drag a box round the troops
+            check(r['selected'] > 0 and r['dragPans'] > 1, f'touch: hold-then-drag boxes troops, and a plain drag pans afterwards {r}')
+            r = page.evaluate("""() => { const a = bannerfall, m = document.getElementById('mini').getBoundingClientRect(); a.hud.mini.dispatchEvent(new PointerEvent('pointerdown', { clientX: m.left + m.width * .75, clientY: m.top + m.height * .25, bubbles: true }));
+              dispatchEvent(new PointerEvent('pointerup', {})); return [a.rts.focus.x | 0, a.rts.focus.z | 0, a.hud.mini.width]; }""")
+            check(abs(r[0] - 192) < 3 and abs(r[1] - 64) < 3 and r[2] == 512, f'tapping the minimap jumps there (whole map shown) {r}')
+            r = page.evaluate("""() => { const g = bannerfall.game, h = g.blds.find(b => b.team === 0 && b.type === 'hall'); let n = 0; for (let cz = 4; cz < 252; cz++) for (let cx = 4; cx < 252; cx++) if (g.canPlace('dock', cx, cz)) n++; return n; }""")
+            check(r > 200, f'plenty of shore where a Dock fits ({r} spots)')
+            page.touchscreen.tap(400, 150); page.wait_for_timeout(6000)
+            r = page.evaluate("""async () => { const out = [], S = bannerfall.sound, get = d => fetch(`assets/${d}/sfx.json`).then(r => r.ok ? r.json() : {}).catch(() => ({})), all = { ...await get('sfx'), ...await get('paid/sfx') };
+                for (const k in all) if ((S.smp?.[k]?.length || 0) !== all[k]) out.push(`${k} ${S.smp?.[k]?.length || 0}/${all[k]}`); return { kinds: Object.keys(all).length, missing: out, on: S.ctx?.state }; }""")
+            check(r['kinds'] > 20 and (not r['missing'] or r['on'] is None), f'every recorded sound has arrived {r}')
+            check(not err_box(page) and not errors, 'phone: no errors ' + (err_box(page) + ' '.join(errors))[:300])
+            page.context.browser.close()
 
-    print(f'\n{"ALL TESTS PASSED" if not fails else str(len(fails)) + " TEST(S) FAILED"} — screenshots in {OUT}')
+    print(f'\n{("PART PASSED" if PART else "ALL TESTS PASSED") if not fails else str(len(fails)) + " TEST(S) FAILED"} — screenshots in {OUT}')
     sys.exit(1 if fails else 0)
 
 
