@@ -49,7 +49,10 @@ export function capeMaterials(team, civ, pbr) {
   x.save(); x.translate(w / 2, h * .53); x.scale(.8, .8); x.fillStyle = x.strokeStyle = t.r > .3 && t.g > t.r * .15 ? '#33200f' : gold; x.lineWidth = 7; const ring = (rad, a = 0, b = 7) => { x.beginPath(); x.arc(0, 0, rad, a, b); x.stroke(); }, poly = (...p) => { x.beginPath(); p.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); };
   if (civ === 'romans') { poly([0, -46], [10, -30], [10, 26], [0, 44], [-10, 26], [-10, -30]); for (const e of [-1, 1]) { poly([e * 8, -20], [e * 58, -40], [e * 50, -16], [e * 40, -4], [e * 28, 8], [e * 8, 12]); } x.lineWidth = 6; ring(66, .7, 2.44); }
   else if (civ === 'chinese') { ring(50); x.lineWidth = 5; ring(38, .4, 5.4); poly([0, -26], [24, 0], [0, 26], [-24, 0]); x.fillStyle = css(dye(t)); poly([0, -11], [11, 0], [0, 11], [-11, 0]); }
-  else if (civ === 'norse') { for (const [a, b] of [[0, -26], [-25, 17], [25, 17]]) { x.beginPath(); x.moveTo(a, b - 32); x.lineTo(a + 30, b + 20); x.lineTo(a - 30, b + 20); x.closePath(); x.stroke(); } }
+  else if (civ === 'norse') { // a longship under sail
+    x.beginPath(); x.moveTo(-56, -14); x.quadraticCurveTo(-50, 38, 0, 38); x.quadraticCurveTo(50, 38, 56, -14); x.quadraticCurveTo(38, 14, 0, 14); x.quadraticCurveTo(-38, 14, -56, -14); x.closePath(); x.fill(); // the hull
+    for (const s of [-1, 1]) { x.beginPath(); x.arc(s * 49, -18, 8, 0, 7); x.stroke(); } // the curled heads
+    x.beginPath(); x.moveTo(0, 14); x.lineTo(0, -64); x.stroke(); x.beginPath(); x.moveTo(-32, -54); x.quadraticCurveTo(0, -46, 32, -54); x.quadraticCurveTo(42, -28, 30, -4); x.quadraticCurveTo(0, 6, -30, -4); x.quadraticCurveTo(-42, -28, -32, -54); x.closePath(); x.stroke(); }
   else if (civ === 'mongols') { x.beginPath(); x.arc(0, -22, 19, 0, 7); x.fill(); x.lineWidth = 9; x.beginPath(); x.arc(0, -14, 40, .35, 2.79); x.stroke(); poly([0, -76], [9, -56], [0, -46], [-9, -56]); }
   else for (let i = 0; i < 4; i++) { x.rotate(Math.PI / 2); poly([-7, -8], [-20, -56], [20, -56], [7, -8]); }
   x.restore();
