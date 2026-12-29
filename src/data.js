@@ -168,12 +168,12 @@ export const CIV_LIST = Object.keys(CIVS).filter(k => !CIVS[k].sky);
 // army = soldiers it keeps: [from the start, one more every … s, at most]; bar = first Barracks (s); a1-a3 = when it saves up for the Bronze, Iron and Castle Age;
 // first / every = earliest first attack and the pause between attacks (s); bold = how strong it wants to be, compared with you, before it attacks;
 // share = how much of the army goes along; nerve = it falls back when its attackers are weaker than this share of the defenders; press = how many of its soldiers go for you at once in hero view;
-// feat = shortest time between two special attacks of its hero (s, 0 = never); back = how long he stays away when he has fallen (s);
+// feat = shortest time between two special attacks of its hero (s, 0 = never); back = how long he stays away when he has fallen (s); sky = other numbers when the Skyborn are the enemy;
 // mix = the army it aims for; waveMul = size of Survival waves; desc / field / quest = what the setup page says about it (field: in Battle mode, quest: in the campaign).
 export const DIFF = [
   { name: 'Squire', gather: .9, peas: [7, 40, 22], army: [3, 130, 20], bar: 190, a1: 330, a2: 840, a3: 1700, first: 450, every: 230, bold: 1, share: .6, nerve: .5, towers: 1, feat: 0, back: 90, press: 2, mix: { inf: .5, arch: .3, cav: .2, siege: 0 }, waveMul: .45,
     desc: 'Grows at your pace; small war parties from about minute 8.', field: 'Far fewer fresh men than you get; its riders simply charge.', quest: 'Smaller bands and weaker leaders: the right place to start.' },
-  { name: 'Knight', gather: .95, peas: [8, 40, 26], army: [1, 50, 30], bar: 155, a1: 270, a2: 600, a3: 1200, first: 420, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, feat: 15, back: 90, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: .95,
+  { name: 'Knight', gather: .91, peas: [8, 40, 26], army: [1, 50, 30], bar: 155, a1: 270, a2: 600, a3: 1200, first: 450, every: 180, bold: 1.3, share: .7, nerve: .7, towers: 1, feat: 26, back: 145, sky: { gather: .95, first: 420, feat: 15, back: 90 }, press: 3, mix: { inf: .4, arch: .3, cav: .25, siege: .05 }, waveMul: .95,
     desc: 'A real rival. A new war plan every match; attacks from minute 6.', field: 'As many fresh men as you get; its riders hunt your archers.', quest: 'The missions as they are meant to be.' },
   { name: 'Warlord', gather: 1, peas: [10, 26, 36], army: [3, 24, 56], bar: 125, a1: 210, a2: 450, a3: 900, first: 300, every: 120, bold: 1.05, share: .9, nerve: .6, towers: 2, feat: 8, back: 60, press: 5, mix: { inf: .35, arch: .3, cav: .25, siege: .1 }, waveMul: 1.35,
     desc: 'Never rests: strikes again and again, from minute 5.', field: 'More fresh men than you get; its riders hunt your archers.', quest: 'Bigger bands, stronger towers and tougher leaders.' },

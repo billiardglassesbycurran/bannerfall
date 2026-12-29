@@ -85,7 +85,7 @@ export class Game {
     this.env = { tod: 110, weather: 'clear', wT: 150, cloud: 0, rain: 0, mist: 0 }; this.cycle = true;
     this.civKeys = civs; this.civ = civs.map(k => CIVS[k]); this.statCache = new Map();
     Object.assign(this, { scene, figures, Q, mode, diff }); this.diffD = DIFF[diff] || DIFF[1];
-    this.units = []; this.blds = []; this.shots = []; this.sky = this.civ.some(c => c.sky); // (the Skyfall mode: skyborn.js)
+    this.units = []; this.blds = []; this.shots = []; this.sky = this.civ.some(c => c.sky); if (this.civ[1]?.sky && this.diffD.sky) this.diffD = { ...this.diffD, ...this.diffD.sky }; // (the Skyfall mode: skyborn.js)
     this.T = [0, 1].map(() => ({ f: 200, w: 200, g: 100, s: 100, pop: 0, cap: 0, hallLost: false, age: mode === 'battle' ? 2 : 0, techs: new Set(), carry: 10, gm: { f: 1, w: 1, g: 1, s: 1 }, fish: 1, farm: 1, bldHp: 1 }));
     for (const t of [0, 1]) { if (this.civ[t].sky) Object.assign(this.T[t], { f: 200, g: 220, w: 0, s: 0, power: 1, dropK: 1, guns: 0, gunRng: 0 }); this.figures?.setAge?.(t, this.T[t].age); }
     this.time = 0; this.over = null; this.hero = null; this.heroRespawn = 0; this.heroKind = ['hero', 'hero']; // per side: one of HERO_KINDS (setup screen)

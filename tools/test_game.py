@@ -497,7 +497,7 @@ def main():
                 check(s['on'] and s['cine'] and s['n'] >= 2 and s['words'] > 9 and s['big'] and s['next'] == 1 and s['off'] and str(i) in (s['seen'] or ''), f"mission {i + 1} opens with a scene; a tap goes on, Skip ends it {s}")
                 r = page.evaluate("""(i) => { const a = window.bannerfall, g = a.game, m = g.mission, out = { name: m.name, map: a.world?.MAP?.id, goals: m.goals.length };
                   const step = n => { for (let k = 0; k < n; k++) { g.update(.05); a.ai.update(.05); a.pov.unit && a.pov.update(.05); } }; step(40);
-                  if (i === 2) { document.getElementById('bLead').click(); step(20); a.pov.order('follow'); step(20); out.led = !!g.ms.led; out.ord = !!g.ms.ord; out.boss = !!g.ms.boss?.alive; g.useAbility(g.hero, 'spin'); step(20); out.abil = !!g.ms.abil; }
+                  if (i === 2) { document.getElementById('bLead').click(); step(20); a.pov.order('follow'); step(20); out.led = !!g.ms.led; out.ord = !!g.ms.ord; out.boss = !!g.ms.boss?.alive; g.useAbility(g.hero, 'spin') || g.useAbility(g.hero, 'dawn'); step(20); out.abil = !!g.ms.abil; }
                   if (i === 3) { out.fleet = g.ms.fleet.length; out.hold = g.ms.hold.length; out.afloat = g.ms.fleet.every(u => u.alive); }
                   if (i === 5) { g.applyTech(0, 'castleage'); let s = null; const h = g.blds.find(b => b.team === 0 && b.type === 'hall');
                     for (let r = 8; r < 40 && !s; r++) for (let k = 0; k < 32 && !s; k++) { const x = Math.round(h.x + Math.cos(k / 32 * 6.283) * r), z = Math.round(h.z + Math.sin(k / 32 * 6.283) * r); if (g.canPlace('castle', x, z)) s = [x, z]; }
