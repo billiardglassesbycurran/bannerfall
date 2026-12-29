@@ -14,6 +14,7 @@ import { horseGeo, horseMap } from './horse.js';
 import { capeGeo, behindCape } from './cape.js';
 import { REGALIA, IRON, GOLD, shine } from './regalia.js';
 import { clamp, file, smooth, SIDE } from './util.js';
+import { STEPS, SWINGS, lit } from './swings.js';
 
 export const ANIM_DEFAULT = true; // used when the player has never touched the Settings switch
 // Character files. team: which colours of the character's palette are repainted in the team colour: [hue from, hue to, min saturation, max lightness, shade]
@@ -21,9 +22,9 @@ const DYED = [.78, .88, .45, 1, 1]; // the magenta that tools/blender/mixamo.py 
 const SKYM = (id, height) => ({ file: `sky_${id}.glb`, animal: 1, lazy: 'sky', height, maps: 1, team: [[.7, .985, .1, 1, 1]] });
 const MODELS = {
   // realistic characters from Mixamo (Adobe; free for use inside games): realistic proportions, motion-captured clips (mx_clips.glb)
-  paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.7, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
-  mxarcher: { file: 'mx_archer.glb', mixamo: 1, team: [DYED, [.74, .95, .14, .97, .92]] }, // leather tunic and boots; hood, tabard and sash dyed
-  mxpeasant: { file: 'mx_peasant.glb', mixamo: 1, team: [[.03, .1, .35, .62, .85]] },              // striped trousers
+  paladin: { file: 'mx_paladin.glb', mixamo: 1, bright: 2.7, bold: 1, team: [[.62, .9, .12, .5, 1], [.05, .15, .35, .9, 1]] }, // purple tabard and sash; gilt trim
+  mxarcher: { file: 'mx_archer.glb', mixamo: 1, bold: 2, team: [DYED, [.74, .95, .14, .97, .92]] }, // leather tunic and boots; hood, tabard and sash dyed
+  mxpeasant: { file: 'mx_peasant.glb', mixamo: 1, bold: 2, team: [[.03, .1, .35, .62, .85]] },              // striped trousers
   // God mode only: loaded when a God-mode game starts (lazy), so ordinary players never download them
   warrok: { file: 'mx_warrok.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },        // troll
   demon: { file: 'mx_demon.glb', mixamo: 1, lazy: 1, height: 1.74, team: [] },          // demon
@@ -35,14 +36,14 @@ const MODELS = {
   // the Skyborn (Skyfall mode; tools/blender/skyborn.py): the same, and only loaded for that mode
   miner: SKYM('miner', 1.35), trooper: SKYM('trooper', 1.86), scorcher: SKYM('scorcher', 1.95), captain: SKYM('captain', 1.95), skimmer: SKYM('skimmer', 1.5), hovertank: SKYM('hovertank', 2.1), gunship: SKYM('gunship', 1.7),
   dragon: { file: 'creature_dragon.glb', animal: 1, lazy: 1, height: 4.0, spare: 'mdragon' }, // "Animated Dragon Three Motion Loops" by LasquetiSpice (CC-BY)
-  brute: { file: 'mx_brute.glb', mixamo: 1, team: [DYED] },    // bare-chested, tattooed; trousers dyed
-  cguard1: { file: 'mx_guard01.glb', mixamo: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
-  cguard2: { file: 'mx_guard02.glb', mixamo: 1, bright: 1.15, team: [] },
+  brute: { file: 'mx_brute.glb', mixamo: 1, bold: 2, team: [DYED] },    // bare-chested, tattooed; trousers dyed
+  cguard1: { file: 'mx_guard01.glb', mixamo: 1, bold: 1, bright: 1.15, team: [[.95, 1.035, .3, .7, 1], [.53, .7, .15, .8, .7]] },  // Castle Guard 01: great helm; red tabard and blue padding dyed
+  cguard2: { file: 'mx_guard02.glb', mixamo: 1, bold: 1, bright: 1.15, team: [] },
   uriel: { file: 'mx_uriel.glb', mixamo: 1, bright: 1.35, team: [[.95, 1.04, .4, .6, 1]] },  // the Commander (Mixamo "Uriel A Plotexia"): ornate bronze-and-gold armour; red gloves and tassels dyed
   ganfaul: { file: 'mx_wizard.glb', mixamo: 1, bright: 1.5, team: [[.55, .7, .12, .6, .85], [.96, 1.04, .35, .8, 1]] },  // the Wizard (Mixamo "Ganfaul"): long blue-grey coat and red cords dyed                             // Castle Guard 02: kettle helm, leather and mail
   // animals (CC0, Quaternius): their own skeleton and clips, flat colours instead of a texture
   horse: { file: 'animal_horse.glb', animal: true, height: 2.3 },
-  deer: { file: 'animal_elk.glb', animal: true, height: 2.1, calm: .62 }, // realistic elk (WildMesh 3D, Sketchfab, CC BY) with its own texture and clips; calm: how much of its (bright orange) colour is left
+  deer: { file: 'animal_elk.glb', animal: true, height: 1.72, calm: .62 }, // realistic elk (WildMesh 3D, Sketchfab, CC BY) with its own texture and clips; calm: how much of its (bright orange) colour is left
   eagle: { file: 'animal_eagle.glb', animal: true, height: .9 }, // "White Eagle Animation Fast Fly" by GremorySaiyan (Sketchfab, CC BY)
   cow: { file: 'animal_cow.glb', animal: true, height: 1.5, fit: 1, rot: [[0, 1, 0], [0, 0, 1], [1, 0, 0]] },   // "Animated-cow" by emptypen2477 (Sketchfab, CC BY)
   sheep: { file: 'animal_sheep.glb', animal: true, height: .95, fit: 1, graze: ['kopf_017', 'maul_018'] }, // "Sheep anim" by blam (Sketchfab, CC BY)
@@ -68,9 +69,9 @@ const SS = { idle: 'idle|ss_idle%low', guard: 'ss_idle', walk: 'ss_walk', jog: J
 const BOW = { idle: 'idle%bow', guard: 'bow_idle', walk: 'ss_walk*bow_run&R', jog: JOG + '*bow_run', run: 'ss_run*bow_run', aim: 'bow_draw', shoot: 'bow_draw' }, XB = { idle: 'idle+xb_idle', guard: 'xb_idle', walk: 'xb_walk', jog: JOG + '*xb_walk', run: 'ss_run*xb_walk', aim: 'xb_fire', shoot: 'xb_fire' };
 const quick = (hits, r) => hits.map(h => [h[0], h[1], h[2], r]);
 const KINDS = {
-  sword: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword', 'plume'], clips: SS, hits: [CUT, WHIRL, CHOP, LOW], hurts: SHURT },
+  sword: { model: 'paladin', cape: 3, parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword', 'plume'], clips: SS, hits: [CUT, WHIRL, CHOP, LOW], hurts: SHURT },
   spear: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['spear', 'plume'], clips: { ...SS, guard: '~spear_idle' }, hits: [['~spear_thrust', .42, .95, 1.15], ['~spear_high', .42, .95, 1.15]], hurts: SHURT },
-  legion: { model: 'paladin', look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius', 'plume'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
+  legion: { model: 'paladin', cape: 3, look: 'bronze', parts: ['Body', 'Helmet', 'Shield'], gear: ['gladius', 'plume'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], hurts: SHURT },
   // (the villains of the campaign, below: `dye` = their own colour in place of their side's)
   // out of a fight the heroes look relaxed: sword held low / staff upright, free arm loose (the pack stances held the blade up in guard, the wizard's hand up)
   hero: { model: 'uriel', look: 'regal', cape: 1, helm: 1, gear: ['kingsword', 'helm', 'mantle'], clips: { idle: 'idle%side', guard: 'gs_idle', walk: 'm_walk%drag&L', jog: 'm_run%drag&L', run: 'sprint_run%drag&L', block: 'gs_guard_idle' },
@@ -78,7 +79,7 @@ const KINDS = {
     hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.04, spec: { spin: ['gs_spin', .45, 1.62, 1.35], slam: ['gs_plant', 2.45, 3.5, 2.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
   wizard: { model: 'ganfaul', look: 'arcane', cape: 1, hood: 1, gear: ['archstaff', 'hood', 'cowl'], clips: { idle: 'idle%staff', guard: 'm_idle%cast', walk: 'm_walk*idle%stride&R', jog: UPJOG + '*idle%trail&R', run: 'm_run*idle%trail&R', sprint: 'sprint_run*idle%trail&R', block: 'm_guard_idle%cast' },
     hits: [['m_bolt%cast', .93, 1.7, 1.45], ['m_bolt2%cast', .85, 1.6, 1.45], ['m_bolt3%cast', .95, 1.75, 1.45]], inTurn: 1, hurts: [['h_front', .05, .7], ['h_left', .05, .7]], spec: { fireball: ['m_fire%cast', .9, 2, 1.5], frost: ['m_nova%cast', .9, 2, 1.5], chain: ['m_chain%cast', .9, 2, 1.5] }, size: 1.02 },
-  guard: { model: 'cguard1', look: 'steel', gear: ['greatsword', 'tallcrest'], clips: GS, hits: [G1, G2, GO, G3], hurts: GHURT, size: 1.06 },
+  guard: { model: 'cguard1', cape: 3, look: 'steel', gear: ['greatsword', 'tallcrest'], clips: GS, hits: [G1, G2, GO, G3], hurts: GHURT, size: 1.06 },
   halberd: { model: 'cguard2', look: 'black', gear: ['halberd', 'crest'], clips: GS, hits: [GO, G1, G2], hurts: GHURT },
   berserker: { model: 'brute', clips: GS, hits: quick([G2, G3, G4, G1, GO], 1.45), hurts: GHURT },
   archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], gear: ['shaft'], ranged: 'bow', clips: BOW, hurts: GHURT },
@@ -138,7 +139,7 @@ Object.assign(KINDS, {
 // riders: seated lower body, with the fighting clips played on the upper body only ("seat+clip")
 const SIT = 'sit', RIDE = { idle: SIT, walk: SIT, run: SIT }, RFALL = [['d_left', 1.5, 1.2, ''], ['ss_death', .6, 1.2, '']], ride = hits => hits.map(h => [SIT + '+' + h[0], h[1], h[2], h[3]]);
 Object.assign(KINDS, {
-  r_knight: { model: 'paladin', parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword'], clips: RIDE, hits: ride([CUT, CHOP]), deaths: RFALL },
+  r_knight: { model: 'paladin', cape: 2, parts: ['Body', 'Helmet', 'Shield'], gear: ['longsword', 'plume'], clips: RIDE, hits: ride([CUT, CHOP]), deaths: RFALL },
   r_hero: { model: 'uriel', look: 'regal', cape: 2, helm: 1, gear: ['kingsword', 'helm', 'mantle'], clips: RIDE, hits: ride([G1, G2, GO]), inTurn: 1, deaths: RFALL },
   r_light: { model: 'cguard2', gear: ['spear', 'cloak'], clips: { ...RIDE, guard: SIT + '+~spear_idle' }, hits: ride([['~spear_thrust', .42, .95, 1.15]]), deaths: RFALL },
   r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], gear: ['shaft'], ranged: 'bow', clips: { ...RIDE, aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' }, deaths: RFALL },
@@ -322,7 +323,7 @@ function rounded(parts) {
 
 // ---------- team colours: repaint parts of the character's palette in the team colour ----------
 /** Repaints the pixels d in plain arithmetic: with three.js's Color objects the game stood still for a tenth of a second, half a second on a phone, for each new kind of soldier. */
-function recolour(d, th, rules, look, mixamo, bright, calm, size) {
+function recolour(d, th, rules, look, mixamo, bright, calm, size, bold) {
   const hue = (p, q, t) => { if (t < 0) t += 1; else if (t > 1) t -= 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * 6 * (2 / 3 - t) : p; };
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, e = hi - lo;
@@ -357,6 +358,10 @@ function recolour(d, th, rules, look, mixamo, bright, calm, size) {
     }
     if (bright && s < .3 && !made) { if (H < 0) H = h; L = Math.min(.9, Math.min(1, L) * bright); } // lift very dark textures
     if (calm) { H = h; S = s * calm; L = l * .94; }
+    if (bold) { // seen from far above: shining steel, warm leather, and cloth in the full colour of the side
+      if (bold === 1 && s < .3 && !made && H === h) { H = .6; S = .07; L = Math.min(.8, L * 1.1 + .07); } // (steel, already lifted)
+      else if (H < 0) { H = h; if (s < .3 && bold === 1) { S = s * .8; L = Math.min(.86, l * 1.5 + .05); } else { S = Math.min(1, s * 1.25 + .04); L = Math.min(.82, l * 1.3 + .02); } } else if (!made && (s >= .3 || S > .5) && !look) { const up = bold === 1 ? 1.35 : 1.1; S = Math.min(1, S * 1.15); L = Math.min(.56, L * up + .03); } else if (look === 'bronze') L = Math.min(.68, L * 1.12);
+    }
     if (H < 0) continue;
     S = Math.min(1, S); L = Math.min(1, L); const q = L <= .5 ? L * (1 + S) : L + S - L * S, p = 2 * L - q;
     d[i] = hue(p, q, H + 1 / 3) * 255; d[i + 1] = hue(p, q, H) * 255; d[i + 2] = hue(p, q, H - 1 / 3) * 255;
@@ -369,7 +374,7 @@ function teamMap(rig, teamColor, look) {
   const S = MODELS[rig.id]?.animal ? Math.min(1024, rig.map.image.width) : rig.map.image.width >= 1024 ? 512 : 256, coat = MODELS[rig.id]?.coat, calm = MODELS[rig.id]?.calm, cv = document.createElement('canvas'); cv.width = cv.height = S; const cx = cv.getContext('2d', { willReadFrequently: true });
   cx.drawImage(rig.map.image, 0, 0, S, S); const img = cx.getImageData(0, 0, S, S), d = img.data;
   if (coat) { for (let i = 0; i < d.length; i++) if (i % 4 < 3) d[i] = 255 * (1 - (1 - d[i] / 255) ** coat) * .8; } // (lifts the dark fur, keeps its pattern)
-  else recolour(d, new THREE.Color(teamColor).getHSL({}, THREE.SRGBColorSpace), MODELS[rig.id]?.team || [], look, rig.mixamo, MODELS[rig.id]?.bright, calm, S);
+  else recolour(d, new THREE.Color(teamColor).getHSL({}, THREE.SRGBColorSpace), MODELS[rig.id]?.team || [], look, rig.mixamo, MODELS[rig.id]?.bright, calm, S, MODELS[rig.id]?.bold);
   cx.putImageData(img, 0, 0);
   cx.fillStyle = '#fff'; cx.fillRect(0, 0, 8, 8); // a white corner: extra gear (spear, bow...) samples it and is coloured per vertex instead
   const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
@@ -526,6 +531,11 @@ function undress(g, rig, def) {
   const H = metres(rig, 'mixamorigHead'), C = metres(rig, 'mixamorigSpine2'), v = new THREE.Vector3(), horn = rig.boneIdx.L_horn;
   without(g, i => { v.fromBufferAttribute(P, i).applyMatrix4(H); return by(i, horn) || (by(i, head) ? v.y > .165 : Math.abs(v.x) < .21 && v.y > -.06 && v.z < .2 && (v.y > .1 ? 3 : 1)) || behindCape(v.fromBufferAttribute(P, i).applyMatrix4(C)) * 3; });
 }
+/** Weapons and tools are drawn broader than life above the hand, and a little longer, or nobody would see them from the air. */
+const LONGER = 1.1, heavy = geo => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > .13) p.setXYZ(i, p.getX(i) * 1.4, y * LONGER, p.getZ(i) * 1.4); } };
+/** Where along each weapon the light of a swing starts and ends (metres from the hand). */
+export const BLADE = { greatsword: [.45, 1.42], kingsword: [.45, 1.43], longsword: [.35, .99], gladius: [.28, .75], spear: [1.1, 1.56], halberd: [1.15, 1.9], bigaxe: [.6, 1.1], axe: [.45, .85], hammer: [.2, .45], darksword: [.45, 1.43] }; for (const k in BLADE) BLADE[k] = BLADE[k].map(v => v * LONGER);
+export const weaponOf = def => [...(def.gear || []), ...(def.tools || [])].find(g => BLADE[g]) || (def.model === 'brute' && !def.hide ? 'axe' : null);
 /** From the rest pose of a figure to the space of one of its bones, in metres. */
 const metres = (rig, bone) => { const b = rig.bind[rig.boneIdx[bone]], s = new THREE.Vector3().setFromMatrixScale(b).x; return new THREE.Matrix4().makeScale(s, s, s).multiply(b.clone().invert()); };
 const horses = new Map(), GLOW = { Glow: 0x3fd8ff };
@@ -540,15 +550,16 @@ export function unitGeo(rig, def, teamColor = 0x888888, light = false, bare = fa
     const g = m.geometry.clone(); g.applyMatrix4(m.bindMatrix); if (def.helm || def.hood) undress(g, rig, def); for (const b in grip) fist(g, grip[b]);
     if (m.name === 'Glow') g.userData.glow = 1; // (lamps and coils: they shine by themselves)
     list.push(withAttrs(g, g.attributes.skinIndex, g.attributes.skinWeight, rig.map && !g.userData.glow ? null : GLOW[m.name] || m.material.color.clone()));
+    if (rig.mixamo && m.name.startsWith('Shield')) { const c = list[list.length - 1].attributes.color, t = lit(teamColor).lerp(new THREE.Color(teamColor), .55); for (let i = 0; i < c.count; i++) c.setXYZ(i, t.r, t.g, t.b); } // (a painted shield: whose man he is, from far away)
   }
   const add = (name, tool) => {
     for (const [bone, geo, color, mat] of GEAR[name]()) {
-      const slot = rig.mixamo && MX_SLOT[bone], bi = rig.boneIdx[slot ? slot[0] : bone]; if (bi === undefined) continue; geo.applyMatrix4(mat);
+      const slot = rig.mixamo && MX_SLOT[bone], bi = rig.boneIdx[slot ? slot[0] : bone]; if (bi === undefined) continue; geo.applyMatrix4(mat); if (bone === 'handslotr') heavy(geo);
       if (slot) { const s = new THREE.Vector3().setFromMatrixScale(rig.bind[bi]).x; const h = grip[slot[0]]; geo.applyMatrix4(h ? slot[1].clone().setPosition(bone === 'gripr' ? .058 : 0, h.k * s, (h.z + h.R) * s) : slot[1]).applyMatrix4(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s)); }
       list.push(withAttrs(geo.applyMatrix4(rig.bind[bi]), bi, 1, color === 'team' ? teamColor : color === 'team-' ? new THREE.Color(teamColor).multiplyScalar(.62) : color, tool));
     }
   };
-  if (def.cape && !bare) { const b = rig.bind[rig.boneIdx.mixamorigSpine2], s = 1 / new THREE.Vector3().setFromMatrixScale(b).x; list.push(...capeGeo(b.clone().multiply(new THREE.Matrix4().makeScale(s, s, s)), rig.boneIdx, teamColor, def.cape === 2, light)); }
+  if (def.cape && (!bare || def.cape === 3)) { const b = rig.bind[rig.boneIdx.mixamorigSpine2], s = 1 / new THREE.Vector3().setFromMatrixScale(b).x; list.push(...capeGeo(b.clone().multiply(new THREE.Matrix4().makeScale(s, s, s)), rig.boneIdx, teamColor, def.cape === 2, light, def.cape === 3 ? .6 : def.helm ? 1 : .78)); }
   for (const name of def.gear || []) add(name, 0); (def.tools || []).forEach((name, i) => add(name, i + 1));
   return mergeGeometries(list, false);
 }
@@ -650,12 +661,12 @@ const WIND = .3; // a blow starts this long before it lands
 export const LOADED = .84; // a crossbowman has his weapon up again when this much of the wait for the next shot is over
 const TOOL = { chop: 1, mine: 2, build: 3, farm: 4, hunt: 1 }, LOAD = { w: 5, g: 6, s: 6, f: 7 }; // villagers: which of KINDS.peasant.tools is in use, by job and by what is being carried home
 const FADE = { blow: .1, hurt: .07, dead: .16, rest: .28, move: .17 }; // seconds to blend into each kind of move
-let _c = null, _t = 0, _f = .1; // pick()'s answer: the clip, the moment in it, how long to blend into it
+let _c = null, _t = 0, _f = .1, _b = null; // pick()'s answer: the clip, the moment in it, how long to blend into it, the blow it is (or null)
 
 /** All units of one kind on one side: one instanced, animated mesh (two with the light model). Same interface as the built-in FigureBatch in models.js. */
 export class AnimBatch {
   constructor(scene, team, kind, cap, shadows, teamColor) {
-    const def = this.def = KINDS[kind], rig = this.rig = ANIM.rigs[def.model]; this.kind = kind; this.cap = cap; this.used = 0; this.free = []; this.metal = []; this.parts = []; this.anim = true;
+    const def = this.def = KINDS[kind], rig = this.rig = ANIM.rigs[def.model]; this.kind = kind; this.color = def.dye ?? teamColor; this.cap = cap; this.used = 0; this.free = []; this.metal = []; this.parts = []; this.anim = true;
     this.size = def.size || 1; this.R = Math.max(1.6, (MODELS[def.model].height || 0) * 1.5); const mat = unitMaterial(rig, def, teamColor);
     const layer = (geo, sh) => {
       const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = sh; m.receiveShadow = false; m.renderOrder = 2; if (sh) m.customDepthMaterial = shadowMaterial(rig);
@@ -673,7 +684,7 @@ export class AnimBatch {
     // which gait for which speed: the one whose own pace is nearest (animals: walk below runAt, run above)
     const P = def.pace; this.G = [this.C.walk, this.C.jog, this.C.run].filter((g, i, l) => g && l.indexOf(g) === i).map(g => ({ c: g, v: g.pace || (P ? (g === this.C.walk ? P.walk : P.run) : 2.4) }));
     this.runAt = P?.runAt || 0;
-    const n = cap; this.S1 = { M: new Float32Array(n * 16), P: new Float32Array(n * 4), vis: new Uint8Array(n), cur: new Int32Array(n).fill(-1), t: new Float32Array(n), lt: new Float32Array(n), row: new Float32Array(n), fr: new Float32Array(n), ft: new Float32Array(n), fd: new Float32Array(n), ci: new Uint16Array(n), ph: new Uint8Array(n), lsw: new Float32Array(n), lh: new Float32Array(n) }; Object.assign(this, this.S1);
+    const n = cap; this.S1 = { M: new Float32Array(n * 16), P: new Float32Array(n * 4), vis: new Uint8Array(n), cur: new Int32Array(n).fill(-1), t: new Float32Array(n), lt: new Float32Array(n), row: new Float32Array(n), fr: new Float32Array(n), ft: new Float32Array(n), fd: new Float32Array(n), ci: new Uint16Array(n), ph: new Uint8Array(n), sw: new Uint8Array(n), lsw: new Float32Array(n), lh: new Float32Array(n) }; Object.assign(this, this.S1);
   }
   /** Buffers for n instances of a mesh. */
   room(m, n) { m.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16).setUsage(THREE.DynamicDrawUsage); m.pose = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); m.geometry.setAttribute('aPose', m.pose); }
@@ -686,16 +697,16 @@ export class AnimBatch {
   next(i, o) { const n = this.H.length; if (n < 2) return; if (this.def.inTurn) this.ci[i] = o.swT > 2.2 ? 0 : (this.ci[i] + 1) % n; else this.ci[i] = (this.ci[i] + 1 + (Math.random() * (n - 1) | 0)) % n; }
   /** What this unit is doing right now → _c (clip), _t (seconds into it), _f (blend time). Returns true for one-off moves, false for loops. */
   pick(i, o) {
-    const C = this.C, swT = o.swT ?? 99, wind = o.wind ?? 99, spd = (o.spd || 0) / (o.scale * this.size), H = this.H; // (speed in the figure's own size: a big man covers more ground with every step)
+    const C = this.C, swT = o.swT ?? 99, wind = o.wind ?? 99, spd = (o.spd || 0) / (o.scale * this.size), H = this.H; _b = null; // (speed in the figure's own size: a big man covers more ground with every step)
     if (o.dead) { const L = this.D[o.fell || ''], d = L[(i * 5 + this.ci[i]) % L.length]; _f = FADE.dead; if (!d) { _c = C.idle; _t = 0; return true; } _c = d.c; _t = Math.min(d.c.dur, d.from + (o.dT || 0) * d.rate); return true; }
-    const s = o.spec && this.S[o.spec]; if (s) { const t = s.at + (o.specT || 0) * s.rate; if (t < s.end) { _c = s.c; _t = Math.max(0, t); _f = FADE.blow; return true; } } // a special attack plays its own clip
+    const s = o.spec && this.S[o.spec]; if (s) { const t = s.at + (o.specT || 0) * s.rate; if (t < s.end) { _c = s.c; _t = Math.max(0, t); _f = FADE.blow; _b = s; return true; } } // a special attack plays its own clip
     if (C.aim && (o.aim || 0) > .35 && spd < .15) { // archers: draw in time with the reload, loose when the game shoots
       const bow = this.def.ranged === 'bow'; _f = FADE.blow; if (C.shoot && swT < .32) { _c = C.shoot; _t = Math.min(_c.dur, (bow ? .08 : .12) + swT * 1.2); } else if (C.load && o.draw < LOADED) { _c = C.load; _t = Math.max(0, (o.draw - .13) / (LOADED - .13)) * _c.dur; } else { _c = C.aim; _t = bow ? Math.min(_c.dur, .15 + (o.draw || 0) * (_c.dur - .2)) : (this.t[i] += o.dt || 0) % _c.dur; } return true;
     }
     if (H.length && !o.work) { // blows: the weapon goes up just before the game says the blow lands, and follows through after it
-      if (wind < WIND && !o.block) { if (this.ph[i] !== 1) { this.next(i, o); this.ph[i] = 1; } const h = H[this.ci[i] % H.length]; this.lsw[i] = swT; _c = h.c; _t = Math.max(h.from, h.at - wind * h.rate); _f = FADE.blow; return true; }
+      if (wind < WIND && !o.block) { if (this.ph[i] !== 1) { this.next(i, o); this.ph[i] = 1; } const h = H[this.ci[i] % H.length]; this.lsw[i] = swT; _c = h.c; _t = Math.max(h.from, h.at - wind * h.rate); _f = FADE.blow; _b = h; return true; }
       if (swT + .001 < this.lsw[i]) { if (this.ph[i] !== 1) this.next(i, o); this.ph[i] = 2; } this.lsw[i] = swT;
-      if (this.ph[i]) { const h = H[this.ci[i] % H.length], t = h.at + swT * h.rate; if (t < h.end) { _c = h.c; _t = t; _f = FADE.blow; return true; } this.ph[i] = 0; }
+      if (this.ph[i]) { const h = H[this.ci[i] % H.length], t = h.at + swT * h.rate; if (t < h.end) { _c = h.c; _t = t; _f = FADE.blow; _b = h; return true; } this.ph[i] = 0; }
     }
     if (o.block && C.block) return this.loop(i, C.block, 1, o, FADE.blow);
     if (o.hurt < 1 && spd < .15 && this.hurts.length) { // a flinch
@@ -723,12 +734,34 @@ export class AnimBatch {
     this.vis[i] = near || d2 < VIEW.near2 * s * s ? 2 : 1;
     const was = this.cur[i], held = this.pick(i, o), P = this.P, p = i * 4, f = Math.min(_c.n - 1, _t * FPS), jump = held && was === _c.start && (_t < this.lt[i] - .05 || _t > this.lt[i] + .35);
     if (blend && was >= 0 && (was !== _c.start || jump)) { this.fr[i] = this.row[i]; this.ft[i] = this.fd[i] = _f; } else if (!blend) this.ft[i] = 0;
-    this.cur[i] = _c.start; this.lt[i] = _t;
+    this.cur[i] = _c.start; this.lt[i] = _t; if (_b && SWINGS.now) this.arc(i, o, _b, s, d2); else this.sw[i] = 0;
     if (this.ft[i] > 0) { const w = smooth(this.ft[i] / this.fd[i]); this.ft[i] -= dt; P[p] = _c.start + Math.round(f); P[p + 1] = this.fr[i]; P[p + 2] = w; this.row[i] = w > .5 ? this.fr[i] : P[p]; }
     else if (blend) { const a = f | 0; P[p] = _c.start + a; P[p + 1] = _c.start + Math.min(a + 1, _c.n - 1); P[p + 2] = f - a; this.row[i] = P[p]; }
     else { P[p] = this.row[i] = _c.start + Math.round(f); P[p + 2] = 0; }
     P[p + 3] = o.dead || o.flies ? 64 : this.def.tools ? LOAD[o.load] || (o.fight ? 1 : TOOL[o.job] || 0) : 0;
     const M = this.M, m = i * 16, cy = Math.cos(o.yaw) * s, sy = Math.sin(o.yaw) * s; M[m] = cy; M[m + 1] = 0; M[m + 2] = -sy; M[m + 3] = 0; M[m + 4] = 0; M[m + 5] = s; M[m + 6] = 0; M[m + 7] = 0; M[m + 8] = sy; M[m + 9] = 0; M[m + 10] = cy; M[m + 11] = 0; M[m + 12] = o.x; M[m + 13] = o.y; M[m + 14] = o.z; M[m + 15] = 1;
+  }
+  /** The light a blade leaves in the air: once for each blow, as the weapon comes round. */
+  arc(i, o, b, s, d2) {
+    if (b.way === undefined) b.way = this.way(b); const w = b.way; if (!w || _t < w.t0) { this.sw[i] = 0; return; } if (this.sw[i]) return; this.sw[i] = 1; if (_t > w.t1 || d2 > 8100) return;
+    SWINGS.now.add(w, o.x, o.y, o.z, o.yaw, s, this.color, (_t - w.t0) / b.rate, (w.t1 - w.t0) / b.rate, w.strong);
+  }
+  /** Where the edge goes in this blow: pairs of points (inner end, tip) from just before it lands to just after, read from the baked clip. */
+  way(b) {
+    const { rig, def } = this, w = weaponOf(def), bi = rig.boneIdx.mixamorigRightHand; if (!w || bi === undefined || def.ranged || def.clips.idle?.includes('%staff')) return null;
+    const spec = Object.values(this.S).includes(b), big = !!def.inTurn, t0 = Math.max(0, b.at - (spec ? .3 : big ? .2 : .17) * b.rate), t1 = Math.min(b.end, b.at + (spec ? .24 : big ? .16 : .12) * b.rate), P = new Float32Array((STEPS + 1) * 6), m = new THREE.Matrix4(), s = new THREE.Vector3().setFromMatrixScale(rig.bind[bi]).x;
+    const L = rig.bind[bi].clone().multiply(new THREE.Matrix4().makeScale(1 / s, 1 / s, 1 / s)).multiply(MX_SLOT.handslotr[1]), [y0, y1] = BLADE[w], thrust = w === 'spear', a = new THREE.Vector3(0, thrust ? y1 : y0 + (y1 - y0) * (big ? .1 : .25), 0).applyMatrix4(L), e = new THREE.Vector3(0, y1 * (big ? 1.08 : 1.03), 0).applyMatrix4(L), v = new THREE.Vector3();
+    const top = b.c.n - 1, F = STEPS * 4, fine = [], far = [0], W = new Float32Array(STEPS + 1);
+    for (let i = 0; i <= F; i++) { // first in small steps of time, on a smooth curve through the frames …
+      const f = Math.min(top - .001, (t0 + (t1 - t0) * i / F) * FPS), r = f | 0, x = f - r, g = [new THREE.Vector3(), new THREE.Vector3()];
+      for (const [row, w] of [[r - 1, ((2 - x) * x - 1) * x / 2], [r, ((3 * x - 5) * x * x + 2) / 2], [r + 1, ((4 - 3 * x) * x + 1) * x / 2], [r + 2, (x - 1) * x * x / 2]]) { rig.mat(b.c.start + clamp(row, 0, top), bi, m); [a, e].forEach((p, k) => g[k].addScaledVector(v.copy(p).applyMatrix4(m), w)); }
+      fine.push(g); if (i) far.push(far[i - 1] + g[1].distanceTo(fine[i - 1][1]));
+    }
+    for (let i = 0, k = 0; i <= STEPS; i++) { // … then spaced evenly along the way (a blade is slow, then very fast: even steps of time made corners)
+      const want = far[F] * i / STEPS; while (k < F - 1 && far[k + 1] < want) k++; const x = clamp((want - far[k]) / Math.max(1e-6, far[k + 1] - far[k]), 0, 1); W[i] = (k + x) / F; for (const n of [0, 1]) v.copy(fine[k][n]).lerp(fine[k + 1][n], x).toArray(P, i * 6 + n * 3);
+    }
+    if (thrust) for (let i = 0; i <= STEPS; i++) { P[i * 6] -= .1; P[i * 6 + 3] = P[i * 6] + .16; P[i * 6 + 1] = P[i * 6 + 4]; P[i * 6 + 2] = P[i * 6 + 5]; } // (a thrust goes along the spear: a narrow streak instead of a fan)
+    return { P, W, t0, t1, strong: spec ? 1.15 : big ? 1 : .7 };
   }
   /** Pack the units the camera sees into the meshes. */
   flush() {

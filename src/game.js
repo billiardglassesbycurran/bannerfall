@@ -57,7 +57,7 @@ const RAZE = .34; // blades do little to timber and stone (a hero's and your own
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
 const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }), pulse: new THREE.MeshBasicMaterial({ color: 0xe6fcff }), tracer: new THREE.MeshBasicMaterial({ color: 0xc8f6ff }), rocket: new THREE.MeshBasicMaterial({ color: 0xffd9a0 }) }; // the Wizard's bolts and fireballs glow, and what the Ironclad's cannon fires
 /** Where the muzzle of a figure with a gun is (`gun` in data.js). */
-const gunTip = u => { const [l, h, a] = u.d.gun, k = u.scale || 1, s = Math.sin(u.yaw) * k, c = Math.cos(u.yaw) * k; if (u.d.twin && (u.side = !u.side)) return new THREE.Vector3(u.x - c * l + s * a, u.y + (h + (u.d.hover || 0)) * k + (u.air || 0), u.z + s * l + c * a); return new THREE.Vector3(u.x + c * l + s * a, u.y + (h + (u.d.hover || 0)) * k + (u.air || 0), u.z - s * l + c * a); };
+const gunTip = u => { const [l, h, a] = u.d.gun, k = u.big || u.scale || 1, s = Math.sin(u.yaw) * k, c = Math.cos(u.yaw) * k; if (u.d.twin && (u.side = !u.side)) return new THREE.Vector3(u.x - c * l + s * a, u.y + (h + (u.d.hover || 0)) * k + (u.air || 0), u.z + s * l + c * a); return new THREE.Vector3(u.x + c * l + s * a, u.y + (h + (u.d.hover || 0)) * k + (u.air || 0), u.z - s * l + c * a); };
 const foot = u => u.d.ship ? WL : groundY(u.x, u.z); // how high somebody stands (u.y is only for drawing)
 export function counterMul(a, t) {
   let m = 1;
@@ -77,6 +77,7 @@ const POSE = {}, JOB = { w: 'chop', g: 'mine', s: 'mine', f: 'berries' }; // (on
 export const FALL = .9;
 export class Game {
   constructor({ scene, figures, Q, mode, diff, civs = ['franks', 'franks'] }) {
+    this.bold = 1; // how much larger than life everybody is drawn (main.js: from above; nothing in the rules knows of it)
     this.landWalk = [];
     this.env = { tod: 110, weather: 'clear', wT: 150, cloud: 0, rain: 0, mist: 0 }; this.cycle = true;
     this.civKeys = civs; this.civ = civs.map(k => CIVS[k]); this.statCache = new Map();
@@ -1256,7 +1257,7 @@ export class Game {
         u.drawK = clamp(1 - u.cd / u.d.cd, 0, 1);
       }
       const T = this.time, held = u.frozenT > T, tk = u.task, o = POSE, job = u.type !== 'peasant' ? null : tk.type === 'gather' ? (tk.res?.animal ? (tk.res.hp > 0 ? 'hunt' : 'butcher') : JOB[tk.res?.rt]) : tk.type === 'farm' ? 'farm' : tk.type === 'build' || tk.type === 'repair' ? 'build' : null;
-      o.x = u.x; o.y = y; o.z = u.z; o.yaw = u.yaw; o.scale = u.scale; o.s = Math.sin(u.phase) * .7 * k; o.swing = sw; o.tilt = tilt; o.roll = roll; if (u.d.cls === 'siege') o.odo = u.odo = (u.odo || 0) + (held ? 0 : u.speedNow) * dt; o.hidden = u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.lastFoes && !this.fow.see(u.x, u.z));
+      o.x = u.x; o.y = y; o.z = u.z; o.yaw = u.yaw; o.scale = u.big = u.scale * (u.d.ship || u.d.fly ? 1 : u.d.cls === 'siege' ? 1 + (this.bold - 1) * .5 : this.bold); o.s = Math.sin(u.phase) * .7 * k; o.swing = sw; o.tilt = tilt; o.roll = roll; if (u.d.cls === 'siege') o.odo = u.odo = (u.odo || 0) + (held ? 0 : u.speedNow) * dt; o.hidden = u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.lastFoes && !this.fow.see(u.x, u.z));
       o.aim = u.aimK || 0; o.draw = u.drawK || 0; o.fl = u.d.fly ? T * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0; o.dt = held ? 0 : dt; o.spd = held ? 0 : u.speedNow; // frozen by Frost Nova: held still
       o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && (!u.d.ranged || (u.d.pulse && u.aimK > .5)) ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.flies = !!u.d.fly; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
       o.fight = T - (u.engT ?? -99) < 2.5 || T - (u.hitT ?? -99) < 3; o.job = job; o.work = !!job && job !== 'hunt' && u.speedNow === 0; o.beat = WORK_BEAT; o.load = tk.type === 'return' ? u.carry?.rt : null;

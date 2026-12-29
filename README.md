@@ -6,7 +6,7 @@ drop into the battle in 1st or 3rd person as your Commander, your Wizard or any 
 **Play:** https://billiardglassesbycurran.github.io/bannerfall/ (phone or computer; turn your phone sideways)
 
 ## Five peoples
-Franks, Romans, Chinese, Norse and Mongols: each with their own look, strengths, a weakness and a soldier of their own.
+Valeguard, Ironcrest, Sunlantern, Grimfjord and Swiftmane: each with their own look, strengths, a weakness and a soldier of their own.
 
 ## Ways to play
 - **Tutorial** and a **campaign** of twelve missions in two stories: The Warlord, and Skyfall, told from both sides, with spoken scenes and four villains of their own.

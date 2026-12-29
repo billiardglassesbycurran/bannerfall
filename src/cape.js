@@ -22,14 +22,15 @@ const fold = u => .5 + .5 * Math.cos(u * Math.PI * 10);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
 /** The fixed cloak, ready to be merged into a figure: M = breastbone space to the figure's rest pose, idx = its bone numbers. */
-export function capeGeo(M, idx, team, riding, light) {
-  const U = light ? [0, .06, .06, .5, .94, .94, 1] : [0, .05, .05, .16, .27, .38, .5, .62, .73, .84, .95, .95, 1], V = light ? [0, .25, .5, .75, .96, .96, 1] : [0, .08, .18, .28, .38, .48, .58, .68, .78, .87, .955, .955, 1]; // (a line that comes twice: the hem's sharp edge)
+/** long: 1 = down to the calves (the heroes), less = a soldier's short cloak. */
+export function capeGeo(M, idx, team, riding, light, long = 1) {
+  const U = light ? [0, .06, .06, .5, .94, .94, 1] : [0, .05, .05, .16, .27, .38, .5, .62, .73, .84, .95, .95, 1], V = light ? (long < 1 ? [0, .4, .9, .9, 1] : [0, .25, .5, .75, .96, .96, 1]) : long < 1 ? [0, .2, .45, .7, .92, .92, 1] : [0, .08, .18, .28, .38, .48, .58, .68, .78, .87, .955, .955, 1]; // (a line that comes twice: the hem's sharp edge)
   const nu = U.length - 1, nv = V.length - 1, n = (nu + 1) * (nv + 1), P = new Float32Array(n * 3), col = new Float32Array(n * 3), I = new Float32Array(n * 4), W = new Float32Array(n * 4), ix = [], tint = new THREE.Color(team), cloth = tint.clone().multiplyScalar(dye(tint) + .06), gold = new THREE.Color(0xb98f3a);
   const id = k => idx['mixamorig' + k];
   for (let j = 0, i = 0; j <= nv; j++) for (let k = 0; k <= nu; k++, i++) {
-    const u = U[k], v = V[j], rim = k < 2 || k > nu - 2 || j > nv - 2; shape(u, riding ? v : v * .84, riding, _v).applyMatrix4(M).toArray(P, i * 3); // (a little shorter than the real one: the legs must not come through)
+    const u = U[k], v = V[j], rim = k < 2 || k > nu - 2 || j > nv - 2; shape(riding && long < 1 ? .5 + (u - .5) * .86 : u, riding ? v * long : v * .84 * long, riding, _v).applyMatrix4(M).toArray(P, i * 3); // (a little shorter than the real one: the legs must not come through)
     const c = rim ? gold : cloth, f = rim ? 1 : (.62 + .5 * fold(u)) * (1 - .22 * v * v); col.set([c.r * f, c.g * f, c.b * f], i * 3);
-    const low = ss(.15, .55, v), leg = riding ? 0 : .5 * ss(.5, 1, v) * low; I.set([id('Spine2'), id('Hips'), id('LeftUpLeg'), id('RightUpLeg')], i * 4); W.set([1 - low, low - leg, leg * u, leg * (1 - u)], i * 4);
+    const low = ss(.15, .55, v * long), leg = riding ? 0 : .5 * ss(.5, 1, v * long) * low; I.set([id('Spine2'), id('Hips'), id('LeftUpLeg'), id('RightUpLeg')], i * 4); W.set([1 - low, low - leg, leg * u, leg * (1 - u)], i * 4);
     if (j < nv && k < nu && U[k + 1] > u && V[j + 1] > v) { const a = i, b = i + 1, d = i + nu + 1, e = d + 1; ix.push(a, b, d, b, e, d); }
   }
   const make = (flip, dark) => { const g = new THREE.BufferGeometry(), A = (k, a, s) => g.setAttribute(k, new THREE.BufferAttribute(a, s)); A('position', P.slice(), 3); A('uv', new Float32Array(n * 2).map((_, i) => (i & 1 ? 2 / 256 : -1)), 2); A('color', dark ? col.map(x => x * .4) : col, 3); A('aSkinI', I.slice(), 4); A('aSkinW', W.slice(), 4); g.setIndex(flip ? ix.slice().reverse() : ix); g.computeVertexNormals(); return g; };

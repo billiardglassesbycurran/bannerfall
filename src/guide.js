@@ -10,7 +10,7 @@ import { Nudge } from './nudge.js';
 const $ = id => document.getElementById(id), _v = new THREE.Vector3();
 const ARROW = '<svg viewBox="0 0 40 44" width="40" height="44" aria-hidden="true"><path d="M20 42 3 22h9.5V3h15v19H37z" fill="#ffd75a" stroke="#2b1a06" stroke-width="3" stroke-linejoin="round"/><path d="M17.5 32.5 9.5 25h6V6" fill="none" stroke="#fff6d2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** Where the arrow's point belongs: just over somebody's head, a roof, a tree top (metres above the ground). */
-const tall = t => t.kind === 'bld' ? (t.type === 'tower' || t.type === 'outpost' ? 6.5 : t.size * .75 + .6) : t.kind === 'unit' ? (t.d.ship ? 4 : t.d.horse ? 3.1 : 2.35) * (t.scale || 1) : t.kind === 'res' ? (t.animal ? 2 : t.rt === 'w' ? 4.6 : 1.5) : .3;
+const tall = t => t.kind === 'bld' ? (t.type === 'tower' || t.type === 'outpost' ? 6.5 : t.size * .75 + .6) : t.kind === 'unit' ? (t.d.ship ? 4 : t.d.horse ? 3.1 : 2.35) * (t.big || t.scale || 1) : t.kind === 'res' ? (t.animal ? 2 : t.rt === 'w' ? 4.6 : 1.5) : .3;
 
 const RTS = ['top', 'battlebar', 'tutor', 'goals', 'toasts', 'miniw', 'groups', 'quick', 'selp', 'card', 'bAnother'], POV = ['povbar', 'tutor', 'povgoal', 'toasts'];
 

@@ -20,7 +20,7 @@ const pages = touch => ({
     ['help', 'What does this do?', touch ? 'Hold your finger on any button and a card explains it. A short tap works as always.' : 'Rest the mouse on any button and a card explains it.'],
     ['castle', 'How to win', '<i>Skirmish:</i> destroy the enemy Town Hall. <i>Castle:</i> keep a Castle standing for 5 minutes. <i>Battle:</i> hold the three banners. <i>Survival:</i> live through 10 waves. <i>Skyfall:</i> knights against people from the stars.'],
     ['globe', 'Play with a friend', 'Choose Online. One of you presses Host a game and reads out the five letters, the other types them in and presses Join.'],
-    ['crown', 'Peoples', 'Franks, Romans, Chinese, Norse and Mongols each have their strengths, a weakness and a special soldier of their own.'],
+    ['crown', 'Peoples', 'The Valeguard, Ironcrest, Sunlantern, Grimfjord and Swiftmane each have their strengths, a weakness and a special soldier of their own.'],
   ],
   fight: [
     ['helmet', 'The right soldiers', `Spearmen stop riders. Riders run down archers. Archers and swordsmen beat spearmen. ${touch ? 'Hold' : 'Point at'} a soldier's button to see his strong and weak sides.`],

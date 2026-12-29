@@ -3,7 +3,8 @@
 // blade leaves a trail. Everyone else is posed by the graphics card from ready-made rows (anim.js); this one figure is worth
 // the extra work because it fills the screen. Moves and their timing come from duel.js and the unit tables in anim.js.
 import * as THREE from 'three';
-import { ANIM, LOADED, unitGeo, unitMaterial, shadowMaterial } from './anim.js';
+import { ANIM, BLADE, LOADED, unitGeo, unitMaterial, shadowMaterial, weaponOf } from './anim.js';
+import { lit } from './swings.js';
 import { sample, bend, nlerp, hasClip } from './rig.js';
 import { Cape } from './cape.js';
 import { groundY } from './world.js';
@@ -11,7 +12,6 @@ import { angDiff, clamp } from './util.js';
 
 const LEGS = { b: ['walk_b', 'run_b'], l: ['walk_l', 'run_l'], r: ['walk_r', 'run_r'] }; // backwards and sideways: the same legs for everybody
 const EXTRA = { kick: ['gs_kick', .75, 1.35, 1.7], leap: ['gs_leap', 1.16, 1.95, 1.5] }; // moves any soldier can make in hero view
-const BLADE = { greatsword: [.45, 1.42], kingsword: [.45, 1.43], longsword: [.35, .99], gladius: [.28, .75], spear: [1.1, 1.56], halberd: [1.15, 1.9], bigaxe: [.6, 1.1], axe: [.45, .85], hammer: [.2, .45] }; // where along the weapon the trail starts and ends
 const step01 = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion();
 const _a = V(), _b = V(), _c = V(), _d = V(), _t = V(), _p = V(), _n = V(), _o = V(), _q = Qn(), _q2 = Qn(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), UP = new THREE.Vector3(0, 1, 0);
@@ -30,9 +30,9 @@ export class LiveFigure {
     this.H = new Float32Array(3); this.HB = new Float32Array(3); this.HA = new Float32Array(3); this.HF = new Float32Array(3); this.HW = new Float32Array(3);
     const c = def.clips, one = k => (c[k] ? this.clip(c[k]) : null);
     this.idle = one('idle'); this.guard = one('guard') || this.idle; this.walk = one('walk'); this.gaits = { f: ['walk', 'jog', 'run', 'sprint'].map(one).filter((g, i, l) => g && g.pace > .3 && l.indexOf(g) === i).sort((a, b) => a.pace - b.pace) }; for (const d in LEGS) this.gaits[d] = LEGS[d].map(x => this.clip(x)).filter(Boolean);
-    this.block = one('block') || this.clip('gs_guard_idle'); this.weapon = [...(def.gear || []), ...(def.tools || [])].find(g => BLADE[g]) || (def.model === 'brute' && !def.hide ? 'axe' : null);
+    this.block = one('block') || this.clip('gs_guard_idle'); this.weapon = weaponOf(def);
     this.ph = 0; this.tm = 0; this.move = 0; this.fight = 0; this.vx = this.vz = 0; this.fade = 0; this.fadeT = .1; this.lean = 0; this.roll = 0; this.w = 0; this.sink = 0; this.foot = [0, 0]; this.jolt = [0, 0, 0, 0]; this.look = [0, 0]; this.lag = 0; this.up = 0; this.key = '';
-    this.trail = this.weapon ? new Trail(scene) : null; this.first = true; this.cape = def.cape ? new Cape(scene, color, civ, ANIM.pbr, shadows, this.mounted, groundY) : null;
+    this.trail = this.weapon ? new Trail(scene, lit(def.dye ?? color)) : null; this.first = true; this.cape = def.cape && def.cape !== 3 ? new Cape(scene, color, civ, ANIM.pbr, shadows, this.mounted, groundY) : null;
   }
   dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.customDepthMaterial?.dispose(); this.tex.dispose(); this.trail?.dispose(); this.cape?.dispose(); }
   /** A clip read for this body (kept for the next time you take over someone of this kind). */
@@ -153,20 +153,20 @@ export class LiveFigure {
 }
 
 // ---------- the trail behind the blade ----------
-const N = 12, SUB = 4;
+const N = 14, SUB = 4, LAST = .22; // (LAST: seconds a piece of it stays)
 class Trail {
-  constructor(scene) {
-    const n = (N * SUB + 1) * 2, g = this.g = new THREE.BufferGeometry(); this.P = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage); this.C = new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('color', this.C);
+  constructor(scene, tint) {
+    this.tint = tint; const n = (N * SUB + 1) * 2, g = this.g = new THREE.BufferGeometry(); this.P = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage); this.C = new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('color', this.C);
     const idx = []; for (let i = 0; i < N * SUB; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
     this.m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = 5; scene.add(this.m); this.L = [];
   }
   dispose() { this.m.removeFromParent(); this.g.dispose(); this.m.material.dispose(); }
   add(base, tip, strong) { const e = this.L.length >= N ? this.L.pop() : { a: V(), b: V(), t: 0 }; e.a.copy(base); e.b.copy(tip); e.t = 0; this.L.unshift(e); this.strong = strong; }
   update(dt) {
-    const L = this.L; for (const e of L) e.t += dt; while (L.length && L[L.length - 1].t > .17) L.pop(); this.m.visible = L.length > 2; if (!this.m.visible) return;
-    const P = this.P.array, C = this.C.array, last = L.length - 1, cr = (p0, p1, p2, p3, t) => .5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t), col = this.strong ? [1, .82, .5] : [.82, .9, 1]; let k = 0;
+    const L = this.L; for (const e of L) e.t += dt; while (L.length && L[L.length - 1].t > LAST) L.pop(); this.m.visible = L.length > 2; if (!this.m.visible) return;
+    const P = this.P.array, C = this.C.array, last = L.length - 1, cr = (p0, p1, p2, p3, t) => .5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t), T = this.tint, col = this.strong ? [1, .8, .45] : [T.r, T.g, T.b]; let k = 0;
     for (let i = 0; i < last; i++) for (let j = 0; j < (i === last - 1 ? SUB + 1 : SUB); j++, k++) { // a smooth curve through the places the blade has been
-      const t = j / SUB, tail = 1 - (i + t) / last, e0 = L[Math.max(0, i - 1)], e1 = L[i], e2 = L[i + 1], e3 = L[Math.min(last, i + 2)], age = 1 - (e1.t + (e2.t - e1.t) * t) / .17, al = Math.max(0, age) ** 1.4 * tail * (this.strong ? .55 : .36);
+      const t = j / SUB, tail = 1 - (i + t) / last, e0 = L[Math.max(0, i - 1)], e1 = L[i], e2 = L[i + 1], e3 = L[Math.min(last, i + 2)], age = 1 - (e1.t + (e2.t - e1.t) * t) / LAST, al = Math.max(0, age) ** 1.4 * tail * (this.strong ? .95 : .75);
       for (const [o, key] of [[0, 'a'], [1, 'b']]) { const w = (k * 2 + o) * 3; P[w] = cr(e0[key].x, e1[key].x, e2[key].x, e3[key].x, t); P[w + 1] = cr(e0[key].y, e1[key].y, e2[key].y, e3[key].y, t); P[w + 2] = cr(e0[key].z, e1[key].z, e2[key].z, e3[key].z, t); const c = (k * 2 + o) * 4; C[c] = col[0]; C[c + 1] = col[1]; C[c + 2] = col[2]; C[c + 3] = o ? al : 0; }
     }
     this.g.setDrawRange(0, (k - 1) * 6); this.P.needsUpdate = this.C.needsUpdate = true;

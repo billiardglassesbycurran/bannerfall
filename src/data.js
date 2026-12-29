@@ -20,11 +20,11 @@ export const UD = {
   halberd:   { age: 3, name: 'Halberdier', plural: 'Halberdiers', cls: 'inf', hp: 240, spd: 3.0, dmg: 21, rng: 2.0, cd: 1.1, arm: 3, cost: { f: 60, w: 30, g: 25 }, time: 18, rad: .42, acq: 10, melee: 1, vsHorse: 1, desc: 'Elite: a long axe-spear. Long reach; ×3 damage vs cavalry' },
   bombard:   { age: 3, name: 'Bombard', plural: 'Bombards', cls: 'siege', hp: 200, spd: 1.3, dmg: 100, rng: 17, cd: 7, arm: 4, cost: { w: 180, g: 220 }, time: 32, rad: 1.0, acq: 17, ranged: 1, cannon: 1, vsBld: 3, splash: 2.2, desc: 'Gunpowder cannon: smashes walls and castles from long range. Slow to reload' },
   // unique units (one per civilization)
-  legion:    { age: 2, name: 'Legionary', plural: 'Legionaries', cls: 'inf', hp: 170, spd: 2.8, dmg: 14, rng: 1.35, cd: 1.0, arm: 3, cost: { f: 60, g: 40 }, time: 15, rad: .42, acq: 9, melee: 1, desc: 'Roman unique: heavily armoured shield wall infantry' },
-  repeater:  { age: 2, name: 'Repeater', plural: 'Repeaters', cls: 'arch', hp: 60, spd: 2.9, dmg: 7, rng: 8, cd: .7, arm: 0, pierce: 1, cost: { w: 35, g: 45 }, time: 14, rad: .4, acq: 10, ranged: 1, bolt: 1, desc: 'Chinese unique: repeating crossbow, a hail of light bolts (Fletching and Bodkin Arrows add half as much attack)' },
-  berserker: { age: 2, name: 'Berserker', plural: 'Berserkers', cls: 'inf', hp: 145, spd: 3.6, dmg: 15, rng: 1.3, cd: .9, arm: 1, regen: 1.5, cost: { f: 65, g: 30 }, time: 14, rad: .42, acq: 10, melee: 1, desc: 'Norse unique: fast axe fighter that heals over time' },
-  khanguard: { age: 2, name: "Khan's Guard", plural: "Khan's Guard", cls: 'cav', hp: 165, spd: 5.0, dmg: 14, rng: 8, cd: 1.5, arm: 2, pierce: 1, cost: { f: 55, g: 70 }, time: 20, rad: .7, acq: 10, horse: 1, ranged: 1, desc: 'Mongol unique: armoured horse archer' },
-  crusader:  { age: 2, name: 'Crusader', plural: 'Crusaders', cls: 'cav', hp: 235, spd: 4.8, dmg: 17, rng: 1.8, cd: 1.1, arm: 4, cost: { f: 70, g: 85 }, time: 22, rad: .7, acq: 10, horse: 1, melee: 1, desc: 'Frankish unique: elite armoured knight' },
+  legion:    { age: 2, name: 'Crestguard', plural: 'Crestguards', cls: 'inf', hp: 170, spd: 2.8, dmg: 14, rng: 1.35, cd: 1.0, arm: 3, cost: { f: 60, g: 40 }, time: 15, rad: .42, acq: 9, melee: 1, desc: 'Only the Ironcrest have them: heavily armoured shield wall infantry' },
+  repeater:  { age: 2, name: 'Repeater', plural: 'Repeaters', cls: 'arch', hp: 60, spd: 2.9, dmg: 7, rng: 8, cd: .7, arm: 0, pierce: 1, cost: { w: 35, g: 45 }, time: 14, rad: .4, acq: 10, ranged: 1, bolt: 1, desc: 'Only the Sunlantern have them: repeating crossbow, a hail of light bolts (Fletching and Bodkin Arrows add half as much attack)' },
+  berserker: { age: 2, name: 'Berserker', plural: 'Berserkers', cls: 'inf', hp: 145, spd: 3.6, dmg: 15, rng: 1.3, cd: .9, arm: 1, regen: 1.5, cost: { f: 65, g: 30 }, time: 14, rad: .42, acq: 10, melee: 1, desc: 'Only the Grimfjord have them: fast axe fighter that heals over time' },
+  khanguard: { age: 2, name: 'Storm Rider', plural: 'Storm Riders', cls: 'cav', hp: 165, spd: 5.0, dmg: 14, rng: 8, cd: 1.5, arm: 2, pierce: 1, cost: { f: 55, g: 70 }, time: 20, rad: .7, acq: 10, horse: 1, ranged: 1, desc: 'Only the Swiftmane have them: armoured horse archer' },
+  crusader:  { age: 2, name: 'High Knight', plural: 'High Knights', cls: 'cav', hp: 235, spd: 4.8, dmg: 17, rng: 1.8, cd: 1.1, arm: 4, cost: { f: 70, g: 85 }, time: 22, rad: .7, acq: 10, horse: 1, melee: 1, desc: 'Only the Valeguard have them: elite armoured knight' },
   // ships (v0.6)
   fishboat:  { name: 'Fishing Boat', plural: 'Fishing Boats', cls: 'ship', hp: 80, spd: 3.3, dmg: 0, rng: 0, cd: 1, arm: 0, cost: { w: 60 }, time: 12, rad: 1.15, scale: 1.25, acq: 0, ship: 1, fisher: 1, desc: 'Catches fish and brings it to a Dock' },
   transport: { name: 'Transport Ship', plural: 'Transport Ships', cls: 'ship', hp: 160, spd: 3.5, dmg: 0, rng: 0, cd: 1, arm: 1, cost: { w: 100 }, time: 16, rad: 1.7, scale: 1.35, acq: 0, ship: 1, carry: 10, desc: 'Carries up to 10 units across water' },
@@ -135,27 +135,27 @@ export const RES = { f: 'Food', w: 'Wood', g: 'Gold' };
 // gather: {f,w,g} rate multipliers; farm: food per farm; style: how their soldiers look.
 export const CIVS = {
   franks: {
-    name: 'Franks', motto: 'Iron-clad knights and rich farmland.', unique: { type: 'crusader', at: 'stable' },
+    name: 'Valeguard', motto: 'Knights of the green vale, and rich farmland.', unique: { type: 'crusader', at: 'stable' },
     pros: ['Cavalry +15% hit points', 'Farms hold +25% food'], cons: ['Archers cost +5%'],
     mods: { cav: { hp: 1.15 }, arch: { cost: 1.05 } }, farm: 1.25, style: 'franks',
   },
   romans: {
-    name: 'Romans', motto: 'Disciplined legions and stone walls.', unique: { type: 'legion', at: 'barracks' },
+    name: 'Ironcrest', motto: 'Shield walls that never break, and walls of stone.', unique: { type: 'legion', at: 'barracks' },
     pros: ['Infantry +8% hit points', 'Buildings +25% hit points', 'Peasants build 25% faster'], cons: ['Cavalry cost +10%', 'Archers −1 range'],
     mods: { inf: { hp: 1.08 }, cav: { cost: 1.1 }, arch: { rng: -1 } }, bld: 1.25, build: 1.25, style: 'romans',
   },
   chinese: {
-    name: 'Chinese', motto: 'Masters of the crossbow and the rice field.', unique: { type: 'repeater', at: 'range' },
+    name: 'Sunlantern', motto: 'Masters of the crossbow and of golden fields.', unique: { type: 'repeater', at: 'range' },
     pros: ['Archers +1 range and +10% damage', 'Farms hold +50% food', 'Catapults +20% damage'], cons: ['Infantry −5% hit points'],
     mods: { arch: { rng: 1, dmg: 1.1 }, siege: { dmg: 1.2 }, inf: { hp: .95 } }, farm: 1.5, style: 'chinese',
   },
   norse: {
-    name: 'Norse', motto: 'Raiders of river and sea.', unique: { type: 'berserker', at: 'barracks' },
+    name: 'Grimfjord', motto: 'Raiders of river and sea.', unique: { type: 'berserker', at: 'barracks' },
     pros: ['Infantry move 15% faster and hit 10% harder', 'Ships +20% hit points, −20% cost', 'Wood chopping +15%'], cons: ['Cavalry cost +10%'],
     mods: { inf: { spd: 1.15, dmg: 1.1 }, ship: { hp: 1.2, cost: .8 }, cav: { cost: 1.1 } }, gather: { w: 1.15 }, style: 'norse',
   },
   mongols: {
-    name: 'Mongols', motto: 'Lords of the steppe, born in the saddle.', unique: { type: 'khanguard', at: 'stable' },
+    name: 'Swiftmane', motto: 'Riders of the wide grass, born in the saddle.', unique: { type: 'khanguard', at: 'stable' },
     pros: ['Cavalry 15% faster', 'Horse archers −10% cost', 'Food gathered 20% faster'], cons: ['Buildings −20% hit points', 'Peasants build 10% slower'],
     mods: { cav: { spd: 1.15 } }, unitCost: { horsearcher: .9 }, bld: .8, build: .9, gather: { f: 1.2 }, style: 'mongols',
   },

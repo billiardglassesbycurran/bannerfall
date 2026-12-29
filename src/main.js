@@ -5,6 +5,7 @@ import { FOW, FogOfWar, PAPER, inkMap } from './fow.js'; // must load before any
 import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, SKY, syncAnimals, animals, resources, useAnimatedDeer, CLOUDS, buildDistant, buildTerrain, buildWater, buildSky, buildResources, buildBridge, buildFish, updateFish, heightAt } from './world.js';
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, ageNames, waveSize } from './data.js';
 import { FX, BloodPools } from './effects.js';
+import { SWINGS, Swings, Waves } from './swings.js';
 import { Ruins } from './ruins.js';
 import { Tutorial } from './tutorial.js';
 import { Guide } from './guide.js';
@@ -235,9 +236,9 @@ for (const el of document.querySelectorAll('#home [data-sym], #title [data-sym]'
 { const e = document.querySelector('#home .embers'); if (e) for (let i = 0; i < 26; i++) { const s = document.createElement('i'); s.style.left = (Math.random() * 100).toFixed(1) + '%'; s.style.animationDelay = (-Math.random() * 14).toFixed(1) + 's'; s.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + 's'; s.style.setProperty('--dx', ((Math.random() - .5) * 120).toFixed(0) + 'px'); s.style.setProperty('--sz', (2 + Math.random() * 3).toFixed(1) + 'px'); e.appendChild(s); } } // rising embers
 for (const [id, k] of [['bAll', 'helmet'], ['bIdle', 'zzz'], ['bBox', 'box'], ['bLead', 'crown']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k) + el.innerHTML.replace(/^(&#\d+;|[\u2500-\u2bff\u{1F300}-\u{1FAFF}])\s*/u, ''); }
 for (const [id, k] of [['bMap', 'map'], ['bPause', 'pause'], ['bGod', 'bolt'], ['bRotL', 'rotl'], ['bRotR', 'rotr']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k); } // (drawn, so that every phone shows the same)
-const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene); fx.hAt = heightAt; fx.ruins = new Ruins(scene, fx, Q.shadow > 0);
+const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene); fx.hAt = heightAt; fx.ruins = new Ruins(scene, fx, Q.shadow > 0); SWINGS.now = new Swings(scene); fx.waves = new Waves(scene);
 const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low'); // barrels, crates, camp fires, gate doors, farm fields, cobbled yards (props.js)
-const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity, hemi: hemi.intensity }, low: qLevel === 'low', sound });
+const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity * 1.12, hemi: hemi.intensity * 1.45 }, low: qLevel === 'low', sound });
 // ---------------- player settings (saved on this device) ----------------
 const SET_DEFAULT = { look: 1, cam: 1, vol: .7, music: true, mus: .7, voice: true, big: false, auto: true, fog: true, mapBot: false, mapOff: false, cycle: true, animOn: true,
   bright: 1, sat: 1, haze: 1, bloom: 1, mist: 1, film: false, ao: !isTouch, rings: true, xray: true, gore: false, full: true, pace: true, manual: false }; // the last row is the Look panel (+ team rings, blood & gore)
@@ -250,7 +251,7 @@ function applySettings() {
   // Look panel: brightness / colour / haze / bloom / valley mist, Film look (cinematic ACES tone curve), contact shadows
   const S = app.settings; atmo.look = S;
   renderer.toneMapping = S.film ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
-  GRADE.uniforms.uSat.value = 1.08 * (S.sat ?? 1) * (S.film ? 1.04 : 1); GRADE.uniforms.uVig.value = S.film ? .5 : .26;
+  GRADE.uniforms.uSat.value = 1.2 * (S.sat ?? 1) * (S.film ? 1.04 : 1); GRADE.uniforms.uVig.value = S.film ? .5 : .14;
   if (bloomPass) bloomPass.strength = .18 * (S.bloom ?? 1) * (S.film ? 1.3 : 1);
   setAO(S.ao); RINGS.on = S.rings !== false; if (!S.gore) fx.pools.clear();
   pace.set(S.pace !== false && (!navigator.webdriver || /[?&]pace/.test(location.search))); // (test pictures must not depend on how busy the machine is: there only with ?pace)
@@ -614,11 +615,11 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onDodge = u => { app.sfx('dodge', u.x, u.z, .7); fx.dust(u.x, u.y, u.z, 5, .6); };
   g.onCast = (u, k, wind) => { if (u.d.abil) app.sfx('ready', u.x, u.z, .6); else if (u.d.magic) app.sfx('cast', u.x, u.z, .8); else setTimeout(() => app.sfx('heavy', u.x, u.z, .8), Math.max(0, wind - .15) * 1000); };
   g.onAbility = (u, k) => {
-    if (k === 'spin') { fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
-    if (k === 'slam') { const p = u.slamAt || u; app.shake(.6, p.x, p.z); fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
+    if (k === 'spin') { fx.waves.add(u.x, u.y, u.z, 4.2, 0xffc24a, .5, .9); fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
+    if (k === 'slam') { const p = u.slamAt || u; app.shake(.6, p.x, p.z); fx.waves.add(p.x, u.y, p.z, 5.5, 0xff9a2e, .6); fx.waves.add(p.x, u.y, p.z, 3, 0xffd98a, .8, .7); fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
     if (k === 'spear') app.sfx('arrow', u.x, u.z, 1);
     if (k === 'fireball') app.sfx('whoosh', u.x, u.z, 1);
-    if (k === 'frost') { fx.frost(u.x, u.y, u.z, 5); app.sfx('freeze', u.x, u.z, 1); for (const o of g.units) if (o.frozenT > g.time && Math.hypot(o.x - u.x, o.z - u.z) < 6.5) fx.ice(o.x, o.y, o.z); }
+    if (k === 'frost') { fx.frost(u.x, u.y, u.z, 5); fx.waves.add(u.x, u.y, u.z, 7, 0x4fc3ff, .7); app.sfx('freeze', u.x, u.z, 1); for (const o of g.units) if (o.frozenT > g.time && Math.hypot(o.x - u.x, o.z - u.z) < 6.5) fx.ice(o.x, o.y, o.z); }
     if (k === 'stasis') { drops?.stasis(u.x, u.z); app.sfx('stasis', u.x, u.z, 1); }
     if (k === 'chain' && u.boltPts) { fx.lightning(u.boltPts); app.sfx('crack', u.x, u.z, 1); }
     if (u.team === 0) { const say = { spin: 'Whirlwind!', slam: 'Earthshaker! Enemies around the blow are stunned.', frost: 'Frost Nova! Enemies nearby are frozen.', chain: 'Chain Lightning!', stasis: 'Stasis Field! Time stands still around you.', strike: 'Orbital Strike! Keep clear of the light.' }[k]; if (say) app.toast(say, 1.6); }
@@ -1038,6 +1039,7 @@ app.rooms = new Rooms(app, { shadow: Q.shadow, hi: HI, low: qLevel === 'low', su
 // ---------------- loop ----------------
 const clock = new THREE.Clock(), ANIMAL = { scale: 1 }; // (ANIMAL: one pose object, reused)
 let menuYaw = 0, stage = null;
+const BOLD = 1.32; // how much larger than life everybody is drawn from above
 const MENU_ENV = { tod: DAY * .683, weather: 'clear', cloud: .15, rain: 0, mist: .35 }; // sunset: the first windows are lit, a little mist over the river
 // A fault must never stop the game: each step that could fail is caught and reported once (oops), and if a frame still breaks off
 // halfway, the picture is drawn anyway. (Three.js only asks for the next frame when this one comes back without an error.)
@@ -1065,6 +1067,7 @@ function frame() {
     }
   }
   setView(camera, innerHeight * renderer.getPixelRatio(), Q.man, Q.mix); // which figures the camera can see, and how closely
+  if (g) g.bold += ((app.mode === 'rts' ? BOLD : 1) - g.bold) * Math.min(1, real * 7); // from above everybody is drawn larger than life, or the men would be lost among their own houses; beside the hero they have their true size
   if (g) g.syncVisuals(dt, pov.first && pov.unit ? pov.unit.id : -1); else if (stage?.on) stage.people(dt);
   if (animalsAnimated) {
     // animals far from the camera are too small to see (and deep in haze) but cost the most triangles of anything: skip them
@@ -1090,7 +1093,7 @@ function frame() {
   U.time.value = t; updateFish(t);
   if (g || stage?.on) try { emitEffects(dt, g || stage); } catch (e) { oops(e); }
   if (drops) try { drops.update(dt); } catch (e) { oops(e); }
-  fx.update(dt);
+  fx.update(dt); SWINGS.now.update(dt); fx.waves.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   feel.update(real);
   XRAY.on = app.mode === 'rts' && !!g && app.settings.xray !== false && !app.story.on; RINGS.hide = app.story.on && app.mode === 'rts'; RINGS.w = app.mode === 'rts' ? Math.min(.28, Math.max(.07, rts.dist * .0046)) : .07;

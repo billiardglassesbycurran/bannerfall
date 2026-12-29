@@ -22,7 +22,7 @@ export const RN = { ...goods() }; export const useGoods = civ => Object.assign(R
 const SHORT = { 'Chain Lightning': 'Lightning', Crossbowman: 'Crossbow', 'Royal Guard': 'Guard', Halberdier: 'Halberd', 'Light Cavalry': 'Light Cav', 'Horse Archer': 'H. Archer', 'Fishing Boat': 'Fisher', 'Transport Ship': 'Transport', 'Cannon Galleon': 'Galleon', 'Lumber Camp': 'Lumber', 'Mining Camp': 'Mining', Storehouse: 'Store',
   'Archery Range': 'Range', 'Siege Workshop': 'Siege', Blacksmith: 'Smith', 'Wall Tower': 'W. Tower', Watchtower: 'Tower', 'Bronze Age': 'Bronze', 'Castle Age': 'Castle', 'Town Watch': 'Watch', Wheelbarrow: 'Barrow',
   'Stone Walls': 'St. Walls', 'Castle Walls': 'C. Walls', 'Fortified Hall': 'Fortify', 'Double-Bit Axe': 'Axe', 'Gold Mining': 'Gold Mine', 'Heavy Plough': 'Plough', 'Iron Casting': 'Casting', 'Bodkin Arrows': 'Bodkin',
-  'Chain Mail': 'Chainmail', 'Plate Armour': 'Plate', 'Veteran Infantry': 'Veterans', 'Elite Guard': 'Elite', 'Royal Bowmen': 'R. Bowmen', 'Blast Furnace': 'Furnace', 'Guard Towers': 'Guard Tw.', "Khan's Guard": 'Khan Guard',
+  'Chain Mail': 'Chainmail', 'Plate Armour': 'Plate', 'Veteran Infantry': 'Veterans', 'Elite Guard': 'Elite', 'Royal Bowmen': 'R. Bowmen', 'Blast Furnace': 'Furnace', 'Guard Towers': 'Guard Tw.', 
   'Mining Robot': 'Robot', 'Hover Tank': 'H. Tank', 'Ore Silo': 'Silo', 'Sentry Gun': 'Sentry', 'Diamond Drills': 'Drills', 'Plasma Drills': 'Drills II', 'Fast Drops': 'Fast Drop', 'Thick Hulls': 'Hulls', 'Heavy Suits': 'Suits', 'Hot Thrusters': 'Thrusters', 'Hard Plates': 'Plates', 'Ceramic Plates': 'Plates II', 'Hot Coils': 'Coils', 'Star Coils': 'Coils II', 'Long Sights': 'Sights', 'Orbital Strike': 'Orbital', 'Stasis Field': 'Stasis' };
 
 const NEAR = 32; // how far the round map of the hero view reaches, in metres
@@ -378,7 +378,7 @@ export class HUD {
     const p = this.a.pov, me = p.unit, cam = this.a.camera.position, v = this.v; if (!me || p.room || this.a.settings.rings === false || document.body.classList.contains('cine')) return; const T = performance.now();
     g.unitsNear(me.x, me.z, 46, u => {
       if (!u.alive || u === me || u.boarded || u.fowHidden || u.indoors || u.team > 1) return; const d = Math.hypot(u.x - me.x, u.z - me.z), own = !u.team; if (own && d > 22) return;
-      const y = u.y + (u.d.horse ? 2.95 : 2.12) * u.scale + (u.air ? u.air + .6 : u.d.hover || 0); if (!(T - (u.seeT ?? -999) < 260)) { u.seeT = T + u.id % 7 * 12; u.see = this.clear(cam, u.x, y, u.z, u); } if (!u.see) return;
+      const y = u.y + (u.d.horse ? 2.95 : 2.12) * (u.big || u.scale) + (u.air ? u.air + .6 : u.d.hover || 0); if (!(T - (u.seeT ?? -999) < 260)) { u.seeT = T + u.id % 7 * 12; u.see = this.clear(cam, u.x, y, u.z, u); } if (!u.see) return;
       v.set(u.x, y, u.z).project(this.a.camera); if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return; const x = (v.x * .5 + .5) * innerWidth, z = (-v.y * .5 + .5) * innerHeight, s = Math.max(3.2, Math.min(7, 62 / (d + 4))) * (own ? .72 : 1), f = u.hp / u.maxHp;
       c.globalAlpha = Math.min(1, (own ? 22 : 46) / 8 - d / 8) * (own ? .8 : 1); c.fillStyle = own ? '#6df08c' : '#ff3420'; c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(x - s, z - s * 1.5); c.lineTo(x + s, z - s * 1.5); c.lineTo(x, z); c.closePath(); c.stroke(); c.fill();
       if (f < 1 && u !== p.target) { const w = own ? 20 : 26; c.fillStyle = 'rgba(0,0,0,.7)'; c.fillRect(x - w / 2 - 1, z - s * 1.5 - 7, w + 2, 5); c.fillStyle = own ? '#5ee04c' : '#ff3f2c'; c.fillRect(x - w / 2, z - s * 1.5 - 6, w * Math.max(0, f), 3); }
@@ -402,7 +402,7 @@ export class HUD {
     const zoomK = Math.max(.6, Math.min(1.2, 30 / this.a.rts.dist));
     for (const u of g.units) {
       if (!u.alive || u.fowHidden || (!u.selected && u.hp >= u.maxHp)) continue;
-      const p = scr(u.x, u.y + (u.d.horse ? 3.0 : 2.1) * u.scale + (u.air ? u.air + 1 : u.d.hover || 0), u.z); if (!p) continue;
+      const p = scr(u.x, u.y + (u.d.horse ? 3.0 : 2.1) * (u.big || u.scale) + (u.air ? u.air + 1 : u.d.hover || 0), u.z); if (!p) continue;
       if (u.vet) { c.font = `${Math.round(10 * zoomK + 2)}px sans-serif`; c.textAlign = 'center'; c.fillStyle = '#ffd34a'; c.fillText('★'.repeat(u.vet), p[0], p[1] - 3); }
       const f = u.hp / u.maxHp; bar(p[0], p[1], 24 * zoomK * (u.d.hero ? 1.5 : 1), f, u.team ? '#ff3f2c' : '#5ee04c'); // (a hurt man of yours keeps his green: red is the enemy)
     }

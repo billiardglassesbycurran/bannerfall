@@ -71,7 +71,7 @@ export class RTSView {
     const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(); let best = null, bs = 1;
     for (const u of this.a.game.units) {
       if (!u.alive || u.possessed || u.boarded || u.fowHidden || (team !== undefined && u.team !== team)) continue;
-      let s = this.hitScore(sx, sy, u.x, u.y, u.z, 1.8 * u.scale * (u.d.horse ? 1.4 : 1), u.d.ship ? 1.5 : .45, rad * .75, v1, v2) * (u.team === 0 ? .9 : 1);
+      let s = this.hitScore(sx, sy, u.x, u.y, u.z, 1.8 * (u.big || u.scale) * (u.d.horse ? 1.4 : 1), u.d.ship ? 1.5 : .45, rad * .75, v1, v2) * (u.team === 0 ? .9 : 1);
       if (u.air) s = Math.min(s, this.hitScore(sx, sy, u.x, u.y + u.air, u.z, 3, 1.2, rad * .75, v1, v2)); // (in the air: itself or the ring under it)
       if (s < bs) { bs = s; best = u; }
     }
