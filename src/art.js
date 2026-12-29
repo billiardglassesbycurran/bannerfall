@@ -25,9 +25,9 @@ export function backdrop(name) {
 }
 /** Does the painting hide the whole living town behind it? Then main.js need not draw that. */
 let full = false; export const covers = () => full && !$('title').classList.contains('hide');
-/** The Commander and the Wizard on the title page, in the colours of the people you play with. */
-export function stands(civ) {
-  for (const k of ['hero', 'wizard']) { const im = $('stand_' + k), n = `stand_${k}_${civ}`; if (im.dataset.art === n) continue; im.dataset.art = n; fetchArt(n).then(ok => { if (ok && im.dataset.art === n) { im.src = at(n); im.classList.add('on'); } }); }
+/** The title page: on the left the power hero of the people you play with (or the Commander, if you chose him), on the right the Wizard. */
+export function stands(civ, hero) {
+  for (const k of ['hero', 'wizard']) { const im = $('stand_' + k), n = `stand_${k === 'hero' && hero !== 'hero' ? 'own' : k}_${civ}`; im.classList.toggle('own', /_own_/.test(n)); if (im.dataset.art === n) continue; im.dataset.art = n; fetchArt(n).then(ok => { if (ok && im.dataset.art === n) { im.src = at(n); im.classList.add('on'); } }); }
 }
 /** Fetch the setup page's paintings while the player looks at the title (not when he asked his phone to save data). */
 export function ahead(names) { if (navigator.connection?.saveData) return; const l = [...names], next = () => { const n = l.shift(); if (n) fetchArt(n).then(() => setTimeout(next, 40)); }; next(); next(); }

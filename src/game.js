@@ -12,6 +12,7 @@ import { stepEnv, isNight } from './sky.js';
 import { angDiff, clamp, dist, oops } from './util.js';
 import { strike, stepBlow, dodge, guard } from './duel.js';
 import { stepSkyborn, stepDrop, dropWhy, captainDoes } from './skyborn.js';
+import { CHAMP_ABIL, championDoes, stepChampions, stepRush } from './champions.js';
 
 const CARRY = 10, RATE = { f: .9, w: .75, g: .65, s: .6 };
 /** A thin line on the ground round a building's plot. */
@@ -28,24 +29,26 @@ const wakeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 let nextId = 1;
 /** A saved game gives everybody his old number back (save.js; a friend's page knows them by it). Returns the first number after all of these. */
 export const numbers = { above: ids => Math.max(nextId, ...ids.map(i => i + 1)), next: id => { nextId = id; } };
-/** Commander abilities: name, cooldown (s), what it does. wind = seconds from the order to the moment it lands (the swing or the casting gesture before it). */
+/** The heroes' special attacks: name, cooldown (s), what it does. wind = seconds from the order to the moment it lands (the swing or the casting gesture before it); reach = how far
+ *  away the enemy may be it is aimed at (without it: all round the hero). The five power heroes' are in champions.js. */
 export const ABIL = {
   spin: { who: 'hero', name: 'Whirlwind', key: 'R', cd: 16, wind: 0.2, desc: 'A spinning great-sword sweep: hits every enemy within 3 m hard and throws them back' },
   slam: { who: 'hero', name: 'Earthshaker', key: 'T', cd: 20, wind: 0.6, desc: 'A crushing overhead blow: four times the damage to the enemy in front; everyone close by is hurt and stunned for 2 s' },
-  spear: { who: 'hero', name: 'Spear Throw', key: 'Y', cd: 9, wind: 0.2, desc: 'Hurl a spear at an enemy up to 16 m away for heavy damage' },
+  spear: { who: 'hero', name: 'Spear Throw', key: 'Y', cd: 9, wind: 0.2, reach: 16, desc: 'Hurl a spear at an enemy up to 16 m away for heavy damage' },
   // the Wizard's spells
-  fireball: { who: 'wizard', name: 'Fireball', key: 'R', cd: 12, wind: 0.4, desc: 'Hurl a ball of fire at an enemy up to 18 m away: it bursts and burns everyone within 3 m' },
+  fireball: { who: 'wizard', name: 'Fireball', key: 'R', cd: 12, wind: 0.4, reach: 18, desc: 'Hurl a ball of fire at an enemy up to 18 m away: it bursts and burns everyone within 3 m' },
   frost: { who: 'wizard', name: 'Frost Nova', key: 'T', cd: 18, wind: 0.5, desc: 'A blast of ice around the Wizard: enemies within 5 m are hurt and frozen solid for 3 s' },
-  chain: { who: 'wizard', name: 'Chain Lightning', key: 'Y', cd: 14, wind: 0.38, desc: 'Lightning strikes an enemy up to 16 m away and leaps to up to 4 more close by' },
+  chain: { who: 'wizard', name: 'Chain Lightning', key: 'Y', cd: 14, wind: 0.38, reach: 16, desc: 'Lightning strikes an enemy up to 16 m away and leaps to up to 4 more close by' },
   // the Captain of the Skyborn (skyborn.js)
-  rocket: { who: 'captain', name: 'Rocket', key: 'R', cd: 11, wind: 0.3, desc: 'A rocket at an enemy up to 18 m away: it bursts and hurts everyone within 3 m' },
+  rocket: { who: 'captain', name: 'Rocket', key: 'R', cd: 11, wind: 0.3, reach: 18, desc: 'A rocket at an enemy up to 18 m away: it bursts and hurts everyone within 3 m' },
   stasis: { who: 'captain', name: 'Stasis Field', key: 'T', cd: 20, wind: 0.4, desc: 'Time stops for every enemy within 5 m: for more than 3 seconds they can neither move nor strike' },
-  strike: { who: 'captain', name: 'Orbital Strike', key: 'Y', cd: 28, wind: 0.5, desc: 'A ship in orbit fires at an enemy up to 22 m away: a moment later a column of light burns everything around him, buildings too' },
+  strike: { who: 'captain', name: 'Orbital Strike', key: 'Y', cd: 28, wind: 0.5, reach: 22, desc: 'A ship in orbit fires at an enemy up to 22 m away: a moment later a column of light burns everything around him, buildings too' },
+  ...CHAMP_ABIL,
 };
-/** The special attacks a hero has: the Commander's (Whirlwind, Earthshaker, Spear Throw), the Wizard's spells or the Captain's machines. */
+/** The special attacks a hero has: the Commander's (Whirlwind, Earthshaker, Spear Throw), the Wizard's spells, the Captain's machines or a power hero's own. */
 export const abilsOf = u => Object.keys(ABIL).filter(k => ABIL[k].who === (u?.d?.abil || (u?.d?.magic ? 'wizard' : 'hero')));
-/** Which hero a side plays with: 'hero' (the Commander) or 'wizard'. */
-export const HERO_KINDS = ['hero', 'wizard'];
+/** Which hero a side plays with: 'own' (the power hero of its people: `champ` in CIVS), 'hero' (the Commander) or 'wizard'. */
+export const HERO_KINDS = ['own', 'hero', 'wizard'];
 /** Working villagers: seconds from one stroke of the axe, pick, hammer or hoe to the next (sound, chips and the animation all follow it). */
 export const WORK_BEAT = 1.15;
 const WINDUP = .28, WINDUP_BOW = .45; // a soldier who has just come into reach needs this long to raise his weapon / draw before the first blow
@@ -55,7 +58,7 @@ const PACE = .5, TAU = Math.PI * 2;
 const RAZE = .34; // blades do little to timber and stone (a hero's and your own in hero view, except against a Town Hall, and any against a wall: .6): a town must not be gone before its owner has turned round, and siege engines are made for it
 /** Rock-paper-scissors bonuses on top of spearmen's 3x vs horses. */
 const cannonMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .7 }); // iron cannonballs
-const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }), pulse: new THREE.MeshBasicMaterial({ color: 0xe6fcff }), tracer: new THREE.MeshBasicMaterial({ color: 0xc8f6ff }), rocket: new THREE.MeshBasicMaterial({ color: 0xffd9a0 }) }; // the Wizard's bolts and fireballs glow, and what the Ironclad's cannon fires
+const orbGeo = new THREE.SphereGeometry(.13, 10, 8), orbMat = { magic: new THREE.MeshBasicMaterial({ color: 0x9fdcff }), fireball: new THREE.MeshBasicMaterial({ color: 0xffa030 }), pulse: new THREE.MeshBasicMaterial({ color: 0xe6fcff }), tracer: new THREE.MeshBasicMaterial({ color: 0xc8f6ff }), rocket: new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), blade: new THREE.MeshBasicMaterial({ color: 0xffb347 }) }; // the Wizard's bolts and fireballs glow, and what the Ironclad's cannon fires
 /** Where the muzzle of a figure with a gun is (`gun` in data.js). */
 const gunTip = u => { const [l, h, a] = u.d.gun, k = u.big || u.scale || 1, s = Math.sin(u.yaw) * k, c = Math.cos(u.yaw) * k; if (u.d.twin && (u.side = !u.side)) return new THREE.Vector3(u.x - c * l + s * a, u.y + (h + (u.d.hover || 0)) * k + (u.air || 0), u.z + s * l + c * a); return new THREE.Vector3(u.x + c * l + s * a, u.y + (h + (u.d.hover || 0)) * k + (u.air || 0), u.z - s * l + c * a); };
 const foot = u => u.d.ship ? WL : groundY(u.x, u.z); // how high somebody stands (u.y is only for drawing)
@@ -85,7 +88,7 @@ export class Game {
     this.units = []; this.blds = []; this.shots = []; this.sky = this.civ.some(c => c.sky); // (the Skyfall mode: skyborn.js)
     this.T = [0, 1].map(() => ({ f: 200, w: 200, g: 100, s: 100, pop: 0, cap: 0, hallLost: false, age: mode === 'battle' ? 2 : 0, techs: new Set(), carry: 10, gm: { f: 1, w: 1, g: 1, s: 1 }, fish: 1, farm: 1, bldHp: 1 }));
     for (const t of [0, 1]) { if (this.civ[t].sky) Object.assign(this.T[t], { f: 200, g: 220, w: 0, s: 0, power: 1, dropK: 1, guns: 0, gunRng: 0 }); this.figures?.setAge?.(t, this.T[t].age); }
-    this.time = 0; this.over = null; this.hero = null; this.heroRespawn = 0; this.heroKind = ['hero', 'hero']; // per side: the Commander or the Wizard (setup screen)
+    this.time = 0; this.over = null; this.hero = null; this.heroRespawn = 0; this.heroKind = ['hero', 'hero']; // per side: one of HERO_KINDS (setup screen)
     this.god = { on: false, T: [{}, {}] }; // God mode: cheats (only when chosen on the setup screen; online, only if every player agreed)
     this.toast = () => {}; this.big = () => {}; this.onEnd = () => {};
     this.hash = new Map();
@@ -618,6 +621,7 @@ export class Game {
   damage(t, dmg, src) {
     if (!t.alive || t.boarded || t.indoors) return; // (whoever is inside a building or a ship is safe until it falls)
     if (t.d?.hero && this.cheatOn(t.team, 'hero')) return; // God mode: invincible Commander
+    if (t.dash?.k === 'ember') return; // (nothing can hit the Emberdancer in her step)
     let m = 1; if (src?.d?.vsHorse && t.d.horse) m = 3;
     if (t.kind === 'bld' && src?.d?.ranged) m = src.d.vsBld || src.d.raze || .3;
     if (t.kind === 'unit' && src?.d?.vsBld) m = .7; // catapults are clumsy against single soldiers
@@ -632,11 +636,12 @@ export class Game {
       }
       const dh = foot(src) - foot(t), hill = .25 + dist(src, t) * .1; if (dh > hill) m *= 1.25; else if (dh < -hill) m *= .85; // high ground: a slope you can see, an arm's length away or a bowshot
       if (src.d.ranged && !src.d.sky && this.env.rain > .5) m *= .85; // wet bowstrings
-      if (t.routed) m *= 1.3; if (src.inspired) m *= 1.12; if (src.cryT > this.time) m *= 1.25; if (src.vet) m *= 1 + .1 * src.vet; if (t.braced && src.d.horse && !src.d.ranged) m *= .6;
+      if (t.routed) m *= 1.3; if (src.inspired) m *= 1.12; if (src.cryT > this.time) m *= 1.25; if (t.wardT > this.time) m *= .5; if (src.vet) m *= 1 + .1 * src.vet; if (t.braced && src.d.horse && !src.d.ranged) m *= .6;
     }
     const arm = Math.max(0, (t.d.arm || 0) - (t.kind === 'bld' && src?.d?.ranged ? Math.min(4, (src.d.pierce || 0) + 3) : src?.d?.pierce || 0)); // (arrows stick in timber and thatch; the stone of walls and castles shrugs them off)
     const amt = Math.max(1, (dmg * m - arm) * (t.kind === 'bld' && src?.kind === 'unit' && !src.d.ranged && !src.d.god ? (src.d.hero || src.possessed) && t.type !== 'hall' || t.d.wall ? .6 : RAZE : 1));
     if (t.kind === 'unit' && t.morale !== undefined) this.shake(t, amt / t.maxHp * 55 + (rear ? 6 : 0));
+    if (src?.rageT > this.time && src.alive && t.kind === 'unit') src.hp = Math.min(src.maxHp, src.hp + Math.min(amt, t.hp) * .3); // (Storm Rage)
     t.hp -= amt; t.hitT = this.time; if (t.d.alt && src?.kind === 'unit' && !src.d.ranged && !src.d.fly) t.downT = this.time; this.onHit?.(t, src, amt);
     if (t.kind === 'unit') { t.fell = sideOf(t, src); if (amt > t.maxHp * .03 && this.time - (t.flinchAt ?? -9) > 1.1) { t.flinchAt = this.time; t.flinchN = Math.random() * 8 | 0; } } // reel from a real blow now and then; fall away from the last one
     if (t.team === 0 && src?.team !== 0 && (t.type !== 'peasant' || src?.kind === 'unit')) this.warn(t); // (wild animals: onBear)
@@ -679,24 +684,24 @@ export class Game {
     const k = (1 + .1 * r) / (1 + .1 * v); u.maxHp *= k; u.hp = Math.min(u.maxHp, u.hp * k + u.maxHp * .1); u.vet = r; this.onPromote?.(u);
     if (u.team === 0 && this.time - (this.lastPromo || -9) > 4) { this.lastPromo = this.time; this.toast(`${u.d.hero ? 'Your ' + u.d.name : (/^[AEIOU]/.test(u.d.name) ? 'An ' : 'A ') + u.d.name} is now ${r === 1 ? 'a Veteran' : r === 2 ? 'Elite' : 'a Champion'} ${'★'.repeat(r)}`, 2.5); }
   }
-  /** The hero type a side plays with ('hero' or 'wizard'). */
-  heroType(team) { return this.civ[team].hero || (HERO_KINDS.includes(this.heroKind?.[team]) ? this.heroKind[team] : 'hero'); }
+  /** The hero type a side plays with ('hero', 'wizard' or the power hero of its people). */
+  heroType(team) { const c = this.civ[team], k = this.heroKind?.[team]; return c.hero || (k === 'own' ? c.champ : k === 'wizard' ? k : null) || 'hero'; }
   abilityLeft(u, k) { return Math.max(0, (u.abil?.[k] || 0) - this.time); }
   /** Can a hero's special attack hit this one? */
   foeOf(u, o) { return o.alive && o.team !== u.team && !o.d.ship && !o.boarded && !o.d.fly; }
   /** The Commander's special attacks (ABIL). Starts the swing (or the casting gesture); landAbility() does the rest when it lands.
    *  mark = the enemy the player is aiming at. Returns false when recharging, or (thrown things) when no enemy is in range. */
   useAbility(u, k, mark) {
-    if (!u?.alive || !u.d.hero || !Object.prototype.hasOwnProperty.call(ABIL, k) || !abilsOf(u).includes(k) || this.abilityLeft(u, k) > 0 || u.stunT > this.time || u.cast) return false;
-    const T = this.time, fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), R = { spear: 16, fireball: 18, chain: 16, rocket: 18, strike: 22 }[k], foe = o => this.foeOf(u, o) || (R && o.alive && o.team !== u.team && !!o.d.fly && !o.boarded); let t = null; // (what is thrown reaches flyers too)
+    if (!u?.alive || !u.d.hero || !Object.prototype.hasOwnProperty.call(ABIL, k) || !abilsOf(u).includes(k) || this.abilityLeft(u, k) > 0 || u.stunT > this.time || u.cast || u.dash) return false;
+    const T = this.time, fx = Math.sin(u.yaw), fz = Math.cos(u.yaw), Q = ABIL[k], R = Q.reach, foe = o => this.foeOf(u, o) || (R && !Q.low && o.alive && o.team !== u.team && !!o.d.fly && !o.boarded); let t = null; // (what is thrown reaches flyers too)
     if (R) { // the one aimed at, or being fought, or else the enemy most nearly in front
       const cur = u.task?.type === 'attack' && u.task.t?.kind === 'unit' ? u.task.t : null, ok = o => o?.kind === 'unit' && foe(o) && dist(u, o) <= R;
       if (ok(mark)) t = mark; else if (ok(cur)) t = cur;
       else { let bs = -1e9; this.unitsNear(u.x, u.z, R, o => { if (!foe(o)) return; const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz), cos = (dx * fx + dz * fz) / (d || 1); if (d > R || (u.possessed && cos < .6 && d > 2.5)) return; const s = cos * 10 - d; if (s > bs) { bs = s; t = o; } }); }
-      if (!t) return false;
+      if (!t && !(Q.free && u.possessed)) return false;
     }
     (u.abil || (u.abil = {}))[k] = T + ABIL[k].cd;
-    const wind = ABIL[k].wind || 0; u.cast = { k, t, at: T + wind }; u.blowW = wind; u.spec = k === 'spear' ? null : k; u.specAt = T + wind; u.cd = Math.max(u.cd, wind + .55); u.path = null;
+    const wind = ABIL[k].wind || 0; u.cast = { k, t, at: T + wind }; u.blowW = wind; u.spec = k === 'spear' ? null : k; u.specAt = T + wind + (Q.late || 0); u.cd = Math.max(u.cd, wind + .55); u.path = null;
     if (k === 'spear' || u.d.horse) u.swingT = -wind; // (an ordinary overhand blow; in the saddle he has no other)
     this.onCast?.(u, k, wind); return true;
   }
@@ -740,7 +745,7 @@ export class Game {
       }
       u.boltPts = pts; for (const o of hit) this.addZone('scorch', o.x, o.z, .9, 0, u);
     }
-    if (u.d.abil === 'captain') captainDoes(this, u, k, spear, dmg);
+    if (u.d.abil === 'captain') captainDoes(this, u, k, spear, dmg); else if (CHAMP_ABIL[k]) championDoes(this, u, k, spear, dmg);
     if (k === 'spear') { this.shoot(u, spear, dmg * 3); const s = this.shots[this.shots.length - 1]; if (s) { s.mesh.scale.set(1.4, 1.4, 2.6); s.spear = true; } }
     this.onAbility?.(u, k);
   }
@@ -793,15 +798,15 @@ export class Game {
 
   // ---------------- projectiles ----------------
   shoot(src, t, dmg, from, as) {
-    const kind = as === 'fireball' || as === 'rocket' ? as : src?.d?.fire ? 'fire' : src?.d?.cannon ? 'cannon' : src?.d?.stone ? 'stone' : src?.d?.bolt ? 'bolt' : src?.d?.magic ? 'magic' : src?.d?.pulse ? 'pulse' : src?.d?.rocket ? 'rocket' : src?.d?.rifle || (src?.kind === 'bld' && src.d.sky) ? 'tracer' : 'arrow';
+    const kind = as === 'fireball' || as === 'rocket' || as === 'blade' ? as : src?.d?.fire ? 'fire' : src?.d?.cannon ? 'cannon' : src?.d?.stone ? 'stone' : src?.d?.bolt ? 'bolt' : src?.d?.magic ? 'magic' : src?.d?.pulse ? 'pulse' : src?.d?.rocket ? 'rocket' : src?.d?.rifle || (src?.kind === 'bld' && src.d.sky) ? 'tracer' : 'arrow';
     const f = from || (src.possessed && this.muzzle?.(src)) || (src.d?.gun && gunTip(src)) || new THREE.Vector3(src.x, src.y + (src.d?.fly ? (src.air || 5) + (src.d.jaw?.[0] ?? .6) : src.d?.horse ? 2.4 : src.d?.cannon ? .9 : src.d?.ship ? 1.8 : 1.5) * (src.scale || 1), src.z);
     if (kind === 'fire' && !src.d.gun) f.addScaledVector(new THREE.Vector3(Math.sin(src.yaw), 0, Math.cos(src.yaw)), src.d.ship ? 3 : src.d.jaw?.[1] ?? 2.2); // from the dragon's jaws / the fire ship's bow
     if (kind === 'cannon' && !src.d.ship) { f.x += Math.sin(src.yaw) * 1.5; f.z += Math.cos(src.yaw) * 1.5; } // a bombard: out of the muzzle
     else if (kind === 'cannon') { const sx = Math.cos(src.yaw), sz = -Math.sin(src.yaw), side = (t.x - src.x) * sx + (t.z - src.z) * sz > 0 ? 1 : -1, al = (Math.random() - .5) * 4; f.x += sx * side * 1.5 + Math.sin(src.yaw) * al; f.z += sz * side * 1.5 + Math.cos(src.yaw) * al; } // a gun port on the side facing the target
     this.onShoot?.(src, kind, f, t.spot ? { ...t, y: t.y - 1 } : t); // (they all look a metre above the feet)
-    const orb = kind === 'magic' || kind === 'fireball' || kind === 'pulse' || kind === 'tracer' || kind === 'rocket';
-    const mesh = new THREE.Mesh(orb ? orbGeo : kind === 'stone' || kind === 'fire' || kind === 'cannon' ? stoneGeo : kind === 'bolt' ? boltGeo : arrowGeo, orb ? orbMat[kind] : kind === 'cannon' ? cannonMat : M.vc); mesh.castShadow = kind === 'stone'; mesh.visible = kind !== 'fire'; if (kind === 'cannon') mesh.scale.setScalar(.45); if (kind === 'fireball') mesh.scale.setScalar(2.2); if (kind === 'pulse') mesh.scale.set(.5, .5, 5); if (kind === 'tracer') mesh.scale.set(.22, .22, 4.5); if (kind === 'rocket') mesh.scale.set(.7, .7, 2.2); this.scene.add(mesh);
-    const d = Math.hypot(t.x - f.x, t.z - f.z), speed = kind === 'stone' ? 13 : kind === 'fire' ? 24 : kind === 'cannon' ? 28 : kind === 'bolt' ? 30 : kind === 'pulse' ? 36 : kind === 'tracer' ? 60 : kind === 'rocket' ? 19 : kind === 'fireball' ? 14 : kind === 'magic' ? 20 : 22;
+    const orb = kind === 'magic' || kind === 'fireball' || kind === 'pulse' || kind === 'tracer' || kind === 'rocket' || kind === 'blade';
+    const mesh = new THREE.Mesh(orb ? orbGeo : kind === 'stone' || kind === 'fire' || kind === 'cannon' ? stoneGeo : kind === 'bolt' ? boltGeo : arrowGeo, orb ? orbMat[kind] : kind === 'cannon' ? cannonMat : M.vc); mesh.castShadow = kind === 'stone'; mesh.visible = kind !== 'fire'; if (kind === 'cannon') mesh.scale.setScalar(.45); if (kind === 'fireball') mesh.scale.setScalar(2.2); if (kind === 'pulse') mesh.scale.set(.5, .5, 5); if (kind === 'tracer') mesh.scale.set(.22, .22, 4.5); if (kind === 'rocket') mesh.scale.set(.7, .7, 2.2); if (kind === 'blade') mesh.scale.set(1.1, .3, 3.4); this.scene.add(mesh);
+    const d = Math.hypot(t.x - f.x, t.z - f.z), speed = kind === 'stone' ? 13 : kind === 'fire' ? 24 : kind === 'cannon' ? 28 : kind === 'bolt' ? 30 : kind === 'pulse' ? 36 : kind === 'tracer' ? 60 : kind === 'rocket' ? 19 : kind === 'fireball' ? 14 : kind === 'magic' ? 20 : kind === 'blade' ? 26 : 22;
     const miss = kind === 'cannon' ? (Math.random() - .5) * 1.6 : 0; // cannons aren't sniper rifles
     this.shots.push({ any: !!src?.d?.god && t.team === src.team, navy: !!src?.d?.ship, mesh, f, t, kind, free: !!t.spot, homing: !t.spot && kind !== 'stone' && kind !== 'fire' && kind !== 'cannon' && kind !== 'fireball' && kind !== 'pulse', tx: t.x + miss, tz: t.z - miss, ty: t.spot ? t.y : (t.kind === 'bld' ? t.y + 1.5 : t.y + 1.0 + (t.air || 0)), k: 0, dur: Math.max(kind === 'tracer' ? .08 : .25, d / speed), r: as === 'rocket' ? 3 : 0, dmg, src, team: src.team, arc: d * (kind === 'stone' ? .35 : kind === 'fire' || kind === 'tracer' ? 0 : kind === 'cannon' ? .08 : kind === 'pulse' ? 0 : kind === 'bolt' ? .04 : orb || t.spot ? .03 : .12) });
   }
@@ -838,7 +843,7 @@ export class Game {
         const h = this.meets(s.team, s.at || s.f, p); s.at = p.clone();
         if (h) { if (h.t.animal) s.hunt = h.t; else if (s.kind === 'arrow' || s.kind === 'bolt' || s.kind === 'magic' || s.kind === 'tracer') { if (h.head) this.onHead?.(s.src, h.t); this.damage(h.t, s.dmg * (h.head ? 1.6 : 1), s.src); } s.tx = h.x; s.tz = h.z; s.ty = h.y; s.k = 1; }
       }
-      if (s.kind === 'magic' || s.kind === 'fireball' || s.kind === 'pulse' || s.kind === 'rocket') this.onTrail?.(s.kind, p, s.mesh.position); s.mesh.position.copy(p); s.mesh.lookAt(q);
+      if (s.kind === 'magic' || s.kind === 'fireball' || s.kind === 'pulse' || s.kind === 'rocket' || s.kind === 'blade') this.onTrail?.(s.kind, p, s.mesh.position); s.mesh.position.copy(p); s.mesh.lookAt(q);
       if (s.k >= 1) {
         if (s.hunt) { if (!s.visual && hurtAnimal(s.hunt, s.dmg, s.src, this.time)) this.onHunt?.(s.hunt); } else if (s.visual) { if (!s.homing || s.kind === 'rocket') this.onSplash?.(s.tx, s.tz, s.kind, s.ty); } else if (s.kind === 'stone' || s.kind === 'fire' || s.kind === 'cannon' || s.kind === 'fireball' || s.kind === 'pulse' || s.kind === 'rocket') this.splash(s); else if (s.t.alive) this.damage(s.t, s.dmg, s.src);
         s.mesh.removeFromParent(); this.shots.splice(i, 1);
@@ -855,7 +860,7 @@ export class Game {
       u.x = Math.max(1, Math.min(SIZE - 1, u.x)); u.z = Math.max(1, Math.min(SIZE - 1, u.z));
       u.speedNow = u.d.spd; this.face(u, Math.atan2(dx, dz), dt); return false;
     }
-    const pace = u.task.pace, sp = pace < u.d.spd && Math.hypot(x - u.x, z - u.z) > 25 ? pace : u.d.spd, wk = this.walkFor(u), T = this.time; if (T - (u.mvT ?? -9) > dt * 1.5) u.vx = u.vz = 0; u.mvT = T; // (setting off from standing)
+    const pace = u.task.pace, sp = (pace < u.d.spd && Math.hypot(x - u.x, z - u.z) > 25 ? pace : u.d.spd) * (u.hasteT > this.time ? 1.3 : 1), wk = this.walkFor(u), T = this.time; if (T - (u.mvT ?? -9) > dt * 1.5) u.vx = u.vz = 0; u.mvT = T; // (setting off from standing)
     if (!u.path) u.there = false; // (a new order)
     if (u.there || (reach && Math.hypot(x - u.x, z - u.z) <= reach)) return this.arrive(u, x, z);
     if (u.out && Math.hypot(u.out.x - u.x, u.out.z - u.z) < .3) u.out = null;
@@ -908,8 +913,9 @@ export class Game {
 
   // ---------------- per-unit AI ----------------
   updateUnit(u, dt) {
-    u.cd -= dt; u.swingT += dt; u.speedNow = 0; u.think -= dt;
+    u.cd -= dt * (u.rageT > this.time ? 1.9 : 1); u.swingT += dt; u.speedNow = 0; u.think -= dt;
     if (dt) { const mv = Math.hypot(u.x - u.px, u.z - u.pz); u.gs += (mv / dt - u.gs) * Math.min(1, dt * 12); u.px = u.x; u.pz = u.z; u.run = mv > u.d.spd * dt * .55 ? Math.min(20, u.run + mv) : Math.max(0, u.run - dt * 5); }
+    if (u.dash) return stepRush(this, u, dt); // off like an arrow (champions.js)
     if (u.blow) stepBlow(this, u);
     if (u.cast) { this.stepCast(u, dt); if (u.cast && !u.possessed) return; } // in the middle of a special attack
     if (u.stunT > this.time && !u.possessed) { u.path = null; return; } // stunned (Earthshaker): reeling, can't move or fight
@@ -1181,6 +1187,7 @@ export class Game {
   }
   update(dt) {
     if (this.sky && !this.puppet) try { stepSkyborn(this, dt); } catch (e) { oops(e); this.strikes = null; }
+    if (this.axes?.length || this.rain?.length) try { stepChampions(this, dt); } catch (e) { oops(e); this.axes = this.rain = null; }
     try { this.stepZones(dt); } catch (e) { oops(e); this.zones = null; } // (every part below is guarded on its own: one fault must not stop the rest of the game)
     if (this.puppet) return this.puppetUpdate(dt);
     if (this.over && this.over !== 'continue') { /* keep animating */ }
@@ -1228,7 +1235,7 @@ export class Game {
   puppetUpdate(dt) {
     this.time += dt; this.rebuildHash(); pathTick(); this.fow?.update(dt); this.updateShots(dt);
     if ((this.moraleT = (this.moraleT || 0) + dt) >= 1) { this.moraleT = 0; this.envNews(); }
-    for (const u of this.units) { u.swingT += dt; u.cd -= dt; if (u.blow) stepBlow(this, u); if (u.dead) u.deathT += dt; }
+    for (const u of this.units) { u.swingT += dt; u.cd -= dt * (u.rageT > this.time ? 1.9 : 1); if (u.dash) stepRush(this, u, dt); if (u.blow) stepBlow(this, u); if (u.dead) u.deathT += dt; }
     this.blds = this.blds.filter(b => b.alive);
   }
   /** An arrow/bolt/stone for show only (online guest): flies, but hurts nobody. */
@@ -1246,6 +1253,7 @@ export class Game {
       else if (u.dead) { tilt = -Math.min(1, u.deathT * 2.5) * Math.PI / 2 * .95; y -= .12 * Math.min(1, u.deathT) + Math.max(0, u.deathT - 37) * .6; }
       if (u.d.mech && !u.d.arch && u.dead) { tilt = 0; y = u.y + (u.d.hover || 0) * u.scale * Math.max(0, 1 - (u.deathT / .45) ** 2) - Math.max(0, u.deathT - 37) * .6; } // (a machine crashes in its own way: its clip)
       else if (u.d.hover) y += (u.d.hover + Math.sin(this.time * 2.1 + u.id) * .06) * u.scale;
+      if (u.arcT !== undefined) { const q = (this.time - u.arcT) / ABIL.hammerfall.late; if (q < 1) y += Math.sin(Math.PI * q) * 1.7; else u.arcT = undefined; } // (the Hammerlord's leap)
       if (u.yOver != null) y = u.yOver; // standing on a ship's deck or a building floor
       if (u.d.fly) { // in the air, u.air metres up: claws come down to their prey, and a slain creature drops like a stone (FALL seconds, as its clip has it)
         const alt = u.d.alt || 5, q = u.task, low = this.time - (u.downT ?? -9) < 1.6 || (u.d.melee && (u.swingT < .8 || (q.type === 'attack' && q.t?.alive && this.reachDist(u, q.t) < u.d.rng + 2))); /* (or men with swords have got at him) */ if (!u.dead) u.air = (u.air ?? alt) + ((low ? alt * .3 : alt) - (u.air ?? alt)) * Math.min(1, dt * 3.5);
@@ -1259,7 +1267,7 @@ export class Game {
       const T = this.time, held = u.frozenT > T, tk = u.task, o = POSE, job = u.type !== 'peasant' ? null : tk.type === 'gather' ? (tk.res?.animal ? (tk.res.hp > 0 ? 'hunt' : 'butcher') : JOB[tk.res?.rt]) : tk.type === 'farm' ? 'farm' : tk.type === 'build' || tk.type === 'repair' ? 'build' : null;
       o.x = u.x; o.y = y; o.z = u.z; o.yaw = u.yaw; o.scale = u.big = u.scale * (u.d.ship || u.d.fly ? 1 : u.d.cls === 'siege' ? 1 + (this.bold - 1) * .5 : this.bold); o.s = Math.sin(u.phase) * .7 * k; o.swing = sw; o.tilt = tilt; o.roll = roll; if (u.d.cls === 'siege') o.odo = u.odo = (u.odo || 0) + (held ? 0 : u.speedNow) * dt; o.hidden = u.id === hideId || !!u.boarded || (u.fowHidden = u.team !== 0 && !!this.fow && !this.lastFoes && !this.fow.see(u.x, u.z));
       o.aim = u.aimK || 0; o.draw = u.drawK || 0; o.fl = u.d.fly ? T * (u.speedNow > .1 ? 6 : 3.5) + u.id : 0; o.dt = held ? 0 : dt; o.spd = held ? 0 : u.speedNow; // frozen by Frost Nova: held still
-      o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && (!u.d.ranged || (u.d.pulse && u.aimK > .5)) ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.flies = !!u.d.fly; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
+      o.away = u.awayT > T; o.swT = u.swingT; o.wind = u.engT > T - (this.puppet ? .25 : .06) && (!u.d.ranged || (u.d.pulse && u.aimK > .5)) ? u.cd : 99; o.spec = u.spec; o.specT = T - (u.specAt || 0); o.dead = u.dead; o.flies = !!u.d.fly; o.dT = u.deathT; o.fell = u.fell; o.hurt = T - (u.flinchAt ?? -99); o.hurtN = u.flinchN; o.block = u.blocking;
       o.fight = T - (u.engT ?? -99) < 2.5 || T - (u.hitT ?? -99) < 3; o.job = job; o.work = !!job && job !== 'hunt' && u.speedNow === 0; o.beat = WORK_BEAT; o.load = tk.type === 'return' ? u.carry?.rt : null;
       if (!u.possessed || !this.onPose?.(u, o, dt)) u.batch.set(u.slot, o); // (the unit you play as is posed bone by bone: live.js)
       if (u.d.ship) {

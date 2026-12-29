@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 
 export const IRON = 0x3a3e48, GOLD = 0xc99a3c, SOOT = 0x17181d, DULL = 0x5b5f69; // (polished: anim.js gives them a metal sheen)
-const VOID = 0x07080a, FUR = [0x2b241e, 0x40362c, 0x5e5143], here = () => new THREE.Matrix4();
-const geo = (p, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
-const wool = g => { g.userData.cloth = 1; return g; };
+const FUR = [0x2b241e, 0x40362c, 0x5e5143];
+export const VOID = 0x07080a, here = () => new THREE.Matrix4();
+export const geo = (p, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
+export const wool = g => { g.userData.cloth = 1; return g; };
 
 // ---------- the helm ----------
 const COL = [0, .1, .3, .52, .76, 1.05, 1.45, 1.9, 2.3, 2.75, Math.PI], ROW = [-.135, -.07, .036, .07, .118, .16, .198, .224, .24], WIDE = [1, 1, 1, 1, .99, .93, .77, .5, 0];
@@ -17,7 +18,7 @@ function shell(a, j, out = 0) {
   return new THREE.Vector3(s * (r * .127 + out), y + (j > 6 ? out : 0), .006 + c * (r * (c > 0 ? .142 : .15) + out) + nose);
 }
 const GAP = (i, j) => (i === 0 && j < 2) || (i < 4 && j === 2); // the slit he looks through, and the one he breathes through
-function helm() {
+export function helm() {
   const out = [], both = (color, f, m = g => g) => { for (const s of [1, -1]) { const p = [], ix = []; f(v => p.push(v.x * s, v.y, v.z) / 3 - 1, (a, b, c) => (s > 0 ? ix.push(a, b, c) : ix.push(a, c, b))); out.push(['head', m(geo(p, ix)), color, here()]); } };
   both(IRON, (pt, tri) => { const n = COL.length, id = []; for (let j = 0; j < ROW.length; j++) for (const a of COL) id.push(pt(shell(a, j))); for (let j = 0; j + 1 < ROW.length; j++) for (let i = 0; i + 1 < n; i++) if (!GAP(i, j)) { const a = id[j * n + i], b = a + 1, c = a + n, d = c + 1; tri(a, b, c); tri(b, d, c); } });
   both(VOID, (pt, tri) => { const A = [0, .4, .8, 1.2], id = []; for (const j of [0, 1, 2, 3, 4]) for (const a of A) { const v = shell(a, j, -.014); id.push(pt(v)); } for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) { const a = j * 4 + i; tri(a, a + 1, a + 4); tri(a + 1, a + 5, a + 4); } }, wool); // darkness behind the slits
@@ -44,7 +45,7 @@ function mane() {
 }
 
 // ---------- the wolf's fur over his shoulders ----------
-function mantle() {
+export function mantle() {
   const out = [], P = FUR.map(() => []), I = FUR.map(() => []); let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3();
   const way = u => { const a = (u * 2 - 1) * 2.25, c = Math.cos(a); return [Math.sin(a) * .245, .335 + .025 * c - (Math.abs(a) > 1.5 ? (Math.abs(a) - 1.5) * .09 : 0), -.07 - c * .125]; }; // round the back of his neck, from collarbone to collarbone
   const lock = (at, dir, len, w, k) => { const o = P[k].length / 3; e.crossVectors(dir, up).normalize().multiplyScalar(w); f.crossVectors(e, dir).normalize().multiplyScalar(w * .7); for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) P[k].push(at[0] + e.x * a + f.x * b, at[1] + e.y * a + f.y * b, at[2] + e.z * a + f.z * b); P[k].push(at[0] + dir.x * len, at[1] + dir.y * len - len * .12, at[2] + dir.z * len); for (let i = 0; i < 4; i++) I[k].push(o + i, o + (i + 1) % 4, o + 4, o + i, o + 4, o + (i + 1) % 4); };
@@ -73,9 +74,9 @@ const STAR = 0x7fe4ff, SILVER = [0xa9b2bf, 0x808b9b], DUSK = 0x171a26; // (STAR 
 /** Marks a shape that shines by itself (see patch in anim.js). */
 export const shine = g => { g.userData.glow = 1; return g; };
 /** A sheet of cloth through rows of points, seen from outside (o) or from inside. */
-const sheet = (rows, o) => { const n = rows[0].length, ix = []; for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if (o) ix.push(a, b, c, b, d, c); else ix.push(a, c, b, b, c, d); } return wool(geo(rows.flat(2), ix)); };
+export const sheet = (rows, o) => { const n = rows[0].length, ix = []; for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if (o) ix.push(a, b, c, b, d, c); else ix.push(a, c, b, b, c, d); } return wool(geo(rows.flat(2), ix)); };
 /** A flat band of gold along a row of points, a little proud of the cloth on both sides. */
-const band = (row, off, w) => { const p = [], ix = []; row.forEach((v, i) => { const q = off(v, i), r = [0, 1, 2].map(k => q[k] - v[k]), l = Math.hypot(...r) || 1; p.push(v[0] - r[0] / l * .004, v[1] - r[1] / l * .004, v[2] - r[2] / l * .004, v[0] + r[0] / l * w, v[1] + r[1] / l * w, v[2] + r[2] / l * w); if (i) { const a = i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a, a - 2, a, a - 1, a - 1, a, a + 1); } }); const g = geo(p, ix).toNonIndexed(); g.computeVertexNormals(); g.setIndex([...Array(g.attributes.position.count).keys()]); return g; };
+export const band = (row, off, w) => { const p = [], ix = []; row.forEach((v, i) => { const q = off(v, i), r = [0, 1, 2].map(k => q[k] - v[k]), l = Math.hypot(...r) || 1; p.push(v[0] - r[0] / l * .004, v[1] - r[1] / l * .004, v[2] - r[2] / l * .004, v[0] + r[0] / l * w, v[1] + r[1] / l * w, v[2] + r[2] / l * w); if (i) { const a = i * 2; ix.push(a - 2, a - 1, a, a - 1, a + 1, a, a - 2, a, a - 1, a - 1, a, a + 1); } }); const g = geo(p, ix).toNonIndexed(); g.computeVertexNormals(); g.setIndex([...Array(g.attributes.position.count).keys()]); return g; };
 const ARCH = [[-.8, -1], [-.93, -.62], [-1, -.2], [-.98, .22], [-.84, .6], [-.52, .88], [0, 1], [.52, .88], [.84, .6], [.98, .22], [1, -.2], [.93, -.62], [.8, -1]]; // the opening of the hood, from collar to collar
 const HOOD = [[.172, .112, .238, -.115, .085], [.168, .134, .262, -.13, .085], [.1, .15, .286, -.135, .06], [.01, .156, .289, -.14, .02], [-.08, .15, .266, -.14, -.01], [-.15, .126, .214, -.14, -.02], [-.2, .086, .13, -.14, -.01], [-.222, .035, .03, -.14, 0]]; // from the brim to the back of the head: z, half its width, its top, its foot, how far the foot lies behind the top
 const ring = ([z, w, top, foot, lean], grow = 0) => ARCH.map(([x, y]) => { const m = (top + foot) / 2, h = (top - foot) / 2 + grow; return [x * (w + grow), m + y * h, z - lean * (1 - y) / 2 + (Math.abs(x) < .1 && y > 0 ? .012 : 0)]; });
@@ -112,8 +113,8 @@ function archstaff() {
 // ---------- the villains of the campaign: nobody may take them for one more Commander ----------
 const EMBER = 0xff3b1c, SUNGOLD = 0xe8b54a;
 /** A horn: a tube along these points that ends in a tip. */
-const horn = (pts, r) => { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n = 10, g = new THREE.TubeGeometry(c, n, r, 6), P = g.attributes.position, v = new THREE.Vector3(), o = new THREE.Vector3(); for (let j = 0; j < P.count; j++) { const t = (j / 7 | 0) / n; c.getPointAt(Math.min(1, t), o); v.fromBufferAttribute(P, j).sub(o).multiplyScalar(1.04 - t).add(o); P.setXYZ(j, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
-const repaint = (list, dye) => list.map(([b, g, c, m]) => [b, g, dye.has(c) ? dye.get(c) : c, m]);
+export const horn = (pts, r) => { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n = 10, g = new THREE.TubeGeometry(c, n, r, 6), P = g.attributes.position, v = new THREE.Vector3(), o = new THREE.Vector3(); for (let j = 0; j < P.count; j++) { const t = (j / 7 | 0) / n; c.getPointAt(Math.min(1, t), o); v.fromBufferAttribute(P, j).sub(o).multiplyScalar(1.04 - t).add(o); P.setXYZ(j, v.x, v.y, v.z); } g.computeVertexNormals(); return g; };
+export const repaint = (list, dye) => list.map(([b, g, c, m]) => [b, g, dye.has(c) ? dye.get(c) : c, m]);
 /** The Black Knight: the closed helm in soot and dull iron, two bull's horns, and a glow behind the slit. */
 function dreadhelm() {
   const out = repaint(helm().filter(p => p[2] !== 'team' && p[2] !== 'team-'), new Map([[IRON, SOOT], [GOLD, DULL]]));

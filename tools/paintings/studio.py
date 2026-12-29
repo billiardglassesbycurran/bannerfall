@@ -1,9 +1,9 @@
 """The studio: the game's own world as a stage set. stage(...) opens a match, hides every button and stops the computer player; in the page, V helps to place
 soldiers (V.put, V.army), clear and find open ground (V.clear, V.open) and point the camera (V.look, V.near); mood() sets the light of the hour, big() takes the
 picture, and V.cut cuts figures out against nothing, under studio lights."""
-import contextlib, pathlib
+import contextlib, os, pathlib
 from rig import game, PROJECT as R
-RAW = str(R / 'assets/incoming/menu') + '/'; pathlib.Path(RAW).mkdir(parents=True, exist_ok=True)  # (raw pictures: not part of the game, not in git)
+RAW = (os.environ.get('BF_RAW') or str(R / 'assets/incoming/menu')) + '/'; pathlib.Path(RAW).mkdir(parents=True, exist_ok=True)  # (raw pictures: not part of the game, not in git)
 JS = """() => { const a = bannerfall, g = a.game, st = document.createElement('style'); st.textContent = 'body > *:not(canvas){visibility:hidden!important}#hurtfx{display:none!important}'; document.head.append(st); for (const c of document.querySelectorAll('canvas')) if (c !== a.renderer.domElement) c.style.display = 'none'; if (g.fow) { g.fow.was = false; }
   a.settings.rings = false; a.settings.xray = false; a.settings.auto = false; a.settings.pace = false; try { g.cheat(0, 'reveal', true); } catch {} g.cycle = false; a.moments?.clear(); a.ai.update = () => {};
   const V = window.V = { p: [0, 5, 0], at: [0, 0, 0], fov: 40, still: false }, cam = a.camera;

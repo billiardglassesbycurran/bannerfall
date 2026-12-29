@@ -6,6 +6,7 @@ import { hgt, MAP, MAP_LIST, SIZE, BASES, FIELD, WL, RUNESTONES, SKY, syncAnimal
 import { BD, DIFF, MODES, CIVS, CIV_LIST, UD, TECH, ageNames, waveSize } from './data.js';
 import { FX, BloodPools } from './effects.js';
 import { SWINGS, Swings, Waves } from './swings.js';
+import { ChampFX } from './champfx.js';
 import { Ruins } from './ruins.js';
 import { Tutorial } from './tutorial.js';
 import { Guide } from './guide.js';
@@ -236,7 +237,7 @@ for (const el of document.querySelectorAll('#home [data-sym], #title [data-sym]'
 { const e = document.querySelector('#home .embers'); if (e) for (let i = 0; i < 26; i++) { const s = document.createElement('i'); s.style.left = (Math.random() * 100).toFixed(1) + '%'; s.style.animationDelay = (-Math.random() * 14).toFixed(1) + 's'; s.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + 's'; s.style.setProperty('--dx', ((Math.random() - .5) * 120).toFixed(0) + 'px'); s.style.setProperty('--sz', (2 + Math.random() * 3).toFixed(1) + 'px'); e.appendChild(s); } } // rising embers
 for (const [id, k] of [['bAll', 'helmet'], ['bIdle', 'zzz'], ['bBox', 'box'], ['bLead', 'crown']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k) + el.innerHTML.replace(/^(&#\d+;|[\u2500-\u2bff\u{1F300}-\u{1FAFF}])\s*/u, ''); }
 for (const [id, k] of [['bMap', 'map'], ['bPause', 'pause'], ['bGod', 'bolt'], ['bRotL', 'rotl'], ['bRotR', 'rotr']]) { const el = $(id); if (el) el.innerHTML = symbolHtml(k); } // (drawn, so that every phone shows the same)
-const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene); fx.hAt = heightAt; fx.ruins = new Ruins(scene, fx, Q.shadow > 0); SWINGS.now = new Swings(scene); fx.waves = new Waves(scene);
+const fx = new FX(scene), sound = new Sound(); fx.pools = new BloodPools(scene); fx.hAt = heightAt; fx.ruins = new Ruins(scene, fx, Q.shadow > 0); SWINGS.now = new Swings(scene); fx.waves = new Waves(scene); const champ = new ChampFX(app, scene, fx);
 const clutter = app.clutter = new Clutter(scene, Q.shadow > 0, qLevel !== 'low'); // barrels, crates, camp fires, gate doors, farm fields, cobbled yards (props.js)
 const atmo = new Atmosphere({ scene, sun, hemi, renderer, base: { sun: sun.intensity * 1.12, hemi: hemi.intensity * 1.45 }, low: qLevel === 'low', sound });
 // ---------------- player settings (saved on this device) ----------------
@@ -537,7 +538,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   if (saga) { mode = 'skirmish'; if (!sky(civ)) enemyCiv = 'skyborn'; } else { if (sky(civ)) civ = 'franks'; if (sky(enemyCiv)) enemyCiv = null; } SKYM.twin = sky(civ) && sky(enemyCiv);
   if (god === undefined) god = !!app.cfg.god && !tut && !mis; // God mode: never in the tutorial or campaign
   app.campaign = null; app.slot = null; stage?.strike(); stage = null;
-  app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); fx.clearZones(); clutter.dispose();
+  app.game?.fow?.dispose(); app.game?.rings?.dispose(); fx.pools.clear(); fx.clearZones(); champ.clear(); clutter.dispose();
   if (app.game?.field) for (const f of app.game.field.flags) f.mesh.removeFromParent();
   app.tut = null; document.getElementById('tutor').classList.add('hide');
   if (!own(CIVS, civ)) civ = 'franks';
@@ -549,9 +550,9 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   const g = new Game({ scene, figures, Q, mode, diff, civs: [civ, enemyCiv] }); if (saga) drops = new DropFX(app, g, scene, Q); app.drops = drops;
   app.game = g; g.bold = BOLD; g.toast = (m, s, at) => hud.toast(m, s, at); feel.reset(); app.story.close();
   g.god.on = !!god; godReset();
-  { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer picks at random
-    const ok = k => (HERO_KINDS.includes(k) ? k : 'hero'), mine = tut ? 'hero' : ok(app.cfg.hero);
-    g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : HERO_KINDS[Math.random() * HERO_KINDS.length | 0]]; }
+  { // which hero each side plays with: mine from the setup screen (the tutorial teaches the Commander); the computer brings the power hero of its people
+    const ok = k => (HERO_KINDS.includes(k) ? k : 'own'), mine = tut ? 'hero' : ok(app.cfg.hero);
+    g.heroKind = heroes ? heroes.map(ok) : [mine, tut || mis ? 'hero' : 'own']; }
   if (saga) loadSky(qLevel !== 'low').then(() => { if (app.game === g) { g.newModels(GM); g.refreshFigures(); } });
   if (god) loadLazy().then(() => { if (ANIM.lazy && !ANIM.rigs.mdragon) UD.dragon.jaw = undefined; app.game?.refreshFigures(); }); // the creatures' models (only God-mode games download them); the free dragon's jaws are elsewhere
   g.onEnd = res => { if (app.campaign && res === 'win') saveWon(app.campaign.id); app.end.over(res); session.ended(); feel.ended(res); lastLook(g, res); }; // (progress is kept at once: the page may be closed before the end screen is up)
@@ -600,7 +601,7 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
       for (const b of g.blds) if (b.alive && b.team === 0) fx.dust(b.x, b.y, b.z, 6, b.size * .5); if (hall) for (let i = 0; i < 26; i++) { const w = i / 26 * 6.283, r = hall.size * (.45 + .2 * Math.random()); setTimeout(() => app.game === g && fx.glints(hall.x + Math.cos(w) * r, hall.y + Math.random() * 3, hall.z + Math.sin(w) * r, 3), i * 45); } } else { app.toast(`${t.name} researched.`, 2.5); app.sfx('chime'); } }
     else if (t.toAge) app.toast(`The enemy has reached ${g.civ[team].sky ? '' : 'the '}${an}.`, 3);
   };
-  g.onZone = z => { if (!feel.unseen(z.x, z.z)) fx.zone(z); };
+  g.onZone = z => { if (!feel.unseen(z.x, z.z)) if (z.kind === 'arrows') champ.rain(z); else fx.zone(z); };
   g.onBlock = t => { t.blockHitT = g.time; if (g.time - (t.blockFx ?? -9) < .25) return; t.blockFx = g.time; if (t === pov.unit) { app.shake(.18); app.buzz?.(18); } fx.sparks(t.x + Math.sin(t.yaw) * .5, t.y + 1.2, t.z + Math.cos(t.yaw) * .5, 7); app.sfx('clang', t.x, t.z, .9); };
   // fighting by hand (duel.js): the sound of the swing, the weight of the hit, and a word when you dodge or parry
   g.onPose = (u, o, dt) => pov.pose(u, o, dt); g.muzzle = u => pov.muzzle(u);
@@ -613,8 +614,10 @@ function setupGame(mode, diff, civ = 'franks', enemyCiv, god, heroes) {
   g.onHead = (src, t) => { if (src !== pov.unit) return; src.headAt = g.time; app.pvh.word('Headshot!'); app.buzz?.(30); };
   g.onEvade = t => { if (t === pov.unit && g.time - (t.evT ?? -9) > .5) { t.evT = g.time; app.pvh.word('Dodged', 'cold'); } };
   g.onDodge = u => { app.sfx('dodge', u.x, u.z, .7); fx.dust(u.x, u.y, u.z, 5, .6); };
-  g.onCast = (u, k, wind) => { if (u.d.abil) app.sfx('ready', u.x, u.z, .6); else if (u.d.magic) app.sfx('cast', u.x, u.z, .8); else setTimeout(() => app.sfx('heavy', u.x, u.z, .8), Math.max(0, wind - .15) * 1000); };
+  g.onCast = (u, k, wind) => { if (u.d.champ) champ.cast(u, k, wind); else if (u.d.abil) app.sfx('ready', u.x, u.z, .6); else if (u.d.magic) app.sfx('cast', u.x, u.z, .8); else setTimeout(() => app.sfx('heavy', u.x, u.z, .8), Math.max(0, wind - .15) * 1000); };
+  g.onRush = (u, o) => { if (!o || u.fowHidden) return; fx.sparks(o.x, o.y + 1.1, o.z, 7); app.sfx(u.dash?.k === 'ember' ? 'swing' : 'thud', o.x, o.z, .9); if (u === pov.unit) { app.pvh.tick(); app.buzz?.(18); app.shake(.2); } };
   g.onAbility = (u, k) => {
+    if (u.d.champ) { if (!u.fowHidden) champ.show(u, k); return; }
     if (k === 'spin') { fx.waves.add(u.x, u.y, u.z, 4.2, 0xffc24a, .5, .9); fx.dust(u.x, u.y, u.z, 16, 3); fx.sparks(u.x, u.y + 1.1, u.z, 10); app.sfx('clang', u.x, u.z, 1); setTimeout(() => app.sfx('clang', u.x, u.z, .8), 180); }
     if (k === 'slam') { const p = u.slamAt || u; app.shake(.6, p.x, p.z); fx.waves.add(p.x, u.y, p.z, 5.5, 0xff9a2e, .6); fx.waves.add(p.x, u.y, p.z, 3, 0xffd98a, .8, .7); fx.dust(p.x, u.y, p.z, 24, 3.5, [.5, .44, .36]); fx.sparks(p.x, u.y + .3, p.z, 12); app.sfx('stone', p.x, p.z, 1); }
     if (k === 'spear') app.sfx('arrow', u.x, u.z, 1);
@@ -797,7 +800,8 @@ function refreshMenu() {
   $('godRow').classList.toggle('hide', app.cfg.mode === 'campaign' || app.cfg.mode === 'tutorial'); $('godOn').checked = !!app.cfg.god;
   for (const b of document.querySelectorAll('[data-d]')) b.classList.toggle('on', +b.dataset.d === app.cfg.diff);
   const dk = app.cfg.diff, dm = app.cfg.mode; $('diffDesc').textContent = dm === 'survival' ? `The first wave has ${waveSize(dk, 1)} soldiers, the tenth and last ${waveSize(dk, 10)}.` : DIFF[dk][{ battle: 'field', campaign: 'quest' }[dm] || 'desc'];
-  for (const b of document.querySelectorAll('[data-hero]')) b.classList.toggle('on', b.dataset.hero === (app.cfg.hero || 'hero'));
+  for (const b of document.querySelectorAll('[data-hero]')) b.classList.toggle('on', b.dataset.hero === app.cfg.hero);
+  { const q = UD[CIVS[app.cfg.civ].champ], t = document.querySelector('[data-hero=own]'); t.querySelector('b').textContent = q.name; t.querySelector('small').textContent = q.motto; } // (the power hero of the people chosen)
   $('heroes').classList.toggle('hide', app.cfg.mode === 'tutorial' || !!c.sky);
   for (const b of document.querySelectorAll('[data-q]')) b.classList.toggle('on', b.dataset.q === qLevel);
   $('modeDesc').textContent = MODES[app.cfg.mode].desc;
@@ -810,7 +814,7 @@ function refreshMenu() {
   const onl = app.cfg.mode === 'online'; $('online').classList.toggle('hide', !onl); $('bStart').classList.toggle('hide', onl); $('diffSec').classList.toggle('hide', onl);
   $('misSec').classList.toggle('hide', !camp); $('mapSec').classList.toggle('hide', camp);
   document.querySelector('.setup').classList.toggle('camp', camp); $('chaps').classList.toggle('hide', !camp); if (camp) { showMissions(app.cfg.mission); $('modeDesc').textContent = MISSIONS[app.cfg.mission].brief; }
-  const hero = app.cfg.mode === 'tutorial' ? null : UD[c.hero || (app.cfg.hero === 'wizard' ? 'wizard' : 'hero')].name; // one line under the choices: what you're about to play
+  const hero = app.cfg.mode === 'tutorial' ? null : UD[c.hero || (app.cfg.hero === 'own' ? c.champ : app.cfg.hero)].name; // one line under the choices: what you're about to play
   $('setupSum').textContent = [camp ? MISSIONS[app.cfg.mission]?.name : MODES[app.cfg.mode].name, camp ? null : MAP_LIST[app.cfg.map || 'riverlands'].name, c.name, hero, onl ? null : DIFF[dk].name + ' enemy'].filter(Boolean).join(' · ');
 }
 try { app.cfg = cleanCfg(JSON.parse(localStorage.getItem('bf.cfg') || 'null')); } catch { /* unreadable: the usual choices */ }
@@ -818,7 +822,7 @@ missionCards(app, i => { app.cfg.mission = i; refreshMenu(); });
 for (const [k, m] of Object.entries(MAP_LIST)) { const b = document.createElement('button'); b.className = 'btn tile'; b.dataset.map = k; b.innerHTML = '<span class="nm"></span>'; b.lastChild.textContent = m.name; $('maps').appendChild(b); b.addEventListener('click', () => { app.cfg.map = k; refreshMenu(); }); }
 for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { app.cfg.mode = b.dataset.mode; refreshMenu(); });
 for (const b of document.querySelectorAll('[data-d]')) b.addEventListener('click', () => { app.cfg.diff = +b.dataset.d; refreshMenu(); });
-for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } app.toast?.(b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 3.5); });
+for (const b of document.querySelectorAll('[data-hero]')) b.addEventListener('click', () => { app.cfg.hero = b.dataset.hero; refreshMenu(); try { localStorage.setItem('bf.cfg', JSON.stringify(app.cfg)); } catch { /* ignore */ } { const q = UD[CIVS[app.cfg.civ].champ]; app.toast?.(b.dataset.hero === 'own' ? `${q.name}: ${q.desc}.` : b.dataset.hero === 'wizard' ? 'Wizard: magic bolts, Fireball, Frost Nova and Chain Lightning, but only about half the Commander\'s health.' : 'Commander: a heavily armoured great-sword fighter with Whirlwind, Earthshaker and Spear Throw.', 4); } });
 for (const b of document.querySelectorAll('[data-q]')) b.addEventListener('click', () => {
   const no = why => app.ask('The graphics can\'t be changed now', why, [['OK', null, 'go']]), store = 'This browser stores nothing (a private window, or no space left), so ';
   if (b.dataset.q === qLevel) return; if (app.multi) return no('It reloads the page. You can do it after the match.');
@@ -831,8 +835,8 @@ app.loadSky = () => loadSky(qLevel !== 'low'); const help = new Help(app); onBtn
 // ---------------- main menu → setup ----------------
 /** The title page's paintings; once they hang, the setup page's are fetched, so that it opens with its pictures. */
 function homeArt() {
-  stands(app.cfg.civ); for (const [id, n] of [['bContinue', 'on'], ['hPlay', 'play'], ['hCamp', 'camp'], ['hOnline', 'online'], ['hTut', 'learn']]) hang($(id), 'go_' + n);
-  setTimeout(() => { if (app.game || homeArt.done) return; homeArt.done = true; ahead(['back_' + (SOLO.includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'), ...SOLO.map(m => 'mode_' + m), ...Object.keys(MAP_LIST).map(m => 'map_' + m), ...['skyborn', ...CIV_LIST].map(c => 'people_' + c), 'hero_' + app.cfg.civ, 'wizard_' + app.cfg.civ]); }, 4000);
+  stands(app.cfg.civ, app.cfg.hero); for (const [id, n] of [['bContinue', 'on'], ['hPlay', 'play'], ['hCamp', 'camp'], ['hOnline', 'online'], ['hTut', 'learn']]) hang($(id), 'go_' + n);
+  setTimeout(() => { if (app.game || homeArt.done) return; homeArt.done = true; ahead(['back_' + (SOLO.includes(app.cfg.mode) ? app.cfg.mode : 'skirmish'), ...SOLO.map(m => 'mode_' + m), ...Object.keys(MAP_LIST).map(m => 'map_' + m), ...['skyborn', ...CIV_LIST].map(c => 'people_' + c), 'own_' + app.cfg.civ, 'hero_' + app.cfg.civ, 'wizard_' + app.cfg.civ]); }, 4000);
 }
 const showHome = () => { if (app.game) return; session.refreshContinue(); homeArt(); $('title').classList.add('hide'); $('home').classList.remove('hide'); };
 /** The paintings of the setup page: every button has one (art.js); the heroes wear the colours of the people chosen. */
@@ -1093,7 +1097,7 @@ function frame() {
   U.time.value = t; updateFish(t);
   if (g || stage?.on) try { emitEffects(dt, g || stage); } catch (e) { oops(e); }
   if (drops) try { drops.update(dt); } catch (e) { oops(e); }
-  fx.update(dt); SWINGS.now.update(dt); fx.waves.update(dt);
+  fx.update(dt); champ.update(dt, app.game); SWINGS.now.update(dt); fx.waves.update(dt);
   const f = app.mode === 'pov' && pov.unit ? pov.unit : rts.focus; // keep the sharp-shadow area centred on the action
   feel.update(real);
   XRAY.on = app.mode === 'rts' && !!g && app.settings.xray !== false && !app.story.on; RINGS.hide = app.story.on && app.mode === 'rts'; RINGS.w = app.mode === 'rts' ? Math.min(.28, Math.max(.07, rts.dist * .0046)) : .07;
@@ -1146,7 +1150,7 @@ onBtn('bContinue', () => session.continueGame());
   else if (app.bootSetup) { /* online.js has taken over */ }
   else if (mh && MISSIONS[+mh[1]]) { app.cfg = cleanCfg({ ...app.cfg, mode: 'campaign', mission: +mh[1], civ: mh[2] || app.cfg.civ, diff: +(mh[3] ?? app.cfg.diff) }); startMission(+mh[1], app.cfg.civ); }
   else if (m && own(MODES, m[1])) {
-    app.cfg = cleanCfg({ mode: m[1], diff: +m[2], civ: m[3] === 'skyborn' ? app.cfg.civ : m[3], sky: m[3] === 'skyborn', map: MAP.id, god: /[?&#]god=0/.test(all) ? false : app.cfg.god || /[?&#]god/.test(all), hero: /[?&#]wizard/.test(all) ? 'wizard' : HERO_KINDS.includes(hero) ? hero : app.cfg.hero });
+    app.cfg = cleanCfg({ mode: m[1], diff: +m[2], civ: m[3] === 'skyborn' ? app.cfg.civ : m[3], sky: m[3] === 'skyborn', map: MAP.id, god: /[?&#]god=0/.test(all) ? false : app.cfg.god || /[?&#]god/.test(all), hero: /[?&#]wizard/.test(all) ? 'wizard' : HERO_KINDS.includes(hero) ? hero : app.cfg.hero, own: true });
     setupGame(m[1], app.cfg.diff, m[3], m[4]);
   }
 }
@@ -1155,7 +1159,7 @@ session.notes();
 $('loading').remove();
 /** Have the shaders for everything that is not on screen yet built in the background (warm.js). more: only for the models that came after the start. */
 function warmUp(more) {
-  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (!more) seen.push(...SWINGS.now.list, ...fx.waves.list); if (drops && !more) seen.push(...drops.list()); if (cast.length && !more) cast.push(app.rooms.shade()); if (!more) { if (!rally.g) rally.build(); rally.g.visible = false; seen.push(atmo.rain, ...rally.g.children); } dark.children = [hemi, sun]; // (the shadow picture knows no haze)
+  const target = composer ? composer.readBuffer : null, i = iconStage(), [seen, cast] = later(TEAM[0], Q.shadow > 0, more), dark = new THREE.Scene(); if (meadow && !more) seen.push(meadow.sets[0].m); if (!more) seen.push(...SWINGS.now.list, ...fx.waves.list, ...champ.list()); if (drops && !more) seen.push(...drops.list()); if (cast.length && !more) cast.push(app.rooms.shade()); if (!more) { if (!rally.g) rally.build(); rally.g.visible = false; seen.push(atmo.rain, ...rally.g.children); } dark.children = [hemi, sun]; // (the shadow picture knows no haze)
   return warm(renderer, [{ list: pictures(), scene: i.scene, camera: i.cam, target: i.rt }, { list: seen, scene, camera, target }, ...(more ? [] : [{ list: app.rooms.list(), scene: app.rooms.scene, camera, target }]), { list: cast, scene: dark, camera, target }]);
 }
 const shaders = warmUp(false); setTimeout(inkMap, 1500);

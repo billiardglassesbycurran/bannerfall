@@ -89,6 +89,10 @@ body:has(#title:not(.hide)) #toasts, body:has(#settings:not(.hide)) #toasts { z-
 #bAim { right:116px; bottom:14px; } #povact #bAim { --e1:#7a5a24; --e2:#1d1204; }
 #povabil .pb { --s:58px !important; } #bSpin { right:31px; bottom:117px; } #bSlam { right:190px; bottom:22px; } #bSpear { right:172px; bottom:98px; }
 #povact .pb[data-k=rocket] { --e1:#a85a1a; --e2:#2c1203; } #povact .pb[data-k=stasis] { --e1:#1f8a9c; --e2:#04222b; } #povact .pb[data-k=strike] { --e1:#3f7fd0; --e2:#071a38; }
+#povact .pb[data-k=charge] { --e1:#3f6fb8; --e2:#08162e; } #povact .pb[data-k=dawn] { --e1:#b8932e; --e2:#2e1d04; } #povact .pb[data-k=sunfall] { --e1:#c8641a; --e2:#300f03; } #povact .pb[data-k=hammerfall] { --e1:#8a5a34; --e2:#1f1006; }
+#povact .pb[data-k=rampart] { --e1:#5f6f86; --e2:#10161f; } #povact .pb[data-k=fault] { --e1:#b0401c; --e2:#2a0a03; } #povact .pb[data-k=ember] { --e1:#c23a1c; --e2:#2e0704; } #povact .pb[data-k=lanterns] { --e1:#c07a1c; --e2:#2e1503; }
+#povact .pb[data-k=fan] { --e1:#a3283c; --e2:#28060c; } #povact .pb[data-k=axethrow] { --e1:#3b7f8f; --e2:#06222a; } #povact .pb[data-k=clap] { --e1:#4a62b8; --e2:#0b1236; } #povact .pb[data-k=rage] { --e1:#2f7f58; --e2:#05231a; }
+#povact .pb[data-k=volley] { --e1:#9a6a2a; --e2:#26150a; } #povact .pb[data-k=gale] { --e1:#4f94a8; --e2:#0a242c; } #povact .pb[data-k=tailwind] { --e1:#6f9a6a; --e2:#14261a; } 
 #povact .pb[data-k=spin] { --e1:#a87428; --e2:#2a1504; } #povact .pb[data-k=slam] { --e1:#80694a; --e2:#1b130a; } #povact .pb[data-k=spear] { --e1:#3c6f9e; --e2:#081626; } #povact .pb[data-k=fireball] { --e1:#a8421a; --e2:#2c0b03; } #povact .pb[data-k=frost] { --e1:#2f82ab; --e2:#061c2a; } #povact .pb[data-k=chain] { --e1:#6a4bb0; --e2:#140a2c; }
 #povabil .pb::before, #bDodge::before { content:''; position:absolute; inset:0; z-index:1; border-radius:50%; background:conic-gradient(rgba(5,7,11,.78) var(--cd,0deg), transparent 0); pointer-events:none; }
 #povabil .pb b { position:absolute; inset:0 0 5px; z-index:2; display:flex; align-items:center; justify-content:center; font:700 23px/1 var(--cz); color:#fff3c4; text-shadow:0 1px 3px #000, 0 0 7px #000; pointer-events:none; } #povabil .cool .bi { opacity:.4; filter:grayscale(.7); }
@@ -315,7 +319,7 @@ body.bigui #povact, body.bigui #povbar { zoom:1.12; }
 #maps .btn { flex-basis:30%; } #maps.four .btn { flex-basis:45%; }
 #civs { flex-wrap:nowrap; } #civs .btn[data-civ] { flex:1 1 0; min-width:0; }
 #diffSec .seg .btn { min-height:46px; font-size:14px; }
-.heroes { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.heroes { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .heroes [data-hero=own] { grid-column:1 / -1; }
 .btn.hcard { flex-direction:row; justify-content:flex-start; gap:10px; text-align:left; min-height:66px; padding:6px 10px; }
 .hcard span { display:flex; flex-direction:column; min-width:0; } .hcard b { font-size:16px; } .hcard small { white-space:normal; font-size:11px; margin-top:2px; }
 .setup .godset { font-size:14px; min-height:0; }
@@ -412,7 +416,8 @@ body.povon #toasts { top:calc(66px + var(--st)); width:min(430px, 46vw); } body.
   .shead .seg .btn.tile { min-height:46px; min-width:80px; } .shead .seg .nm { font-size:12px; } .btn.hcard { min-height:58px; padding:3px 6px 3px 41%; }
 }
 @media (max-height:380px) { #maps .btn { min-height:44px; } #civs .btn { min-height:54px; } .btn.hcard { min-height:46px; } .setup .btn.tile.on .nm { padding-top:3px; } }
-@media (orientation:portrait) { .stand.h { left:-20vw; bottom:auto; top:1vh; height:52vh; } .stand.w { right:-7vw; bottom:auto; top:3vh; height:45vh; } }
+.stand.own { left:auto; right:calc(100vw - 27vw); bottom:-26vh; height:120vh; } .stand.own[src*=romans] { right:calc(100vw - 29vw); } .stand.own[src*=chinese] { right:calc(100vw - 30vw); height:104vh; bottom:-14vh; } .stand.own[src*=mongols] { right:calc(100vw - 30vw); height:132vh; bottom:-40vh; } /* (their right edge stands still, however wide the picture: they never cover the name of the game) */
+@media (orientation:portrait) { .stand.h { left:-20vw; bottom:auto; top:1vh; height:52vh; } .stand.w { right:-7vw; bottom:auto; top:3vh; height:45vh; } .stand.own, .stand.own[src] { left:auto; right:52vw; bottom:auto; top:2vh; height:50vh; } }
 @media (max-width:640px) { .shead .seg { gap:3px; } .shead .seg .btn.tile { min-width:0; min-height:50px; } .shead .seg .nm { font-size:min(12px, 3.1vw); padding-left:1px; padding-right:1px; } #maps .btn { min-height:66px; } #civs .btn { min-height:76px; } #civs .btn .nm { font-size:min(12px, 2.75vw); padding-left:0; padding-right:0; letter-spacing:-.01em; } }
 @media (max-width:800px) { .setup .btn.hcard { padding-left:38%; padding-right:3px; } .setup .hcard b { font-size:min(12.5px, 3.2vw); letter-spacing:0; } .setup .hcard small { font-size:min(10.5px, 2.9vw); } }
 /* a name on a tile of the setup page is never cut off: where the tile is narrow its letters are smaller (cqw = a hundredth of the tile's width; the phone's letters are a little wider than a Mac's) */

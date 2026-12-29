@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id), own = (o, k) => Object.prototype.ha
 /** The choices of the setup page: every value that isn't one of today's choices is replaced by the usual one. */
 export function cleanCfg(c) {
   const o = c && typeof c === 'object' ? c : {}, pick = (v, list, d) => (typeof v === 'string' && own(list, v) ? v : d);
-  const r = { mode: pick(o.mode, MODES, 'skirmish'), diff: [0, 1, 2].includes(o.diff) ? o.diff : 1, civ: CIV_LIST.includes(o.civ) ? o.civ : 'franks', sky: o.sky !== false, osky: o.osky === true, map: pick(o.map, MAP_LIST, 'riverlands'), hero: HERO_KINDS.includes(o.hero) ? o.hero : 'hero', god: o.god === true };
+  const r = { mode: pick(o.mode, MODES, 'skirmish'), diff: [0, 1, 2].includes(o.diff) ? o.diff : 1, civ: CIV_LIST.includes(o.civ) ? o.civ : 'franks', sky: o.sky !== false, osky: o.osky === true, map: pick(o.map, MAP_LIST, 'riverlands'), hero: HERO_KINDS.includes(o.hero) && (o.own || o.hero !== 'hero') ? o.hero : 'own', own: true, god: o.god === true }; // (own: chosen since every people has its own hero; before that the Commander was simply everybody's)
   if (Number.isInteger(o.mission) && MISSIONS[o.mission]) r.mission = o.mission; return r;
 }
 const RANGE = { look: [.4, 2], cam: [.4, 2], vol: [0, 1], mus: [0, 1], bright: [.7, 1.4], sat: [.6, 1.5], haze: [.3, 2.5], bloom: [0, 3], mist: [0, 2] };

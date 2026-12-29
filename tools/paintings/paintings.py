@@ -2,7 +2,7 @@
 import sys, warnings; warnings.filterwarnings('ignore')
 from paint import *
 import os, pathlib
-ROOT=pathlib.Path(__file__).resolve().parents[2]; R=str(ROOT/'assets/incoming/menu')+'/'; O=str(ROOT/'assets/menu')+'/'; os.makedirs(O, exist_ok=True)
+ROOT=pathlib.Path(__file__).resolve().parents[2]; R=(os.environ.get('BF_RAW') or str(ROOT/'assets/incoming/menu'))+'/'; O=str(ROOT/'assets/menu')+'/'; os.makedirs(O, exist_ok=True)
 W,H=1280,576
 def bg(n, cx=.5, cy=.5, zoom=1., w=W, h=H): return arr(fit(Image.open(R+n+'.png'), w, h, cx, cy, zoom))
 def cut(n): return Image.open(R+n+'.png').convert('RGBA')
@@ -59,6 +59,12 @@ def heroes():
             a=ground(c,900,360,i,'m70' if t=='wizard' else 'm60')*.9; a=light(a,.17,.4,.9,(.45,.75,1.) if t=='wizard' else (1.,.72,.4),.5); a=put(a,cut(n),x,y,h)
             if t=='wizard': a=light(a,.32,.12,.35,CYAN,.5)
             a=finish(a,2.8,vig=.35,con=1.14); save(f'{t}_{k}',a,480,192)
+# the power heroes: which picture (figures.py champs), its colour of light, how it stands on the wide button, and for the title page
+OWN=dict(franks=('o_franks_sunfall0',(1.,.78,.35),.30,2.05,2.0,False),romans=('o_romans_fault0',(1.,.42,.14),.30,2.1,2.05,False),chinese=('o_chinese_ember0',(1.,.5,.14),.30,1.72,1.62,False),norse=('o_norse_axethrow1',(.45,.8,1.),.30,1.95,1.95,False),mongols=('o_mongols_gale0',(.75,.92,1.),.30,2.35,2.3,False))
+OWN_STAND=dict(franks=('o_franks_sunfall0',False),romans=('o_romans_fault0',False),chinese=('o_chinese_ember3',True),norse=('o_norse_axethrow2',False),mongols=('o_mongols_gale0',False))
+def owns():
+    for i,(k,(n,c,x,y,h,fl)) in enumerate(OWN.items()):
+        a=ground(PEOPLE[k][1],1500,330,i+7,'m60'); a=light(a,x,.3,1.7,c,.75); a=light(a,.62,.9,1.2,c,.25); a=put(a,bright(cut(n),1.35 if k=='romans' else 1.12),x,y,h,flip=fl); a=embers(a,120,c,i+3,size=3.); a=finish(a,2.8,vig=.35,con=1.14); save('own_'+k,a,720,158)
 def missions():
     J=dict(_0=('m00',.45,.55,1.15,0),_1=('m11',.6,.6,1.1,0),_2=('m21',.5,.55,1.3,0),_3=('m32',.3,.4,1.2,0),_4=('m40',.5,.6,1.35,0),_5=('m50',.5,.35,1.05,0),_6=('m61',.55,.55,1.25,0),_7=('m71',.3,.6,1.35,1),_8=('m80',.55,.4,1.3,1),_9=('m90',.55,.5,1.4,0),_10=('m101',.5,.35,1.15,0),_11=('m110',.6,.4,1.2,0))
     for k,(n,cx,cy,z,nt) in J.items():
@@ -84,12 +90,12 @@ def bleed(im):
 def stands():
     """The figures of the title page: free-standing, one pair for each people."""
     for k in ('franks','romans','chinese','norse','mongols'):
-        for t,n,h,fl in (('hero',f'k_{k}_h_leap'+('4' if k=='mongols' else '5'),1000,True),('wizard',f'k_{k}_w_chain4',1000,False)):
+        for t,n,h,fl in (('own',OWN_STAND[k][0],1000,OWN_STAND[k][1]),('hero',f'k_{k}_h_leap'+('4' if k=='mongols' else '5'),1000,True),('wizard',f'k_{k}_w_chain4',1000,False)):
             c=cut(n); c=c.crop(c.getbbox()); c=c.transpose(Image.FLIP_LEFT_RIGHT) if fl else c; P=12; b=Image.new('RGBA',(c.width+2*P,c.height+2*P)); b.paste(c,(P,P)); c=b.resize((round(b.width*h/b.height),h),Image.LANCZOS)
             a,m=bleed(c); a=kuwahara(a,2.6); a=relief(a,.3); a=tone(a,con=1.1,sat=1.12); a=canvas(a,.018)
             r=Image.fromarray((np.dstack([np.clip(a,0,1),blur(m[...,0],.7)[...,None]])*255+.5).astype(np.uint8),'RGBA'); r.save(O+f'stand_{t}_{k}.webp',quality=76,method=6,alpha_quality=80); print(n,r.size,os.path.getsize(O+f'stand_{t}_{k}.webp')//1024)
 def goon():
     a=bg('m21',.5,.5,1.05,1200,300); a=light(a,.7,.2,1.1,GOLDC,.4); a=finish(a,2.8,vig=.3); save('go_on',a,640,160)
-ALL2=dict(goon=goon,stands=stands,maps=maps,people=people,heroes=heroes,missions=missions,modes=modes,strips=strips)
+ALL2=dict(goon=goon,stands=stands,maps=maps,people=people,heroes=heroes,owns=owns,missions=missions,modes=modes,strips=strips)
 if __name__=='__main__':
     for n in (sys.argv[1:] or [*ALL, *ALL2]): ALL2[n]() if n in ALL2 else out(n, ALL[n]())

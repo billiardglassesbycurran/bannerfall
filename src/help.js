@@ -48,7 +48,7 @@ const pages = touch => ({
     ['sword', 'Strike', `${touch ? 'Tap Strike' : 'Click'} for one blow, keep it pressed for one after the other: the last of a row hits hardest. Run at an enemy and strike to leap at him.`],
     ['shield', 'Block and dodge', `Hold Block${touch ? '' : ' (right button or C)'} against blows from the front. Raise it just before a blow lands and the enemy staggers. Dodge${touch ? '' : ' (space bar)'} jumps out of the way.`],
     ['bow', 'Bows, guns and spells', touch ? 'Auto aim: Shoot finds an enemy near you; tap an enemy to pick him. Tap the button beside Shoot for Manual: hold Shoot, slide your thumb to aim, let go. A shot into the head hurts most.' : 'Auto aim: a click finds an enemy near you, or the one you look at. C changes to manual: hold the button, aim, let go. A shot into the head hurts most.'],
-    ['spin', 'Special attacks', `Your hero has three${touch ? ', on the round buttons' : ' (R T Y)'}: the Commander whirls, shakes the ground and throws a spear, the Wizard casts fire, frost and lightning. They need a while to come back.`],
+    ['spin', 'Special attacks', `Your hero has three${touch ? ', on the round buttons' : ' (R T Y)'}: every people\'s own hero has a set of their own, the Commander whirls, shakes the ground and throws a spear, the Wizard casts fire, frost and lightning. They need a while to come back.`],
     ['horn', 'Lead your troops', `Orders${touch ? '' : ' (O)'}: choose who, then follow, protect, attack, charge or hold. Follow me${touch ? '' : ' (F)'} calls everyone near you.`],
     ['horse', 'Ride, sail, go inside', `The Commander has a horse${touch ? '' : ' (M)'}. Walk up to a ship or a door and a button appears${touch ? '' : ' (G)'}.`],
     ['heart', 'If you fall', 'Your hero comes back to the Town Hall after half a minute. Until then you can play as anyone else.'],
@@ -80,7 +80,7 @@ export class Help {
   }
   troops() {
     const g = this.a.game, from = (k, d) => {
-      const c = Object.values(CIVS).find(x => x.unique?.type === k), b = c ? BD[c.unique.at] : Object.values(BD).find(x => x.trains?.includes(k)); // (special soldiers: only one people has them)
+      const c = Object.values(CIVS).find(x => x.unique?.type === k || x.champ === k), b = UD[k].champ ? null : c ? BD[c.unique.at] : Object.values(BD).find(x => x.trains?.includes(k)); // (special soldiers: only one people has them)
       return [b?.name, d.age ? AGES[d.age] : '', c && `${c.name} only`].filter(Boolean).join(' · ');
     };
     return `<p class="lead">&#9650; good against &nbsp; &#9660; weak against</p>` + Object.entries(UD).filter(([k, d]) => !d.god && !d.sky && !d.boss && k !== 'herohorse').map(([k, d]) => this.entry('u:' + k, d, from(k, d), d.cost && (g && !g.civ[0].sky ? g.stat(0, k).cost : d.cost), versus(k))).join('');

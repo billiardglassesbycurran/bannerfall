@@ -286,7 +286,8 @@ export class POVView {
     setBlock(g, u, (this.blockHeld || keys.KeyC || keys.KeyB) && !u.onShip && !this.room); // guard up: blows from the front glance off, but you walk slowly
     const t = this.target, foe = t && t.kind === 'unit' && t.alive && dist(t, u) < 6.5 && !u.d.ranged && !u.d.horse, stance = foe && !this.running && (u.blocking || T - (u.hitT ?? -9) < 4 || T - (u.blowT ?? -9) < 4 || dist(t, u) < 4); // squared up to an enemy: you circle him instead of turning your back
     let pace = u.blocking ? .45 : u.blow || u.cast ? .55 : this.running ? 1.45 : 1; if (stance && !u.blow && !u.blocking) { const a = len > .1 ? Math.abs(angDiff(Math.atan2(t.x - u.x, t.z - u.z), Math.atan2(wx, wz))) : 0; pace *= a > 2.2 ? .7 : a > .9 ? .85 : 1; }
-    const sp = u.d.spd * pace * len * (u.stunT > T ? 0 : 1) * (u.alive ? 1 : 0); let moved = false; // (ice slows him in Game.step, like everybody)
+    if (u.dash) { this.vx = this.vz = 0; this.lunge = this.turnTo = null; } // (rushing at somebody: champions.js moves him)
+    const sp = u.dash ? 0 : u.d.spd * pace * len * (u.stunT > T ? 0 : 1) * (u.alive ? 1 : 0) * (u.hasteT > T ? 1.3 : 1); let moved = false; // (ice slows him in Game.step, like everybody)
     if (sh?.alive) { // steering a ship, from its deck or as the ship itself
       const L = SHIP_LEN[sh.type] || 4, v = sh.d.spd * (my > 0 ? my : my * .4) * dt, dry = aground(sh, sh.x, sh.z, sh.yaw); let turn = -mx * dt * .9 * (my < 0 ? -1 : 1); if (turn && aground(sh, sh.x, sh.z, sh.yaw + turn) > dry) turn = 0; sh.yaw += turn; this.yaw += turn;
       const sx = Math.sin(sh.yaw) * v, sz = Math.cos(sh.yaw) * v, ok = v && aground(sh, sh.x + sx, sh.z + sz, sh.yaw) <= dry && g.step(sh, sx, sz); sh.speedNow = ok ? Math.abs(v) / (dt || 1) : 0; if (sh !== u) { u.x = sh.x - Math.sin(sh.yaw) * L * .14; u.z = sh.z - Math.cos(sh.yaw) * L * .14; u.speedNow = 0;
@@ -304,7 +305,7 @@ export class POVView {
       if (this.room) { // walking around inside a building
         const r = this.room; if (v > .05 && r.ready) { moved = r.walk(vx * .7 * dt, vz * .7 * dt); if (moved === 'out') this.exitRoom(true); else r.put(u); }
       } else if (v > .05 && u.alive) { moved = u.d.fly ? (u.x = clamp(u.x + vx * dt, 2, N - 2), u.z = clamp(u.z + vz * dt, 2, N - 2), true) : g.step(u, vx * dt, vz * dt); if (!moved) this.vx = this.vz = 0; if (!u.d.ship && len > .3) this.autoEnter(wx / len, wz / len); }
-      u.speedNow = !moved ? 0 : this.room ? v * .7 : Math.min(v, Math.hypot(u.x - x0, u.z - z0) / (dt || 1)); // (the legs go as fast as he really gets along: pushing against a wall he stands)
+      if (!u.dash) u.speedNow = !moved ? 0 : this.room ? v * .7 : Math.min(v, Math.hypot(u.x - x0, u.z - z0) / (dt || 1)); // (the legs go as fast as he really gets along: pushing against a wall he stands)
     }
     if (u.onShip && !u.onShip.alive) this.getOff(u.onShip); if (this.camDist0 && !u.onShip) { this.camDist = this.camDist0; this.camDist0 = 0; } // his ship is gone (Game.kill lets him go): the view comes in again
     const man = this.manual, auto = this.shooter && !man, busy = this.holding || this.faceT > 0 || this.swingT > 0; this.lookT = Math.max(0, (this.lookT || 0) - dt); this.swingT = Math.max(0, (this.swingT || 0) - dt);
@@ -312,7 +313,7 @@ export class POVView {
     // which way he faces: where you look (1st person, aiming, right after a blow), at the enemy he is squared up to, or simply where he walks
     this.faceT = Math.max(0, (this.faceT || 0) - dt);
     if (this.turnTo) { u.yaw += angDiff(u.yaw, this.turnTo.yaw) * Math.min(1, dt * 18); if ((this.turnTo.t -= dt) <= 0) this.turnTo = null; }
-    else if (u.alive && !(u.dodgeT > T) && sh !== u) { const want = auto && t && u.aimHold ? Math.atan2(t.x - u.x, t.z - u.z) : this.first || u.onShip || (u.d.ranged && !auto && (t || busy)) ? this.yaw : stance ? Math.atan2(t.x - u.x, t.z - u.z) : u.blocking || this.faceT > 0 ? this.yaw : moved && len > .1 ? Math.atan2(wx, wz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * (stance ? 14 : 11)); }
+    else if (u.alive && !(u.dodgeT > T) && !u.dash && sh !== u) { const want = auto && t && u.aimHold ? Math.atan2(t.x - u.x, t.z - u.z) : this.first || u.onShip || (u.d.ranged && !auto && (t || busy)) ? this.yaw : stance ? Math.atan2(t.x - u.x, t.z - u.z) : u.blocking || this.faceT > 0 ? this.yaw : moved && len > .1 ? Math.atan2(wx, wz) : u.yaw; u.yaw += angDiff(u.yaw, want) * Math.min(1, dt * (stance ? 14 : 11)); }
     // auto aim: while you shoot the view swings to him, unless you are looking round yourself
     if (auto && t?.alive && u.alive && !this.room && !(this.lookT > 0) && (this.holding || this.swingT > 0)) {
       const dx = t.x - u.x, dz = t.z - u.z, k = Math.min(1, dt * 7); this.yaw += clamp(angDiff(this.yaw, Math.atan2(dx, dz)), -1.3, 1.3) * k;

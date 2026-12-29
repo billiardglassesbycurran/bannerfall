@@ -31,7 +31,7 @@ const DO = {
   Economy: 'Houses, farms, drop-offs, the Market and the Dock.', Military: 'Barracks, stables and everything else for soldiers.', Defences: 'Walls, gates and towers.',
   Repair: 'Then pick a damaged building: these peasants mend it.', Return: 'Bring in what they carry, then go back to work.',
   Attack: 'Then pick a place: they march there and fight everything on the way.', Patrol: 'Then pick a place: they walk back and forth and attack what they meet.', Aggressive: STANCE, Defensive: STANCE, Hold: STANCE,
-  Mount: 'On horseback the Commander is faster and reaches further.', Dismount: 'Back on foot.', Follow: 'They stay round your hero wherever he goes.', Stop: 'Stop and wait here.',
+  Mount: 'On horseback the Commander is faster and reaches further.', Dismount: 'Back on foot.', Follow: 'They stay round your hero, wherever that is.', Stop: 'Stop and wait here.',
   Unload: 'Then pick a shore: the ship sails there and lands the troops.', Land: 'Everyone gets off right here, if there is land beside the ship.', Fish: 'Sail to the nearest shoal of fish.',
   Bell: BELL, 'All Clear': BELL, Rally: 'Then pick a place: new troops gather there, and a flag marks it. You can also drag the flag. Pick a tree or a mine and new peasants start work at once.', Demolish: 'Pull this building down. You get nothing back for it.', 'Sure?': 'Tap again to pull it down.',
   'Robot ×5': 'Five robots in a row, or as many as fit in the queue.', 'Dig ore': 'The nearest vein or rock: robots dig both.', 'Call down': 'Choose a building and a place, and it falls from the sky all by itself.',

@@ -43,7 +43,7 @@ function order(t, at) {
   if (!t || typeof t.type !== 'string') return null; if (t.drop?.gone) delete t.drop; return t;
 }
 const AI_SKIP = ['g', 'D', 'S', 'team', 't', 'tick', 's', 'site', 'siteAt', 'siteN', 'lastPeas', 'near', 'guests', 'danger', 'mixC', 'mixT', 'foeMix', 'pressT']; // (what the enemy looks up again by itself)
-const FLAGS = ['raider', 'scout', 'inArmy', 'routed', 'stunT', 'frozenT', 'chillT', 'faceYaw']; // times are the game's own clock, which is saved too
+const FLAGS = ['raider', 'scout', 'inArmy', 'routed', 'stunT', 'frozenT', 'chillT', 'faceYaw', 'wardT', 'rageT', 'hasteT', 'cryT']; // times are the game's own clock, which is saved too
 
 // ---------------- write ----------------
 /** Keeps the running game. Returns false when there is nothing to keep, null when the browser refuses to store it.
@@ -133,7 +133,7 @@ export function applySave(app, d) {
     if (g.mode === 'survival' && d.ai?.wave >= 10) g.wavesDone = true;
     if (g.mode !== 'battle') { if (!g.hero.alive && g.heroRespawn <= 0) g.heroRespawn = 5; g.eHeroSeen = g.time > 5; }
   }
-  if (Array.isArray(d.heroKind)) g.heroKind = d.heroKind.map(k => (k === 'wizard' ? 'wizard' : 'hero')); // the Commander or the Wizard comes back after falling (the Skyborn always have their Captain)
+  if (Array.isArray(d.heroKind)) g.heroKind = d.heroKind.map(k => (k === 'wizard' || k === 'own' ? k : 'hero')); // the same hero comes back after falling (the Skyborn always have their Captain)
   if (d.god && g.god.on) g.god.T = [0, 1].map(i => ({ ...d.god.T?.[i] }));
   for (const t of [0, 1]) g.refreshLooks(t);
   if (d.ai && app.ai) { Object.assign(app.ai, dec(d.ai, at)); app.ai.resume(); }

@@ -7,7 +7,7 @@ const C = 2, W = N / C, head = new Int32Array(W * W).fill(-1), L = [];
 let cap = 0, next, px, pz, side, going, hard;
 function room(n) { cap = Math.max(256, n * 2); next = new Int32Array(cap); px = new Float32Array(cap); pz = new Float32Array(cap); side = new Float32Array(cap); going = new Uint8Array(cap); hard = new Uint8Array(cap); }
 /** How easily somebody is pushed: walkers most, then those standing about; people at work or in a fight hold their ground, big and heavy ones too. */
-const give = (u, go) => u.possessed ? 0 : (go ? 1 : u.task.type === 'idle' ? .7 : .3) * .42 / u.d.rad;
+const give = (u, go) => u.possessed || u.dash ? 0 : (go ? 1 : u.task.type === 'idle' ? .7 : .3) * .42 / u.d.rad;
 /** A hull is long and narrow (an oval): half its length towards bow and stern, half its width abeam. */
 const long = u => (u.d.fisher ? u.d.rad : Math.max(u.d.rad, (SHIP_LEN[u.type] || 4) * .43)), hull = (u, dx, dz) => { const k = Math.sin(u.yaw) * dx + Math.cos(u.yaw) * dz, l = long(u), w = u.d.rad; return l * w / Math.sqrt(w * w * k * k + l * l * Math.max(0, 1 - k * k)); };
 

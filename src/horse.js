@@ -11,6 +11,7 @@ const COATS = {
   chestnut: { base: 0x643519, light: 0x92602f, dark: 0x3f2110, legs: 0x57301a, hair: 0xb79468, nose: 0x5e3d2e, socks: [.75, 0, .95, 1.0], blaze: 1 },
   black: { base: 0x2b1f19, light: 0x453429, dark: 0x140e0b, legs: 0x0f0b0a, hair: 0x0e0b0a, nose: 0x1c1512, socks: [0, 0, .6, 0], blaze: .35 },
   grey: { base: 0xa39f97, light: 0xc9c5bc, dark: 0x8a8781, legs: 0x64615d, hair: 0xb4b1aa, nose: 0x4a4440, socks: [0, 0, 0, 0], blaze: 0, dapple: 2.2 },
+  white: { base: 0xe6e1d6, light: 0xf6f3ec, dark: 0xc4bdb0, legs: 0xb8b0a4, hair: 0xf7f2e4, nose: 0x7d6f68, socks: [0, 0, 0, 0], blaze: 0 },
 };
 const LEATHER = 0x3b2415, STEEL = 0xd6dbe1, BRASS = 0xb08a4a;
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

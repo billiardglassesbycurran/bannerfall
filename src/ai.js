@@ -3,6 +3,7 @@
 import { BD, TECH, UD, waveSize } from './data.js';
 import { clamp, dist } from './util.js';
 import { BASES, blocked, N, SIZE, MAP, navCell, walkable, resources, isLand } from './world.js';
+import { champTactics } from './champions.js';
 import { nearestWalkable, findPath, canReach, pieceAt } from './path.js';
 
 /** The nearest boat-deep water within r of (x, z), or null. */
@@ -83,6 +84,7 @@ export class AI {
       if (g.time < (h.featT || 0)) continue; const use = k => g.time >= (h.featT || 0) && g.useAbility(h, k) && (h.featT = g.time + D.feat); // (one at a time, and not all the time)
       let close = 0, near = 1e9;
       g.unitsNear(h.x, h.z, 16, o => { if (!o.alive || o.team === this.team || o.d.ship) return; const d = dist(o, h); if (d < 3.2) close++; if (o.d.acq || o.d.hero) near = Math.min(near, d); });
+      if (h.d.champ) { champTactics(g, h, use, close, near, h.task.type === 'attack'); continue; } // the power hero of a people
       if (h.d.magic) { // the Wizard: freeze whoever gets close, otherwise burn and shock from range
         if (close >= 2) use('frost');
         if (near < 17 && h.task.type === 'attack') { use('fireball'); use('chain'); }
@@ -505,7 +507,7 @@ export class AI {
     const foes = near.some(f => f.d.high) && !U.some(u => u.d.ranged) ? near.filter(f => !f.d.high) : near; // (what flies out of everybody's reach holds nobody up)
     if (foes.length) { // enemies: fight them here, together
       b.stage = 'fight'; let f0 = foes[0], fd = 1e9; for (const f of foes) { const d = dist(f, C); if (d < fd) { fd = d; f0 = f; } }
-      for (const u of U) if (!busy(u)) { if (u.d.hero && u.d.magic && fd < 5) { const l = dist(u, f0) || 1; g.moveTo(u, u.x + (u.x - f0.x) / l * 5, u.z + (u.z - f0.z) / l * 5); } else g.amove(u, f0.x, f0.z); }
+      for (const u of U) if (!busy(u)) { if (u.d.hero && (u.d.magic || u.d.champ && u.d.ranged) && fd < 5) { const l = dist(u, f0) || 1; g.moveTo(u, u.x + (u.x - f0.x) / l * 5, u.z + (u.z - f0.z) / l * 5); } else g.amove(u, f0.x, f0.z); }
       return;
     }
     if (dE < 15) { // at the target: soldiers tear it down, archers cover them

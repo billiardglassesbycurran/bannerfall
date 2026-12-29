@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id), now = () => performance.now(), show
 const WAIT = 120, KEEP = 180e3, SILENCE = 3000; // seconds the match waits for a friend; how long (ms) it can be returned to after a reload; silence (ms) that means something is wrong
 const CODE = /^[A-Z2-9]{5}$/, TOKEN = /^[a-z0-9]{12,40}$/, LOOP = /[?&]loop/.test(location.search), SAVE = 'bf.match.save';
 const VER = () => String(window.BF_VERSION), has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
-const SKY = 'skyborn', civ = k => (k === SKY || CIV_LIST.includes(k) ? k : 'romans'), folk = k => (CIV_LIST.includes(k) ? k : 'franks'), mine = c => (c.osky ? SKY : folk(c.civ)), hero = k => (HERO_KINDS.includes(k) ? k : 'hero');
+const SKY = 'skyborn', civ = k => (k === SKY || CIV_LIST.includes(k) ? k : 'romans'), folk = k => (CIV_LIST.includes(k) ? k : 'franks'), mine = c => (c.osky ? SKY : folk(c.civ)), hero = k => (HERO_KINDS.includes(k) ? k : 'own');
 const text = v => (typeof v === 'string' ? v : ''), secret = v => TOKEN.test(text(v));
 const ver = v => text(v).replace(/[^\w.]/g, '').slice(0, 12); // (what the other side says it is: letters, digits and dots only)
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(36).padStart(2, '0')).join('');

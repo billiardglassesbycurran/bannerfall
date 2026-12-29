@@ -52,7 +52,7 @@
   (function () {
     var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     var v = local ? Date.now() : window.BF_VERSION;
-    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'rooms', 'furnish', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'oldmap', 'campaign', 'missionkit', 'skymissions', 'sky', 'net', 'icons', 'anim', 'swings', 'rig', 'siege', 'live', 'duel', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'palaces', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals', 'nudge', 'summary', 'story', 'moments', 'lines', 'missions', 'art', 'raise', 'regalia', 'skydata', 'skyborn', 'skylooks', 'dropfx', 'skyai'];
+    var mods = ['main', 'world', 'util', 'geo', 'data', 'models', 'game', 'path', 'ai', 'rts', 'pov', 'rooms', 'furnish', 'hud', 'textures', 'assets', 'effects', 'audio', 'gltfmodels', 'save', 'tutorial', 'battle', 'fow', 'oldmap', 'campaign', 'missionkit', 'skymissions', 'sky', 'net', 'icons', 'anim', 'swings', 'rig', 'siege', 'live', 'duel', 'champions', 'champlooks', 'champfx', 'held', 'povhud', 'nature', 'props', 'place', 'tips', 'turn', 'rally', 'crowd', 'feel', 'start', 'session', 'boot', 'looks', 'palaces', 'groups', 'help', 'online', 'scenery', 'town', 'warm', 'pace', 'meadow', 'horse', 'cape', 'bridge', 'peaks', 'works', 'stage', 'ruins', 'fleet', 'guide', 'goals', 'nudge', 'summary', 'story', 'moments', 'lines', 'missions', 'art', 'raise', 'regalia', 'skydata', 'skyborn', 'skylooks', 'dropfx', 'skyai'];
     var imports = {
       'three': 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/'
@@ -203,7 +203,7 @@
       </div>
       <div class="scol">
         <div class="sec"><h4>Your people</h4><div class="chips" id="civs"></div><div id="civInfo" class="sdesc"></div></div>
-        <div class="sec" id="heroes"><h4>Your hero</h4><div class="heroes"><button class="btn side hcard" data-hero="hero"><span><b>Commander</b><small>sword &amp; armour</small></span></button><button class="btn side hcard" data-hero="wizard"><span><b>Wizard</b><small>spells &middot; frail</small></span></button></div></div>
+        <div class="sec" id="heroes"><h4>Your hero</h4><div class="heroes"><button class="btn side hcard" data-hero="own"><span><b></b><small></small></span></button><button class="btn side hcard" data-hero="hero"><span><b>Commander</b><small>sword &amp; armour</small></span></button><button class="btn side hcard" data-hero="wizard"><span><b>Wizard</b><small>spells &middot; frail</small></span></button></div></div>
         <label class="set godset" id="godRow"><span><b>&#9889; God mode</b><small>Endless resources, instant building, dragons, trolls, war machines. Online: only if both players tick it.</small></span><input type="checkbox" id="godOn"></label>
       </div>
     </div>

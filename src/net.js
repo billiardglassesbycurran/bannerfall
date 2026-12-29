@@ -10,6 +10,7 @@ import { Game, ABIL, abilsOf, sideOf } from './game.js';
 import { UD, BD, TECH, BUILD_ECO, BUILD_MIL, BUILD_DEF, SKY_BUILD, MAX_POP } from './data.js';
 import { airFrom, STRIKE_WAIT } from './skyborn.js';
 import { stepBlow, setBlock, MOVES } from './duel.js';
+import { championShows, rushSeen, RUSHES } from './champions.js';
 import { nearestWalkable } from './path.js';
 import { oops, clamp, angDiff, dist, TAU } from './util.js';
 
@@ -129,7 +130,7 @@ export class Link {
 // ---------- shared shorthand ----------
 // Everything travels as whole numbers (centimetres, hundredths of a radian, fiftieths of a second, places in these lists): small, and easy to check.
 const UT = Object.keys(UD), BT = Object.keys(BD), TT = Object.keys(TECH), AB = Object.keys(ABIL), MV = Object.keys(MOVES), RT = ['f', 'w', 'g', 's'], STANCES = ['aggressive', 'defensive', 'hold'];
-const JOBS = ['idle', 'move', 'amove', 'attack', 'gather', 'return', 'build', 'repair', 'farm', 'garrison', 'board', 'unload', 'patrol', 'follow'], SKIES = ['clear', 'cloudy', 'rain', 'mist'], SPELLS = ['fire', 'ice', 'scorch'], BIG = [undefined, 'fireball', 'rocket']; // (BIG: shots that are more than the shooter's usual one)
+const JOBS = ['idle', 'move', 'amove', 'attack', 'gather', 'return', 'build', 'repair', 'farm', 'garrison', 'board', 'unload', 'patrol', 'follow'], SKIES = ['clear', 'cloudy', 'rain', 'mist'], SPELLS = ['fire', 'ice', 'scorch', 'arrows'], BIG = [undefined, 'fireball', 'rocket', 'blade']; // (BIG: shots that are more than the shooter's usual one)
 const at = list => Object.fromEntries(list.map((k, i) => [k, i])), UI = at(UT), BI = at(BT), TI = at(TT), AI_ = at(AB), MI = at(MV), JI = at(JOBS), BUILDABLE = new Set([...BUILD_ECO, ...BUILD_MIL, ...BUILD_DEF, ...SKY_BUILD]);
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), num = v => typeof v === 'number' && Number.isFinite(v), int = v => Number.isInteger(v);
 const spot = (x, z) => num(x) && num(z) && x > 0 && z > 0 && x < SIZE && z < SIZE;
@@ -180,6 +181,8 @@ const ORDERS = {
 };
 
 // ---------- host ----------
+/** A power hero is rushing at somebody, or has just arrived. */
+const rushing = (g, u) => !!u.dash || g.time < (u.dashT ?? -9);
 export class HostSync {
   constructor(app, link) {
     const g = app.game;
@@ -189,7 +192,7 @@ export class HostSync {
     hook('onHit', (t, src, amt) => say('h', refOf(t), refOf(src), Math.round(amt)));
     hook('onZone', z => say('z', SPELLS.indexOf(z.kind), cm(z.x), cm(z.z), Math.round(z.r * 10), Math.round(z.life * 10)));
     hook('onCast', (u, k) => say('c', u.id, AI_[k])); // the swing or gesture before a special attack lands
-    hook('onAbility', (u, k) => say('a', u.id, AI_[k], ...(k === 'chain' && u.boltPts ? u.boltPts.flat().map(cm) : []))); // (Chain Lightning sends the path it took)
+    hook('onAbility', (u, k) => say('a', u.id, AI_[k], ...(k === 'chain' && u.boltPts ? u.boltPts.flat().map(cm) : u.d.champ && u.marks ? u.marks.flat().map(cm) : []))); // (Chain Lightning sends the path it took, the power heroes the spots theirs went through)
     hook('onBlow', (u, m) => { if (!mine(u)) say('b', u.id, MI[m]); }); hook('onDodge', u => { if (!mine(u)) say('d', u.id); }); // (the guest's own moves have already started on their screen)
     hook('onParry', (t, src) => say('p', t.id, refOf(src))); hook('onBlock', (t, src) => say('k', t.id, refOf(src))); hook('onEvade', t => say('e', t.id)); hook('onHead', (src, t) => { if (src?.team === 1) say('l', src.id, refOf(t)); });
     hook('onStrike', (s, hit) => say('o', s.team === 1 ? 0 : 1, cm(s.x), cm(s.z), hit ? 1 : 0)); // the Orbital Strike of the Skyborn: where it will come down, and when it does
@@ -253,6 +256,7 @@ export class HostSync {
     const x = m.x / 100, z = m.z / 100, off = m.off === 1; if (!spot(x, z)) return;
     if (this.me && this.me.u !== u) this.release(); if (!this.me && off) return;
     let p = this.me; if (!p) { p = this.me = { u, x: u.x, z: u.z, vx: 0, vz: 0, yaw: u.yaw, spd: 0, t: T, bank: 1, sh: null }; u.possessed = true; g.setTask(u, { type: 'idle' }); }
+    if (rushing(g, u)) { p.t = T; p.x = u.x; p.z = u.z; p.vx = p.vz = p.spd = 0; p.bank = 1; if (off) this.release(); return; } // (a power hero's rush: here the host knows best where he is)
     const dt = clamp(T - p.t, 0, .6), S = Array.isArray(m.s) && m.s.length === 4 && m.s.every(num) && !off ? m.s : null, sh = S && g.units.find(s => s.id === S[0] && s.alive && s.team === 1 && s.d.ship); p.t = T; p.vx = p.vz = 0; if (num(m.y)) p.yaw = rad(m.y);
     if (sh && (p.sh === sh || Math.hypot(sh.x - p.x, sh.z - p.z) < 10)) { // on the deck of their own ship, at the wheel
       if (p.sh !== sh) { this.ashore(); p.sh = sh; p.sx = sh.x; p.sz = sh.z; p.sbank = 1; p.syaw = sh.yaw; sh.possessed = true; sh.path = null; u.onShip = sh; g.setTask(sh, { type: 'idle' }); }
@@ -262,10 +266,10 @@ export class HostSync {
     } else if (p.sh) { // stepping off
       const s = p.sh; if (cellWalk(x | 0, z | 0) && Math.hypot(x - s.x, z - s.z) < 11) { this.ashore(); u.x = p.x = x; u.z = p.z = z; }
     } else {
-      const max = Math.max(u.d.spd * 1.6, u.dodgeT > T - .2 ? 10 : u.blow?.m === 'leap' || (u.lastMove === 'leap' && T - (u.blowT ?? -9) < .4) ? 12 : u.blow ? 8 : 0); // (a dodge, a leap or a lunge is quicker than running)
+      const max = Math.max(u.d.spd * (u.hasteT > T ? 2.1 : 1.6), u.dodgeT > T - .2 ? 10 : u.blow?.m === 'leap' || (u.lastMove === 'leap' && T - (u.blowT ?? -9) < .4) ? 12 : u.blow ? 8 : 0); // (a dodge, a leap or a lunge is quicker than running)
       p.bank = Math.min(max * .6 + .6, p.bank + max * dt); const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), k = d > p.bank ? p.bank / d : 1, nx = p.x + dx * k, nz = p.z + dz * k;
       const ok = u.d.fly || g.walkFor(u)(nx | 0, nz | 0) || g.blds.some(b => b.alive && b.team === 1 && g.edgeDist({ x: nx, z: nz }, b) < .6); // (they may walk about inside their own buildings)
-      if (ok && !(u.stunT > T)) { p.bank -= d * k; p.x = nx; p.z = nz; p.spd = dt > 0 ? Math.min(max, d * k / Math.max(.08, dt)) : 0; if (p.spd > .3 && p.spd < u.d.spd * 1.7) { p.vx = dx / d * p.spd; p.vz = dz / d * p.spd; } } else p.spd = 0;
+      if (ok && !(u.stunT > T)) { p.bank -= d * k; p.x = nx; p.z = nz; p.spd = dt > 0 ? Math.min(max, d * k / Math.max(.08, dt)) : 0; if (p.spd > .3 && p.spd < u.d.spd * 2.1) { p.vx = dx / d * p.spd; p.vz = dz / d * p.spd; } } else p.spd = 0;
     }
     u.yOver = int(m.h) && m.h > 0 && m.h < 4000 ? (m.h - 1000) / 100 : null; u.indoors = m.r === 1 && !p.sh && g.blds.some(b => b.alive && b.team === 1 && g.edgeDist(p, b) < .6); setBlock(g, u, m.b === 1 && !p.sh); if (off) this.release(); // (in a room of their own nobody can strike them, just as for the host)
   }
@@ -280,6 +284,7 @@ export class HostSync {
   glide(dt) {
     const p = this.me, g = this.g; if (!p) return; const { u, sh } = p; if (!u.alive || g.time - p.t > 1.5) return this.release();
     if (sh && !sh.alive) { this.ashore(); p.x = u.x; p.z = u.z; return; } // sunk under him: Game.kill has put him on the nearest shore
+    if (rushing(g, u)) { p.x = u.x; p.z = u.z; p.vx = p.vz = 0; if (!u.dash) u.speedNow = 0; return; }
     const k = Math.min(1, dt * 14), q = Math.min(.15, g.time - p.t); let x = p.x + p.vx * q, z = p.z + p.vz * q; if (!u.d.fly && !g.walkFor(u)(x | 0, z | 0)) { x = p.x; z = p.z; } // (he walks on evenly until the next message)
     u.x += (x - u.x) * k; u.z += (z - u.z) * k; u.yaw += angDiff(u.yaw, p.yaw) * k; u.speedNow = p.spd;
     if (sh) { sh.x += (p.sx - sh.x) * k; sh.z += (p.sz - sh.z) * k; sh.yaw += angDiff(sh.yaw, p.syaw) * k; sh.speedNow = p.sspd || 0; }
@@ -521,11 +526,12 @@ export class GuestSync {
       case 's': if (a?.kind === 'bld') { a.aimAt = b; a.aimT = T; } if (a && b && a.d && g.shots.length < 250) g.shootVisual(a, b, BIG[f[3]], f.length === 7 && a.kind === 'bld' ? { x: f[4] / 100, y: f[5] / 100, z: f[6] / 100 } : undefined); return; // an arrow, a stone, a spell in flight
       case 'z': { const r = f[4] / 10, life = f[5] / 10; if (SPELLS[f[1]] && spot(f[2] / 100, f[3] / 100) && r > 0 && r < 8 && life >= 0 && life < 20) g.onZone?.({ kind: SPELLS[f[1]], x: f[2] / 100, z: f[3] / 100, r, life }); return; } // a spell's mark on the ground
       case 'c': case 'a': { // a hero begins a special attack: the wind-up... and it lands
-        const k = AB[f[2]]; if (!a?.d?.hero || !k) return; const wind = ABIL[k].wind || 0;
-        if (f[0] === 'c') { if (a.team === 0 && T - (this.castT ?? -9) < 1.5) return; a.spec = k === 'spear' ? null : k; a.specAt = T + wind; if (k === 'spear' || a.d.horse) a.swingT = -wind; g.onCast?.(a, k, wind); return; } // (my own started when I pressed the button)
-        a.spec = k === 'spear' ? null : k; a.cast = null; if (Math.abs((a.specAt ?? -9) - T) > .35) a.specAt = T; if (!a.possessed) a.swingT = 0;
+        const k = AB[f[2]]; if (!a?.d?.hero || !k) return; const wind = ABIL[k].wind || 0, late = ABIL[k].late || 0;
+        if (f[0] === 'c') { if (a.team === 0 && T - (this.castT ?? -9) < 1.5) return; a.spec = k === 'spear' ? null : k; a.specAt = T + wind + late; if (k === 'spear' || a.d.horse) a.swingT = -wind; g.onCast?.(a, k, wind); return; } // (my own started when I pressed the button)
+        a.spec = k === 'spear' ? null : k; a.cast = null; if (Math.abs((a.specAt ?? -9) - T - late) > .35) a.specAt = T + late; if (!a.possessed) a.swingT = 0;
         if (k === 'slam') a.slamAt = { x: a.x + Math.sin(a.yaw) * 1.6, z: a.z + Math.cos(a.yaw) * 1.6 }; if (k === 'frost') for (const o of g.units) if (o.alive && o.team !== a.team && !o.d.ship && dist(o, a) < 5.5) o.frozenT = T + .5;
         if (k === 'chain') { const p = f.slice(3).map(v => v / 100); a.boltPts = p.length >= 6 && p.length <= 18 && p.length % 3 === 0 ? Array.from({ length: p.length / 3 }, (_, i) => p.slice(i * 3, i * 3 + 3)) : null; }
+        if (a.d.champ) { const p = f.slice(3); a.marks = p.length && p.length % 2 === 0 ? Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2] / 100, p[i * 2 + 1] / 100]) : null; if (a.marks?.some(([x, z]) => !spot(x, z) || Math.hypot(x - a.x, z - a.z) > 45)) return; championShows(g, a, k); if (mine && a.marks && RUSHES.includes(k)) rushSeen(g, a, k); }
         if (k === 'spear') { const s = g.shots[g.shots.length - 1]; if (s?.src === a) s.mesh.scale.set(1.4, 1.4, 2.6); } g.onAbility?.(a, k); return;
       }
       case 'b': { const mv = MV[f[2]]; if (!a || mine || !mv) return; const w = MOVES[mv].wind; a.lastMove = mv; a.spec = mv === 'leap' || mv === 'kick' ? mv : null; a.specAt = T + w; a.swingT = -w; g.onBlow?.(a, mv, w); return; } // the friend's hero strikes by hand

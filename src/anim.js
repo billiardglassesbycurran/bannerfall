@@ -13,6 +13,7 @@ import { FPS, LOOP, Skel, sample, hasClip } from './rig.js';
 import { horseGeo, horseMap } from './horse.js';
 import { capeGeo, behindCape } from './cape.js';
 import { REGALIA, IRON, GOLD, shine } from './regalia.js';
+import { CHAMP_GEAR } from './champlooks.js';
 import { clamp, file, smooth, SIDE } from './util.js';
 import { STEPS, SWINGS, lit } from './swings.js';
 
@@ -103,6 +104,16 @@ Object.assign(KINDS, {
   blackknight: { ...KINDS.hero, look: 'dread', dye: 0x4a1014, gear: ['darksword', 'dreadhelm', 'mantle'], size: 1.1 },
   warlord: { ...KINDS.hero, dye: 0x9a1b1e, gear: ['kingsword', 'warhelm', 'mantle'], size: 1.08 },
   chief: { ...KINDS.berserker, dye: 0x6a2a1a, gear: ['bigaxe', 'mantle'], hits: [G1, G2, G3, GO], inTurn: 1, spec: KINDS.hero.spec, size: 1.14 },
+  // the five power heroes (champions.js; what they wear: champlooks.js)
+  dawnwarden: { model: 'paladin', look: 'dawn', cape: 1, helm: 1, parts: ['Body', 'Shield'], gear: ['sunmace', 'dawnhelm', 'dawnplate'], clips: SS, hits: [CUT, LOW, WHIRL, CHOP], inTurn: 1, hurts: SHURT, size: 1.04,
+    spec: { charge: ['ss_run*ss_block', .6, .9, 1], dawn: ['gs_cheer|ss_idle', .9, 2, 1.4], sunfall: ['gs_over*gs_over' + SH, .98, 1.6, 1.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
+  hammerlord: { model: 'cguard1', look: 'anvil', cape: 1, gear: ['warhammer', 'ironcrest', 'bulwark'], clips: GS, hits: [G1, G2, GO, G3], inTurn: 1, hurts: GHURT, size: 1.06,
+    spec: { hammerfall: ['gs_leap', 1.16, 1.95, 1.5], rampart: ['gs_plant', 2.45, 3.5, 2.3], fault: ['gs_over', .98, 1.6, 1.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
+  emberdancer: { model: 'mxarcher', look: 'ember', parts: ['Body', 'Extra'], gear: ['emberblade', 'emberleft', 'lanternhat', 'silks'], clips: { ...SS, idle: 'idle%side', walk: 'm_walk%drag&L', jog: 'm_run%drag&L', run: 'sprint_run%drag&L' }, hits: quick([CUT, WHIRL, LOW, CHOP], 1.7), inTurn: 1, hurts: SHURT, size: 1.02,
+    spec: { ember: ['ss_atk2', .63, 1.5, 1.2], lanterns: ['m_fire', .9, 2, 1.5], fan: ['ss_atk3', .8, 1.38, 1.5], leap: ['gs_leap', 1.16, 1.95, 1.7], kick: ['gs_kick', .75, 1.35, 1.8] } },
+  thunderaxe: { model: 'brute', look: 'storm', hide: ['Weapon'], cape: 1, gear: ['stormhelm', 'wolfpelt'], tools: ['runeaxe'], throws: 1, // (throws: his weapon can be out of his hand)
+    clips: { ...GS, idle: 'idle%side', walk: 'm_walk%drag&L', jog: 'm_run%drag&L', run: 'sprint_run%drag&L' }, hits: [G1, G2, G3, G4, GO], inTurn: 1, hurts: GHURT, size: 1.05,
+    spec: { axethrow: ['gs_slash', .7, 1.18, 1.25], clap: ['gs_plant', 2.45, 3.5, 2.3], rage: ['gs_cheer', .9, 2, 1.3], leap: ['gs_leap', 1.16, 1.95, 1.5], kick: ['gs_kick', .75, 1.35, 1.7] } },
   troll: { model: 'warrok', gear: ['bigaxe'], clips: GS, hits: quick([GO, G1, G2], 1.05) },
   demon: { model: 'demon', clips: GS, hits: quick([G2, G3, G1, GO], 1.15) },
   skeleton: { model: 'skeleton', gear: ['axe'], clips: { ...SS, guard: 'gs_idle' }, hits: [G1, WHIRL, GO], hurts: GHURT },
@@ -134,6 +145,7 @@ Object.assign(KINDS, {
   h_light: { ...HORSE, coat: 'chestnut', tack: 'plain' },
   h_dark: { ...HORSE, coat: 'black', tack: 'steppe' },
   h_hero: { ...HORSE, coat: 'grey', tack: 'rich' },
+  h_gale: { ...HORSE, coat: 'white', tack: 'rich' },
   h_cart: { ...HORSE, coat: 'bay', tack: 'plain' },
 });
 // riders: seated lower body, with the fighting clips played on the upper body only ("seat+clip")
@@ -143,9 +155,11 @@ Object.assign(KINDS, {
   r_hero: { model: 'uriel', look: 'regal', cape: 2, helm: 1, gear: ['kingsword', 'helm', 'mantle'], clips: RIDE, hits: ride([G1, G2, GO]), inTurn: 1, deaths: RFALL },
   r_light: { model: 'cguard2', gear: ['spear', 'cloak'], clips: { ...RIDE, guard: SIT + '+~spear_idle' }, hits: ride([['~spear_thrust', .42, .95, 1.15]]), deaths: RFALL },
   r_archer: { model: 'mxarcher', parts: ['Body', 'Helmet', 'Extra', 'Bow'], gear: ['shaft'], ranged: 'bow', clips: { ...RIDE, aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' }, deaths: RFALL },
+  r_gale: { model: 'mxarcher', cape: 2, parts: ['Body', 'Extra', 'Bow'], gear: ['shaft', 'eaglehelm', 'pennants'], ranged: 'bow', clips: { ...RIDE, aim: SIT + '+bow_draw', shoot: SIT + '+bow_draw' }, deaths: RFALL,
+    spec: { volley: [SIT + '+bow_draw', 1.05, 1.3, 1.9], gale: [SIT + '+bow_draw', 1.05, 1.3, 2], tailwind: [SIT + '+gs_cheer', .9, 2, 1.4] } },
 });
 // mounted unit types: [horse, rider]
-const MOUNTS = { knight: ['h_knight', 'r_knight'], crusader: ['h_cross', 'r_knight'], lightcav: ['h_light', 'r_light'], horsearcher: ['h_dark', 'r_archer'], khanguard: ['h_dark', 'r_archer'], herohorse: ['h_hero', 'r_hero'] };
+const MOUNTS = { knight: ['h_knight', 'r_knight'], crusader: ['h_cross', 'r_knight'], lightcav: ['h_light', 'r_light'], horsearcher: ['h_dark', 'r_archer'], khanguard: ['h_dark', 'r_archer'], herohorse: ['h_hero', 'r_hero'], galerider: ['h_gale', 'r_gale'] };
 // the men who work the machines: each has a place [to the left, height, ahead] while it rolls and while it stands or shoots
 const HEAVE = { idle: 'idle', guard: 'idle', walk: 'ss_walk&P', jog: JOG + '&P', run: 'ss_run&P', berries: 'f_pull' };
 Object.assign(KINDS, {
@@ -349,6 +363,7 @@ function recolour(d, th, rules, look, mixamo, bright, calm, size, bold) {
       else if (s < .25 && !at(.36, .83, 0, .175)) { H = .62; S = .12; L = Math.min(.8, l * 1.15 + .02); }
       else { H = h; S = s * .9; L = Math.min(.9, l * (s < .25 ? 1.6 : 1.05)); }
     } else if (H < 0 && look) {
+      if (look === 'dawn') { if (s < .3 && l > .035 && l < .9) { H = .1; S = .13; L = Math.min(.86, l * 2.1 + .2); made = true; } } // the Dawnwarden's: ivory
       if (look === 'gold') { if (s < .25 && l > (mixamo ? .05 : .22) && l < .85) { H = .115; S = .62; L = Math.min(.78, mixamo ? l * 1.7 + .08 : l * 1.05); } } // the Commander's gilded armour
       else if (look === 'steel') { if (s < .2 && l > .06 && l < .85) { H = .6; S = .05; L = Math.min(.86, l * 1.55 + .14); } } // the Royal Guard's polished plate
       else if (look === 'black') { if (s < .2 && l > .1) { H = .62; S = .08; L = l * .42 + .03; } } // blackened steel
@@ -356,6 +371,9 @@ function recolour(d, th, rules, look, mixamo, bright, calm, size, bold) {
       else if (look === 'lacquer') { if (l < .3 && s < .5) { H = .01; S = .55; L = l * .9 + .04; } } // red-lacquered leather
       else if (look === 'raider') { if (s < .25 && l > .5) { H = .07; S = .35; L = l * .55; } } // weathered: no pale cloth, darker hair
     }
+    if (look === 'storm') { if (H >= 0) { S *= .8; L *= .52; made = true; } else if ((h < .055 || h > .96) && s > .36 && l > .2 && l < .72) { H = .55; S = .62; L = l * .82; made = true; } } // the Thunderaxe: trousers dark as a fir wood, tattoos blue as lightning
+    else if (look === 'ember') { if (H >= 0) { H = .99; S = .62; L = Math.min(.34, L * .72); made = true; } else if (l < .34 && s < .6) { H = .02; S = .3; L = l * .55 + .02; made = true; } } // the Emberdancer: crimson silk over dark leather
+    else if (look === 'anvil' && H < 0) { H = s > .25 && l < .5 ? .08 : .6; S = s > .25 && l < .5 ? .3 : .1; L = l * .46 + .03; made = true; } // the Hammerlord: iron from the forge, gloves and all
     if (bright && s < .3 && !made) { if (H < 0) H = h; L = Math.min(.9, Math.min(1, L) * bright); } // lift very dark textures
     if (calm) { H = h; S = s * calm; L = l * .94; }
     if (bold) { // seen from far above: shining steel, warm leather, and cloth in the full colour of the side
@@ -472,7 +490,7 @@ const GEAR = {
   cloak: () => { const g = new THREE.PlaneGeometry(1, 1, 6, 6), P = g.attributes.position; g.userData.cloth = 1; // a short riding cloak over the shoulders, blown back a little
     for (let i = 0; i < P.count; i++) { const u = P.getX(i) * 2, v = .5 - P.getY(i), w = .2 + .15 * v; P.setXYZ(i, -u * w, .33 - .05 * u * u * (1 - v) - .56 * v, -.17 - .1 * (1 - u * u) * (1 - v * .5) - .3 * v * v + .02 * Math.sin(u * 7) * v); }
     g.computeVertexNormals(); const back = g.clone(), I = back.index.array, N = back.attributes.normal; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } for (let i = 0; i < N.count * 3; i++) N.array[i] *= -1; return [['chest', g, 'team', T(0, 0, 0)], ['chest', back, 0x4a3a30, T(0, 0, 0)]]; },
-  ...REGALIA,
+  ...REGALIA, ...CHAMP_GEAR,
   quiver: () => [['chest', new THREE.CylinderGeometry(.09, .075, .6, 7), DARK, T(.1, .1, -.3, 0, 0, -.45)], ['chest', new THREE.CylinderGeometry(.07, .07, .12, 5), 0xd8d2c0, T(.25, .42, -.3, 0, 0, -.45)]],
 };
 /** One GEAR weapon as a single vertex-coloured shape (grip at the origin, +Y up the weapon): the weapon you see in 1st person (pov.js). */
@@ -507,7 +525,7 @@ function handOf(rig, bone) {
 /** How far a man's fingers are bent, [right hand, left hand], in radians from the knuckles to their tips: a closed fist round a haft, fingers hooked on a string, a hand under a crossbow, a loose hand. */
 function grasp(def) {
   const has = r => (def.gear || []).some(n => r.test(n));
-  return def.ranged === 'bow' ? [2.5, 3.7] : def.ranged === 'xbow' ? [3.7, 2.1] : def.tools || has(/sword|spear|gladius|halberd|axe/) ? [3.7, 3.7] : has(/staff|pole/) ? [1.5, 3.7] : def.model === 'demon' ? null : [1.4, 1.4];
+  return def.ranged === 'bow' ? [2.5, 3.7] : def.ranged === 'xbow' ? [3.7, 2.1] : def.tools || has(/sword|spear|gladius|halberd|axe|mace|hammer|blade/) ? [3.7, 3.7] : has(/staff|pole/) ? [1.5, 3.7] : def.model === 'demon' ? null : [1.4, 1.4];
 }
 /** Winds the fingers of a hand round what it holds. */
 function fist(g, h) {
@@ -534,7 +552,7 @@ function undress(g, rig, def) {
 /** Weapons and tools are drawn broader than life above the hand, and a little longer, or nobody would see them from the air. */
 const LONGER = 1.1, heavy = geo => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > .13) p.setXYZ(i, p.getX(i) * 1.4, y * LONGER, p.getZ(i) * 1.4); } };
 /** Where along each weapon the light of a swing starts and ends (metres from the hand). */
-export const BLADE = { greatsword: [.45, 1.42], kingsword: [.45, 1.43], longsword: [.35, .99], gladius: [.28, .75], spear: [1.1, 1.56], halberd: [1.15, 1.9], bigaxe: [.6, 1.1], axe: [.45, .85], hammer: [.2, .45], darksword: [.45, 1.43] }; for (const k in BLADE) BLADE[k] = BLADE[k].map(v => v * LONGER);
+export const BLADE = { greatsword: [.45, 1.42], kingsword: [.45, 1.43], longsword: [.35, .99], gladius: [.28, .75], spear: [1.1, 1.56], halberd: [1.15, 1.9], bigaxe: [.6, 1.1], axe: [.45, .85], hammer: [.2, .45], darksword: [.45, 1.43], sunmace: [.5, .92], warhammer: [.85, 1.3], emberblade: [.25, .9], runeaxe: [.72, 1.22] }; for (const k in BLADE) BLADE[k] = BLADE[k].map(v => v * LONGER);
 export const weaponOf = def => [...(def.gear || []), ...(def.tools || [])].find(g => BLADE[g]) || (def.model === 'brute' && !def.hide ? 'axe' : null);
 /** From the rest pose of a figure to the space of one of its bones, in metres. */
 const metres = (rig, bone) => { const b = rig.bind[rig.boneIdx[bone]], s = new THREE.Vector3().setFromMatrixScale(b).x; return new THREE.Matrix4().makeScale(s, s, s).multiply(b.clone().invert()); };
@@ -635,7 +653,7 @@ export function patch(mat, depth, rig, live) {
 }
 /** The look of a unit type: the character's own texture in the team colour, with steel, bronze or cloth sheen. */
 export function unitMaterial(rig, def, teamColor, live) {
-  teamColor = def.dye ?? teamColor; const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.38, .55], dread: [.36, .6], arcane: [.55, .22], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45] }[def.look] || (def.tack ? [.5, 0] : [.62, .08]);
+  teamColor = def.dye ?? teamColor; const map = teamMap(rig, teamColor, def.look), look = { gold: [.42, .45], regal: [.38, .55], dread: [.36, .6], arcane: [.55, .22], dawn: [.4, .3], bronze: [.5, .35], steel: [.32, .6], black: [.45, .45], anvil: [.4, .5] }[def.look] || (def.tack ? [.5, 0] : [.62, .08]);
   return patch(ANIM.pbr ? new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: look[0], metalness: look[1], ...(rig.alphaTest ? { alphaTest: rig.alphaTest, side: rig.double ? THREE.DoubleSide : THREE.FrontSide } : {}), ...(rig.nmap ? { normalMap: rig.nmap, normalScale: rig.nscale.clone().multiplyScalar(.9) } : {}), ...(rig.mr ? { roughnessMap: rig.mr, metalnessMap: rig.mr, roughness: 1, metalness: 1 } : {}) }) : new THREE.MeshLambertMaterial({ map, vertexColors: true }), false, rig, live);
 }
 export const shadowMaterial = (rig, live) => (live ? patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig, live) : rig.depthMat || (rig.depthMat = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), true, rig)));
@@ -738,7 +756,7 @@ export class AnimBatch {
     if (this.ft[i] > 0) { const w = smooth(this.ft[i] / this.fd[i]); this.ft[i] -= dt; P[p] = _c.start + Math.round(f); P[p + 1] = this.fr[i]; P[p + 2] = w; this.row[i] = w > .5 ? this.fr[i] : P[p]; }
     else if (blend) { const a = f | 0; P[p] = _c.start + a; P[p + 1] = _c.start + Math.min(a + 1, _c.n - 1); P[p + 2] = f - a; this.row[i] = P[p]; }
     else { P[p] = this.row[i] = _c.start + Math.round(f); P[p + 2] = 0; }
-    P[p + 3] = o.dead || o.flies ? 64 : this.def.tools ? LOAD[o.load] || (o.fight ? 1 : TOOL[o.job] || 0) : 0;
+    P[p + 3] = o.dead || o.flies ? 64 : this.def.throws ? +!o.away : this.def.tools ? LOAD[o.load] || (o.fight ? 1 : TOOL[o.job] || 0) : 0;
     const M = this.M, m = i * 16, cy = Math.cos(o.yaw) * s, sy = Math.sin(o.yaw) * s; M[m] = cy; M[m + 1] = 0; M[m + 2] = -sy; M[m + 3] = 0; M[m + 4] = 0; M[m + 5] = s; M[m + 6] = 0; M[m + 7] = 0; M[m + 8] = sy; M[m + 9] = 0; M[m + 10] = cy; M[m + 11] = 0; M[m + 12] = o.x; M[m + 13] = o.y; M[m + 14] = o.z; M[m + 15] = 1;
   }
   /** The light a blade leaves in the air: once for each blow, as the weapon comes round. */

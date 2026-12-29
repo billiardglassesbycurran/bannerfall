@@ -11,7 +11,7 @@ import { PARRY } from './duel.js';
 import { angDiff, dist } from './util.js';
 
 const $ = id => document.getElementById(id), sym = medal;
-const SHORT = { spin: 'Whirl', slam: 'Quake', spear: 'Spear', fireball: 'Fire', frost: 'Frost', chain: 'Chain', rocket: 'Rocket', stasis: 'Stasis', strike: 'Orbital' }, SYM = { spin: 'spin', slam: 'quake', spear: 'throw', fireball: 'fire', frost: 'frost', chain: 'bolt', rocket: 'rocket', stasis: 'stasis', strike: 'strike' };
+const SHORT = { spin: 'Whirl', slam: 'Quake', spear: 'Spear', fireball: 'Fire', frost: 'Frost', chain: 'Chain', rocket: 'Rocket', stasis: 'Stasis', strike: 'Orbital', charge: 'Charge', dawn: 'Dawn', sunfall: 'Sunfall', hammerfall: 'Leap', rampart: 'Rampart', fault: 'Fault', ember: 'Dance', lanterns: 'Lanterns', fan: 'Blades', axethrow: 'Throw', clap: 'Thunder', rage: 'Rage', volley: 'Arrows', gale: 'Gale', tailwind: 'Wind' }, SYM = { spin: 'spin', slam: 'quake', spear: 'throw', fireball: 'fire', frost: 'frost', chain: 'bolt', rocket: 'rocket', stasis: 'stasis', strike: 'strike' };
 const ABTN = ['bSpin', 'bSlam', 'bSpear'], WARN = .62; // a warning spark shows this long before a blow would land
 const _v = new THREE.Vector3();
 
@@ -67,7 +67,7 @@ export class PovHud {
     $('bStrike').classList.toggle('hide', !fight); $('bStrike').innerHTML = sym(sh ? (sh.cannon || sh.fire ? 'fire' : 'bow') : d.heal ? 'heart' : d.magic ? 'cast' : d.sky && !d.flame ? 'gun' : d.fire || d.pulse ? 'fire' : d.cls === 'siege' && !d.bolt ? 'stone' : d.ranged ? 'bow' : 'sword') + `<small>${sh || d.fire || d.pulse ? 'Fire' : d.heal ? 'Heal' : d.magic ? 'Cast' : d.ranged ? 'Shoot' : 'Strike'}</small>` + (this.touch ? '' : '<i class="k">Click</i>');
     { const S = !!fight && this.p.shooter, m = S && this.p.manual; $('bAim').classList.toggle('hide', !S); if (S) { $('bAim').innerHTML = `${sym(m ? 'hand' : 'auto')}<small>${m ? 'Manual' : 'Auto aim'}</small>` + (this.touch ? '' : '<i class="k">C</i>'); $('bAim').setAttribute('aria-label', m ? 'Manual aim: change to auto aim' : 'Auto aim: change to manual aim'); } $('xhair').classList.toggle('man', m); }
     $('bBlock').classList.toggle('hide', !fight || !!sh || d.ranged || d.mech || d.fly || d.beast || d.heal || !(d.dmg > 0)); $('bDodge').classList.toggle('hide', !fight || !!sh || d.horse || d.fly || d.hover || d.cls === 'siege'); $('povabil').classList.toggle('hide', !d.hero || !!out);
-    if (d.hero) abilsOf(u).forEach((k, i) => { $(ABTN[i]).innerHTML = `${sym(SYM[k])}<small>${SHORT[k]}</small><b></b>` + (this.touch ? '' : `<i class="k">${ABIL[k].key}</i>`); $(ABTN[i]).setAttribute('aria-label', ABIL[k].name); $(ABTN[i]).dataset.k = k; });
+    if (d.hero) abilsOf(u).forEach((k, i) => { $(ABTN[i]).innerHTML = `${sym(SYM[k] || k)}<small>${SHORT[k]}</small><b></b>` + (this.touch ? '' : `<i class="k">${ABIL[k].key}</i>`); $(ABTN[i]).setAttribute('aria-label', ABIL[k].name); $(ABTN[i]).dataset.k = k; });
     const mk = (u.type === 'hero' || u.type === 'herohorse') && !out; $('bMount').classList.toggle('hide', !mk); if (mk) $('bMount').innerHTML = sym('horse') + `<small>${d.horse ? 'Dismount' : 'Mount'}</small>` + (this.touch ? '' : '<i class="k">M</i>');
   }
   /** Screen place of a point in the world (null when it is behind you). */

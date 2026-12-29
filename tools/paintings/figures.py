@@ -45,3 +45,22 @@ if not which or 'people' in which:
             for i,(a,d,h,l) in enumerate(V_):
                 g.js(f"()=>{{V.near(U,{d},{h},{a},{l},32)}}"); g.wait(.25); save(g.js("()=>{const c=bannerfall.camera,f=c.far;c.far=11;try{return V.cut(900,900,%s)}finally{c.far=f;c.updateProjectionMatrix()}}"%L), RAW+f'q_{t}{i}.png')
             print(t, len(g.errors))
+# the power hero of each people: one at a time (`figures.py champs norse`) or all of them. A pose = (special attack, seconds after it began, how often)
+CHAMPS={'franks':('romans','dawnwarden',{'charge':.1,'dawn':.3,'sunfall':.3}),'romans':('franks','hammerlord',{'hammerfall':.2,'rampart':.3,'fault':.25}),'chinese':('franks','emberdancer',{'ember':.1,'lanterns':.3,'fan':.15}),
+        'norse':('franks','thunderaxe',{'axethrow':.1,'clap':.3,'rage':.2}),'mongols':('franks','galerider',{'volley':.2,'gale':.3,'tailwind':.15})}
+if 'champs' in which:
+    for c in (which[1:] or CHAMPS):
+        e,t,P=CHAMPS[c]; ride=t=='galerider'; ang=.5; N=f"V.near(U,{8.4 if ride else 5.4},{1.6 if ride else .7},%s,{2.0 if ride else 1.75 if c=='romans' else 1.45},{38 if ride else 44 if c=='romans' else 38})"
+        with stage(f'play=skirmish,1,{c},{e}&god&hero=hero', size=(700,700), dpr=1) as g:
+            g.js(MOOD); g.js(CUT)
+            if ride: g.js(CREW); g.js("(t)=>{const [a,b]=V.open(14);window.U=V.put(0,t,a,b,0);V.look(a+1,1.8,b+5,a,1.4,b,36)}",t); g.wait(2.2)
+            else: g.js(FIG); enter(g,t)
+            def shot(n,a,o=''):
+                g.js("()=>{%s}"%(N%a)); g.wait(.08)
+                save(g.js("()=>{const c=bannerfall.camera,f=c.far;c.far=14;U.fowHidden=false;try{return V.cut(1100,1300,%s)}finally{c.far=f;c.updateProjectionMatrix()}}"%(L if ride else WARM)), RAW+n+'.png')
+            for i,a in enumerate((ang,-ang)): shot(f'o_{c}_idle{i}',a)
+            for sp,dt in P.items():
+                g.js("([s,w])=>{U.spec=s;U.specAt=bannerfall.game.time+w}",[sp,.55 if ride and sp!='tailwind' else 0]); g.wait(dt)
+                for k in range(6): shot(f'o_{c}_{sp}{k}',ang if k%2 else -ang)
+                g.wait(2.6)
+            print(t,len(g.errors))

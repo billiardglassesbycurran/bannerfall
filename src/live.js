@@ -77,7 +77,7 @@ export class LiveFigure {
     // how he moves, seen from his own body (measured, so stepping aside, being shoved and running into a wall all look right)
     if (this.first) { this.px = o.x; this.pz = o.z; this.yaw0 = o.yaw; }
     if (dt > 0) {
-      let vx = (o.x - this.px) / dt, vz = (o.z - this.pz) / dt; if (Math.hypot(vx, vz) > 16) vx = vz = 0; const k = 1 - Math.exp(-dt * 13), ax = vx - this.vx, az = vz - this.vz; this.vx += ax * k; this.vz += az * k;
+      let vx = (o.x - this.px) / dt, vz = (o.z - this.pz) / dt; if (Math.hypot(vx, vz) > (u.dash ? 30 : 16)) vx = vz = 0; const k = 1 - Math.exp(-dt * 13), ax = vx - this.vx, az = vz - this.vz; this.vx += ax * k; this.vz += az * k;
       const w = clamp(angDiff(this.yaw0, o.yaw) / dt, -9, 9); this.w += (w - this.w) * k; this.px = o.x; this.pz = o.z; this.yaw0 = o.yaw; const e = 1 - Math.exp(-dt * 8), spd = Math.hypot(this.vx, this.vz);
       this.lean += (clamp((ax * sy + az * cy) * .035, -.12, .12) - this.lean) * e; this.roll += (clamp(-this.w * spd * .012 - (ax * cy - az * sy) * .03, -.16, .16) - this.roll) * e;
     }
@@ -111,7 +111,7 @@ export class LiveFigure {
     else {
       this.up = 0; this.touch(o, u, dt, view, act, s, sy, cy, riding);
     }
-    for (let i = 0; i < n; i++) sk.wp[i * 3 + 1] += this.up + seat; if (def.ranged === 'bow') sk.bow(key === 'aim' ? act.t : -1, this.S); sk.write(this.buf, 0, this.S); this.tex.needsUpdate = true; this.live.tool.value = def.tools ? 1 : 0;
+    for (let i = 0; i < n; i++) sk.wp[i * 3 + 1] += this.up + seat; if (def.ranged === 'bow') sk.bow(key === 'aim' ? act.t : -1, this.S); sk.write(this.buf, 0, this.S); this.tex.needsUpdate = true; this.live.tool.value = def.throws ? +!o.away : def.tools ? 1 : 0;
     const M = this.mesh; M.position.set(o.x, o.y, o.z); if (riding) M.position.set(o.x + sy * .05 * s, o.y, o.z + cy * .05 * s); const dash = u.dodgeT > now ? 1 : 0; M.scale.setScalar(s);
     M.quaternion.setFromEuler(_e.set(o.dead ? 0 : this.lean + dash * .2 * (vf > 0 ? 1 : -1) * Math.min(1, Math.abs(vf) / 4), o.yaw, o.dead ? 0 : this.roll - dash * .24 * clamp(vl / 5, -1, 1), 'YXZ')); M.updateMatrix(); M.updateMatrixWorld(true);
     const mat = M.material, see = !view.first && !o.hidden; if (mat.colorWrite !== see) { mat.colorWrite = mat.depthWrite = see; } // 1st person: only his shadow
