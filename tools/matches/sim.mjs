@@ -5,7 +5,7 @@ const cfg = { map: 'riverlands', diff: 1, bot: 'human1', style: null, civ: 'fran
 globalThis.window = globalThis; globalThis.location = { hash: '#map=' + cfg.map }; const store = new Map(); globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
 globalThis.setTimeout = () => 0;
 cfg.v2 = 1;
-const G = await import(SRC + 'game.js'), W = await import(SRC + 'world.js'), A = await import(SRC + 'ai.js'), D = await import(SRC + 'data.js'), Old = await import('./hands.mjs');
+const G = await import(SRC + 'game.js'), W = await import(SRC + 'world.js'), A = await import(SRC + 'ai.js'), D = await import(SRC + 'data.js'), Old = await import('./hands.mjs'), Champ = await import(SRC + 'champions.js');
 if (process.env.TWEAK) Object.assign(D.DIFF[cfg.diff], JSON.parse(process.env.TWEAK)[cfg.diff] || {});
 if (process.env.STWEAK) for (const [k, v] of Object.entries(JSON.parse(process.env.STWEAK))) Object.assign(A.STYLES[k], v);
 let s = cfg.seed * 7919 + 17 | 0; Math.random = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -15,7 +15,7 @@ let slot = 0; const batch = { free: [], used: 0, cap: 1e9, alloc: () => slot++, 
 const scene = { add() {}, remove() {} };
 const Sky = [cfg.civ, cfg.eciv].includes('skyborn') ? { ...await import(SRC + 'skyborn.js'), ...await import(SRC + 'skyai.js') } : null; // Skyfall: one of the two fell from the sky
 const g = new G.Game({ scene, figures, Q: { shadow: 0 }, mode: cfg.mode, diff: cfg.diff, civs: [cfg.civ, cfg.eciv] });
-g.heroKind = cfg.heroes || [Math.random() < .7 ? 'hero' : 'wizard', Math.random() < .5 ? 'hero' : 'wizard'];
+{ const r = Math.random(), F = process.env.HEROES?.split(','); g.heroKind = cfg.heroes || F || [r < .5 ? 'own' : r < .8 ? 'hero' : 'wizard', 'own']; } // (the computer always brings the hero of its people; HEROES=own,hero sets both)
 { // (as setupGame in main.js)
   const { BASES, SIZE } = W, [B0] = BASES, HS = D.BD.hall.size, hh = HS >> 1, ho = HS / 2 + 1.5;
   const LS = Sky && D.BD.lander.size, down = t => Sky.arrive(g, t, t ? SIZE - B0.x - LS + (LS >> 1) : B0.x - (LS >> 1), t ? SIZE - B0.z - LS + (LS >> 1) : B0.z - (LS >> 1));
@@ -27,7 +27,7 @@ g.heroKind = cfg.heroes || [Math.random() < .7 ? 'hero' : 'wizard', Math.random(
 }
 g.recount(); const ai = g.civ[1].sky ? new Sky.SkyAI(g, 1) : new A.AI(g, 1); g.cycle = true; globalThis.bannerfall = { game: g, ai, hud: { update() {} }, paused: true };
 (0, eval)(fs.readFileSync(new URL('./harness.js', import.meta.url), 'utf8')); const H = globalThis.H; H.F = await import(SRC + 'path.js'); (0, eval)(fs.readFileSync(new URL('./people.js', import.meta.url), 'utf8'));
-H.W = W; H.D = D; H.Old = Old.AI; H.New = A.AI; H.SkyAI = Sky?.SkyAI; g.syncVisuals = () => {};
+H.W = W; H.D = D; H.champ = Champ.champTactics; H.Old = Old.AI; H.New = A.AI; H.SkyAI = Sky?.SkyAI; g.syncVisuals = () => {};
 if (Mis) { g.heroKind = ['hero', 'hero']; g.mission = Mis; Mis.setup(g, { ai, game: g, pov: {}, pvh: {} }); (await import(SRC + 'missionkit.js')).shoo(g); g.recount(); }
 H.tally(g); H.setup(cfg.bot, cfg.style, cfg.opt || {});
 const t0 = performance.now(); while (true) { const r = H.run(Math.min(cfg.until, g.time + 300), cfg.every); if (r.over || r.err || r.t >= cfg.until - .1) break; }

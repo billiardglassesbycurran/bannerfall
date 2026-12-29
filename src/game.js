@@ -636,12 +636,12 @@ export class Game {
       }
       const dh = foot(src) - foot(t), hill = .25 + dist(src, t) * .1; if (dh > hill) m *= 1.25; else if (dh < -hill) m *= .85; // high ground: a slope you can see, an arm's length away or a bowshot
       if (src.d.ranged && !src.d.sky && this.env.rain > .5) m *= .85; // wet bowstrings
-      if (t.routed) m *= 1.3; if (src.inspired) m *= 1.12; if (src.cryT > this.time) m *= 1.25; if (t.wardT > this.time) m *= .5; if (src.vet) m *= 1 + .1 * src.vet; if (t.braced && src.d.horse && !src.d.ranged) m *= .6;
+      if (t.routed) m *= 1.3; if (src.inspired) m *= 1.12; if (src.cryT > this.time) m *= 1.25; if (t.wardT > this.time) m *= t.d.hero ? .67 : .5; if (src.vet) m *= 1 + .1 * src.vet; if (t.braced && src.d.horse && !src.d.ranged) m *= .6;
     }
     const arm = Math.max(0, (t.d.arm || 0) - (t.kind === 'bld' && src?.d?.ranged ? Math.min(4, (src.d.pierce || 0) + 3) : src?.d?.pierce || 0)); // (arrows stick in timber and thatch; the stone of walls and castles shrugs them off)
     const amt = Math.max(1, (dmg * m - arm) * (t.kind === 'bld' && src?.kind === 'unit' && !src.d.ranged && !src.d.god ? (src.d.hero || src.possessed) && t.type !== 'hall' || t.d.wall ? .6 : RAZE : 1));
     if (t.kind === 'unit' && t.morale !== undefined) this.shake(t, amt / t.maxHp * 55 + (rear ? 6 : 0));
-    if (src?.rageT > this.time && src.alive && t.kind === 'unit') src.hp = Math.min(src.maxHp, src.hp + Math.min(amt, t.hp) * .3); // (Storm Rage)
+    if (src?.rageT > this.time && src.alive && t.kind === 'unit') src.hp = Math.min(src.maxHp, src.hp + Math.min(amt, t.hp) * .2); // (Storm Rage)
     t.hp -= amt; t.hitT = this.time; if (t.d.alt && src?.kind === 'unit' && !src.d.ranged && !src.d.fly) t.downT = this.time; this.onHit?.(t, src, amt);
     if (t.kind === 'unit') { t.fell = sideOf(t, src); if (amt > t.maxHp * .03 && this.time - (t.flinchAt ?? -9) > 1.1) { t.flinchAt = this.time; t.flinchN = Math.random() * 8 | 0; } } // reel from a real blow now and then; fall away from the last one
     if (t.team === 0 && src?.team !== 0 && (t.type !== 'peasant' || src?.kind === 'unit')) this.warn(t); // (wild animals: onBear)
@@ -913,7 +913,7 @@ export class Game {
 
   // ---------------- per-unit AI ----------------
   updateUnit(u, dt) {
-    u.cd -= dt * (u.rageT > this.time ? 1.9 : 1); u.swingT += dt; u.speedNow = 0; u.think -= dt;
+    u.cd -= dt * (u.rageT > this.time ? 1.7 : 1); u.swingT += dt; u.speedNow = 0; u.think -= dt;
     if (dt) { const mv = Math.hypot(u.x - u.px, u.z - u.pz); u.gs += (mv / dt - u.gs) * Math.min(1, dt * 12); u.px = u.x; u.pz = u.z; u.run = mv > u.d.spd * dt * .55 ? Math.min(20, u.run + mv) : Math.max(0, u.run - dt * 5); }
     if (u.dash) return stepRush(this, u, dt); // off like an arrow (champions.js)
     if (u.blow) stepBlow(this, u);
@@ -1235,7 +1235,7 @@ export class Game {
   puppetUpdate(dt) {
     this.time += dt; this.rebuildHash(); pathTick(); this.fow?.update(dt); this.updateShots(dt);
     if ((this.moraleT = (this.moraleT || 0) + dt) >= 1) { this.moraleT = 0; this.envNews(); }
-    for (const u of this.units) { u.swingT += dt; u.cd -= dt * (u.rageT > this.time ? 1.9 : 1); if (u.dash) stepRush(this, u, dt); if (u.blow) stepBlow(this, u); if (u.dead) u.deathT += dt; }
+    for (const u of this.units) { u.swingT += dt; u.cd -= dt * (u.rageT > this.time ? 1.7 : 1); if (u.dash) stepRush(this, u, dt); if (u.blow) stepBlow(this, u); if (u.dead) u.deathT += dt; }
     this.blds = this.blds.filter(b => b.alive);
   }
   /** An arrow/bolt/stone for show only (online guest): flies, but hurts nobody. */

@@ -222,6 +222,31 @@ PART = next((tuple(map(int, a.split('/'))) for a in sys.argv[2:] if re.fullmatch
 turn = [0]
 
 
+def heroes(p, base):
+    """The power hero of each people: on the setup page, in the game, all three attacks, in first person, after a reload, and the computer brings its own."""
+    print('The power heroes')
+    names = {'franks': 'Dawnwarden', 'romans': 'Hammerlord', 'chinese': 'Emberdancer', 'norse': 'Thunderaxe', 'mongols': 'Galerider'}
+    page, errors = open_game(p, base, '', viewport={'width': 832, 'height': 384}, has_touch=True, is_mobile=True)
+    r = page.evaluate("""async () => { const wait = s => new Promise(r => setTimeout(r, s * 1000)), q = s => document.querySelector(s), out = {}; q('#hPlay').click(); await wait(.5);
+      for (const c of ['franks', 'romans', 'chinese', 'norse', 'mongols']) { q(`#civs [data-civ=${c}], [data-civ=${c}]`).click(); q('[data-hero=own]').click(); await wait(.25); const b = q('[data-hero=own]'), cut = [b, ...b.querySelectorAll('*')].some(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && e.clientWidth); out[c] = [b.innerText.replace(/\\s+/g, ' '), bannerfall.cfg.hero, cut, b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true' || b.classList.contains('sel')]; }
+      return out; }""")
+    check(all(names[c].lower() in v[0].lower() and v[1] == 'own' and not v[2] for c, v in r.items()), f'setup page: every people offers its own hero {r}'); page.context.browser.close()
+    for i, (c, name) in enumerate(names.items()):
+        page, errors = open_game(p, base, f'play=skirmish,1,{c},{"romans" if c != "romans" else "norse"}', viewport={'width': 832, 'height': 384}, has_touch=True, is_mobile=True)
+        r = page.evaluate("""async () => { const a = bannerfall, g = a.game, h = g.hero, hall = g.blds.find(b => b.team === 0 && b.type === 'hall'), foe = g.units.find(u => u.team === 1 && u.d.hero), out = { name: h.d.name, foe: foe.d.name, own: foe.type === g.civ[1].champ, hits: {} }; a.ai.update = () => {};
+          a.select([h]); a.enterPOV(h); const E = []; for (let i = 0; i < 5; i++) { const e = g.spawnUnit(1, 'sword', h.x, h.z); e.d = { ...e.d, spd: 0, dmg: 0 }; e.hp = e.maxHp = 9000; E.push(e); }
+          const step = s => { for (let i = 0; i < s * 20; i++) { g.update(.05); a.pov.update(.05); g.syncVisuals(.05, -1); a.fx.update?.(.05); } }, x0 = hall.x + 14, z0 = hall.z + 14; h.lvl = 9; out.keys = [];
+          for (const [k, id] of [['R', 'bSpin'], ['T', 'bSlam'], ['Y', 'bSpear']]) { h.x = x0; h.z = z0; h.hp = h.maxHp; h.cd = 0; h.stunT = 0; a.pov.yaw = h.yaw = 0; a.pov.pitch = -.15; E.forEach((e, i) => { e.x = x0 + (i - 2) * 1.1; e.z = z0 + 2.4 + (i % 2) * .8; e.hp = 9000; e.stunT = 0; e.task = { type: 'idle' }; }); step(.1);
+            const f = g.time; document.getElementById(id).click(); document.getElementById(id).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })); document.getElementById(id).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })); step(3.2); out.hits[k] = Math.round(E.reduce((s, e) => s + 9000 - e.hp, 0)); out.keys.push(document.getElementById(id).innerText.trim().split('\\n').pop()); if (!g.walkFor(h)(h.x | 0, h.z | 0)) out.stuck = k; step(1); }
+          a.pov.setFirst(true); step(.3); out.held = a.pov.heldKind; a.exitPOV(); a.setPause(true); return out; }""")
+        print('   ', c, r); check(r['name'] == name and r['own'] and not r.get('stuck'), f'{name} leads the {c}, the computer brings its own ({r["foe"]})')
+        quiet = {'romans': 'T', 'norse': 'Y'}.get(c)  # (a shield for the army and a rage hurt nobody by themselves)
+        check(all(v > 0 for k, v in r['hits'].items() if k != quiet), f'{name}: the special attacks hurt {r["hits"]}'); check(bool(r['held']), f'{name}: {r["held"]} in first person')
+        if i % 2 == 0:
+            page.reload(); ready(page); check(page.evaluate("bannerfall.game.hero?.d.name") == name, f'{name} is still there after a reload')
+        check(not err_box(page) and not errors, f'{name}: no errors ' + (err_box(page) + ' '.join(errors))[:300]); page.context.browser.close()
+
+
 def my_turn():
     turn[0] += 1; return not PART or turn[0] % PART[1] == PART[0] % PART[1]
 
@@ -304,7 +329,7 @@ def main():
 
         if my_turn():
             print('Walk into a building, mount up, board a ship, archers aim')
-            page, errors = open_game(p, base, 'play=skirmish,1,franks,norse', **desk)
+            page, errors = open_game(p, base, 'play=skirmish,1,franks,norse&hero=hero', **desk)
             page.click('#bLead'); page.wait_for_timeout(300)
             page.evaluate("""() => { const a = window.bannerfall, g = a.game, h = g.hero, hall = g.blds[0], pov = a.pov;
               h.x = hall.x; h.z = hall.z + hall.size / 2 + 1.6; pov.yaw = Math.PI; pov.snap = true; }""")  # at the door, facing it
@@ -383,7 +408,7 @@ def main():
         if my_turn():
             print('Hero view: attacking animals in 3rd and 1st person')
             for hero in ('hero', 'wizard'):
-                page, errors = open_game(p, base + 'index.html' + ('?wizard' if hero == 'wizard' else ''), 'play=skirmish,1', **desk)
+                page, errors = open_game(p, base + 'index.html' + ('?wizard' if hero == 'wizard' else ''), 'play=skirmish,1&hero=' + hero, **desk)
                 r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, W = await import(new URL('src/world.js', location.href).href), h = g.hero, out = { hero: h.type };
                   document.getElementById('bLead').click();
                   for (const first of [false, true]) { const c = W.animals.filter(x => x.farm && x.alive && x.hp > 0).sort((p, q) => q.hp - p.hp)[0], hp = c.hp, d = h.d.ranged ? 5 : 2.3; for (const o of W.animals) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 14) o.z += o.z > 128 ? -30 : 30; // (one that strays into the line would be the target)
@@ -502,6 +527,8 @@ def main():
         if my_turn():
             saved_games(p, base)
         if my_turn():
+            heroes(p, base)
+        if my_turn():
             print('God mode')
             page, errors = open_game(p, base + 'index.html?anim=1', 'play=skirmish,1&god', **desk)
             r = page.evaluate("""async () => { const a = window.bannerfall, g = a.game, A = await import(new URL('src/anim.js', location.href).href); await A.loadLazy();
@@ -571,6 +598,13 @@ def main():
                     r = G.evaluate("async ([U, E]) => { const a = bannerfall, g = a.game, P = a.pov, u = g.units.find(o => o.id === U), e = g.units.find(o => o.id === E), wait = s => new Promise(r => setTimeout(r, s * 1000)); a.setSetting('manual', true); a.enterPOV(u); P.setFirst(true); let seen = 0; const V = g.shootVisual; g.shootVisual = function (s, t) { if (t.spot) seen++; return V.apply(g, arguments); }; await wait(2);"
                                    " for (let i = 0; i < 4; i++) { const aim = () => { const dx = e.x - u.x, dz = e.z - u.z; P.yaw = Math.atan2(dx, dz); P.pitch = Math.atan2(e.y + 1 - P.piv.y, Math.hypot(dx, dz)); }; aim(); await wait(.4); aim(); P.trigger(true); await wait(.8); P.trigger(false); await wait(1.4); } a.setSetting('manual', false); a.exitPOV(); return seen; }", [uid, eid])
                     hurt = H.evaluate("() => Math.round(5000 - _e.hp)"); check(r > 0 and hurt > 0, f'online: the guest aims by hand, his arrow flies on both screens and hits (seen {r}, damage {hurt})')
+                if not star:  # both bring the hero of their people; the guest's special attack is fought out by the host and seen by the guest
+                    r = H.evaluate("() => { const g = bannerfall.game, h = g.units.find(u => u.team === 1 && u.d.hero && u.alive), e = g.spawnUnit(0, 'sword', h.x + 1.6, h.z + 1.6); e.d = { ...e.d, spd: 0, dmg: 0 }; e.hp = e.maxHp = 5000; window._e = e; return { mine: g.hero.type, his: h.type, id: h.id, e: e.id, k: g.abils?.(h) || null, own: [g.civ[0].champ, g.civ[1].champ] }; }"); check([r['mine'], r['his']] == r['own'], f"online: both bring the hero of their people ({r['mine']}, {r['his']})")
+                    for _ in range(40):
+                        time.sleep(.5)
+                        if G.evaluate(f"() => bannerfall.game.units.some(u => u.id === {r['e']})"): break
+                    s = G.evaluate("async ([U, E]) => { const a = bannerfall, g = a.game, u = g.units.find(o => o.id === U), wait = s => new Promise(r => setTimeout(r, s * 1000)); let cast = 0; const C = g.onCast; g.onCast = function () { cast++; return C?.apply(this, arguments); }; const M = Object.entries((await import(performance.getEntriesByType('resource').map(r => r.name).find(x => x.includes('/src/game.js')))).ABIL).filter(([, v]) => v.who === u.d.abil).map(([k]) => k); const e = g.units.find(o => o.id === E); for (const k of M) { g.useAbility(u, k, e); await wait(1.6); } return { type: u.type, M, cast }; }", [r['id'], r['e']])
+                    hurt = H.evaluate("() => Math.round(5000 - _e.hp)"); check(s['cast'] >= 2 and hurt > 0, f"online: the guest's special attacks work ({s}, damage {hurt})")
                 check(not herr and not gerr, f'online: no errors {herr[:2]} {gerr[:2]}')
                 H.context.browser.close()
 

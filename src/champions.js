@@ -14,11 +14,11 @@ import { dist } from './util.js';
 
 const HERO = { cls: 'hero', cost: null, time: 0, rad: .5, acq: 10, hero: 1, champ: 1 };
 Object.assign(UD, {
-  dawnwarden: { ...HERO, name: 'Dawnwarden', plural: 'Dawnwardens', abil: 'dawnwarden', hp: 640, spd: 4.4, dmg: 26, rng: 1.6, cd: .9, arm: 5, melee: 1, scale: 1.15, motto: 'charge, heal, holy fire', desc: 'The hero of the Valeguard, a knight of the morning sun: charges behind a shield, heals the army with light and calls down a pillar of fire from the sky' },
-  hammerlord: { ...HERO, name: 'Hammerlord', plural: 'Hammerlords', abil: 'hammerlord', hp: 720, spd: 4.0, dmg: 32, rng: 1.7, cd: 1.1, arm: 6, rad: .55, melee: 1, scale: 1.2, motto: 'leap, guard, split the earth', desc: 'The hero of Ironcrest, a fortress on two legs: leaps into the enemy, makes the whole army hard to hurt and splits the ground with one blow' },
-  emberdancer: { ...HERO, name: 'Emberdancer', plural: 'Emberdancers', abil: 'emberdancer', hp: 500, spd: 5.0, dmg: 23, rng: 1.5, cd: .62, arm: 3, melee: 1, scale: 1.1, motto: 'quick blades and fire', desc: 'The hero of the Sunlantern, quick as a flame: dances through a row of enemies, lets burning lanterns fall and throws a fan of glowing blades' },
-  thunderaxe: { ...HERO, name: 'Thunderaxe', plural: 'Thunderaxes', abil: 'thunderaxe', hp: 690, spd: 4.6, dmg: 30, rng: 1.7, cd: .95, arm: 3, rad: .55, melee: 1, scale: 1.22, motto: 'flying axe and thunder', desc: 'The hero of the Grimfjord, a giant with a storm in the blood: throws an axe that comes back, claps thunder out of the sky and strikes twice as fast in a rage' },
-  galerider: { ...HERO, name: 'Galerider', plural: 'Galeriders', abil: 'galerider', hp: 520, spd: 6.2, dmg: 20, rng: 10, cd: 1.15, arm: 2, rad: .7, acq: 12, ranged: 1, horse: 1, scale: 1.1, motto: 'bow, wind, white horse', desc: 'The hero of the Swiftmane, an archer on a white horse: a rain of arrows, an arrow of wind that goes through everybody, and a tailwind that carries the army' },
+  dawnwarden: { ...HERO, name: 'Dawnwarden', plural: 'Dawnwardens', abil: 'dawnwarden', hp: 650, spd: 4.4, dmg: 27, rng: 1.6, cd: .9, arm: 4, melee: 1, scale: 1.15, motto: 'charge, heal, holy fire', desc: 'The hero of the Valeguard, a knight of the morning sun: charges behind a shield, heals the army with light and calls down a pillar of fire from the sky' },
+  hammerlord: { ...HERO, name: 'Hammerlord', plural: 'Hammerlords', abil: 'hammerlord', hp: 660, spd: 4.0, dmg: 29, rng: 1.7, cd: 1.15, arm: 4.5, rad: .55, melee: 1, scale: 1.2, motto: 'leap, guard, split the earth', desc: 'The hero of Ironcrest, a fortress on two legs: leaps into the enemy, makes the whole army hard to hurt and splits the ground with one blow' },
+  emberdancer: { ...HERO, name: 'Emberdancer', plural: 'Emberdancers', abil: 'emberdancer', hp: 560, spd: 5.0, dmg: 23, rng: 1.5, cd: .62, arm: 3, melee: 1, scale: 1.1, motto: 'quick blades and fire', desc: 'The hero of the Sunlantern, quick as a flame: dances through a row of enemies, lets burning lanterns fall and throws a fan of glowing blades' },
+  thunderaxe: { ...HERO, name: 'Thunderaxe', plural: 'Thunderaxes', abil: 'thunderaxe', hp: 610, spd: 4.6, dmg: 28, rng: 1.7, cd: 1.02, arm: 2.5, rad: .55, melee: 1, scale: 1.22, motto: 'flying axe and thunder', desc: 'The hero of the Grimfjord, a giant with a storm in the blood: throws an axe that comes back, claps thunder out of the sky and strikes twice as fast in a rage' },
+  galerider: { ...HERO, name: 'Galerider', plural: 'Galeriders', abil: 'galerider', hp: 560, spd: 6.2, dmg: 23, rng: 10, cd: 1.05, arm: 2.5, rad: .7, acq: 12, ranged: 1, horse: 1, scale: 1.1, motto: 'bow, wind, white horse', desc: 'The hero of the Swiftmane, an archer on a white horse: a rain of arrows, an arrow of wind that goes through everybody, and a tailwind that carries the army' },
 });
 Object.entries({ franks: 'dawnwarden', romans: 'hammerlord', chinese: 'emberdancer', norse: 'thunderaxe', mongols: 'galerider' }).forEach(([c, h]) => { CIVS[c].champ = h; });
 export const CHAMPS = ['dawnwarden', 'hammerlord', 'emberdancer', 'thunderaxe', 'galerider'];
@@ -29,7 +29,7 @@ export const CHAMP_ABIL = {
   dawn: A('dawnwarden', 'Dawnlight', 'T', 24, .5, 'Light heals your people within 9 m by a quarter of their strength and gives them heart; enemies within 6 m are dazzled'),
   sunfall: A('dawnwarden', 'Sunfall', 'Y', 18, .5, 'A pillar of burning light comes down on an enemy up to 16 m away and hits everybody within 3 m', { reach: 16 }),
   hammerfall: A('hammerlord', 'Hammerfall', 'R', 16, .12, 'A leap of up to 13 m: the hammer comes down, hurts everyone within 3 m and stuns them', { reach: 13, free: 1, low: 1, late: .62 }),
-  rampart: A('hammerlord', 'Iron Rampart', 'T', 28, .4, 'For 8 seconds your people within 9 m take only half of every blow'),
+  rampart: A('hammerlord', 'Iron Rampart', 'T', 28, .4, 'For 8 seconds your people within 9 m take only half of every blow (heroes two thirds)'),
   fault: A('hammerlord', 'Faultline', 'Y', 17, .55, 'The ground splits open in a line of 12 m: everyone on it is hurt and staggers, and the crack keeps burning', { reach: 12, free: 1, low: 1 }),
   ember: A('emberdancer', 'Ember Step', 'R', 12, .1, 'A dance of blades through up to five enemies, one after the other: nothing can hit the Emberdancer on the way', { reach: 9, low: 1 }),
   lanterns: A('emberdancer', 'Lantern Rain', 'T', 20, .5, 'Burning lanterns fall on an enemy up to 16 m away and set the ground on fire', { reach: 16, low: 1 }),
@@ -81,8 +81,8 @@ export function championDoes(g, u, k, t, dmg) {
       u.marks = [...hit.map(o => [o.x, o.z]), end]; rush(g, u, k, dmg, RUSH.ember, hit); break;
     }
     case 'dawn':
-      friends(g, u, 9, o => { o.hp = Math.min(o.maxHp, o.hp + o.maxHp * (o === u ? .2 : .25)); if (o.morale !== undefined) { o.morale = Math.min(100, o.morale + 45); o.routed = 0; } });
-      round(g, u, u.x, u.z, 6, o => { g.damage(o, dmg * .9, u); hold(g, o, 1.6); }); break;
+      friends(g, u, 9, o => { o.hp = Math.min(o.maxHp, o.hp + o.maxHp * (o === u ? .12 : .25)); if (o.morale !== undefined) { o.morale = Math.min(100, o.morale + 45); o.routed = 0; } });
+      round(g, u, u.x, u.z, 6, o => { g.damage(o, dmg * .9, u); hold(g, o, 1.1); }); break;
     case 'sunfall': {
       if (!t.alive) round(g, u, t.x, t.z, 5, o => { if (!t.alive) t = o; }); const { x, z } = t; u.marks = [[x, z]];
       g.unitsNear(x, z, 4.5, o => { if (o.alive && o.team !== u.team && !o.boarded && near(o, x, z, 3)) g.damage(o, dmg * (o === t ? 3 : 2.1), u); }); beasts(g, u, x, z, 3, dmg * 2);
@@ -101,7 +101,7 @@ export function championDoes(g, u, k, t, dmg) {
     }
     case 'axethrow': { const [x, z] = line(u, t, AXE.far, 99), to = [x, z]; u.marks = [[u.x, u.z], to]; (g.axes || (g.axes = [])).push({ src: u, team: u.team, dmg, x: u.x, z: u.z, tx: to[0], tz: to[1], hit: new Set(), back: false }); break; }
     case 'clap': round(g, u, u.x, u.z, 5, o => { g.damage(o, dmg * 1.7, u); hold(g, o, 2); }); beasts(g, u, u.x, u.z, 5, dmg * 1.7); { const m = []; round(g, u, u.x, u.z, 5, o => { if (m.length < 6) m.push([o.x, o.z]); }); for (let i = 0; m.length < 5; i++) m.push([u.x + Math.sin(i * 2.4) * 3.4, u.z + Math.cos(i * 2.4) * 3.4]); u.marks = m; } break;
-    case 'rage': u.hp = Math.min(u.maxHp, u.hp + u.maxHp * .08); break;
+    case 'rage': u.hp = Math.min(u.maxHp, u.hp + u.maxHp * .05); break;
     case 'volley': u.marks = [[t.x, t.z]]; g.addZone('arrows', t.x, t.z, 4, 2.9, u, dmg * .75); break;
     case 'gale': { const [x, z, dx, dz] = line(u, t, 20, 99); u.marks = [[u.x + dx, u.z + dz], [x, z]]; strip(g, u, u.x, u.z, x, z, .9, o => { g.damage(o, dmg * 2.6, u); if (free(g, o)) stagger(g, o, u, .5, 1.3); }); break; }
     case 'tailwind': round(g, u, u.x, u.z, 5, o => { g.damage(o, dmg * .6, u); if (free(g, o)) stagger(g, o, u, .7, 2.6); }); break;
@@ -137,7 +137,7 @@ export function stepRush(g, u, dt) {
   if (D.k === 'charge' && D.last?.alive) { g.damage(D.last, D.dmg * .9, u); hold(g, D.last, 1.4); }
   if (D.k === 'hammerfall') {
     const x = u.x + Math.sin(u.yaw) * .9, z = u.z + Math.cos(u.yaw) * .9; let m = null, md = 9; round(g, u, x, z, 3, (o, d) => { if (d < md) { md = d; m = o; } });
-    round(g, u, x, z, 3, o => { g.damage(o, D.dmg * (o === m ? 2.8 : 1.5), u); hold(g, o, 1.5); }); beasts(g, u, x, z, 3, D.dmg * 1.6);
+    round(g, u, x, z, 3, o => { g.damage(o, D.dmg * (o === m ? 2.8 : 1.5), u); hold(g, o, 1.2); }); beasts(g, u, x, z, 3, D.dmg * 1.6);
     for (const b of g.blds) if (b.alive && b.team !== u.team && g.edgeDist({ x, z }, b) < 1.4) { g.damage(b, D.dmg * 2, u); break; } u.slamAt = { x, z }; g.onRush?.(u, null);
   }
 }

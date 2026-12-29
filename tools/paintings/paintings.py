@@ -60,7 +60,7 @@ def heroes():
             if t=='wizard': a=light(a,.32,.12,.35,CYAN,.5)
             a=finish(a,2.8,vig=.35,con=1.14); save(f'{t}_{k}',a,480,192)
 # the power heroes: which picture (figures.py champs), its colour of light, how it stands on the wide button, and for the title page
-OWN=dict(franks=('o_franks_sunfall0',(1.,.78,.35),.30,2.05,2.0,False),romans=('o_romans_fault0',(1.,.42,.14),.30,2.1,2.05,False),chinese=('o_chinese_ember0',(1.,.5,.14),.30,1.72,1.62,False),norse=('o_norse_axethrow1',(.45,.8,1.),.30,1.95,1.95,False),mongols=('o_mongols_gale0',(.75,.92,1.),.30,2.35,2.3,False))
+OWN=dict(franks=('o_franks_sunfall0',(1.,.78,.35),.23,2.3,2.4,False),romans=('o_romans_fault0',(1.,.42,.14),.23,2.2,2.4,False),chinese=('o_chinese_ember0',(1.,.5,.14),.24,1.75,1.8,False),norse=('o_norse_axethrow1',(.45,.8,1.),.22,1.98,2.2,False),mongols=('o_mongols_gale0',(.75,.92,1.),.22,2.6,2.65,False))
 OWN_STAND=dict(franks=('o_franks_sunfall0',False),romans=('o_romans_fault0',False),chinese=('o_chinese_ember3',True),norse=('o_norse_axethrow2',False),mongols=('o_mongols_gale0',False))
 def owns():
     for i,(k,(n,c,x,y,h,fl)) in enumerate(OWN.items()):

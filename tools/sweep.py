@@ -46,19 +46,19 @@ SWEEP = r"""async () => {
   g.recount();
   const report = { buildings: {}, units: {} };
   for (const [t, b] of Object.entries({ hall: h, ...placed })) if (b) report.buildings[t] = await pressAll(t, () => [b]);
-  const types = sky ? ['peasant', 'trooper', 'scorcher', 'skimmer', 'hovertank', 'gunship', 'ironclad'] : ['peasant', 'healer', 'sword', 'spear', 'archer', 'crossbow', 'knight', 'lightcav', 'horsearcher', 'catapult', g.civ[0].unique.type, 'fishboat', 'transport', 'warship', 'wizard'];
+  const types = sky ? ['peasant', 'trooper', 'scorcher', 'skimmer', 'hovertank', 'gunship', 'ironclad'] : ['peasant', 'healer', 'sword', 'spear', 'archer', 'crossbow', 'knight', 'lightcav', 'horsearcher', 'catapult', g.civ[0].unique.type, 'fishboat', 'transport', 'warship', 'hero', 'wizard'];
   const made = {};
   for (const t of types) await step('spawn ' + t, () => { made[t] = g.spawnUnit(0, t, h.x + 6, h.z - 6); if (!made[t]) throw new Error('spawn failed'); });
   for (const t of types) if (made[t]) report.units[t] = await pressAll(t, () => [made[t]]);
-  report.units.hero = await pressAll('hero', () => [g.hero]);
+  report.units.own = await pressAll('own hero', () => [g.hero]); // (the power hero of this people; the Captain of the Skyborn)
   report.units.mixed = await pressAll('peasants+soldiers', () => [made.peasant, made.sword || made.trooper, made.archer || made.gunship]);
   const tree = g.nearestRes(h.x, h.z, sky ? 'g' : 'w', 60); report.resource = await pressAll('tree', () => [tree]);
   // play as every unit type
-  for (const t of [...types, 'hero']) {
-    const u = t === 'hero' ? g.hero : made[t]; if (!u || !u.alive) continue;
+  for (const t of [...types, 'own']) {
+    const u = t === 'own' ? g.hero : made[t]; if (!u || !u.alive) continue;
     await step(`play as ${t}`, () => { a.select([u]); document.getElementById('bRide').click(); if (a.mode !== 'pov') throw new Error('did not enter 3rd person'); });
     await step(`${t}: strike`, () => tap('bStrike'));
-    if (u.d.hero) for (const id of ['bSpin', 'bSlam', 'bSpear']) await step(`${t}: special ${id}`, () => tap(id)); // Commander attacks / Wizard spells
+    if (u.d.hero) for (const id of ['bSpin', 'bSlam', 'bSpear']) await step(`${t}: special ${id}`, () => tap(id)); // the special attacks
     await step(`${t}: walk`, () => { a.keys.KeyW = true; }); await step(`${t}: stop`, () => { a.keys.KeyW = false; });
     await step(`${t}: act`, () => a.pov.act()); await step(`${t}: act again`, () => a.pov.act());
     await step(`${t}: mount`, () => a.pov.toggleMount()); await step(`${t}: 1st person`, () => tap('bView'));

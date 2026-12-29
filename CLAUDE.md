@@ -49,13 +49,13 @@ Every file in `src/` starts with a comment that explains it: **read that first**
 
 **Start, menus, saving**
 - `index.html` (page, HUD and menu markup, version, import map, error box) → `boot.js` (loading bar, offline helper, "new version" note; a busy server: `BF_AGAIN` in index.html starts over by itself, twice at most) → `start.js`
-  (what this page load is for: `#play=mode,difficulty,civ,enemy`, `#mission=N,civ`, `&map=highland`, `&wizard`, `&god`, `#resume`, or a game that was running;
+  (what this page load is for: `#play=mode,difficulty,civ,enemy`, `#mission=N,civ`, `&map=highland`, `&hero=own|hero|wizard`, `&god`, `#resume`, or a game that was running;
   `SLOTS` = one saved game each for own game, mission, tutorial, online) → `main.js` (renderer, light, `QUALITY` low/med/high/ultra (`HI` = high or ultra),
   title menu, modes, input, main loop). `session.js` = everything round a game: resume, "replace your saved game?", full screen, phone Back gesture (up to three steps kept ready in the history, `depth`),
   `cleanCfg`/`cleanSettings` (old or damaged data can never stop the menu). `save.js` stores plain data only (numbered groups: `app.groups.g`); everybody keeps his number (`id`) in a saved game, or an online guest would lose track of his people when the host reloads. `file()` in util.js fetches a game file and asks
   once more when the signal drops: use it for new files.
 - `stage.js` = the living town and the marching army behind the title (`SITES`: one set for each map, `*raise()` puts it up piece by piece behind a dark curtain; `strike()` clears it when a game begins).
-- `art.js` = the paintings of the menus (`assets/menu`: `stand_*` heroes of the title page, `go_*` its buttons, `back_*` behind the setup page, `mode_`, `map_`, `people_`, `hero_`, `wizard_`, `mission_<index>`): `hang(button, name)`; a button of class `tile`
+- `art.js` = the paintings of the menus (`assets/menu`: `stand_*` heroes of the title page (`stand_own_*` = the power hero of each people), `own_*` their wide button on the setup page, `go_*` its buttons, `back_*` behind the setup page, `mode_`, `map_`, `people_`, `hero_`, `wizard_`, `mission_<index>`): `hang(button, name)`; a button of class `tile`
   (name on a band at its foot) or `side` (words at the right) shows its name alone until, or if ever, its painting comes. They are scenes from our own world, painted over by `tools/paintings` (`scenes.py`, `figures.py` take the pictures into
   `assets/incoming/menu`, `paintings.py` paints them; `studio.py` explains how to set a scene). A new people, map, mode or mission needs one. While a painting covers the page the town behind it is not drawn (`covers()`).
 - Styles: `src/style.css` (menus) and `src/hud.css` (in the game; its last parts are the upright phone and "the battlefield first": on every phone no panels, only floating buttons, a short label for what is selected,
@@ -151,7 +151,10 @@ Every file in `src/` starts with a comment that explains it: **read that first**
   with room (marching, patrolling or attacking a building). `command()` sends an army that is ordered at one man against his comrades as well. Before this, thirty men ran after one swordsman and forgot the Town Hall.
 - `path.js`: a "distance map" per destination, connected pieces of land (`pieceAt`, `canReach`), ships on water. Always ask before sending somebody (`g.reaches(u, res)`, `cantReach` tells the player why), and give up after a while (`t.late`). `crowd.js`: nobody stands inside anybody else (a hull is a long oval). In plain sight `findPath` gives a straight line. `fleet.js` = berths: every ship gets her own stretch of water.
 - A ship steered by hand never puts more of its hull on land (`aground`), and you board by the distance to the hull (`toHull`), both in fleet.js.
-- Hero kinds: 'hero' (the Commander) and 'wizard'; use `g.heroType(team)` wherever a hero is made. One Town Hall and one Castle per side, at most `MAX_POP` people.
+- **Heroes**: `HERO_KINDS` = 'own' (the usual: the power hero of the people, `CIVS[c].champ`), 'hero' (the Commander), 'wizard'; use `g.heroType(team)` wherever a hero is made. The computer always brings its own hero (missions: as scripted).
+  The five power heroes, one and only for each people: Dawnwarden (Valeguard), Hammerlord (Ironcrest), Emberdancer (Sunlantern), Thunderaxe (Grimfjord), Galerider (Swiftmane; rides, shoots). `champions.js` = numbers, the 15 special attacks and their rules
+  (`championDoes`, `stepRush` = charges and leaps, `champTactics` = how the computer uses them), `champlooks.js` = what they wear and hold, `champfx.js` = light, lanterns, cracks, flying axe (instanced, soft shader). A new one also needs: `KINDS` and `recolour` look (anim.js),
+  `BLADE`, `HAFTED` (held.js), medal and line symbol (icons.js), `data-k` colour (style.css), short label (povhud.js), paintings (`figures.py champs`, `paintings.py owns stands`). Strength: `node tools/matches/heroes.mjs` puts all heroes side by side; alone they fell 7 to 10 swordsmen (the Commander 7). One Town Hall and one Castle per side, at most `MAX_POP` people.
 - Buildings: `drop` = what may be dropped off, `heal`, `mend`, `one` = one per side. Gates let their own side through (`blocked` = 8, `walkFor`).
 
 **Skyfall: the Skyborn** (a mode of its own: medieval people against high tech; own design, never StarCraft's or Warhammer's shapes, names or logos)
@@ -259,5 +262,5 @@ ships ≤ 7k, trees ≤ 700, soldiers ~3.5k with a light version of ~900.
 - Check a phone-sized landscape viewport (740×360, touch) as well as desktop, and look at every new picture yourself.
 
 ## Roadmap
-Done: Skyfall (the Skyborn; also online and as the second chapter of the campaign), the five peoples, four ages, economy, naval war, Castle mode, campaign, tutorial, God mode, online 1v1, day and night, hero view with hand-to-hand fighting, day-to-day comfort (saving, help, groups).
-Ideas next: more hero types, a mounted fight worth its own controls, team games online, more maps.
+Done: Skyfall (the Skyborn; also online and as the second chapter of the campaign), the five peoples, each with a power hero of its own, four ages, economy, naval war, Castle mode, campaign, tutorial, God mode, online 1v1, day and night, hero view with hand-to-hand fighting, day-to-day comfort (saving, help, groups).
+Ideas next: a mounted fight worth its own controls, team games online, more maps.
